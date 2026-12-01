@@ -23,9 +23,10 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 `checkpoint` skill writes down what is pending first.
 
 One way to weigh a choice before the user makes it, so a finding, a design
-question, and a stopped handoff are judged alike. The session runs it, not an
-agent: the choice is the user's, and its context is in this conversation. It
-ends when the user decides. Recording the answer stays with the skill that ran
+question, and a stopped handoff are judged alike. The session runs it and
+holds the dialog, since the choice is the user's; a Fable subagent only
+prepares the facts for a real choice, since a few pages of them steer the
+work that follows. It ends when the user decides. Recording the answer stays with the skill that ran
 it.
 
 `records.py` below is `${CLAUDE_PLUGIN_ROOT}/scripts/records.py`.
@@ -58,7 +59,8 @@ Fix as recommended never runs it: the user has already chosen.
      choice, then one line with the recommendation and the facts you
      checked, and go to step 7;
    - several items at once: sort them as "Several items waiting" describes;
-   - a single real choice: steps 1 to 7.
+   - a single real choice: prepare it as a borderline item (step 2 of
+     "Several items waiting"), then walk it (step 3 there).
 1. **Situation and frame.** Write the situation as "Talking to the user" in
    `skills/review/tracking.md` describes. Then write the frame: in one
    sentence what is decided, and what a wrong choice costs: rework, a
@@ -148,8 +150,10 @@ first, then prepare only the borderline ones:
    a trivial item, and take them through step 7 with
    the user together. The rest are borderline.
 2. For the borderline items, launch one `general-purpose` subagent per item, all in one message, with
-   `model: opus`. Give each the item by path, the guidance file, and steps 1,
-   2, 4, and 5 above as its task, and have it write its prep notes to
+   `model: fable` and effort `high` (falling back to Opus at the same effort as
+   Model fallback in the `review` skill describes). Give each the item by path,
+   or, for a choice raised in this conversation, its context written out in the
+   prompt; the guidance file; and steps 1, 2, 4, and 5 above as its task, and have it write its prep notes to
    `<scratchpad>/deliberate/<item>.md`: the situation, the frame, the worked
    example, the facts with their sources, the options in smallest form with
    the worked example played through each, and the decisive questions it could not answer.

@@ -322,7 +322,8 @@ pass's pass review (`--pass`), and a second attempt at a fix that a recheck
 found only partly resolved (in the `review-fix` skill). Outside the review,
 the feature, design-check, and building skills use Fable for briefs, the
 overview, roll-ups, settle-first lenses in design checks, foundation handoffs,
-and stopped handoffs' questions, all with this same fallback. Each is assigned by passing `model: fable` on the
+stopped handoffs' questions, and the `deliberate` skill's prep of every
+real choice, all with this same fallback. Each is assigned by passing `model: fable` on the
 invocation. Not every account has access to Fable, and its rate limits can be reached
 while Opus still has room, neither of which can be checked ahead of time, so:
 
