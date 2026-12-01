@@ -246,14 +246,15 @@ Pass `model` and `effort` on each builder call:
 | Mechanical edits: moves and renames with their import updates, regenerated files, applying one pattern across files | sonnet | low |
 
 Fable is for the few handoffs in the first row, not a default: it costs about
-two and a half times Opus. Most features have a handful of such handoffs, near
+twice as much as Opus per token, from the same usage pool. Most features have a handful of such handoffs, near
 the start.
 
 Raise a handoff a row when its first attempt comes back with deviations or
 failing tests that point at reasoning, not at the handoff; a handoff that fails
 that way at Opus goes to Fable.
 
-Not every account has Fable, and it may have its own usage limits. When a
+Not every account has Fable, and its rate limits can be reached while
+Opus still has room. When a
 builder on Fable fails because the model is unavailable or a limit is
 reached, run the same handoff on Opus at the same effort, say so once in a line,
 and use Opus for the rest of the session's Fable handoffs, as Model fallback in

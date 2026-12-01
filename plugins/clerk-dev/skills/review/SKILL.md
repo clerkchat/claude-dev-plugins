@@ -323,8 +323,8 @@ found only partly resolved (in the `review-fix` skill). Outside the review,
 the feature, design-check, and building skills use Fable for briefs, the
 overview, roll-ups, settle-first lenses in design checks, foundation handoffs,
 and stopped handoffs' questions, all with this same fallback. Each is assigned by passing `model: fable` on the
-invocation. Not every account has access to Fable, and access may come with its
-own usage limits, neither of which can be checked ahead of time, so:
+invocation. Not every account has access to Fable, and its rate limits can be reached
+while Opus still has room, neither of which can be checked ahead of time, so:
 
 - When an agent assigned to fable fails because the model is unavailable (the
   error says the model is not found, not available, or not permitted for the
@@ -894,7 +894,7 @@ other instances read it beside the production code it tests.
 Then size the plan. For each agent instance: input tokens are roughly the patch
 it reads plus 15,000 for context, protocol, and code it opens, times 1.5 for
 re-reads; output is small. To compare the weight of plans, multiply tokens by a
-relative weight per model: haiku 1, sonnet 2, opus 4, fable 10. These are
+relative weight per model: haiku 1, sonnet 2, opus 4, fable 8. These are
 weights for comparing one plan with another, not prices; never present them as
 money. Sum, and add the verifier pass, which is often the larger part: past
 runs verified about one finding per 1,000 diff tokens, roughly a third of them
