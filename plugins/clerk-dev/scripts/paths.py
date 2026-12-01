@@ -3,7 +3,8 @@
 
 Usage:
   paths.py WORKTREE NAME [LABEL] [--feature]   print a path: NAME is a function below with - for _;
-                                               run takes the run's LABEL, latest and review-link take --feature
+                                               run takes the run's LABEL, latest and review-link take --feature;
+                                               latest exits non-zero when its link is missing or dangling
   paths.py ensure WORKTREE                     create .clerk-dev/, its ledger, and its .git/info/exclude entry
 
 The top of .clerk-dev/ holds only the files the user opens; everything the
@@ -80,7 +81,10 @@ def main(argv):
     if a.feature and a.name not in ("latest", "review-link"): ap.error("--feature goes with latest or review-link")
     wt = os.path.abspath(a.wt)
     if a.name == "run": print(run(wt, a.label))
-    elif a.feature: print(PRINTABLE[a.name](wt, feature=True))
-    else: print(PRINTABLE[a.name](wt))
+    else:
+        path = PRINTABLE[a.name](wt, feature=True) if a.feature else PRINTABLE[a.name](wt)
+        if a.name == "latest" and not os.path.exists(path):
+            sys.exit(f"no {os.path.basename(path)} run: {path} is missing or points at nothing")
+        print(path)
 
 if __name__ == "__main__": main(sys.argv[1:])

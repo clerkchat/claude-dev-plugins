@@ -203,7 +203,9 @@ the flags, and if a decision is needed that the flags do not settle, stop and
 print the decision needed as the last line. An unfinished earlier run is not
 resumed unless `--resume` was given; start a new run. Send no desktop
 notification; the coordinating session does that. Always end a headless run with
-the line `RUN_DIR: <absolute path of the run directory>`.
+the `RUN_DIR:` line that the run's last `render-report.py` printed, copied as
+printed; never compose the path yourself. A run that stops before any render
+ends with the line `paths.py <worktree> run <label>` gives, prefixed `RUN_DIR: `.
 
 Everything you say to the user is about the change, the parts it splits into,
 the review focuses, and time. Slice names, lens identifiers, token counts,

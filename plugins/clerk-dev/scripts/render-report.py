@@ -1246,5 +1246,6 @@ def main():
     write_numbers(a.run, numbered, prior_nums)
     links.link_if_latest(a.run)
     print(f"report: {outp}; {section_counts(routed, ' ')}, unverified {len(unverified)}, rejected {len(rejected)}", file=sys.stderr)
+    print(f"RUN_DIR: {os.path.realpath(a.run)}")
 
 if __name__ == "__main__": main()

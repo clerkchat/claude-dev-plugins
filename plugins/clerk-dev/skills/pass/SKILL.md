@@ -107,8 +107,14 @@ commit rules below.
 
    from the worktree, in the background, output to a log in the scratchpad.
    When it ends, take the run directory from its `RUN_DIR:` line (the run label
-   is its last path segment), read only its `summary.md`, count the findings
-   per lens from `merged.md` (`grep -c "lens: <lens>"`), and record the result:
+   is its last path segment). When the log has no such line, take the label
+   from `passes.py run <worktree> PASS-<n>`, the newest finished run that
+   reviewed the pass's range; when that finds none too, show the log's last
+   lines and stop without recording a check. A run from either source that has
+   no `report.md` did not finish, since a review writes it last: stop the same
+   way. Read only the run's
+   `summary.md`, count the findings per lens from `merged.md`
+   (`grep -c "lens: <lens>"`), and record the result:
    `passes.py check <worktree> PASS-<n> --run <label> --ran <lenses that ran>
    --findings <lens>=<n>,...` (or `--result empty|error`). It exits non-zero
    when a requested lens did not run; say which. Then show the lifecycle strip (`skills/review/tracking.md`).

@@ -28,6 +28,9 @@ class RenderCase(RenderRunCase):
 
 
 class NumbersTest(RenderCase):
+    def test_prints_the_run_directory(self):
+        self.assertIn(f"RUN_DIR: {os.path.realpath(self.run_dir)}", self.render().splitlines())
+
     def test_numbers_findings_in_document_order(self):
         self.assertIn("1\t7\tfix\n2\t8\tfix\n", self.read("numbers.tsv"))
 

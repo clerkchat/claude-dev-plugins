@@ -153,7 +153,20 @@ class MainTest(PathsCase):
         self.assertEqual(run_script("paths", self.wt, "run", "20261110-0900-branch"), (0, self.at(".clerk-dev/.ledger/runs/20261110-0900-branch")))
 
     def test_prints_the_feature_runs_pointer(self):
+        run = paths.run(self.wt, "20261110-0900-branch-feature")
+        os.makedirs(run)
+        os.symlink(run, paths.latest(self.wt, feature=True))
         self.assertEqual(run_script("paths", self.wt, "latest", "--feature"), (0, self.at(".clerk-dev/.ledger/latest-feature")))
+
+    def test_latest_fails_when_its_link_is_missing(self):
+        code, out = run_script("paths", self.wt, "latest")
+        self.assertNotEqual(code, 0)
+        self.assertIn("no latest run", out)
+
+    def test_latest_fails_when_its_link_dangles(self):
+        os.makedirs(paths.ledger(self.wt), exist_ok=True)
+        os.symlink(paths.run(self.wt, "gone"), paths.latest(self.wt))
+        self.assertNotEqual(run_script("paths", self.wt, "latest")[0], 0)
 
     def test_prints_the_feature_runs_review_link(self):
         self.assertEqual(run_script("paths", self.wt, "review-link", "--feature"), (0, self.at(".clerk-dev/review-feature.md")))
