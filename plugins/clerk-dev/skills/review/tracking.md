@@ -423,6 +423,28 @@ inventory stays out of it unless they ask.
   of the problem. A trivial choice, settled in one line, gets one sentence of
   situation and no example.
 
+### The session's model
+
+The `deliberate`, `feature`, and `design-check` skills hold the dialog in the
+session, so the session's model weighs what the user decides, and a skill
+cannot switch it: a skill's `model:` frontmatter applies only when the user
+types its slash command. Suggest a model, once per conversation for each case,
+before the skill's first question, as a blockquote of its own so it stands
+apart from the prose around it:
+
+- On Sonnet or Haiku, when any of the three starts:
+
+  > **Model:** this weighs a design choice; Opus or Fable at high effort will serve it better (`/model`).
+
+- On Opus, only when `feature` starts a brainstorm or a design, since that
+  thinking happens in the conversation itself and no subagent can prepare it:
+
+  > **Model:** this design work steers what gets built; Fable at high effort will serve it better for this stretch (`/model`), then back to Opus.
+
+Say nothing otherwise: on Opus the `deliberate` skill's prep already runs on
+Fable, and moving the whole session there doubles the cost of everything else
+in it.
+
 ### Where the work sits
 
 When the work moves to a new place in the plan, the message that says so
