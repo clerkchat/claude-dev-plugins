@@ -126,12 +126,12 @@ def reviews_range(run, start, end):
     t = rf.read_target(run)
     return t.target == f"{start}..{end}" or (rf.same_commit(t.base, start) and rf.same_commit(t.head, end))
 
-def range_run(wt, e):
-    """The label of the newest finished run (one with merged.md) whose target.txt covers the pass's Start..End, or None."""
+def range_run(wt, start, end):
+    """The label of the newest finished run (one with merged.md) whose target.txt covers start..end, or None."""
     runs = paths.runs_dir(wt)
-    found = [d for d in (os.listdir(runs) if os.path.isdir(runs) else ())
-             if os.path.exists(rf.merged_path(os.path.join(runs, d))) and reviews_range(os.path.join(runs, d), e["f"]["Start"], e["f"]["End"])]
-    return max(found, key=lambda d: os.path.getmtime(rf.target_path(os.path.join(runs, d))), default=None)
+    candidates = (os.path.join(runs, d) for d in (os.listdir(runs) if os.path.isdir(runs) else ()))
+    found = [r for r in candidates if os.path.exists(rf.merged_path(r)) and reviews_range(r, start, end)]
+    return os.path.basename(max(found, key=lambda r: os.path.getmtime(rf.target_path(r)))) if found else None
 
 def counts(check):
     """{lens: findings} from a Check field, or None when it holds no counts."""
@@ -208,9 +208,10 @@ def main():
                 sys.exit(f"{ref} of {e['id']} is not an ancestor of HEAD; the pass was rebased, squashed, or amended. Re-anchor it by hand or abandon it")
         print(f"{st}..{en}")
     elif a.cmd == "run":
-        if not e["f"].get("Start") or not e["f"].get("End"): sys.exit(f"{e['id']} has no range; end it first")
-        label = range_run(a.wt, e)
-        if not label: sys.exit(f"no run reviews {e['f']['Start']}..{e['f']['End']} of {e['id']}")
+        st, en = e["f"].get("Start"), e["f"].get("End")
+        if not st or not en: sys.exit(f"{e['id']} has no range; end it first")
+        label = range_run(a.wt, st, en)
+        if not label: sys.exit(f"no run reviews {st}..{en} of {e['id']}")
         print(label)
     elif a.cmd == "check":
         want = [x.strip() for x in e["f"].get("Lenses", "").split(",") if x.strip()]

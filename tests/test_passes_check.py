@@ -34,43 +34,38 @@ class CheckRunTests(TempCase):
         self.assertEqual(passes.check_findings(wt, checked()), ("pass-p3-1016", 0))
 
 
-def ended(start="1a2b3c4", end="5d6e7f8"):
-    return {"f": {"Status": "ended", "Start": start, "End": end}}
-
-
 class RangeRunTests(TempCase):
     def target(self, wt, label, text, finished=True):
-        write_file(os.path.join(paths.run(wt, label), "target.txt"), text)
-        if finished: write_file(os.path.join(paths.run(wt, label), "merged.md"), "")
+        run = paths.run(wt, label)
+        write_file(os.path.join(run, "target.txt"), text)
+        if finished: write_file(os.path.join(run, "merged.md"), "")
+        return os.path.join(run, "target.txt")
 
     def test_none_without_runs(self):
-        self.assertIsNone(passes.range_run(self.path("wt"), ended()))
+        self.assertIsNone(passes.range_run(self.path("wt"), "1a2b3c4", "5d6e7f8"))
 
     def test_finds_the_run_whose_target_is_the_range(self):
         wt = self.path("wt")
         self.target(wt, "other", "branch\n0000000\n5d6e7f8\n")
         self.target(wt, "pass-p3-1016", "1a2b3c4..5d6e7f8\n1a2b3c4\n5d6e7f8\n")
-        self.assertEqual(passes.range_run(wt, ended()), "pass-p3-1016")
+        self.assertEqual(passes.range_run(wt, "1a2b3c4", "5d6e7f8"), "pass-p3-1016")
 
     def test_matches_full_commits_against_short_ones(self):
         wt = self.path("wt")
         self.target(wt, "pass-p3-1016", "HEAD~2..HEAD\n1a2b3c4d5e6f\n5d6e7f8a9b0c\n")
-        self.assertEqual(passes.range_run(wt, ended()), "pass-p3-1016")
+        self.assertEqual(passes.range_run(wt, "1a2b3c4", "5d6e7f8"), "pass-p3-1016")
 
     def test_prefers_the_newest_matching_run(self):
         wt = self.path("wt")
-        self.target(wt, "b-older", "1a2b3c4..5d6e7f8\n")
-        old = os.path.join(paths.run(wt, "b-older"), "target.txt")
-        os.utime(old, (1, 1))
+        os.utime(self.target(wt, "b-older", "1a2b3c4..5d6e7f8\n"), (1, 1))
         self.target(wt, "a-newer", "1a2b3c4..5d6e7f8\n")
-        self.assertEqual(passes.range_run(wt, ended()), "a-newer")
+        self.assertEqual(passes.range_run(wt, "1a2b3c4", "5d6e7f8"), "a-newer")
 
     def test_skips_a_run_that_stopped_before_merging(self):
         wt = self.path("wt")
-        self.target(wt, "b-finished", "1a2b3c4..5d6e7f8\n")
-        os.utime(os.path.join(paths.run(wt, "b-finished"), "target.txt"), (1, 1))
+        os.utime(self.target(wt, "b-finished", "1a2b3c4..5d6e7f8\n"), (1, 1))
         self.target(wt, "a-crashed", "1a2b3c4..5d6e7f8\n", finished=False)
-        self.assertEqual(passes.range_run(wt, ended()), "b-finished")
+        self.assertEqual(passes.range_run(wt, "1a2b3c4", "5d6e7f8"), "b-finished")
 
 
 PASS_LOG = """# Passes
