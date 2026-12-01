@@ -8,7 +8,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, run_ok, run_script, write_config, write_file
+from helpers import GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, run_ok, run_script, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -32,15 +32,8 @@ class SpinUpCase(TempCase):
         super().setUp()
         self.home = self.path("home")
         os.makedirs(self.home)
-        self.env = {**GIT_ENV, "HOME": self.home}
-        self.env.pop(config.ENV, None)
+        self.env = {**GIT_ENV, "HOME": self.home, config.ENV: self.config_file}
         self.api = init_repo(self.path("api/api-main"))
-
-    def config_path(self):
-        return os.path.join(self.home, ".claude", "clerk-dev", "local.md")
-
-    def configure(self, repos=(), pattern="", after_create="", main="main"):
-        write_config(self.config_path(), [(name, path, main) for name, path in repos], pattern, after_create)
 
     def idea(self, title="Phone digits"):
         return add_idea(self.api.path, title, "--scope", "new", "--why", "faster lookups", "--when", "after launch", env=self.env)
@@ -443,12 +436,12 @@ class FromAnotherRepository(SpinUpCase):
 
     def test_refuses_a_repository_the_config_does_not_name(self):
         self.configure(repos=[("web", self.web.path)])
-        self.assertEqual(self.refused("create", self.web.path, "feat/x", "--item", "api:BL-1"), f"repository api is not in {self.config_path()}")
+        self.assertEqual(self.refused("create", self.web.path, "feat/x", "--item", "api:BL-1"), f"repository api is not in {self.config_file}")
 
     def test_refuses_a_main_checkout_that_is_not_a_git_checkout(self):
         os.makedirs(self.path("plain"))
         self.configure(repos=[("api", self.path("plain"))])
-        self.assertIn(f"{self.path('plain')}, the main checkout of api in {self.config_path()}, is not a git checkout", self.refused("create", self.web.path, "feat/x", "--item", "api:BL-1"))
+        self.assertIn(f"{self.path('plain')}, the main checkout of api in {self.config_file}, is not a git checkout", self.refused("create", self.web.path, "feat/x", "--item", "api:BL-1"))
 
 
 class WhenTheConfiguredMainBranchDiffersFromOriginHead(SpinUpCase):
@@ -460,7 +453,7 @@ class WhenTheConfiguredMainBranchDiffersFromOriginHead(SpinUpCase):
         self.found = self.where("feat/x")
 
     def test_warns_naming_both_and_the_config_cell(self):
-        self.assertEqual(self.found["warning"], f"the Main branch cell of api in {self.config_path()} says master, but origin/HEAD is main; basing on master")
+        self.assertEqual(self.found["warning"], f"the Main branch cell of api in {self.config_file} says master, but origin/HEAD is main; basing on master")
 
     def test_bases_on_the_configured_branch(self):
         self.assertEqual(self.found["base"], "origin/master (no local master)")
@@ -475,7 +468,7 @@ class WhenTheConfiguredMainBranchMatchesOriginHead(SpinUpCase):
 class WhenTheConfiguredMainBranchIsMissing(SpinUpCase):
     def test_refuses_naming_the_config_cell(self):
         self.configure(repos=[("api", self.api.path)], main="trunk")
-        self.assertEqual(self.refused("where", self.api.path, "feat/x"), f"origin/trunk does not exist in {self.api.path}; fix the Main branch cell of api in {self.config_path()}")
+        self.assertEqual(self.refused("where", self.api.path, "feat/x"), f"origin/trunk does not exist in {self.api.path}; fix the Main branch cell of api in {self.config_file}")
 
 
 class InABareRepositoryLayout(SpinUpCase):

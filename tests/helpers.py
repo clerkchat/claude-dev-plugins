@@ -290,9 +290,16 @@ class TempCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = os.path.realpath(tmp.name)
+        self.config_file = self.path("clerk-dev-config/local.md")
+        patcher = mock.patch.dict(os.environ, {config.ENV: self.config_file})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def path(self, name):
         return os.path.join(self.tmp, name)
+
+    def configure(self, repos=(), pattern="", after_create="", main="main"):
+        write_config(self.config_file, [(name, path, main) for name, path in repos], pattern, after_create)
 
 
 class FeatureRepoCase(TempCase):

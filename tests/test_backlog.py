@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, git, init_repo, run_ok, run_script, write_config, write_file
+from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, git, init_repo, run_ok, run_script, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -19,7 +19,7 @@ def workspace_md(hub, rows):
 class BacklogCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.env = {**os.environ, config.ENV: self.path("absent.md")}
+        self.env = dict(os.environ)
         self.api = init_repo(self.path("api/api-main"), with_origin=False)
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.feat = self.worktree(self.api, "api/feat", "feat/x")
@@ -28,10 +28,6 @@ class BacklogCase(TempCase):
         wt = self.path(name)
         git(repo.path, "worktree", "add", "-q", "-b", branch, wt)
         return wt
-
-    def registry(self, *repos):
-        write_config(self.path("local.md"), repos)
-        self.env[config.ENV] = self.path("local.md")
 
     def link_workspace(self, hub_wt, hub, rows):
         text = workspace_md(hub, rows)
@@ -180,7 +176,7 @@ class AddRefusalTests(BacklogCase):
 
     def test_repo_without_workspace_or_config_gives_the_setup_line(self):
         out = self.refused("add", self.feat, "x", "--kind", "followup", "--origin", "a b", "--repo", "web")
-        self.assertEqual(out, config.MISSING.format(self.path("absent.md")))
+        self.assertEqual(out, config.MISSING.format(self.config_file))
 
 
 class TwoRepositoryCase(BacklogCase):
@@ -253,13 +249,13 @@ class StaleWorkspaceRowTests(TwoRepositoryCase):
         write_file(paths.workspace(self.feat), workspace_md("api", [("api", self.feat), ("web", self.path("web/removed"))]))
 
     def test_repo_falls_through_to_the_registry(self):
-        self.registry(("web", self.web.path, "main"))
+        self.configure(repos=[("web", self.web.path)])
         self.followup("Handle exportId", "--repo", "web", "--scope", "new")
         self.assertTrue(os.path.exists(os.path.join(self.backlog_dir(self.web), "001.md")))
 
     def test_repo_without_a_registry_is_refused(self):
         out = self.refused("add", self.feat, "x", "--kind", "followup", "--origin", "a b", "--repo", "web")
-        self.assertEqual(out, config.MISSING.format(self.path("absent.md")))
+        self.assertEqual(out, config.MISSING.format(self.config_file))
 
     def test_nothing_is_filed_outside_a_checkout(self):
         os.makedirs(self.path("plain"))
@@ -501,7 +497,7 @@ class RescopeTests(BacklogCase):
 class RegistryTests(TwoRepositoryCase):
     def setUp(self):
         super().setUp()
-        self.registry(("api", self.api.path, "main"), ("web", self.web.path, "main"))
+        self.configure(repos=[("api", self.api.path), ("web", self.web.path)])
 
     def test_repo_files_through_the_registry_and_prints_the_qualified_id(self):
         self.assertEqual(self.followup("Handle exportId", "--repo", "web", "--scope", "new"), "web:BL-1")
@@ -529,15 +525,15 @@ class RegistryTests(TwoRepositoryCase):
 
     def test_a_registered_checkout_that_is_not_a_git_checkout_is_refused(self):
         os.makedirs(self.path("plain"))
-        self.registry(("worker", self.path("plain"), "main"))
+        self.configure(repos=[("worker", self.path("plain"))])
         out = self.refused("add", self.feat, "x", "--kind", "followup", "--origin", "a b", "--repo", "worker")
-        self.assertEqual(out, f"repository worker is not in the workspace manifest ({paths.workspace(self.feat)}) or {self.path('local.md')}, and {self.path('plain')} is not a git checkout")
+        self.assertEqual(out, f"repository worker is not in the workspace manifest ({paths.workspace(self.feat)}) or {self.config_file}, and {self.path('plain')} is not a git checkout")
 
 
 class HubWithRegistryTests(TwoRepositoryCase):
     def setUp(self):
         super().setUp()
-        self.registry(("api", self.api.path, "main"), ("web", self.web.path, "main"))
+        self.configure(repos=[("api", self.api.path), ("web", self.web.path)])
         self.link_workspace(self.feat, "api", [("api", self.feat), ("web", self.web_feat)])
 
     def test_a_hub_idea_naming_this_repository_is_listed_once(self):
@@ -548,7 +544,7 @@ class HubWithRegistryTests(TwoRepositoryCase):
 class CheckCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.env = {**os.environ, config.ENV: self.path("absent.md")}
+        self.env = dict(os.environ)
         self.api = init_repo(self.path("api/api-main"))
         self.feat = self.path("api/feat")
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
@@ -608,8 +604,7 @@ class CheckTests(CheckCase):
         self.assertEqual(len(self.check("BL-1")), 2)
 
     def test_the_registrys_main_branch_wins(self):
-        write_config(self.path("local.md"), [("api", self.api.path, "master")])
-        self.env[config.ENV] = self.path("local.md")
+        self.configure(repos=[("api", self.api.path)], main="master")
         code, out = run_script("backlog", "check", self.feat, env=self.env)
         self.assertEqual(code, 1)
         self.assertIn("origin/master", out)
