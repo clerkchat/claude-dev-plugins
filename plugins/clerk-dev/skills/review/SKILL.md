@@ -64,8 +64,8 @@ diff unless the whole diff is small; scope and partition work from metadata;
 agents read only the patch for their scope; and each job goes to the lightest
 model that does it well (haiku for scope, triage, and matching; sonnet for
 partitioning, the checklist lenses, and judging links; opus for the reasoning
-lenses and verification; fable only for the few single calls that carry the most
-weight, as Model fallback describes). The plan is shown for information, with
+lenses; fable for verifying major and blocker findings and the few other calls
+where a small input steers a lot, as Model fallback describes). The plan is shown for information, with
 its time estimate, and the run starts.
 
 If this conversation was compacted, re-read this file before going on: a
