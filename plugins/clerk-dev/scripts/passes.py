@@ -127,10 +127,10 @@ def reviews_range(run, start, end):
     return t.target == f"{start}..{end}" or (rf.same_commit(t.base, start) and rf.same_commit(t.head, end))
 
 def range_run(wt, start, end):
-    """The label of the newest finished run (one with merged.md) whose target.txt covers start..end, or None."""
+    """The label of the newest finished run (one with report.md) whose target.txt covers start..end, or None."""
     runs = paths.runs_dir(wt)
     candidates = (os.path.join(runs, d) for d in (os.listdir(runs) if os.path.isdir(runs) else ()))
-    found = [r for r in candidates if os.path.exists(rf.merged_path(r)) and reviews_range(r, start, end)]
+    found = [r for r in candidates if os.path.exists(rf.report_path(r)) and reviews_range(r, start, end)]
     return os.path.basename(max(found, key=lambda r: os.path.getmtime(rf.target_path(r)))) if found else None
 
 def counts(check):

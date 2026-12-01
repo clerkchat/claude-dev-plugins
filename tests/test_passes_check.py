@@ -38,7 +38,8 @@ class RangeRunTests(TempCase):
     def target(self, wt, label, text, finished=True):
         run = paths.run(wt, label)
         write_file(os.path.join(run, "target.txt"), text)
-        if finished: write_file(os.path.join(run, "merged.md"), "")
+        write_file(os.path.join(run, "merged.md"), "")
+        if finished: write_file(os.path.join(run, "report.md"), "")
         return os.path.join(run, "target.txt")
 
     def test_none_without_runs(self):
@@ -61,7 +62,7 @@ class RangeRunTests(TempCase):
         self.target(wt, "a-newer", "1a2b3c4..5d6e7f8\n")
         self.assertEqual(passes.range_run(wt, "1a2b3c4", "5d6e7f8"), "a-newer")
 
-    def test_skips_a_run_that_stopped_before_merging(self):
+    def test_skips_a_run_that_stopped_before_its_report(self):
         wt = self.path("wt")
         os.utime(self.target(wt, "b-finished", "1a2b3c4..5d6e7f8\n"), (1, 1))
         self.target(wt, "a-crashed", "1a2b3c4..5d6e7f8\n", finished=False)
@@ -96,7 +97,7 @@ class RunCommandTests(TempCase):
         self.log()
         run = paths.run(self.wt, "pass-p3-1016")
         write_file(os.path.join(run, "target.txt"), "1a2b3c4..5d6e7f8\n")
-        write_file(os.path.join(run, "merged.md"), "")
+        write_file(os.path.join(run, "report.md"), "")
         self.assertEqual(self.run_command(), (0, "pass-p3-1016"))
 
     def test_fails_when_no_run_reviewed_the_range(self):

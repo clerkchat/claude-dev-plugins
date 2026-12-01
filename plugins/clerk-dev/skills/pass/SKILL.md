@@ -111,7 +111,8 @@ commit rules below.
    from `passes.py run <worktree> PASS-<n>`, the newest finished run that
    reviewed the pass's range; when that finds none too, show the log's last
    lines and stop without recording a check. A run from either source that has
-   no `merged.md` did not finish: stop the same way. Read only the run's
+   no `report.md` did not finish, since a review writes it last: stop the same
+   way. Read only the run's
    `summary.md`, count the findings per lens from `merged.md`
    (`grep -c "lens: <lens>"`), and record the result:
    `passes.py check <worktree> PASS-<n> --run <label> --ran <lenses that ran>

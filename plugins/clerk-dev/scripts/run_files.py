@@ -84,6 +84,9 @@ def review_run(wt, label=None):
 def merged_path(run):
     return os.path.join(run, "merged.md")
 
+def report_path(run):
+    return os.path.join(run, "report.md")
+
 def target_path(run):
     return os.path.join(run, "target.txt")
 
