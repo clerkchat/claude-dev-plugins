@@ -14,6 +14,7 @@ Usage:
   passes.py end WORKTREE PASS-3
   passes.py note WORKTREE PASS-3 "what to do next"      (an open pass only; "" clears it)
   passes.py range WORKTREE PASS-3
+  passes.py run WORKTREE PASS-3                          (the newest run whose target.txt covers the pass's range)
   passes.py check WORKTREE PASS-3 --run LABEL --ran a,b (--findings a=2,b=0 | --result empty|error) [--note "..."]
   passes.py abandon WORKTREE PASS-3 [--note "..."]
   passes.py show WORKTREE PASS-3
@@ -121,6 +122,17 @@ def check_findings(wt, e):
     if not label or not os.path.exists(rf.merged_path(run)): return None
     return label, load_script("stale-findings.py").open_count(run)
 
+def reviews_range(run, start, end):
+    t = rf.read_target(run)
+    return t.target == f"{start}..{end}" or (rf.same_commit(t.base, start) and rf.same_commit(t.head, end))
+
+def range_run(wt, e):
+    """The label of the newest run whose target.txt covers the pass's Start..End, or None."""
+    runs = paths.runs_dir(wt)
+    found = [d for d in (os.listdir(runs) if os.path.isdir(runs) else ())
+             if os.path.exists(rf.target_path(os.path.join(runs, d))) and reviews_range(os.path.join(runs, d), e["f"]["Start"], e["f"]["End"])]
+    return max(found, key=lambda d: os.path.getmtime(rf.target_path(os.path.join(runs, d))), default=None)
+
 def counts(check):
     """{lens: findings} from a Check field, or None when it holds no counts."""
     m = re.search(r";\s*((?:[a-z-]+ \d+(?:, )?)+)\s*(?:;|$)", check or "")
@@ -136,6 +148,7 @@ def main():
     e_ = sp.add_parser("end"); e_.add_argument("wt"); e_.add_argument("pid")
     n_ = sp.add_parser("note"); n_.add_argument("wt"); n_.add_argument("pid"); n_.add_argument("text")
     r = sp.add_parser("range"); r.add_argument("wt"); r.add_argument("pid")
+    rn = sp.add_parser("run"); rn.add_argument("wt"); rn.add_argument("pid")
     sh = sp.add_parser("show"); sh.add_argument("wt"); sh.add_argument("pid")
     c = sp.add_parser("check"); c.add_argument("wt"); c.add_argument("pid"); c.add_argument("--run", required=True); c.add_argument("--ran", required=True)
     g = c.add_mutually_exclusive_group(required=True); g.add_argument("--findings"); g.add_argument("--result", choices=("empty", "error"))
@@ -194,6 +207,11 @@ def main():
             if subprocess.run(["git", "-C", a.wt, "merge-base", "--is-ancestor", ref, "HEAD"]).returncode != 0:
                 sys.exit(f"{ref} of {e['id']} is not an ancestor of HEAD; the pass was rebased, squashed, or amended. Re-anchor it by hand or abandon it")
         print(f"{st}..{en}")
+    elif a.cmd == "run":
+        if not e["f"].get("Start") or not e["f"].get("End"): sys.exit(f"{e['id']} has no range; end it first")
+        label = range_run(a.wt, e)
+        if not label: sys.exit(f"no run reviews {e['f']['Start']}..{e['f']['End']} of {e['id']}")
+        print(label)
     elif a.cmd == "check":
         want = [x.strip() for x in e["f"].get("Lenses", "").split(",") if x.strip()]
         ran = [x.strip() for x in a.ran.split(",") if x.strip()]
