@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, collections, datetime, os, re, shlex, subprocess, sys
 from typing import NamedTuple
-import backlog, config, paths, records
+import backlog, config, gitutil, paths, records
 
 BRAINSTORM = "brainstorm"
 NONE = "none"
@@ -36,11 +36,11 @@ def label(t): return f"{t.id} {t.title}"
 def registered(cfg, name):
     repo = config.by_name(cfg, name)
     if not repo: sys.exit(config.MISSING.format(config.path()) if not os.path.exists(config.path()) else f"repository {name} is not in {config.path()}")
-    if not records.common_dir(repo.checkout): sys.exit(f"{repo.checkout}, the main checkout of {name} in {config.path()}, is not a git checkout")
+    if not gitutil.common_dir(repo.checkout): sys.exit(f"{repo.checkout}, the main checkout of {name} in {config.path()}, is not a git checkout")
     return Target(name, repo.checkout, os.path.dirname(repo.checkout))
 
 def own(cfg, wt):
-    common = records.common_dir(wt)
+    common = gitutil.common_dir(wt)
     repo = config.by_common_dir(cfg, common)
     checkout = repo.checkout if repo else config.checkout_of(common)
     return Target(repo.name if repo else backlog.own_store(wt).name, os.path.abspath(wt), os.path.dirname(checkout))
@@ -50,13 +50,13 @@ def worktree_path(t, pattern, branch):
     return os.path.normpath(os.path.join(t.parent, os.path.expanduser(filled)))
 
 def drift(t, local, remote):
-    ahead, behind = records.git(t.wt, "rev-list", "--left-right", "--count", f"{local}...{remote}", check=True).split()
+    ahead, behind = gitutil.git(t.wt, "rev-list", "--left-right", "--count", f"{local}...{remote}", check=True).split()
     return f"even with {remote}" if ahead == behind == "0" else f"{ahead} ahead of and {behind} behind {remote}"
 
-def has_ref(t, ref): return bool(records.git(t.wt, "rev-parse", "--verify", "-q", ref))
+def has_ref(t, ref): return bool(gitutil.git(t.wt, "rev-parse", "--verify", "-q", ref))
 
 def warn_moved_main(t, configured):
-    head = records.origin_head(t.wt) if configured else ""
+    head = gitutil.origin_head(t.wt) if configured else ""
     if head and head != configured:
         print(f"warning: the {config.MAIN} cell of {t.name} in {config.path()} says {configured}, but origin/HEAD is {head}; basing on {configured}", file=sys.stderr, flush=True)
 
@@ -211,10 +211,10 @@ def say(line): print(line, flush=True)
 
 def add_worktree(p):
     args = ("worktree", "add", "-b", p.branch, p.path, p.base)
-    r = records.git_run(p.target.wt, *args)
+    r = gitutil.git_run(p.target.wt, *args)
     if r.returncode == 0: return
-    if has_ref(p.target, f"refs/heads/{p.branch}"): records.git(p.target.wt, "branch", "-D", p.branch)
-    sys.exit(records.git_failure(p.target.wt, args, r))
+    if has_ref(p.target, f"refs/heads/{p.branch}"): gitutil.git(p.target.wt, "branch", "-D", p.branch)
+    sys.exit(gitutil.git_failure(p.target.wt, args, r))
 
 def undo_line(p, extra):
     remove = shlex.join(["git", "-C", p.target.wt, "worktree", "remove", "--force", p.path])

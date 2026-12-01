@@ -82,7 +82,9 @@ here and no other worktrees. The default view shows the same map first.
 """
 import argparse, datetime, os, re, subprocess, sys
 from typing import NamedTuple
-from records import DESIGN_CHECK, OPEN_ITEMS, body_section, branch_name, brief_open_items, git, load_script, open_checks, open_questions, plural, plural_s, section, settle_refs, started, table_rows, this_repo, worktrees
+from records import DESIGN_CHECK, OPEN_ITEMS, body_section, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, section, settle_refs, started, this_repo
+from gitutil import branch_name, git, worktrees
+from markdown import table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees, workspace_rows
 import ids, lifecycle, paths
 import run_files as rf

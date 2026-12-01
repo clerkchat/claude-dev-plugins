@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 import argparse, os, sys
 from collections import Counter
-from records import git, load_script
+from records import load_script
+from gitutil import git
 
 DEFAULT_CAP = 40
 measure_patch = load_script("measure-patch.py")

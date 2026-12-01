@@ -6,7 +6,7 @@ import unittest
 from helpers import PLUGIN, ROOT, SCRIPTS, TempCase, plugin_text_files, run_ok, run_script, write_file
 
 sys.path.insert(0, SCRIPTS)
-import records
+import markdown, records
 
 lens_mode = records.load_script("lens-mode.py")
 build = records.load_script("build.py")
@@ -39,7 +39,7 @@ def labels(concern):
 
 
 def heading_names(text):
-    return [name for name, _ in records.headings(text, "##")]
+    return [name for name, _ in markdown.headings(text, "##")]
 
 
 def catalogue_lenses():

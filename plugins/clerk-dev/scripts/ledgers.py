@@ -1,6 +1,7 @@
 import os
 from typing import NamedTuple
-from records import hub, load_script, this_repo, workspace, worktrees
+from records import hub, load_script, this_repo, workspace
+from gitutil import worktrees
 import paths
 
 def workspace_rows(wt):

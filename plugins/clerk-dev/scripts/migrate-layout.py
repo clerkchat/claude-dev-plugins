@@ -12,7 +12,7 @@ something else is a conflict: both are left, and the script exits 1.
 """
 import argparse, filecmp, os, re, shutil, sys
 from typing import Callable, NamedTuple
-import paths, records
+import gitutil, paths, records
 
 link = records.load_script("link-latest.py")
 
@@ -131,7 +131,7 @@ def trim(meta):
     records.write_atomic(meta, GENERATED.sub("", text).replace("Edit freely above Records.", "Edit freely.").rstrip("\n") + "\n")
 
 def refusal(wt):
-    top = records.git(wt, "rev-parse", "--show-toplevel") if os.path.isdir(wt) else ""
+    top = gitutil.git(wt, "rev-parse", "--show-toplevel") if os.path.isdir(wt) else ""
     if not top or os.path.realpath(top) != os.path.realpath(wt): return f"{wt} is not a git worktree"
     if not os.path.isdir(paths.clerk_dev(wt)): return f"{wt} has no .clerk-dev/ directory"
 

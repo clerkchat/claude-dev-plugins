@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-import ids, paths, records
+import gitutil, ids, paths, records
 import config
 
 items = records.load_script("items.py")
@@ -31,10 +31,10 @@ class Store(NamedTuple):
     wt: str
     dir: str
 
-def backlog_dir(wt): return os.path.join(records.repo_dir(wt), "backlog") if records.common_dir(wt) else ""
+def backlog_dir(wt): return os.path.join(records.repo_dir(wt), "backlog") if gitutil.common_dir(wt) else ""
 
 def branch_of(wt):
-    b = records.branch_name(wt)
+    b = gitutil.branch_name(wt)
     return "" if b == DETACHED else b
 
 def store_of(wt, name): return Store(name, os.path.abspath(wt), backlog_dir(wt))
@@ -45,7 +45,7 @@ def own_store(wt):
 
 def hub_store(wt, own):
     h = records.hub(wt)
-    if records.common_dir(h) == records.common_dir(wt): return own
+    if gitutil.common_dir(h) == gitutil.common_dir(wt): return own
     _, repos = records.workspace(wt)
     return store_of(h, records.this_repo(h, repos))
 
@@ -92,8 +92,8 @@ def write_item(path, it):
     records.write_atomic(path, records.render(it, it["body"], FIELDS))
 
 def branches(wt):
-    checked_out = {w.branch for w in records.worktrees(wt, check=True) if w.branch}
-    local = records.git(wt, "for-each-ref", "--format=%(refname:short)", "refs/heads/", check=True).splitlines()
+    checked_out = {w.branch for w in gitutil.worktrees(wt, check=True) if w.branch}
+    local = gitutil.git(wt, "for-each-ref", "--format=%(refname:short)", "refs/heads/", check=True).splitlines()
     return checked_out | set(local)
 
 class Reader:
@@ -130,7 +130,7 @@ def not_in(found, its):
     return [it for it in its if os.path.realpath(it["path"]) not in known]
 
 def my_names(reader, cfg):
-    me = config.by_common_dir(cfg, records.common_dir(reader.wt))
+    me = config.by_common_dir(cfg, gitutil.common_dir(reader.wt))
     return {reader.own.name} | ({me.name} if me else set())
 
 def is_open(it): return it.get("status") in OPEN
@@ -234,7 +234,7 @@ def create(store, meta, body):
 def matched_ref(store, key):
     if not key: return ""
     if not present(store, key, "HEAD"): sys.exit(f"{key} is not in {store.wt}'s HEAD; give --removes a literal key as it appears in the source, or file with --trigger only")
-    return records.git(store.wt, "rev-parse", "--short", "HEAD", check=True)
+    return gitutil.git(store.wt, "rev-parse", "--short", "HEAD", check=True)
 
 def add(wt, a):
     check_add(a)
@@ -244,7 +244,7 @@ def add(wt, a):
     store = target_store(wt, a, own, scope)
     meta = {"kind": a.kind, "title": title_of(a), "status": OPEN_STATUS if a.kind == IDEA else OWED, "scope": scope,
             "repos": ", ".join(r.strip() for r in (a.repos or "").split(",") if r.strip()), "area": records.slug(a.area) if a.area else "",
-            "repo": own.name, "branch": records.branch_name(wt), "date": datetime.date.today().isoformat(), "from": a.src or DEFAULT_FROM,
+            "repo": own.name, "branch": gitutil.branch_name(wt), "date": datetime.date.today().isoformat(), "from": a.src or DEFAULT_FROM,
             **{k: getattr(a, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]}, "matched": matched_ref(store, a.removes)}
     iid, _ = create(store, meta, body_text(a))
     return qualify(store, own, iid)
@@ -279,11 +279,11 @@ def days_old(it):
     except ValueError: return None
 
 def configured_main(store):
-    repo = config.by_common_dir(config.load(), records.common_dir(store.wt))
+    repo = config.by_common_dir(config.load(), gitutil.common_dir(store.wt))
     return repo.main if repo else ""
 
 def main_of(store):
-    main = configured_main(store) or records.remote_main(store.wt).removeprefix(REMOTE)
+    main = configured_main(store) or gitutil.remote_main(store.wt).removeprefix(REMOTE)
     if not main: sys.exit(f"no remote main in {store.wt} (no origin/HEAD, origin/main, or origin/master); run git remote set-head origin --auto there, or register the repository with its main branch in {config.path()}")
     return main
 
@@ -291,8 +291,8 @@ def remote_ref(main): return REMOTE + main
 
 def present(store, key, ref):
     args = ("grep", "-F", "-q", "-e", key, ref)
-    r = records.git_run(store.wt, *args)
-    if r.returncode > 1: sys.exit(records.git_failure(store.wt, args, r))
+    r = gitutil.git_run(store.wt, *args)
+    if r.returncode > 1: sys.exit(gitutil.git_failure(store.wt, args, r))
     return r.returncode == 0
 
 def removed(store, main, it): return not present(store, it["removes"], remote_ref(main))
@@ -311,7 +311,7 @@ def trigger_line(it):
     return f"{it['qualified']} {it.get('title', '')}: trigger: {it.get('trigger') or 'none'}{aged}{unchecked}"
 
 def fetch_line(store):
-    fetched = records.last_fetch(records.common_dir(store.wt))
+    fetched = records.last_fetch(gitutil.common_dir(store.wt))
     return f"last fetch: {fetched[0]} ({fetched[1]})" if fetched else "last fetch: none (no FETCH_HEAD)"
 
 def owed_cleanups(reader, store):

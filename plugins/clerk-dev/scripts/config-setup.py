@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, sys
-import config, paths, records
+import config, gitutil, paths, records
 
 DEPTH = 3
 WORKSPACE_SOURCE = "workspace.md"
@@ -17,7 +17,7 @@ def home_refusal(root): return f"search root {root} is or contains $HOME; name a
 
 def common_of(p):
     d = p if os.path.isdir(p) else os.path.dirname(p)
-    common = records.common_dir(d) if os.path.isdir(d) else ""
+    common = gitutil.common_dir(d) if os.path.isdir(d) else ""
     return os.path.realpath(common) if common else ""
 
 def walk(root, depth=DEPTH):
@@ -43,7 +43,7 @@ class Scan:
         return common
 
     def worktrees_of(self, common):
-        if common not in self.listed: self.listed[common] = records.worktrees(config.checkout_of(common))
+        if common not in self.listed: self.listed[common] = gitutil.worktrees(config.checkout_of(common))
         return self.listed[common]
 
     def walk(self, root):
@@ -76,7 +76,7 @@ class Scan:
         name = given[0] if given else from_git
         others = [n for n in unique(given + [from_git]) if n != name]
         if given and others: self.notes.append(f"name {name} for {checkout} is from {WORKSPACE_SOURCE}; also called {', '.join(others)}")
-        main = records.origin_head(checkout)
+        main = gitutil.origin_head(checkout)
         if not main: self.notes.append(f"no origin/HEAD in {checkout}: run git remote set-head origin --auto there or fill in its {config.MAIN} cell")
         return config.Repo(name, checkout, main)
 
@@ -106,7 +106,7 @@ def merged_roots(scan, existing, proposed, had):
     return existing.search_roots + new
 
 def moved_main(r):
-    head = records.origin_head(real(r.checkout)) if r.main else ""
+    head = gitutil.origin_head(real(r.checkout)) if r.main else ""
     return f"main moved: {r.name} has {config.MAIN} {r.main}, but origin/HEAD in {r.checkout} is {head}; update the cell" if head and head != r.main else ""
 
 def merged_repos(scan, existing, had):
@@ -145,7 +145,7 @@ def scan(wt, roots, paths, out):
 
 def checkout_problem(path):
     if not os.path.isdir(path): return "does not exist"
-    return "" if records.common_dir(path) else "is not a git checkout"
+    return "" if gitutil.common_dir(path) else "is not a git checkout"
 
 def write(f):
     if not os.path.exists(f): sys.exit(f"{f} does not exist")

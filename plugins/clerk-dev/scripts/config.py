@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, os, re
 from typing import NamedTuple
-import records
+import gitutil, markdown
 
 ENV = "CLERK_DEV_CONFIG"
 DEFAULT_PATH = os.path.join("~", ".claude", "clerk-dev", "local.md")
@@ -28,16 +28,16 @@ EMPTY = Config([], [], "", "")
 def path(): return os.path.expanduser(os.environ.get(ENV) or DEFAULT_PATH)
 
 def list_items(text):
-    return [records.LIST_RE.sub("", line).strip() for line in text.splitlines() if records.LIST_RE.match(line)]
+    return [markdown.LIST_RE.sub("", line).strip() for line in text.splitlines() if markdown.LIST_RE.match(line)]
 
 def labeled_line(text, label):
     m = re.search(rf"^{re.escape(label)}:[ \t]*(.*?)[ \t]*$", text, re.M)
     return m.group(1) if m else ""
 
 def repo_rows(text):
-    return [Repo(r[NAME], r[CHECKOUT], r.get(MAIN, "")) for r in records.table_rows(text) if r.get(NAME) and r.get(CHECKOUT)]
+    return [Repo(r[NAME], r[CHECKOUT], r.get(MAIN, "")) for r in markdown.table_rows(text) if r.get(NAME) and r.get(CHECKOUT)]
 
-def sections_of(text): return dict(records.headings(text, "##"))
+def sections_of(text): return dict(markdown.headings(text, "##"))
 
 def missing_sections(text):
     found = sections_of(text)
@@ -76,12 +76,12 @@ def shared_names(repos):
     for r in repos: checkouts.setdefault(r.name, []).append(r.checkout)
     return {name: paths for name, paths in checkouts.items() if len(paths) > 1}
 
-def is_bare(common): return records.git(common, "rev-parse", "--is-bare-repository") == "true"
+def is_bare(common): return gitutil.git(common, "rev-parse", "--is-bare-repository") == "true"
 
 def checkout_of(common): return common if is_bare(common) else os.path.dirname(common)
 
 def owns(repo, real_common):
-    common = records.common_dir(repo.checkout)
+    common = gitutil.common_dir(repo.checkout)
     return bool(common) and os.path.realpath(common) == real_common
 
 def by_common_dir(cfg, common):

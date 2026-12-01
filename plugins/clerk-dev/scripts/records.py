@@ -51,27 +51,17 @@ Record frontmatter:
   supersedes: DEC-3
   ---
 """
-import argparse, datetime, importlib.util, json, os, re, subprocess, sys, tempfile, time
+import argparse, datetime, importlib.util, json, os, re, sys, tempfile, time
 from typing import NamedTuple
 import ids, paths
+from gitutil import common_dir, git
+from markdown import LIST_RE, headings, table_rows
 
 TYPES = ids.RECORD_TYPES
 STATUSES = ("active", "superseded", "discarded")
 FIELDS = ("id", "type", "title", "date", "repo", "area", "status", "from", "supersedes", "superseded_by", "note")
 CITING = ("from", "supersedes", "superseded_by")
 NO_RECORDS = "none"
-
-def git_run(wt, *args):
-    return subprocess.run(["git", "-C", wt, *args], capture_output=True, text=True)
-
-def git_failure(wt, args, r):
-    return f"git {' '.join(args)} failed in {wt}: {'; '.join(r.stderr.strip().splitlines())}"
-
-def git(wt, *args, check=False):
-    r = git_run(wt, *args)
-    if check and r.returncode != 0: sys.exit(git_failure(wt, args, r))
-    return r.stdout.strip() if r.returncode == 0 else ""
-
 
 def workspace(wt):
     """(hub worktree or None, {repo: worktree}) from the workspace manifest."""
@@ -94,19 +84,6 @@ def plural(x, word, say=str, form=None):
     n = count_of(x)
     return f"{say(n)} {word if n == 1 else form or word + 's'}"
 
-def table_cells(line): return [c.strip() for c in line.strip().strip("|").split("|")]
-
-def table_separator(cells): return all(set(c) <= set("-: ") for c in cells)
-
-def table_rows(text):
-    rows, head = [], None
-    for line in text.splitlines():
-        if not line.lstrip().startswith("|"): head = None; continue
-        cells = table_cells(line)
-        if head is None: head = cells
-        elif not table_separator(cells): rows.append(dict(zip(head, cells)))
-    return rows
-
 def this_repo(wt, repos):
     real = os.path.realpath(wt)
     for name, path in repos.items():
@@ -115,13 +92,6 @@ def this_repo(wt, repos):
     if url: return re.sub(r"\.git$", "", url.rstrip("/").split("/")[-1].split(":")[-1])
     common = common_dir(wt)
     return os.path.basename(os.path.dirname(common) if common else real)
-
-def branch_name(wt): return git(wt, "rev-parse", "--abbrev-ref", "HEAD")
-
-def origin_head(wt): return git(wt, "rev-parse", "--abbrev-ref", "origin/HEAD").removeprefix("origin/")
-
-def remote_main(wt):
-    return git(wt, "rev-parse", "--abbrev-ref", "origin/HEAD") or next((r for r in ("origin/main", "origin/master") if git(wt, "rev-parse", "--verify", "-q", r)), "")
 
 def age(seconds):
     if seconds < 3600: return f"{int(seconds // 60)} minutes ago"
@@ -310,8 +280,6 @@ def slug(s): return re.sub(r"[^a-z0-9]+", "-", s.lower())[:50].strip("-") or "un
 GIST_SECTION = {"decision": "Decision", "guidance": "Rule", "brief": "Goal", "design": "Shape", "brainstorm": "Leaning"}
 TYPE_ORDER = ("guidance", "design", "pieces", "plan", "brief", "decision", "brainstorm")
 
-LIST_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
-
 def first_sentences(para, at_least=40):
     """Sentences from the start until at least `at_least` characters. Periods
     inside code spans and in e.g., i.e., etc., and vs. do not end a sentence."""
@@ -469,28 +437,11 @@ def rule_lines(heading, body, rule):
     return [f"### {heading}", "", body_section(body, "Rule") or rule, ""] + labeled("Why", body_section(body, "Why")) + labeled("Applies to", body_section(body, "Applies to"))
 
 
-def common_dir(wt): return git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
-
-class Worktree(NamedTuple):
-    path: str
-    branch: str
-
-def worktrees(wt, check=False):
-    out = []
-    for block in git(wt, "worktree", "list", "--porcelain", check=check).split("\n\n"):
-        fields = dict(line.partition(" ")[::2] for line in block.splitlines())
-        if fields.get("worktree"): out.append(Worktree(os.path.realpath(fields["worktree"]), fields.get("branch", "").removeprefix("refs/heads/")))
-    return out
-
 def repo_dir(wt): return os.path.join(common_dir(wt), "clerk-dev")
 
 def repo_context_path(wt): return os.path.join(repo_dir(wt), "repo-context.md")
 
 def setup_path(wt): return os.path.join(repo_dir(wt), "setup")
-
-def headings(text, marker):
-    parts = re.split(rf"^{marker} (.+?)[ \t]*$", text, flags=re.M)
-    return list(zip(parts[1::2], (b.strip() for b in parts[2::2])))
 
 def branch_notes(wt):
     p = paths.notes(wt)

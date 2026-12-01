@@ -19,7 +19,8 @@ Never fetches, writes nothing, and always exits 0: a missing piece is
 printed as missing rather than failing the call.
 """
 import argparse, os, re, subprocess
-from records import branch_name, git, load_script, plural
+from records import load_script, plural
+from gitutil import branch_name, common_dir, git, remote_main
 from ledgers import workspace_rows
 import paths
 import run_files as rf
@@ -63,7 +64,7 @@ def block(path, log_n):
     branch = branch_name(wt)
     head = git(wt, "rev-parse", "HEAD")
     rec = load_script("records.py")
-    common = rec.common_dir(wt)
+    common = common_dir(wt)
     out += [f"## {rec.this_repo(wt, rows)} ({branch})", "",
             f"- Worktree: `{wt}`", f"- HEAD: `{head[:9]}`", f"- Common dir: `{common}`"]
 
@@ -73,7 +74,7 @@ def block(path, log_n):
     context = rec.repo_context_path(wt)
     out.append(f"- Repo context: `{context}`" if os.path.exists(context) else "- Repo context: none")
 
-    main = rec.remote_main(wt)
+    main = remote_main(wt)
     out.append(f"- Remote main: `{main}`" if main else "- Remote main: missing (no origin/HEAD, origin/main, or origin/master)")
     fetched = rec.last_fetch(common)
     out.append(f"- Last fetch: {fetched[0]} ({fetched[1]})" if fetched else "- Last fetch: never (no FETCH_HEAD)")

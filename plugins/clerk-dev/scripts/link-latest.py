@@ -4,7 +4,7 @@ runs directory, and the top-level review.md (review-feature.md) at the run's
 report.md once it exists; a review link left on an earlier run is removed until then.
 """
 import os, sys
-from records import git
+from gitutil import git
 import paths
 
 def in_real_dir(p): return os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))

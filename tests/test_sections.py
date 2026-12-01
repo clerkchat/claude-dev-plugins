@@ -6,7 +6,7 @@ from helpers import SCRIPTS, FeatureRepoCase, TempCase, git, init_repo, write_re
 
 sys.path.insert(0, SCRIPTS)
 import build
-import records
+import gitutil, markdown, records
 
 TEXT = "## Open items\n- [ ] one\n```\n# not a heading\n```\n- [x] two\n\n## Next\ntext\n"
 
@@ -171,20 +171,20 @@ TABLE = "| Repo | Worktree | Main |\n| --- | --- | --- |\n| api | /w/api | origi
 
 class TableRowsTests(unittest.TestCase):
     def test_rows_are_keyed_by_the_header_cells(self):
-        self.assertEqual(records.table_rows(TABLE)[0], {"Repo": "api", "Worktree": "/w/api", "Main": "origin/main"})
+        self.assertEqual(markdown.table_rows(TABLE)[0], {"Repo": "api", "Worktree": "/w/api", "Main": "origin/main"})
 
     def test_an_empty_cell_is_an_empty_string(self):
-        self.assertEqual(records.table_rows(TABLE)[1]["Main"], "")
+        self.assertEqual(markdown.table_rows(TABLE)[1]["Main"], "")
 
     def test_the_separator_is_not_a_row(self):
-        self.assertEqual(len(records.table_rows(TABLE)), 2)
+        self.assertEqual(len(markdown.table_rows(TABLE)), 2)
 
     def test_text_between_tables_starts_a_new_header(self):
-        rows = records.table_rows(TABLE + "\nmore\n\n| Name | Size |\n| - | - |\n| a | 1 |\n")
+        rows = markdown.table_rows(TABLE + "\nmore\n\n| Name | Size |\n| - | - |\n| a | 1 |\n")
         self.assertEqual(rows[2], {"Name": "a", "Size": "1"})
 
     def test_text_without_a_table_has_no_rows(self):
-        self.assertEqual(records.table_rows("Hub: api\n"), [])
+        self.assertEqual(markdown.table_rows("Hub: api\n"), [])
 
 
 class RenderTests(unittest.TestCase):
@@ -207,14 +207,14 @@ class WriteAtomicTests(TempCase):
 
 class RepoHelpersTests(FeatureRepoCase):
     def test_remote_main_is_origin_head(self):
-        self.assertEqual(records.remote_main(self.repo.path), "origin/main")
+        self.assertEqual(gitutil.remote_main(self.repo.path), "origin/main")
 
     def test_remote_main_falls_back_to_origin_main_without_origin_head(self):
         self.repo.git("remote", "set-head", "origin", "-d")
-        self.assertEqual(records.remote_main(self.repo.path), "origin/main")
+        self.assertEqual(gitutil.remote_main(self.repo.path), "origin/main")
 
     def test_last_fetch_reads_fetch_head(self):
-        stamp, ago = records.last_fetch(records.common_dir(self.repo.path))
+        stamp, ago = records.last_fetch(gitutil.common_dir(self.repo.path))
         self.assertRegex(stamp, r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
         self.assertEqual(ago, "0 minutes ago")
 
@@ -231,10 +231,10 @@ class NoOriginRepoTests(TempCase):
         self.repo = init_repo(self.path("checkout"), with_origin=False)
 
     def test_remote_main_is_empty(self):
-        self.assertEqual(records.remote_main(self.repo.path), "")
+        self.assertEqual(gitutil.remote_main(self.repo.path), "")
 
     def test_last_fetch_is_none(self):
-        self.assertIsNone(records.last_fetch(records.common_dir(self.repo.path)))
+        self.assertIsNone(records.last_fetch(gitutil.common_dir(self.repo.path)))
 
     def test_this_repo_is_the_main_checkouts_directory_from_a_worktree(self):
         wt = self.path("feat")
