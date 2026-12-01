@@ -428,19 +428,19 @@ inventory stays out of it unless they ask.
 The `deliberate`, `feature`, and `design-check` skills hold the dialog in the
 session, so the session's model weighs what the user decides, and a skill
 cannot switch it: a skill's `model:` frontmatter applies only when the user
-types its slash command, and its `effort:` may be limited the same way, so the
-suggestions name the effort too. Suggest a model, once per conversation for each case,
+types its slash command. Their `effort: high` frontmatter applies however they
+start, so the suggestions name only the model. Suggest a model, once per conversation for each case,
 before the skill's first question, as a blockquote of its own so it stands
 apart from the prose around it:
 
 - On Sonnet or Haiku, when any of the three starts:
 
-  > **Model:** this weighs a design choice; Opus or Fable at high effort will serve it better (`/model`).
+  > **Model:** this weighs a design choice; Opus or Fable will serve it better (`/model`).
 
 - On Opus, only when `feature` starts a brainstorm or a design, since that
   thinking happens in the conversation itself and no subagent can prepare it:
 
-  > **Model:** this design work steers what gets built; Fable at high effort will serve it better for this stretch (`/model`), then back to Opus.
+  > **Model:** this design work steers what gets built; Fable will serve it better for this stretch (`/model`), then back to Opus.
 
 - On Fable, when `feature` moves on from a brainstorm or a design, or when
   `building` or `review` starts:
