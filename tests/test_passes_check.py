@@ -39,8 +39,9 @@ def ended(start="1a2b3c4", end="5d6e7f8"):
 
 
 class RangeRunTests(TempCase):
-    def target(self, wt, label, text):
+    def target(self, wt, label, text, finished=True):
         write_file(os.path.join(paths.run(wt, label), "target.txt"), text)
+        if finished: write_file(os.path.join(paths.run(wt, label), "merged.md"), "")
 
     def test_none_without_runs(self):
         self.assertIsNone(passes.range_run(self.path("wt"), ended()))
@@ -63,6 +64,13 @@ class RangeRunTests(TempCase):
         os.utime(old, (1, 1))
         self.target(wt, "a-newer", "1a2b3c4..5d6e7f8\n")
         self.assertEqual(passes.range_run(wt, ended()), "a-newer")
+
+    def test_skips_a_run_that_stopped_before_merging(self):
+        wt = self.path("wt")
+        self.target(wt, "b-finished", "1a2b3c4..5d6e7f8\n")
+        os.utime(os.path.join(paths.run(wt, "b-finished"), "target.txt"), (1, 1))
+        self.target(wt, "a-crashed", "1a2b3c4..5d6e7f8\n", finished=False)
+        self.assertEqual(passes.range_run(wt, ended()), "b-finished")
 
 
 if __name__ == "__main__":
