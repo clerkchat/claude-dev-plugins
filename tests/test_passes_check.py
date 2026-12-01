@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempCase, write_file
+from helpers import TempCase, init_repo, run_script, write_file
 import paths
 import records
 
@@ -71,6 +71,50 @@ class RangeRunTests(TempCase):
         os.utime(os.path.join(paths.run(wt, "b-finished"), "target.txt"), (1, 1))
         self.target(wt, "a-crashed", "1a2b3c4..5d6e7f8\n", finished=False)
         self.assertEqual(passes.range_run(wt, ended()), "b-finished")
+
+
+PASS_LOG = """# Passes
+
+- [ ] PASS-3. edge-cases
+  - Mode: claude
+  - Lenses: edge-cases
+  - Status: {status}
+  - Start: 1a2b3c4
+  - End: {end}
+  - Started: 2026-11-30
+"""
+
+
+class RunCommandTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.wt = self.path("wt")
+        init_repo(self.wt, with_origin=False)
+
+    def log(self, status="ended", end="5d6e7f8"):
+        write_file(paths.passes(self.wt), PASS_LOG.format(status=status, end=end))
+
+    def run_command(self):
+        return run_script("passes", "run", self.wt, "PASS-3")
+
+    def test_prints_the_label_of_the_run_that_reviewed_the_range(self):
+        self.log()
+        run = paths.run(self.wt, "pass-p3-1016")
+        write_file(os.path.join(run, "target.txt"), "1a2b3c4..5d6e7f8\n")
+        write_file(os.path.join(run, "merged.md"), "")
+        self.assertEqual(self.run_command(), (0, "pass-p3-1016"))
+
+    def test_fails_when_no_run_reviewed_the_range(self):
+        self.log()
+        code, out = self.run_command()
+        self.assertNotEqual(code, 0)
+        self.assertIn("no run reviews 1a2b3c4..5d6e7f8", out)
+
+    def test_fails_for_a_pass_that_has_not_ended(self):
+        self.log(status="open", end="")
+        code, out = self.run_command()
+        self.assertNotEqual(code, 0)
+        self.assertIn("end it first", out)
 
 
 if __name__ == "__main__":
