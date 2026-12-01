@@ -157,14 +157,16 @@ first, then prepare only the borderline ones:
    `model: fable` and effort `high` (falling back to Opus at the same effort as
    Model fallback in the `review` skill describes). Give each the item by path,
    or, for a choice raised in this conversation, its context written out in the
-   prompt; the guidance file; and steps 1, 2, 4, and 5 above as its task, and have it write its prep notes to
+   prompt: the choice, the user's stated constraints, the answers they already
+   gave, and the options they ruled out; the guidance file; and steps 1, 2, 4, and 5 above as its task, and have it write its prep notes to
    `<scratchpad>/deliberate/<item>.md`: the situation, the frame, the worked
    example, the facts with their sources, the options in smallest form with
    the worked example played through each, and the decisive questions it could not answer.
    It has just read the code, so the situation and the worked example are
    its to write. It does not recommend, and edits no code or records.
 3. Walk the borderline items in the calling skill's order. For each, read only its prep
-   notes and ask the decisive questions it left open. Then pick the profile
+   notes, answer each decisive question it left open from this conversation
+   when the user already settled it, and ask the rest. Then pick the profile
    (step 3), verify any fact an answer changed (step 5), rank (step 6), show
    the decision summary, and take the decision through step 7. Drop the item's
    detail before the next.
