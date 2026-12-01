@@ -246,7 +246,8 @@ Pass `model` and `effort` on each builder call:
 | Mechanical edits: moves and renames with their import updates, regenerated files, applying one pattern across files | sonnet | low |
 
 Fable is for the few handoffs in the first row, not a default: it costs about
-twice as much as Opus per token, from the same usage pool. Most features have a handful of such handoffs, near
+more than Opus per token (the plan-sizing weights in the `review` skill
+say how much), from the same usage pool. Most features have a handful of such handoffs, near
 the start.
 
 Raise a handoff a row when its first attempt comes back with deviations or
