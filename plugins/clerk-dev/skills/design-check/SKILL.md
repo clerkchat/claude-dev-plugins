@@ -2,6 +2,7 @@
 name: design-check
 description: Check a feature's design, plan, pieces, or brief record against the review lenses before the code exists, or survey existing code for the refactors worth doing first and the traps already in it before a change is defined, and work through what comes back. Use when the user says "check the design", "design-check BRIEF-10", "run the lenses on the brief", "run the lenses on the spec", "what should we settle before building this", "poke holes in this", "review the plan", "go through the design questions", "survey <paths | record>", "survey this module", "what should we refactor first in <paths>", "survey the code for BRIEF-85", or "walk the survey". Not for reviewing a change; that is /clerk-dev:review.
 argument-hint: "[<record id>[,<record id>...] | survey <paths | record id> [--cap <n>]] [--lenses a,b | +a | -a] [walk]"
+effort: high
 allowed-tools:
   - Bash(python3 *)
   - Bash(git diff *)
@@ -20,6 +21,9 @@ allowed-tools:
 # Design check
 
 When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+
+Suggest a model as "The session's model" in `skills/review/tracking.md`
+describes, before the first question.
 
 If this conversation was compacted, re-read this file before going on: a
 compacted skill may be cut short, and the steps it drops are the ones that

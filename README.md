@@ -360,8 +360,8 @@ shared by its worktrees, yours to edit.
 - **A review splits among many small agents**, each on the cheapest model that
   does its job well: Haiku for sizing up the change and matching findings;
   Sonnet for checklist-style reviews and minor findings; Opus for security,
-  concurrency, rollout, and double-checking major findings; Fable, when your
-  account has it, for the calls that matter most, such as confirming a blocker.
+  concurrency, and rollout; Fable, when your account has it, for the calls
+  that matter most, such as double-checking major and blocker findings.
   Each reviewer reads only the part of the change it needs, and a re-review
   reads only what changed.
 - **Progress lives in files**, never only in the conversation. Say "checkpoint"

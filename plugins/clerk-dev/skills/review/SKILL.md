@@ -64,8 +64,8 @@ diff unless the whole diff is small; scope and partition work from metadata;
 agents read only the patch for their scope; and each job goes to the lightest
 model that does it well (haiku for scope, triage, and matching; sonnet for
 partitioning, the checklist lenses, and judging links; opus for the reasoning
-lenses and verification; fable only for the few single calls that carry the most
-weight, as Model fallback describes). The plan is shown for information, with
+lenses; fable for verifying major and blocker findings and the few other calls
+where a small input steers a lot, as Model fallback describes). The plan is shown for information, with
 its time estimate, and the run starts.
 
 If this conversation was compacted, re-read this file before going on: a
@@ -316,15 +316,16 @@ Waves take minutes, so say something while one runs:
 ## Model fallback
 
 Fable is used for these jobs only: the cross-repository check, verifying
-findings of severity `blocker` (and `major` ones on a final pass, and every
-verifier in `--deep` mode), the `security` and `tenancy` lenses of a security
+findings of severity `blocker` or `major` (and every verifier in `--deep`
+mode), the `security` and `tenancy` lenses of a security
 pass's pass review (`--pass`), and a second attempt at a fix that a recheck
 found only partly resolved (in the `review-fix` skill). Outside the review,
 the feature, design-check, and building skills use Fable for briefs, the
 overview, roll-ups, settle-first lenses in design checks, foundation handoffs,
-and stopped handoffs' questions, all with this same fallback. Each is assigned by passing `model: fable` on the
-invocation. Not every account has access to Fable, and access may come with its
-own usage limits, neither of which can be checked ahead of time, so:
+stopped handoffs' questions, and the `deliberate` skill's prep of every
+real choice, all with this same fallback. Each is assigned by passing `model: fable` on the
+invocation. Not every account has access to Fable, and its rate limits can be reached
+while Opus still has room, neither of which can be checked ahead of time, so:
 
 - When an agent assigned to fable fails because the model is unavailable (the
   error says the model is not found, not available, or not permitted for the
@@ -894,11 +895,11 @@ other instances read it beside the production code it tests.
 Then size the plan. For each agent instance: input tokens are roughly the patch
 it reads plus 15,000 for context, protocol, and code it opens, times 1.5 for
 re-reads; output is small. To compare the weight of plans, multiply tokens by a
-relative weight per model: haiku 1, sonnet 2, opus 4, fable 10. These are
+relative weight per model: haiku 1, sonnet 2, opus 4, fable 8. These are
 weights for comparing one plan with another, not prices; never present them as
 money. Sum, and add the verifier pass, which is often the larger part: past
 runs verified about one finding per 1,000 diff tokens, roughly a third of them
-majors and blockers (opus or fable, about 20,000 tokens each) and the rest
+majors and blockers (fable, about 20,000 tokens each) and the rest
 minors (sonnet). When an earlier run of this branch has an "Actual usage"
 section in its `plan.md`, size from its tokens per reviewer and per verifier
 instead. Estimate wall-clock time at about four minutes per wave of twelve
@@ -1132,8 +1133,7 @@ minors, they never hold the merge, and below 75 they are mostly rejected or
 adjusted anyway. Below their bar they are counted, not reported. Do not skip any selected finding to save cost; a
 verifier call is cheap next to a missed major. Run one verifier subagent per
 selected finding in parallel, effort `high`: model `fable` for findings of
-severity `blocker`, for `major` findings on a final pass (the merge gate), and
-for every finding in deep mode; `opus` for other `major` findings; `sonnet` with effort `medium` for `minor` findings, including every
+severity `blocker` or `major`, and for every finding in deep mode; `sonnet` with effort `medium` for `minor` findings, including every
 tech-debt finding (those with a `debt` label), whose questions are judgments a
 careful reader settles from the code in view: whether the defect is there,
 whether a proposal keeps the behavior and is worth doing (see Model fallback). The verifier reads the finding, the relevant slice patch, and

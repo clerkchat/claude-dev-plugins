@@ -1,6 +1,7 @@
 ---
 name: deliberate
 description: Weigh the options for one choice with the user and recommend one - what is decided, the questions that would reorder the options, the priority profile, each option in its smallest form, the facts checked, a ranking and what would flip it. Use when the user says "deliberate on", "weigh the options", "help me decide", "what should we do about", or "refine BL-4" / "refine Q-3"; and whenever a skill or the session has a recommendation the user may accept as is (a Discuss or Refine item, a design question, a stopped handoff, a pass or follow-up item, a fix, suggested marks for unmarked findings). It sizes the work itself, so a trivial item costs a sentence of situation and one line. Not for an item marked Fix as recommended; that is decided.
+effort: high
 allowed-tools:
   - Bash(python3 *)
   - Bash(git log *)
@@ -17,15 +18,19 @@ allowed-tools:
 
 When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
 
+Suggest a model as "The session's model" in `skills/review/tracking.md`
+describes, before the first question.
+
 If this conversation was compacted, re-read this file before going on: a
 compacted skill may be cut short, and the steps it drops are the ones that
 keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 `checkpoint` skill writes down what is pending first.
 
 One way to weigh a choice before the user makes it, so a finding, a design
-question, and a stopped handoff are judged alike. The session runs it, not an
-agent: the choice is the user's, and its context is in this conversation. It
-ends when the user decides. Recording the answer stays with the skill that ran
+question, and a stopped handoff are judged alike. The session runs it and
+holds the dialog, since the choice is the user's; a Fable subagent only
+prepares the facts for a real choice, since a few pages of them steer the
+work that follows. It ends when the user decides. Recording the answer stays with the skill that ran
 it.
 
 `records.py` below is `${CLAUDE_PLUGIN_ROOT}/scripts/records.py`.
@@ -58,7 +63,8 @@ Fix as recommended never runs it: the user has already chosen.
      choice, then one line with the recommendation and the facts you
      checked, and go to step 7;
    - several items at once: sort them as "Several items waiting" describes;
-   - a single real choice: steps 1 to 7.
+   - a single real choice: prepare it as a borderline item (step 2 of
+     "Several items waiting"), then walk it (step 3 there).
 1. **Situation and frame.** Write the situation as "Talking to the user" in
    `skills/review/tracking.md` describes. Then write the frame: in one
    sentence what is decided, and what a wrong choice costs: rework, a
@@ -148,15 +154,19 @@ first, then prepare only the borderline ones:
    a trivial item, and take them through step 7 with
    the user together. The rest are borderline.
 2. For the borderline items, launch one `general-purpose` subagent per item, all in one message, with
-   `model: opus`. Give each the item by path, the guidance file, and steps 1,
-   2, 4, and 5 above as its task, and have it write its prep notes to
+   `model: fable` and effort `high` (falling back to Opus at the same effort as
+   Model fallback in the `review` skill describes). Give each the item by path,
+   or, for a choice raised in this conversation, its context written out in the
+   prompt: the choice, the user's stated constraints, the answers they already
+   gave, and the options they ruled out; the guidance file; and steps 1, 2, 4, and 5 above as its task, and have it write its prep notes to
    `<scratchpad>/deliberate/<item>.md`: the situation, the frame, the worked
    example, the facts with their sources, the options in smallest form with
    the worked example played through each, and the decisive questions it could not answer.
    It has just read the code, so the situation and the worked example are
    its to write. It does not recommend, and edits no code or records.
 3. Walk the borderline items in the calling skill's order. For each, read only its prep
-   notes and ask the decisive questions it left open. Then pick the profile
+   notes, answer each decisive question it left open from this conversation
+   when the user already settled it, and ask the rest. Then pick the profile
    (step 3), verify any fact an answer changed (step 5), rank (step 6), show
    the decision summary, and take the decision through step 7. Drop the item's
    detail before the next.
