@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 
-from helpers import SCRIPTS, FeatureRepoCase, TempCase, init_repo, write_record
+from helpers import SCRIPTS, FeatureRepoCase, TempCase, init_repo, record_id, write_record
 
 sys.path.insert(0, SCRIPTS)
 import build
@@ -46,7 +46,7 @@ class HasSectionTests(unittest.TestCase):
 
 class GistTests(TempCase):
     def gist_of(self, body):
-        write_record(self.tmp, "R1", "decision", "One", body=body)
+        write_record(self.tmp, 1, "decision", "One", body=body)
         return records.gist(records.records(self.tmp)[0])
 
     def test_reads_the_decision_section(self):
@@ -61,8 +61,8 @@ class GistTests(TempCase):
 
 class SpecRequirementsTests(TempCase):
     def requirements_of(self, body):
-        write_record(self.tmp, "R1", "spec", "Spec", body=body)
-        return build.spec_requirements(self.tmp, "R1")[1]
+        brief = write_record(self.tmp, 1, "spec", "Spec", body=body)
+        return build.spec_requirements(self.tmp, brief)[1]
 
     def test_reads_the_numbered_items(self):
         self.assertEqual(self.requirements_of("## Requirements\n\n1. One.\n2. Two.\n"), {1: "One.", 2: "Two."})
@@ -188,13 +188,14 @@ class TableRowsTests(unittest.TestCase):
 
 
 class RenderTests(unittest.TestCase):
-    META = {"id": "DEC-1", "title": "T", "kind": "idea", "path": "/x"}
+    ID = record_id("decision", 1)
+    META = {"id": ID, "title": "T", "kind": "idea", "path": "/x"}
 
     def test_writes_the_record_fields_in_order_and_skips_the_rest(self):
-        self.assertEqual(records.render(self.META, "body"), "---\nid: DEC-1\ntitle: T\n---\nbody")
+        self.assertEqual(records.render(self.META, "body"), f"---\nid: {self.ID}\ntitle: T\n---\nbody")
 
     def test_writes_the_given_fields_in_their_order(self):
-        self.assertEqual(records.render(self.META, "body", ("kind", "id")), "---\nkind: idea\nid: DEC-1\n---\nbody")
+        self.assertEqual(records.render(self.META, "body", ("kind", "id")), f"---\nkind: idea\nid: {self.ID}\n---\nbody")
 
 
 class WriteAtomicTests(TempCase):

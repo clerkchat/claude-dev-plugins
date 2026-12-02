@@ -1,14 +1,15 @@
 import os
 import unittest
 
-from helpers import TempCase, add_followup, add_idea, write_feature_md, write_file, write_record
+from helpers import TempCase, add_followup, add_idea, part_id, write_feature_md, write_file, write_record
 import paths
 
-PLAN_BODY = (
-    "1. Step one, brief R5. Done: when it runs.\n"
-    "2. Step two, brief R5. Done: when it reads.\n"
-    "3. Step three. Done: when it shows.\n"
-)
+def plan_body(brief):
+    return (
+        f"1. Step one, brief {brief}. Done: when it runs.\n"
+        f"2. Step two, brief {brief}. Done: when it reads.\n"
+        "3. Step three. Done: when it shows.\n"
+    )
 BRIEF_BODY = "## Requirements\n\n1. One.\n2. Two.\n"
 PIECES_BODY = "1. **Export job**: create the export.\n2. **Status endpoint**: read it back.\n"
 
@@ -19,10 +20,10 @@ class MapCase(TempCase):
         self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
-        write_record(self.repo.path, "R5", "brief", "The brief", body=BRIEF_BODY)
+        self.brief = write_record(self.repo.path, 5, "brief", "The brief", body=BRIEF_BODY)
 
-    def plan(self, body=PLAN_BODY):
-        write_record(self.repo.path, "R4", "plan", "The plan", body=body)
+    def plan(self, body=None):
+        self.plan_record = write_record(self.repo.path, 4, "plan", "The plan", body=body or plan_body(self.brief))
 
     def milestone(self, *where, passes="prep"):
         mid = self.repo.build_ok("milestone", *where, "--passes", passes).split()[0]
@@ -43,8 +44,8 @@ class WhenThePlanHasStepsTests(MapCase):
     def setUp(self):
         super().setUp()
         self.plan()
-        self.milestone("--step", "R4.1")
-        self.milestone("--step", "R4.2", passes="prep,happy-path")
+        self.milestone("--step", part_id(self.plan_record, 1))
+        self.milestone("--step", part_id(self.plan_record, 2), passes="prep,happy-path")
 
     def test_the_header_names_the_feature_repository_and_branch(self):
         self.assertEqual(self.map()[0], "test · api (feat)")
@@ -53,11 +54,11 @@ class WhenThePlanHasStepsTests(MapCase):
         self.assertEqual(self.map()[1:], ["  [x] Step one", "  [>] Step two  <- the draft", "  [ ] Step three"])
 
     def test_an_open_handoff_on_the_current_steps_brief_says_what_is_happening(self):
-        self.repo.build_ok("add", "Wire the reader", "--brief", "R5", "--reqs", "1")
+        self.repo.build_ok("add", "Wire the reader", "--brief", self.brief, "--reqs", "1")
         self.assertIn("  [>] Step two  <- the draft: Wire the reader", self.map())
 
     def test_a_step_built_by_a_record_entry_is_done(self):
-        self.repo.build_ok("built", "R4.3", "--commit", self.repo.commit("feat: step three"))
+        self.repo.build_ok("built", part_id(self.plan_record, 3), "--commit", self.repo.commit("feat: step three"))
         self.assertIn("  [x] Step three", self.map())
 
     def test_the_default_status_shows_the_same_map_right_after_its_heading(self):
@@ -74,11 +75,11 @@ class WhenTheFeatureHasAnotherWorktreeTests(MapCase):
         write_file(paths.workspace(self.repo.path), table)
 
     def test_the_other_worktree_is_one_line_with_its_branch_and_step_progress(self):
-        self.plan(PLAN_BODY + "4. web: Step four on the web. Done: when it renders.\n")
+        self.plan(plan_body(self.brief) + "4. web: Step four on the web. Done: when it renders.\n")
         self.assertEqual(self.map()[-1], "  web (feat-web): 0 of 1 step done")
 
     def test_steps_for_the_other_repository_are_left_out_here(self):
-        self.plan(PLAN_BODY + "4. web: Step four on the web. Done: when it renders.\n")
+        self.plan(plan_body(self.brief) + "4. web: Step four on the web. Done: when it renders.\n")
         self.assertNotIn("Step four", "\n".join(self.map()[:-1]))
 
     def test_without_steps_of_its_own_the_other_worktree_shows_what_is_built(self):
@@ -122,8 +123,8 @@ class CountsLineTests(MapCase):
 class WhenThereIsNoPlanTests(MapCase):
     def setUp(self):
         super().setUp()
-        write_record(self.repo.path, "R6", "pieces", "The pieces", body=PIECES_BODY)
-        self.milestone("--brief", "R5", "--piece", "Export job")
+        write_record(self.repo.path, 6, "pieces", "The pieces", body=PIECES_BODY)
+        self.milestone("--brief", self.brief, "--piece", "Export job")
 
     def test_lists_the_pieces_marked_by_their_milestones(self):
         self.assertEqual(self.map()[1:], ["  [x] Export job", "  [ ] Status endpoint"])

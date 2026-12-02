@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempCase, init_repo, run_script, write_file
+from helpers import TempCase, init_repo, run_script, survey_id, write_file
 
 
 class SurveyFilesCase(TempCase):
@@ -12,7 +12,7 @@ class SurveyFilesCase(TempCase):
             self.write(rel, "x = 1\n")
         self.repo.git("add", "-A")
         self.repo.git("commit", "-qm", "files")
-        self.out = self.path("checks/SURVEY-1/files.txt")
+        self.out = self.path(f"checks/{survey_id(1)}/files.txt")
 
     def write(self, rel, text):
         write_file(os.path.join(self.repo.path, rel), text)

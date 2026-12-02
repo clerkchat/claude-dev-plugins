@@ -11,7 +11,7 @@ from helpers import (
     write_feature_md,
     write_file,
     write_log,
-    write_record,
+    write_legacy_record as write_record,
 )
 import build
 import items

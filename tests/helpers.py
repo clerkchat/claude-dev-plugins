@@ -1,3 +1,4 @@
+import collections
 import glob
 import os
 import json
@@ -15,6 +16,7 @@ SCRIPTS = os.path.join(PLUGIN, "scripts")
 sys.path.insert(0, SCRIPTS)
 import config
 import gh_api
+import old_ids as ids
 import paths
 import records
 import run_files
@@ -114,15 +116,84 @@ def write_file(path, text):
         f.write(text)
 
 
-def write_record(root, record_id, record_type, title, status="active", extra="", body=""):
-    records = paths.records_dir(root)
-    os.makedirs(records, exist_ok=True)
+def record_id(record_type, number):
+    return ids.record(number, ids.record_type(record_type))
+
+
+def build_id(number):
+    return ids.item(ids.BUILD, number)
+
+
+def milestone_id(number):
+    return ids.item(ids.MILESTONE, number)
+
+
+def pass_id(number):
+    return ids.item(ids.PASS, number)
+
+
+def deferred_id(number):
+    return ids.item(ids.DEFERRED, number)
+
+
+def backlog_id(number, repo=None):
+    return ids.qualified(repo, ids.item(ids.BACKLOG, number))
+
+
+def backlog_file(number):
+    return f"{number:03d}.md"
+
+
+def check_file(name):
+    return ids.check_file(name)
+
+
+def survey_id(number):
+    return ids.survey(number)
+
+
+def check_id(record, number):
+    return ids.check(record, number)
+
+
+def part_id(parent, number):
+    return ids.ref(parent, number)
+
+
+def printed_id(out):
+    return out.split()[0]
+
+
+def record_file(number, record_type, title):
+    return ids.record_file(number, ids.record_type(record_type), records.slug(title))
+
+
+def write_record(root, number, record_type, title, status="active", extra="", body=""):
+    record = record_id(record_type, number)
+    records_path = paths.records_dir(root)
+    os.makedirs(records_path, exist_ok=True)
+    text = (
+        f"---\nid: {record}\ntype: {record_type}\ntitle: {title}\n"
+        f"status: {status}\n{extra}---\n\n# {record}. {title}\n\n{body}\n"
+    )
+    with open(os.path.join(records_path, record_file(number, record_type, title)), "w") as f:
+        f.write(text)
+    return record
+
+
+def write_legacy_record(root, record_id, record_type, title, status="active", extra="", body=""):
+    records_path = paths.records_dir(root)
+    os.makedirs(records_path, exist_ok=True)
     text = (
         f"---\nid: {record_id}\ntype: {record_type}\ntitle: {title}\n"
         f"status: {status}\n{extra}---\n\n# {record_id}. {title}\n\n{body}\n"
     )
-    with open(os.path.join(records, record_id + ".md"), "w") as f:
+    with open(os.path.join(records_path, record_id + ".md"), "w") as f:
         f.write(text)
+
+
+def record_path(root, record):
+    return records.find(root, record)["path"]
 
 
 def write_feature_md(root):
@@ -266,6 +337,9 @@ class Repo:
     def build_ok(self, *args):
         return run_ok("build", args[0], self.path, *args[1:])
 
+    def logged(self, *args):
+        return printed_id(self.build_ok(*args))
+
     def status(self, *args):
         return run_script("status", self.path, *args, "--no-mark")
 
@@ -315,6 +389,11 @@ class TempCase(unittest.TestCase):
         self.configured = config.EMPTY
 
 
+FeatureRecords = collections.namedtuple(
+    "FeatureRecords", "decision old_decision new_decision plan brief_five brief_six brainstorm old_plan"
+)
+
+
 class FeatureRepoCase(TempCase):
     def setUp(self):
         super().setUp()
@@ -325,18 +404,23 @@ class FeatureRepoCase(TempCase):
         self.c2 = self.repo.commit("feat: plan step two")
         self.c3 = self.repo.commit("feat: spec six")
         self.c4 = self.repo.commit("feat: spec five piece")
-        self.write_records(self.repo.path)
+        self.feature = self.write_records(self.repo.path)
 
     def write_records(self, root):
         write_feature_md(root)
-        write_record(root, "R1", "decision", "Decision one", body="## Decision\n\nOne.")
-        write_record(root, "R2", "decision", "Old decision", "superseded", "superseded_by: R3\n", "## Decision\n\nOld.")
-        write_record(root, "R3", "decision", "New decision", "active", "supersedes: R2\n", "## Decision\n\nNew.")
-        write_record(root, "R4", "plan", "Active plan", body="1. Piece one, spec R5. Done: when five is built.\n2. Piece two, the second thing. Done: when it is.")
-        write_record(root, "R5", "spec", "Spec five", body="## Requirements\n\n1. Five one.\n2. Five two.")
-        write_record(root, "R6", "spec", "Spec six", body="## Requirements\n\n1. Six one.\n2. Six two.")
-        write_record(root, "R7", "brainstorm", "A brainstorm", body="Ideas.")
-        write_record(root, "R8", "plan", "Old plan", "superseded", "superseded_by: R4\n", "1. Old step. Done when old.")
+        decision = write_record(root, 1, "decision", "Decision one", body="## Decision\n\nOne.")
+        old_decision = record_id("decision", 2)
+        new_decision = record_id("decision", 3)
+        plan = record_id("plan", 4)
+        brief_five = record_id("spec", 5)
+        write_record(root, 2, "decision", "Old decision", "superseded", f"superseded_by: {new_decision}\n", "## Decision\n\nOld.")
+        write_record(root, 3, "decision", "New decision", "active", f"supersedes: {old_decision}\n", "## Decision\n\nNew.")
+        write_record(root, 4, "plan", "Active plan", body=f"1. Piece one, spec {brief_five}. Done: when five is built.\n2. Piece two, the second thing. Done: when it is.")
+        write_record(root, 5, "spec", "Spec five", body="## Requirements\n\n1. Five one.\n2. Five two.")
+        brief_six = write_record(root, 6, "spec", "Spec six", body="## Requirements\n\n1. Six one.\n2. Six two.")
+        brainstorm = write_record(root, 7, "brainstorm", "A brainstorm", body="Ideas.")
+        old_plan = write_record(root, 8, "plan", "Old plan", "superseded", f"superseded_by: {plan}\n", "1. Old step. Done when old.")
+        return FeatureRecords(decision, old_decision, new_decision, plan, brief_five, brief_six, brainstorm, old_plan)
 
 
 PLAN = """# Plan

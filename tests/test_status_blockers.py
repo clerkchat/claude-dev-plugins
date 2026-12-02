@@ -2,15 +2,15 @@ import datetime
 import os
 import unittest
 
-from helpers import SCRIPTS, RunCase, add_backlog_item, drop_backlog_title, init_repo, records, run_ok, run_script, write_feature_md, write_file, write_record
+from helpers import SCRIPTS, RunCase, add_backlog_item, backlog_id, check_file, check_id, drop_backlog_title, init_repo, records, run_ok, run_script, write_feature_md, write_file, write_record
 import config
 import paths
 
 link = records.load_script("link-latest.py")
 
-CHECK = """# Design check: R5 Spec five
+CHECK = """# Design check: {brief} Spec five
 
-Checked 2026-10-21: R5.
+Checked 2026-10-21: {brief}.
 
 - [ ] Q-1. Which store holds it?
   - Weight: settle-first
@@ -28,7 +28,7 @@ class BlockersCase(RunCase):
         self.repo.git("checkout", "-q", "-b", "feat")
         self.run_dir = paths.latest(self.repo.path)
         write_feature_md(self.repo.path)
-        write_record(self.repo.path, "R5", "spec", "Spec five", body="## Requirements\n\n1. One.\n\n## Baseline\n\nClean.")
+        self.brief = write_record(self.repo.path, 5, "spec", "Spec five", body="## Requirements\n\n1. One.\n\n## Baseline\n\nClean.")
 
     def blockers(self):
         code, out = self.repo.status("--focus", "blockers")
@@ -43,8 +43,9 @@ class BlockersCase(RunCase):
     def write_check(self):
         checks = paths.checks_dir(self.repo.path)
         os.makedirs(checks, exist_ok=True)
-        with open(os.path.join(checks, "R5-1.md"), "w") as f:
-            f.write(CHECK)
+        self.design_check = check_id(self.brief, 1)
+        with open(os.path.join(checks, check_file(self.design_check)), "w") as f:
+            f.write(CHECK.format(brief=self.brief))
 
     def write_run(self, sections, instructions=(), statuses=()):
         self.write_merged(*(FINDING.format(n=n) for n in sections))
@@ -62,11 +63,11 @@ class BlockersTests(BlockersCase):
         self.assertNotIn("**Next:**", out)
 
     def test_a_stopped_handoff_appears_with_its_question(self):
-        self.repo.build_ok("add", "Five piece", "--spec", "R5", "--reqs", "1")
-        self.repo.build_ok("stop", "BUILD-1", "--question", "Which store holds it?")
+        entry = self.repo.logged("add", "Five piece", "--spec", self.brief, "--reqs", "1")
+        self.repo.build_ok("stop", entry, "--question", "Which store holds it?")
         out = self.blockers()
         self.assertIn("**Handoffs stopped on a question:**", out)
-        self.assertIn("BUILD-1", out)
+        self.assertIn(entry, out)
         self.assertIn("Which store holds it?", out)
         self.assertNotIn("Nothing blocking.", out)
         self.assertIn("1. Answer the question of the stopped handoff", out)
@@ -75,8 +76,8 @@ class BlockersTests(BlockersCase):
         self.write_check()
         out = self.blockers()
         self.assertIn("**Settle-first design questions:**", out)
-        self.assertIn("- BRIEF-5-1 (design check of BRIEF-5): BRIEF-5-1.Q-1", out)
-        self.assertNotIn("BRIEF-5 (brief", out)
+        self.assertIn(f"- {self.design_check} (design check of {self.brief}): {self.design_check}.Q-1", out)
+        self.assertNotIn(f"{self.brief} (brief", out)
         self.assertNotIn("Q-2", out)
         self.assertIn("walk the design questions", out)
 
@@ -158,11 +159,11 @@ class BacklogStatusCase(BlockersCase):
 class FollowUpsOwedHereTests(BacklogStatusCase):
     def test_an_owed_follow_up_shows_its_id_title_and_origin(self):
         self.followup()
-        self.assertIn("- BL-1: Send exportId back (web abc1234)", self.full_status())
+        self.assertIn(f"- {backlog_id(1)}: Send exportId back (web abc1234)", self.full_status())
 
     def test_a_done_follow_up_is_counted_not_listed(self):
         self.followup()
-        self.backlog("set", "BL-1", "done", "--ref", "1a2b3c4")
+        self.backlog("set", backlog_id(1), "done", "--ref", "1a2b3c4")
         self.assertIn("**Follow-ups owed here:** none open (1 done).", self.full_status())
 
     def test_a_follow_up_for_new_work_is_not_owed_here(self):
@@ -175,8 +176,8 @@ class FollowUpsOwedHereTests(BacklogStatusCase):
 
     def test_a_follow_up_with_no_title_line_is_still_counted(self):
         self.followup()
-        drop_backlog_title(self.repo.path, "BL-1")
-        self.assertIn("**Follow-ups owed here:** 1 open.\n- BL-1 (follow-up (owed)):  (web abc1234)", self.full_status())
+        drop_backlog_title(self.repo.path, backlog_id(1))
+        self.assertIn(f"**Follow-ups owed here:** 1 open.\n- {backlog_id(1)} (follow-up (owed)):  (web abc1234)", self.full_status())
 
 
 class StatusSeenTests(BacklogStatusCase):
@@ -216,7 +217,7 @@ class WhenTheLastStatusSawTheFirstFollowUpTests(BacklogStatusCase):
         self.followup("Second")
 
     def test_the_later_one_is_tagged_new(self):
-        self.assertIn("- BL-2: Second (web abc1234) (new)", self.full_status())
+        self.assertIn(f"- {backlog_id(2)}: Second (web abc1234) (new)", self.full_status())
 
     def test_the_count_says_how_many_are_new(self):
         self.assertIn("**Follow-ups owed here:** 2 open, 1 new since the last status.", self.full_status())
@@ -241,7 +242,7 @@ class WhenTheLastStatusShowedNoFollowUpTests(BacklogStatusCase):
         self.followup()
 
     def test_the_first_follow_up_is_tagged_new(self):
-        self.assertIn("- BL-2: Send exportId back (web abc1234) (new)", self.full_status())
+        self.assertIn(f"- {backlog_id(2)}: Send exportId back (web abc1234) (new)", self.full_status())
 
 
 class WhenHeadIsDetachedTests(BacklogStatusCase):
@@ -414,7 +415,7 @@ class PreflightTests(BlockersCase):
 class ParkedIdeasTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        write_record(self.repo.path, "R6", "decision", "Delivery", extra="area: delivery\n", body="## Decision\n\nPoll.")
+        self.decision = write_record(self.repo.path, 6, "decision", "Delivery", extra="area: delivery\n", body="## Decision\n\nPoll.")
         self.idea("Phone digits", "--area", "delivery", "--when", "after launch")
         self.idea("Fuzzy names")
         self.idea("New work", "--scope", "new")
@@ -429,14 +430,14 @@ class ParkedIdeasTests(BacklogStatusCase):
 
     def test_the_area_view_lists_the_areas_ideas_with_their_when(self):
         out = self.view("--area", "delivery")
-        self.assertIn("**Parked ideas:** 1\n- BL-1: Phone digits When: after launch.", out)
+        self.assertIn(f"**Parked ideas:** 1\n- {backlog_id(1)}: Phone digits When: after launch.", out)
 
     def test_the_area_view_lists_an_idea_with_no_title_line_by_its_id(self):
-        drop_backlog_title(self.repo.path, "BL-1")
-        self.assertIn("**Parked ideas:** 1\n- BL-1 (idea (open)):  When: after launch.", self.view("--area", "delivery"))
+        drop_backlog_title(self.repo.path, backlog_id(1))
+        self.assertIn(f"**Parked ideas:** 1\n- {backlog_id(1)} (idea (open)):  When: after launch.", self.view("--area", "delivery"))
 
     def test_an_adopted_idea_is_no_longer_parked(self):
-        self.backlog("set", "BL-1", "adopted", "--ref", "DEC-6")
+        self.backlog("set", backlog_id(1), "adopted", "--ref", self.decision)
         self.assertIn("**Parked ideas:** 1 (feature-wide: 1)", self.view("--focus", "design"))
 
 
@@ -454,8 +455,8 @@ class BacklogBlockTests(BacklogStatusCase):
         for title in ("First", "Second", "Third", "Fourth"):
             self.idea(title)
         out = self.full_status()
-        self.assertIn(f"- oldest: BL-3: Third (idea, since {self.today})", out)
-        self.assertNotIn("- oldest: BL-4", out)
+        self.assertIn(f"- oldest: {backlog_id(3)}: Third (idea, since {self.today})", out)
+        self.assertNotIn(f"- oldest: {backlog_id(4)}", out)
 
 
 class WithAnOrphanTests(BacklogStatusCase):
@@ -466,10 +467,10 @@ class WithAnOrphanTests(BacklogStatusCase):
         self.repo.git("branch", "-q", "-D", "spike/gone")
 
     def test_names_it_with_its_gone_branch(self):
-        self.assertIn("- orphaned: BL-1: Will be orphaned (idea, from spike/gone, branch gone)", self.full_status())
+        self.assertIn(f"- orphaned: {backlog_id(1)}: Will be orphaned (idea, from spike/gone, branch gone)", self.full_status())
 
     def test_offers_to_rescope_or_drop_it(self):
-        self.assertIn("Rescope the orphaned item BL-1 to new work, or drop it with a reason.", self.full_status())
+        self.assertIn(f"Rescope the orphaned item {backlog_id(1)} to new work, or drop it with a reason.", self.full_status())
 
 
 class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
@@ -479,13 +480,13 @@ class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
         self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
 
     def test_names_it_as_gone_from_origin_main(self):
-        self.assertIn("- gone: BL-1: Remove the flag (cleanup, EXPORT_V2_FLAG is gone from origin/main)", self.full_status())
+        self.assertIn(f"- gone: {backlog_id(1)}: Remove the flag (cleanup, EXPORT_V2_FLAG is gone from origin/main)", self.full_status())
 
     def test_shows_the_last_fetch(self):
         self.assertRegex(self.full_status(), r"\n- last fetch: \d{4}-\d{2}-\d{2} ")
 
     def test_offers_to_mark_it_done(self):
-        self.assertIn("Mark the cleanup BL-1 done: its code is gone from origin/main.", self.full_status())
+        self.assertIn(f"Mark the cleanup {backlog_id(1)} done: its code is gone from origin/main.", self.full_status())
 
     def test_one_whose_code_is_still_on_origin_main_is_not_listed(self):
         self.repo.main_moves("EXPORT_V2_FLAG = true", rebase=False)
@@ -498,10 +499,10 @@ class WithAFollowUpForNewWorkTests(BacklogStatusCase):
         self.followup("Send exportId back", "--scope", "new")
 
     def test_lists_it_as_one_this_branch_could_take_up(self):
-        self.assertIn("- could take up here: BL-1: Send exportId back (follow-up, new work, web abc1234)", self.full_status())
+        self.assertIn(f"- could take up here: {backlog_id(1)}: Send exportId back (follow-up, new work, web abc1234)", self.full_status())
 
     def test_offers_to_rescope_it_here(self):
-        self.assertIn("Take up the follow-up BL-1 on this branch by rescoping it to feat, or leave it for later.", self.full_status())
+        self.assertIn(f"Take up the follow-up {backlog_id(1)} on this branch by rescoping it to feat, or leave it for later.", self.full_status())
 
 
 class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):

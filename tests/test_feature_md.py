@@ -2,7 +2,7 @@ import os
 import re
 import unittest
 
-from helpers import TempCase, feature_md_link, read_feature_md, records, run_ok, run_script, write_file, write_record
+from helpers import TempCase, feature_md_link, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, write_file, write_record
 import config
 import paths
 
@@ -28,8 +28,8 @@ class FeatureCase(TempCase):
     def text(self):
         return read_feature_md(self.root)
 
-    def link(self, record_file):
-        return feature_md_link(self.root, os.path.join(paths.records_dir(self.root), record_file))
+    def link(self, record):
+        return feature_md_link(self.root, record_path(self.root, record))
 
 
 class WhenTheFeatureStartsTests(FeatureCase):
@@ -99,23 +99,23 @@ class WhenTheRepositoryHasNoConfigRowTests(InAWorktreeOfARegisteredRepositoryCas
 class WithRecordsCase(FeatureCase):
     def setUp(self):
         super().setUp()
-        write_record(self.root, "DEC-1", "decision", "Poll", extra="area: delivery\n", body="## Decision\n\nPoll it.")
-        write_record(self.root, "STORM-2", "brainstorm", "Ideas", status="", body="## Leaning\n\nPoll.")
-        write_record(self.root, "DESIGN-3", "design", "Shape", body="## Shape\n\n```\n# not a heading\n```")
-        write_record(self.root, "DEC-4", "decision", "Push", body="## Decision\n\nPush it.")
-        write_record(self.root, "GUIDE-5", "guidance", "Small", extra="area: delivery\n", body="## Rule\n\nKeep it small.")
-        write_record(self.root, "DEC-6", "decision", "Old push", status="superseded", extra="superseded_by: DEC-4\n")
-        write_record(self.root, "DEC-7", "decision", "Dropped", status="discarded", extra="note: not needed\n")
+        self.poll = write_record(self.root, 1, "decision", "Poll", extra="area: delivery\n", body="## Decision\n\nPoll it.")
+        self.ideas = write_record(self.root, 2, "brainstorm", "Ideas", status="", body="## Leaning\n\nPoll.")
+        self.shape = write_record(self.root, 3, "design", "Shape", body="## Shape\n\n```\n# not a heading\n```")
+        self.push = write_record(self.root, 4, "decision", "Push", body="## Decision\n\nPush it.")
+        self.small = write_record(self.root, 5, "guidance", "Small", extra="area: delivery\n", body="## Rule\n\nKeep it small.")
+        self.old_push = write_record(self.root, 6, "decision", "Old push", status="superseded", extra=f"superseded_by: {self.push}\n")
+        self.dropped = write_record(self.root, 7, "decision", "Dropped", status="discarded", extra="note: not needed\n")
         self.records("index")
 
 
 class WhenPlanStepsSitUnderAHeadingTests(FeatureCase):
     def test_indexing_warns_that_they_are_not_read(self):
-        write_record(self.root, "PLAN-1", "plan", "Headed", body="## Steps\n\n1. Piece one. Done: when it is.")
-        self.assertIn("warning: plan PLAN-1 has numbered steps under a '## ' heading", self.records("index"))
+        plan = write_record(self.root, 1, "plan", "Headed", body="## Steps\n\n1. Piece one. Done: when it is.")
+        self.assertIn(f"warning: plan {plan} has numbered steps under a '## ' heading", self.records("index"))
 
     def test_indexing_stays_quiet_for_steps_under_the_title(self):
-        write_record(self.root, "PLAN-1", "plan", "Plain", body="1. Piece one. Done: when it is.")
+        write_record(self.root, 1, "plan", "Plain", body="1. Piece one. Done: when it is.")
         self.assertNotIn("warning", self.records("index"))
 
 
@@ -125,19 +125,21 @@ class WhenARecordFileIsBrokenTests(FeatureCase):
             f.write(text)
 
     def test_indexing_names_a_file_whose_header_is_missing(self):
-        write_record(self.root, "PLAN-1", "plan", "Plain", body="1. Piece one. Done: when it is.")
-        self.write_raw("BRIEF-2-bare.md", "# BRIEF-2. Bare\n\nbody only\n")
+        write_record(self.root, 1, "plan", "Plain", body="1. Piece one. Done: when it is.")
+        bare = record_file(2, "brief", "Bare")
+        self.write_raw(bare, f"# {record_id('brief', 2)}. Bare\n\nbody only\n")
         out = self.records("index")
-        self.assertIn("warning: BRIEF-2-bare.md has no record header with an id: the body replaced the header", out)
+        self.assertIn(f"warning: {bare} has no record header with an id: the body replaced the header", out)
 
     def test_indexing_names_two_files_sharing_an_id(self):
-        write_record(self.root, "PLAN-1", "plan", "First", body="1. A. Done: when it is.")
-        self.write_raw("PLAN-1-copy.md", "---\nid: PLAN-1\ntype: plan\ntitle: Copy\n---\n\n1. B. Done: when it is.\n")
-        self.assertIn("warning: PLAN-1 is used by both PLAN-1-copy.md and PLAN-1.md", self.records("index"))
+        plan = write_record(self.root, 1, "plan", "First", body="1. A. Done: when it is.")
+        copy = record_file(1, "plan", "Copy")
+        self.write_raw(copy, f"---\nid: {plan}\ntype: plan\ntitle: Copy\n---\n\n1. B. Done: when it is.\n")
+        self.assertIn(f"warning: {plan} is used by both {copy} and {record_file(1, 'plan', 'First')}", self.records("index"))
 
     def test_indexing_stays_quiet_for_whole_distinct_records(self):
-        write_record(self.root, "PLAN-1", "plan", "First", body="1. A. Done: when it is.")
-        write_record(self.root, "DESIGN-2", "design", "Second", body="## Shape\n\nX.")
+        write_record(self.root, 1, "plan", "First", body="1. A. Done: when it is.")
+        write_record(self.root, 2, "design", "Second", body="## Shape\n\nX.")
         self.assertNotIn("warning", self.records("index"))
 
 
@@ -145,14 +147,14 @@ class ConcatenationTests(WithRecordsCase):
     def test_contents_list_the_current_records_in_body_order(self):
         self.assertEqual(
             [line for line in section(self.text(), "Contents") if line.startswith("- ")],
-            ["- DESIGN-3: Shape", "- DEC-4: Push", "- STORM-2: Ideas", "- GUIDE-5: Small", "- DEC-1: Poll"],
+            [f"- {record}: {title}" for record, title in ((self.shape, "Shape"), (self.push, "Push"), (self.ideas, "Ideas"), (self.small, "Small"), (self.poll, "Poll"))],
         )
 
     def test_groups_by_area_feature_wide_first_and_ends_with_the_past(self):
         self.assertEqual(headings(self.text()), ["## Summary", "## Contents", "## Feature-wide", "## delivery", "## Superseded and discarded"])
 
     def test_orders_records_by_type_with_brainstorms_last_within_an_area(self):
-        self.assertEqual(headings(self.text(), 3), ["### DESIGN-3. Shape", "### DEC-4. Push", "### STORM-2. Ideas", "### GUIDE-5. Small", "### DEC-1. Poll"])
+        self.assertEqual(headings(self.text(), 3), [f"### {record}. {title}" for record, title in ((self.shape, "Shape"), (self.push, "Push"), (self.ideas, "Ideas"), (self.small, "Small"), (self.poll, "Poll"))])
 
     def test_demotes_a_records_sections_two_levels(self):
         self.assertEqual(headings(self.text(), 4), ["#### Shape", "#### Decision", "#### Leaning", "#### Rule", "#### Decision"])
@@ -166,11 +168,11 @@ class ConcatenationTests(WithRecordsCase):
     def test_lists_superseded_and_discarded_records_with_their_fate(self):
         self.assertEqual(
             section(self.text(), "Superseded and discarded"),
-            [f"- DEC-6: [Old push]({self.link('DEC-6.md')}), superseded by DEC-4", f"- DEC-7: [Dropped]({self.link('DEC-7.md')}), discarded: not needed"],
+            [f"- {self.old_push}: [Old push]({self.link(self.old_push)}), superseded by {self.push}", f"- {self.dropped}: [Dropped]({self.link(self.dropped)}), discarded: not needed"],
         )
 
     def test_leaves_superseded_and_discarded_records_out_of_the_body(self):
-        self.assertNotRegex(self.text(), r"^### DEC-[67]\.")
+        self.assertNotRegex(self.text(), rf"^### ({self.old_push}|{self.dropped})\.")
 
     def test_is_written_whole(self):
         write_file(paths.feature_md(self.root), "## Hand-written\n")
@@ -192,32 +194,29 @@ class WhenAnOverviewExistsTests(WithRecordsCase):
 class RegenerationTests(FeatureCase):
     def setUp(self):
         super().setUp()
-        self.records("new", "decision", "First", "--area", "delivery")
+        self.first = printed_id(self.records("new", "decision", "First", "--area", "delivery"))
         write_file(paths.feature_md(self.root), "stale\n")
-
-    def first_file(self):
-        return os.path.basename(self.records("path", "DEC-1"))
 
     def test_after_new(self):
-        self.records("new", "decision", "Second")
-        self.assertIn("- DEC-2: Second", section(self.text(), "Contents"))
+        second = printed_id(self.records("new", "decision", "Second"))
+        self.assertIn(f"- {second}: Second", section(self.text(), "Contents"))
 
     def test_after_new_superseding(self):
-        self.records("new", "decision", "Second", "--supersedes", "DEC-1")
-        self.assertIn(f"- DEC-1: [First]({self.link(self.first_file())}), superseded by DEC-2", self.text())
+        second = printed_id(self.records("new", "decision", "Second", "--supersedes", self.first))
+        self.assertIn(f"- {self.first}: [First]({self.link(self.first)}), superseded by {second}", self.text())
 
     def test_after_discard(self):
-        self.records("discard", "DEC-1", "--note", "not needed")
-        self.assertIn(f"- DEC-1: [First]({self.link(self.first_file())}), discarded: not needed", self.text())
+        self.records("discard", self.first, "--note", "not needed")
+        self.assertIn(f"- {self.first}: [First]({self.link(self.first)}), discarded: not needed", self.text())
 
     def test_after_reactivate(self):
-        self.records("discard", "DEC-1")
+        self.records("discard", self.first)
         write_file(paths.feature_md(self.root), "stale\n")
-        self.records("reactivate", "DEC-1")
-        self.assertEqual(section(self.text(), "Contents"), ["- DEC-1: First"])
+        self.records("reactivate", self.first)
+        self.assertEqual(section(self.text(), "Contents"), [f"- {self.first}: First"])
 
     def test_after_tag(self):
-        self.records("tag", "DEC-1")
+        self.records("tag", self.first)
         self.assertIn("## Feature-wide", headings(self.text()))
 
     def test_after_rename_area(self):

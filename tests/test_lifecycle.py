@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import RunCase, TempCase, records, run_files, run_ok, run_script, write_feature_md, write_file, write_record
+from helpers import RunCase, TempCase, check_file, check_id, pass_id, part_id, record_path, records, run_files, run_ok, run_script, write_feature_md, write_file, write_record
 import lifecycle
 import paths
 
@@ -10,21 +10,17 @@ pr_posted = records.load_script("pr-posted.py")
 
 BRIEF_BODY = "## Requirements\n\n1. One.\n2. Two.\n"
 FINDING = "- id: {n}\n  lens: tests\n  severity: minor\n  file: a.py\n  line: 1\n  title: Finding {n}\n"
-CHECK = """# Design check: R5 The brief
+CHECK = """# Design check: {brief} The brief
 
-Checked 2026-11-17: R5.
+Checked 2026-11-17: {brief}.
 
 - [ ] Q-1. Which store holds it?
   - Weight: settle-first
 - [ ] Q-2. What is the name?
   - Weight: minor
 """
-ONE_QUESTION_CHECK = "# Design check: R5 The brief\n\nChecked 2026-11-17: R5.\n\n- [ ] Q-1. Which store holds it?\n"
-SETTLED_CHECK = "# Design check: R5 The brief\n\nChecked 2026-11-17: R5.\n\n- [x] Q-1. Which store holds it?\n"
-
-
-def pass_entry(n, status, piece="R5", check=""):
-    return f"- [ ] PASS-{n}. tests on {piece}\n  - Piece: {piece}\n  - Status: {status}\n" + (f"  - Check: {check}\n" if check else "")
+ONE_QUESTION_CHECK = "# Design check: {brief} The brief\n\nChecked 2026-11-17: {brief}.\n\n- [ ] Q-1. Which store holds it?\n"
+SETTLED_CHECK = "# Design check: {brief} The brief\n\nChecked 2026-11-17: {brief}.\n\n- [x] Q-1. Which store holds it?\n"
 
 
 class NoFeatureTests(TempCase):
@@ -39,20 +35,24 @@ class LifecycleCase(RunCase):
         self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
-        write_record(self.repo.path, "R5", "brief", "The brief", body=BRIEF_BODY)
+        self.brief = write_record(self.repo.path, 5, "brief", "The brief", body=BRIEF_BODY)
 
     def strip(self):
         return lifecycle.strip(self.repo.path)
 
-    def handoff(self, reqs="1"):
-        self.repo.build_ok("add", "Wire it", "--brief", "R5", "--reqs", reqs)
+    def handoff(self, reqs="1", title="Wire it"):
+        return self.repo.logged("add", title, "--brief", self.brief, "--reqs", reqs)
 
     def landed(self, reqs="1"):
-        self.handoff(reqs)
-        self.repo.build_ok("done", "BUILD-1", "--commit", self.repo.commit("feat: wire it"))
+        entry = self.handoff(reqs)
+        self.repo.build_ok("done", entry, "--commit", self.repo.commit("feat: wire it"))
+        return entry
 
     def write_check(self, text=CHECK):
-        write_file(os.path.join(paths.checks_dir(self.repo.path), "R5-1.md"), text)
+        write_file(os.path.join(paths.checks_dir(self.repo.path), check_file(check_id(self.brief, 1))), text.format(brief=self.brief))
+
+    def pass_entry(self, n, status, check=""):
+        return f"- [ ] {pass_id(n)}. tests on {self.brief}\n  - Piece: {self.brief}\n  - Status: {status}\n" + (f"  - Check: {check}\n" if check else "")
 
     def write_passes(self, *entries):
         write_file(paths.passes(self.repo.path), "".join(entries))
@@ -73,7 +73,7 @@ class LifecycleCase(RunCase):
         link.link_latest(self.repo.path, self.run_dir)
 
     def milestone(self, *where):
-        self.repo.build_ok("milestone", *where, "--passes", "prep")
+        return self.repo.logged("milestone", *where, "--passes", "prep")
 
 
 class StageSignsTests(LifecycleCase):
@@ -81,7 +81,7 @@ class StageSignsTests(LifecycleCase):
         self.assertEqual(self.strip(), "test · design ✓")
 
     def test_a_feature_with_no_records_shows_only_its_name(self):
-        os.remove(os.path.join(paths.records_dir(self.repo.path), "R5.md"))
+        os.remove(record_path(self.repo.path, self.brief))
         self.assertEqual(self.strip(), "test")
 
     def test_build_appears_once_a_handoff_is_logged(self):
@@ -89,11 +89,11 @@ class StageSignsTests(LifecycleCase):
         self.assertEqual(self.strip(), "test · design ✓ · build 0/2")
 
     def test_passes_appear_once_a_pass_is_logged(self):
-        self.write_passes(pass_entry(1, "open"))
+        self.write_passes(self.pass_entry(1, "open"))
         self.assertEqual(self.strip(), "test · design ✓ · passes 0/1 checked")
 
     def test_an_abandoned_pass_is_no_sign(self):
-        self.write_passes(pass_entry(1, "abandoned"))
+        self.write_passes(self.pass_entry(1, "abandoned"))
         self.assertEqual(self.strip(), "test · design ✓")
 
     def test_review_appears_once_latest_names_a_merged_run(self):
@@ -140,7 +140,7 @@ class BuildTests(LifecycleCase):
 
     def test_a_handoff_still_open_keeps_build_from_done(self):
         self.landed("1,2")
-        self.repo.build_ok("add", "Wire it too", "--brief", "R5", "--reqs", "1")
+        self.handoff("1", "Wire it too")
         self.assertEqual(self.strip(), "test · design ✓ · build 2/2")
 
     def test_every_requirement_done_shows_build_done(self):
@@ -148,15 +148,14 @@ class BuildTests(LifecycleCase):
         self.assertEqual(self.strip(), "test · design ✓ · build ✓ 2/2")
 
     def test_a_stopped_handoff_rides_after_the_build_segment(self):
-        self.handoff()
-        self.repo.build_ok("stop", "BUILD-1", "--question", "Which store?")
+        entry = self.handoff()
+        self.repo.build_ok("stop", entry, "--question", "Which store?")
         self.assertEqual(self.strip(), "test · design ✓ · build 0/2 · 1 handoff stopped")
 
     def test_handoffs_stopped_are_counted_in_the_plural(self):
-        for title in ("Wire it", "Wire it too"):
-            self.repo.build_ok("add", title, "--brief", "R5", "--reqs", "1")
-        for build in ("BUILD-1", "BUILD-2"):
-            self.repo.build_ok("stop", build, "--question", "Which store?")
+        entries = [self.handoff("1", title) for title in ("Wire it", "Wire it too")]
+        for entry in entries:
+            self.repo.build_ok("stop", entry, "--question", "Which store?")
         self.assertEqual(self.strip(), "test · design ✓ · build 0/2 · 2 handoffs stopped")
 
     def test_an_unreadable_log_shows_a_question_mark_and_exits_zero(self):
@@ -166,27 +165,27 @@ class BuildTests(LifecycleCase):
 
 class MilestoneTests(LifecycleCase):
     def test_a_milestone_under_way_names_its_plan_step(self):
-        write_record(self.repo.path, "R4", "plan", "The plan", body="1. Step one, brief R5. Done: when it runs.\n2. Step two, brief R5. Done: when it reads.\n")
-        self.milestone("--step", "R4.2")
+        plan = write_record(self.repo.path, 4, "plan", "The plan", body=f"1. Step one, brief {self.brief}. Done: when it runs.\n2. Step two, brief {self.brief}. Done: when it reads.\n")
+        self.milestone("--step", part_id(plan, 2))
         self.assertEqual(self.strip(), "test · design ✓ · build (milestone 2)")
 
     def test_a_milestone_without_a_plan_is_named_by_its_piece(self):
-        self.milestone("--brief", "R5", "--piece", "Export job")
+        self.milestone("--brief", self.brief, "--piece", "Export job")
         self.assertEqual(self.strip(), "test · design ✓ · build (milestone Export job)")
 
     def test_a_milestone_whose_passes_are_through_is_not_named(self):
-        self.milestone("--brief", "R5", "--piece", "Export job")
-        self.repo.build_ok("skip", "MILE-1", "prep", "--why", "nothing to reshape")
+        milestone = self.milestone("--brief", self.brief, "--piece", "Export job")
+        self.repo.build_ok("skip", milestone, "prep", "--why", "nothing to reshape")
         self.assertEqual(self.strip(), "test · design ✓ · build ✓")
 
     def test_its_passes_are_left_out_of_the_passes_segment(self):
-        self.milestone("--brief", "R5", "--piece", "Export job")
-        self.write_passes(pass_entry(1, "open"))
+        self.milestone("--brief", self.brief, "--piece", "Export job")
+        self.write_passes(self.pass_entry(1, "open"))
         self.assertEqual(self.strip(), "test · design ✓ · build (milestone Export job)")
 
 
     def test_a_broken_pass_log_leaves_the_build_readable(self):
-        self.milestone("--brief", "R5", "--piece", "Export job")
+        self.milestone("--brief", self.brief, "--piece", "Export job")
         self.write_passes("- junk\n")
         self.assertEqual(self.strip(), "test · design ✓ · build (milestone Export job) · passes ?")
 
@@ -196,21 +195,21 @@ class TwoWorktreesTests(LifecycleCase):
         super().setUp()
         self.web = self.registered_repo("web", with_origin=False)
         self.web.git("checkout", "-q", "-b", "feat-web")
-        write_record(self.repo.path, "R6", "brief", "The web brief", extra="repo: web\n", body=BRIEF_BODY)
+        self.web_brief = write_record(self.repo.path, 6, "brief", "The web brief", extra="repo: web\n", body=BRIEF_BODY)
         table = f"| Repo | Worktree |\n| --- | --- |\n| work | {self.repo.path} |\n| web | {self.web.path} |\n"
         write_file(paths.workspace(self.repo.path), table)
         write_file(paths.workspace(self.web.path), "Hub: work\n\n" + table)
 
     def test_the_build_count_sums_both_worktrees(self):
         self.landed()
-        self.web.build_ok("add", "Render it", "--brief", "R6", "--reqs", "1")
-        self.web.build_ok("done", "BUILD-1", "--commit", self.web.commit("feat: render it"))
+        entry = self.web.logged("add", "Render it", "--brief", self.web_brief, "--reqs", "1")
+        self.web.build_ok("done", entry, "--commit", self.web.commit("feat: render it"))
         self.assertEqual(self.strip(), "test · design ✓ · build 2/4")
 
     def test_a_brief_logged_in_both_worktrees_is_counted_once(self):
         self.landed("1")
-        self.web.build_ok("add", "Wire it too", "--brief", "R5", "--reqs", "1,2")
-        self.web.build_ok("done", "BUILD-1", "--commit", self.web.commit("feat: wire it too"))
+        entry = self.web.logged("add", "Wire it too", "--brief", self.brief, "--reqs", "1,2")
+        self.web.build_ok("done", entry, "--commit", self.web.commit("feat: wire it too"))
         self.assertEqual(self.strip(), "test · design ✓ · build ✓ 2/2")
 
     def test_an_unreadable_build_log_in_the_other_worktree_shows_a_question_mark(self):
@@ -231,9 +230,9 @@ class WorkspaceFileOnlyTests(LifecycleCase):
         other = self.path("other")
         self.repo.git("worktree", "add", "-q", "-b", "feat-other", other)
         write_file(paths.workspace(other), f"Hub: {self.repo.path}\n")
-        write_record(self.repo.path, "R6", "brief", "The other brief", body=BRIEF_BODY)
+        other_brief = write_record(self.repo.path, 6, "brief", "The other brief", body=BRIEF_BODY)
         self.landed()
-        run_ok("build", "add", other, "Render it", "--brief", "R6", "--reqs", "1")
+        run_ok("build", "add", other, "Render it", "--brief", other_brief, "--reqs", "1")
         self.assertEqual(self.strip(), "test · design ✓ · build 1/4")
 
 
@@ -252,20 +251,20 @@ class WhenAnotherWorktreeOfThisRepositoryCannotBeNamedTests(LifecycleCase):
 
 class PassesTests(LifecycleCase):
     def test_counts_checked_passes_over_those_not_abandoned(self):
-        self.write_passes(pass_entry(1, "open"), pass_entry(2, "checked", check="pass-2; ran tests; tests 0"), pass_entry(3, "abandoned"))
+        self.write_passes(self.pass_entry(1, "open"), self.pass_entry(2, "checked", check="pass-2; ran tests; tests 0"), self.pass_entry(3, "abandoned"))
         self.assertEqual(self.strip(), "test · design ✓ · passes 1/2 checked")
 
     def test_every_pass_checked_and_clean_shows_passes_done(self):
-        self.write_passes(pass_entry(1, "checked", check="pass-1; ran tests; tests 0"))
+        self.write_passes(self.pass_entry(1, "checked", check="pass-1; ran tests; tests 0"))
         self.assertEqual(self.strip(), "test · design ✓ · passes ✓ 1/1 checked")
 
     def test_adds_the_open_findings_of_the_checked_runs(self):
         self.write_run("pass-1", unmarked=2)
-        self.write_passes(pass_entry(1, "checked", check="pass-1; ran tests; tests 2"))
+        self.write_passes(self.pass_entry(1, "checked", check="pass-1; ran tests; tests 2"))
         self.assertEqual(self.strip(), "test · design ✓ · passes 1/1 checked · 2 open")
 
     def test_a_pass_that_ended_with_no_commits_is_no_sign(self):
-        self.write_passes(pass_entry(1, "ended") + "  - Note: no commits\n")
+        self.write_passes(self.pass_entry(1, "ended") + "  - Note: no commits\n")
         self.assertEqual(self.strip(), "test · design ✓")
 
     def test_an_unreadable_log_shows_a_question_mark(self):
@@ -369,7 +368,7 @@ class StatusFirstLineTests(LifecycleCase):
         self.handoff()
 
     def test_every_view_starts_with_the_strip(self):
-        for view in ((), ("--map",), ("--focus", "design"), ("--focus", "implementation"), ("--focus", "review"), ("--focus", "blockers"), ("--area", "R5")):
+        for view in ((), ("--map",), ("--focus", "design"), ("--focus", "implementation"), ("--focus", "review"), ("--focus", "blockers"), ("--area", self.brief)):
             with self.subTest(view=view):
                 code, out = self.repo.status(*view)
                 self.assertEqual((code, out.splitlines()[0]), (0, "test · design ✓ · build 0/2"))

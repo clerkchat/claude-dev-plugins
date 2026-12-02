@@ -17,10 +17,10 @@ class FollowUpCommitCase(RunCase):
         self.later = self.repo.commit("feat: other work")
         self.write_merged()
         self.write_target("branch", self.repo.base, self.reviewed)
-        add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
+        self.follow_up = add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
 
     def close_with(self, ref):
-        run_ok("backlog", "set", self.repo.path, "BL-1", "done", "--ref", ref)
+        run_ok("backlog", "set", self.repo.path, self.follow_up, "done", "--ref", ref)
 
     def full(self, short):
         return self.repo.git("rev-parse", short)
@@ -39,11 +39,11 @@ class FollowUpLabelTests(FollowUpCommitCase):
 
     def test_the_commit_a_follow_up_was_done_in_is_labelled_with_its_id(self):
         self.close_with(self.fix)
-        self.assertEqual(self.labels(), {self.full(self.fix): "BL-1"})
+        self.assertEqual(self.labels(), {self.full(self.fix): self.follow_up})
 
     def test_an_outcome_that_also_names_the_brief_still_labels_the_commit(self):
         self.close_with(f"{self.fix} (BRIEF-62)")
-        self.assertEqual(self.labels(), {self.full(self.fix): "BL-1"})
+        self.assertEqual(self.labels(), {self.full(self.fix): self.follow_up})
 
 
 class WhenTheWorkspaceNamesAMissingHubTests(FollowUpCommitCase):
@@ -53,7 +53,7 @@ class WhenTheWorkspaceNamesAMissingHubTests(FollowUpCommitCase):
         write_file(paths.workspace(self.repo.path), f"Hub: {self.path('gone')}\n")
 
     def test_the_commit_a_follow_up_was_done_in_is_still_labelled(self):
-        self.assertEqual(self.labels(), {self.full(self.fix): "BL-1"})
+        self.assertEqual(self.labels(), {self.full(self.fix): self.follow_up})
 
 
 class NarrowCoveredCase(FollowUpCommitCase):
