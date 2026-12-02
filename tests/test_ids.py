@@ -316,7 +316,7 @@ class PatternTests(unittest.TestCase):
             "a longer number, :feat/x:DEC-x7qa4tnz": [],
             "a lowercase kind, :feat/x:dec-x7qa4tn": [],
             "the file BRIEF-x7qa4tn.CHECK-1.md": [],
-            "after a longer colon chain, a:b:c:DEC-x7qa4tn": [],
+            "after a longer colon chain, x:a:b:c:DEC-x7qa4tn": [],
             "an underscore after, :feat/x:DEC-x7qa4tn_": [],
             "a part that is not one, :feat/x:BRIEF-x7qa4tn.md": [BRIEF],
             "a list: :feat/x:DEC-x7qa4tn, web-app::BL-k3f9xa2; and no more": [DECISION, BACKLOG_ITEM],
