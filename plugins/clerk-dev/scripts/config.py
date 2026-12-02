@@ -13,6 +13,8 @@ TITLE = "# clerk-dev config"
 MISSING = "No clerk-dev config at {}; run the clerk-dev:setup skill to create it."
 UNLISTED = "{worktree} has no row in the clerk-dev config at {config}; run the clerk-dev:setup skill to add its repository."
 NOT_A_REPOSITORY = "{} is not in a git repository"
+DOES_NOT_EXIST = "{} does not exist"
+SHARED_CHECKOUT = "{first} ({first_checkout}) and {second} ({second_checkout}) share one git repository in {config}; list each repository once"
 NAME_RULE = "one or more ASCII letters, digits, _, . or -"
 
 class Repo(NamedTuple):
@@ -109,16 +111,23 @@ def owns(repo, real_common):
     common = gitutil.common_dir(repo.checkout)
     return bool(common) and os.path.realpath(common) == real_common
 
-def by_common_dir(cfg, common):
+def owners(cfg, common):
     real = os.path.realpath(common)
-    return next((repo for repo in cfg.repos if owns(repo, real)), None)
+    return [repo for repo in cfg.repos if owns(repo, real)]
+
+def by_common_dir(cfg, common): return next(iter(owners(cfg, common)), None)
 
 def repo_or_problem(worktree):
+    where = os.path.abspath(worktree)
+    if not os.path.exists(where): return None, DOES_NOT_EXIST.format(where)
     common = gitutil.common_dir(worktree)
-    if not common: return None, NOT_A_REPOSITORY.format(os.path.abspath(worktree))
+    if not common: return None, NOT_A_REPOSITORY.format(where)
     if problem := absent(): return None, problem
-    repo = by_common_dir(load(), common)
-    return (repo, "") if repo else (None, UNLISTED.format(worktree=os.path.abspath(worktree), config=path()))
+    rows = owners(load(), common)
+    if len(rows) > 1:
+        first, second = rows[:2]
+        return None, SHARED_CHECKOUT.format(first=first.name, first_checkout=first.checkout, second=second.name, second_checkout=second.checkout, config=path())
+    return (rows[0], "") if rows else (None, UNLISTED.format(worktree=where, config=path()))
 
 def repo_of(worktree):
     repo, problem = repo_or_problem(worktree)

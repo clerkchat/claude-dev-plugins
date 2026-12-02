@@ -183,13 +183,16 @@ def manifest_name(worktree): return f"the workspace manifest ({os.path.relpath(p
 def row_gap(name, path, manifest):
     if not os.path.isdir(path): return f"workspace row {name}: {path} does not exist; fix the row in {manifest} or create the worktree"
     repo, problem = config.repo_or_problem(path)
-    if problem: return problem
+    if problem: return f"workspace row {name}: {problem.rstrip('.')}; fix the row in {manifest} or the config"
     if repo.name != name: return f"workspace row {name}: {path} is {repo.name} in {config.path()}; change the Repo cell to {repo.name} in {manifest}"
     return None
 
+def is_here(here, path): return os.path.realpath(path) == os.path.realpath(here.worktree)
+
 def workspace_gaps(here):
     manifest = manifest_name(here.worktree)
-    gaps = [gap for name, path in here.rows.items() if (gap := row_gap(name, path, manifest))]
+    rows = [(name, path) for name, path in here.rows.items() if not (here.name_problem and is_here(here, path))]
+    gaps = [gap for name, path in rows if (gap := row_gap(name, path, manifest))]
     declared, _ = records.workspace(here.worktree)
     if declared and os.path.realpath(os.path.expanduser(declared)) not in here.rows.values() and not os.path.isdir(os.path.expanduser(declared)):
         gaps.append(f"hub {declared} (the Hub line of {manifest}) does not exist; fix the line")
@@ -218,10 +221,8 @@ def setup_gaps(here, built):
     """What a feature work session in this worktree is missing, one line each
     with what to do. Reads only; never writes."""
     named = coverage_gaps(here) if here.own_repo else []
-    gaps = (name_gaps(here) + layout_gaps(here.worktree) + purpose_gaps(here.worktree) + workspace_gaps(here)
+    return (name_gaps(here) + layout_gaps(here.worktree) + purpose_gaps(here.worktree) + workspace_gaps(here)
             + feature_gaps(here, built) + named + plan_progress_gaps(here, built))
-    # A row's lookup repeats this worktree's name problem when the config is missing or the row is this worktree's.
-    return list(dict.fromkeys(gaps))
 
 def setup_lines(gaps):
     return ["**Setup:**"] + [f"- {gap}" for gap in gaps] + [""] if gaps else []

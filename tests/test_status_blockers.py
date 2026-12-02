@@ -295,7 +295,15 @@ class WorkspaceRowNameTests(BacklogStatusCase):
     def test_a_row_whose_worktree_has_no_config_row_gives_the_setup_line(self):
         web = init_repo(self.path("web"), with_origin=False)
         self.write_workspace(("api", self.repo.path), ("web", web.path))
-        self.assertIn(f"- {config.UNLISTED.format(worktree=web.path, config=self.config_file)}", self.setup_gaps())
+        manifest = os.path.relpath(paths.workspace(self.repo.path), self.repo.path)
+        problem = config.UNLISTED.format(worktree=web.path, config=self.config_file).rstrip(".")
+        self.assertIn(f"- workspace row web: {problem}; fix the row in the workspace manifest ({manifest}) or the config", self.setup_gaps())
+
+    def test_a_row_whose_directory_is_not_a_git_repository_names_the_row(self):
+        plain = self.path("plain")
+        os.makedirs(plain)
+        self.write_workspace(("api", self.repo.path), ("web", plain))
+        self.assertIn(f"- workspace row web: {config.NOT_A_REPOSITORY.format(plain)};", self.setup_gaps())
 
     def test_a_row_whose_worktree_is_missing_gets_only_the_missing_gap(self):
         gone = self.path("gone")

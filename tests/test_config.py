@@ -151,8 +151,8 @@ class RepoOfTests(ConfigFileCase):
         os.makedirs(plain)
         self.assertEqual(self.stop(plain), f"{plain} is not in a git repository")
 
-    def test_a_path_that_does_not_exist_is_not_in_a_git_repository(self):
-        self.assertEqual(self.stop(self.path("nowhere")), f"{self.path('nowhere')} is not in a git repository")
+    def test_a_path_that_does_not_exist_is_reported_as_missing(self):
+        self.assertEqual(self.stop(self.path("nowhere")), f"{self.path('nowhere')} does not exist")
 
 
 class TwoClonesOfOneRemoteTests(TempCase):
@@ -186,6 +186,18 @@ class RepoOrProblemTests(ConfigFileCase):
     def test_returns_the_line_instead_of_exiting_without_a_row(self):
         other = init_repo(self.path("other"), with_origin=False)
         self.assertEqual(config.repo_or_problem(other.path), (None, config.UNLISTED.format(worktree=other.path, config=self.file)))
+
+    def test_returns_a_one_line_problem_for_a_path_that_does_not_exist(self):
+        gone = self.path("gone")
+        self.assertEqual(config.repo_or_problem(gone), (None, config.DOES_NOT_EXIST.format(gone)))
+
+    def test_returns_a_problem_naming_both_rows_when_two_checkouts_share_a_repository(self):
+        wt = self.path("api/feat")
+        git(self.api.path, "worktree", "add", "-q", wt, "-b", "feat")
+        write_config(self.file, [("api", self.api.path, "master"), ("api-feat", wt, "master")])
+        problem = config.SHARED_CHECKOUT.format(first="api", first_checkout=self.api.path, second="api-feat", second_checkout=wt, config=self.file)
+        self.assertEqual(config.repo_or_problem(wt), (None, problem))
+        self.assertNotIn("\n", problem)
 
 
 class RegisteredOrExitTests(ConfigFileCase):
