@@ -35,53 +35,53 @@ commit, or wont-fix with a reason.
 
 """
 
-def read(p):
-    its = items.read(p, list(FIELDS))
-    for it in its:
-        f = it["fields"]
-        it["meta"] = [f"{k}: {f[k]}" for k in FIELDS if f.get(k)]
-    return its
+def read(path):
+    deferred_items = items.read(path, list(FIELDS))
+    for item in deferred_items:
+        fields = item["fields"]
+        item["meta"] = [f"{field}: {fields[field]}" for field in FIELDS if fields.get(field)]
+    return deferred_items
 
-def write(p, its): items.write(p, its, HEADER, order=FIELDS)
+def write(path, deferred_items): items.write(path, deferred_items, HEADER, order=FIELDS)
 
-def add(its, text, source, instruction_value=None, **extra):
-    iid = ids.item(ids.DEFERRED, ids.next_number([i["id"] for i in its], ids.DEFERRED))
-    f = {"From": source, **{k: extra.get(k) or "" for k in EXTRAS}, "Added": datetime.date.today().isoformat(),
+def add(deferred_items, text, source, instruction_value=None, **extra):
+    iid = ids.item(ids.DEFERRED, ids.next_number([item["id"] for item in deferred_items], ids.DEFERRED))
+    fields = {"From": source, **{k: extra.get(k) or "" for k in EXTRAS}, "Added": datetime.date.today().isoformat(),
          "Instruction": items.instruction(instruction_value) if instruction_value else "", "Status": "open"}
-    its.append({"done": False, "id": iid, "text": text.rstrip(".") + ".", "fields": {k: v for k, v in f.items() if v}, "order": []})
+    deferred_items.append({"done": False, "id": iid, "text": text.rstrip(".") + ".", "fields": {k: v for k, v in fields.items() if v}, "order": []})
     return iid
 
 def main():
-    ap = argparse.ArgumentParser(prog="deferred.py", description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sp = ap.add_subparsers(dest="cmd", required=True)
-    a = sp.add_parser("add"); a.add_argument("wt"); a.add_argument("text"); a.add_argument("--from", dest="src", required=True)
-    for k in EXTRAS: a.add_argument(f"--{k.lower()}", dest=k, required=k in REQUIRED)
-    a.add_argument("--instruction")
-    l = sp.add_parser("list"); l.add_argument("wt"); l.add_argument("--open", action="store_true")
-    c = sp.add_parser("close"); c.add_argument("wt"); c.add_argument("iid"); c.add_argument("--ref")
-    c.add_argument("--status", choices=CLOSING_STATUSES, default="fixed")
-    r = sp.add_parser("reopen"); r.add_argument("wt"); r.add_argument("iid")
-    s = sp.add_parser("set"); s.add_argument("wt"); s.add_argument("iid"); s.add_argument("instruction"); s.add_argument("--note")
-    args = ap.parse_args()
+    parser = argparse.ArgumentParser(prog="deferred.py", description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
+    subparsers = parser.add_subparsers(dest="cmd", required=True)
+    add_parser = subparsers.add_parser("add"); add_parser.add_argument("wt"); add_parser.add_argument("text"); add_parser.add_argument("--from", dest="src", required=True)
+    for field in EXTRAS: add_parser.add_argument(f"--{field.lower()}", dest=field, required=field in REQUIRED)
+    add_parser.add_argument("--instruction")
+    list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--open", action="store_true")
+    close_parser = subparsers.add_parser("close"); close_parser.add_argument("wt"); close_parser.add_argument("iid"); close_parser.add_argument("--ref")
+    close_parser.add_argument("--status", choices=CLOSING_STATUSES, default="fixed")
+    reopen_parser = subparsers.add_parser("reopen"); reopen_parser.add_argument("wt"); reopen_parser.add_argument("iid")
+    set_parser = subparsers.add_parser("set"); set_parser.add_argument("wt"); set_parser.add_argument("iid"); set_parser.add_argument("instruction"); set_parser.add_argument("--note")
+    args = parser.parse_args()
     if args.cmd == "add":
-        for k in REQUIRED:
-            if not getattr(args, k).strip(): a.error(f"--{k.lower()} must not be blank")
-    paths.ensure(args.wt); p = paths.deferred(args.wt); its = read(p)
+        for field in REQUIRED:
+            if not getattr(args, field).strip(): add_parser.error(f"--{field.lower()} must not be blank")
+    paths.ensure(args.wt); path = paths.deferred(args.wt); deferred_items = read(path)
     if args.cmd == "add":
-        iid = add(its, args.text, args.src, args.instruction, **{k: getattr(args, k) for k in EXTRAS})
-        write(p, its); print(f"{iid} added to {p}")
+        iid = add(deferred_items, args.text, args.src, args.instruction, **{field: getattr(args, field) for field in EXTRAS})
+        write(path, deferred_items); print(f"{iid} added to {path}")
     elif args.cmd == "list":
-        for i in its:
-            if args.open and i["done"]: continue
-            print(f"{'x' if i['done'] else ' '} {i['id']}. {i['text']}  [{'; '.join(i['meta'])}]")
+        for item in deferred_items:
+            if args.open and item["done"]: continue
+            print(f"{'x' if item['done'] else ' '} {item['id']}. {item['text']}  [{'; '.join(item['meta'])}]")
     else:
-        it = items.find(its, args.iid)
+        item = items.find(deferred_items, args.iid)
         if args.cmd == "set":
-            items.set_instruction(it, args.instruction, args.note)
-            write(p, its); print(f"{it['id']}: {it['fields']['Instruction']}")
+            items.set_instruction(item, args.instruction, args.note)
+            write(path, deferred_items); print(f"{item['id']}: {item['fields']['Instruction']}")
         else:
-            if args.cmd == "close": items.close(it, args.status, args.ref)
-            else: items.reopen(it)
-            write(p, its); print(f"{args.iid} {'closed (' + args.status + ')' if args.cmd == 'close' else 'reopened'}")
+            if args.cmd == "close": items.close(item, args.status, args.ref)
+            else: items.reopen(item)
+            write(path, deferred_items); print(f"{args.iid} {'closed (' + args.status + ')' if args.cmd == 'close' else 'reopened'}")
 
 if __name__ == "__main__": main()

@@ -16,8 +16,8 @@ COMMITS_MD = os.path.join(records.PLUGIN_ROOT, "skills", "review", "commits.md")
 TRAILER_LINE = re.compile(r"^[A-Za-z][A-Za-z-]*: \S")
 
 def allowed_types(path=COMMITS_MD):
-    with open(path, encoding="utf-8") as fh: rows = [l for l in fh if l.startswith("|")]
-    return [m.group(1) for l in rows[2:] if (m := re.match(r"\|\s*`([a-z]+)`\s*\|", l))]
+    with open(path, encoding="utf-8") as f: rows = [line for line in f if line.startswith("|")]
+    return [match.group(1) for line in rows[2:] if (match := re.match(r"\|\s*`([a-z]+)`\s*\|", line))]
 
 def subject_error(subject, types):
     if re.fullmatch(rf"(?:{'|'.join(types)})\([^()\s][^()]*\)!?: \S.*", subject): return None
@@ -26,32 +26,32 @@ def subject_error(subject, types):
 def with_trailer(message, version):
     line = "Assisted-by: Matthias' clerk-dev" + (f" {version}" if version else "")
     paras = message.strip().split("\n\n")
-    last = [l for l in paras[-1].split("\n") if not l.startswith("Assisted-by:")]
-    if len(paras) > 1 and all(TRAILER_LINE.match(l) for l in last): paras[-1:] = ["\n".join([line, *last])]
+    last = [last_line for last_line in paras[-1].split("\n") if not last_line.startswith("Assisted-by:")]
+    if len(paras) > 1 and all(TRAILER_LINE.match(last_line) for last_line in last): paras[-1:] = ["\n".join([line, *last])]
     else: paras.append(line)
     return "\n\n".join(paras) + "\n"
 
 def in_clerk_dev(path): return ".clerk-dev" in os.path.normpath(path).split(os.sep)
 
-def git(wt, *args, stdin=None):
-    r = subprocess.run(["git", "-C", wt, *args], capture_output=True, text=True, input=stdin)
-    if r.returncode != 0: sys.exit(f"git {' '.join(args)} failed: {(r.stderr or r.stdout).strip()}")
-    return r.stdout.strip()
+def git(worktree, *args, stdin=None):
+    result = subprocess.run(["git", "-C", worktree, *args], capture_output=True, text=True, input=stdin)
+    if result.returncode != 0: sys.exit(f"git {' '.join(args)} failed: {(result.stderr or result.stdout).strip()}")
+    return result.stdout.strip()
 
 def main():
     if len(sys.argv) < 3: sys.exit(__doc__)
-    wt, names = os.path.abspath(sys.argv[1]), sys.argv[2:]
-    files = [os.path.relpath(os.path.join(wt, n), wt) for n in names]
+    worktree, names = os.path.abspath(sys.argv[1]), sys.argv[2:]
+    files = [os.path.relpath(os.path.join(worktree, name), worktree) for name in names]
     message = sys.stdin.read()
     if not message.strip(): sys.exit("empty commit message on stdin")
     err = subject_error(message.strip().split("\n")[0], allowed_types())
     if err: sys.exit(err)
-    bad = [f for f in files + git(wt, "diff", "--cached", "--name-only").split("\n") if f and in_clerk_dev(f)]
+    bad = [file for file in files + git(worktree, "diff", "--cached", "--name-only").split("\n") if file and in_clerk_dev(file)]
     if bad: sys.exit(f"refusing to commit under .clerk-dev/: {', '.join(bad)}")
-    gone = [f for f in files if not os.path.lexists(os.path.join(wt, f))]
-    if gone: git(wt, "rm", "-q", "--cached", "--ignore-unmatch", "--", *gone)
-    if len(gone) < len(files): git(wt, "add", "-A", "--", *[f for f in files if f not in gone])
-    git(wt, "commit", "-q", "-F", "-", "--", *files, stdin=with_trailer(message, records.plugin_version()))
-    print(git(wt, "rev-parse", "--short", "HEAD"))
+    gone = [file for file in files if not os.path.lexists(os.path.join(worktree, file))]
+    if gone: git(worktree, "rm", "-q", "--cached", "--ignore-unmatch", "--", *gone)
+    if len(gone) < len(files): git(worktree, "add", "-A", "--", *[file for file in files if file not in gone])
+    git(worktree, "commit", "-q", "-F", "-", "--", *files, stdin=with_trailer(message, records.plugin_version()))
+    print(git(worktree, "rev-parse", "--short", "HEAD"))
 
 if __name__ == "__main__": main()

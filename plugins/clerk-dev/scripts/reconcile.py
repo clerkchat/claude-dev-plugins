@@ -59,17 +59,17 @@ mf = load_script("merge-findings.py")
 
 def load(run):
     titles, overrides = rf.read_titles(run), rf.read_overrides(run)
-    out = {e["id"]: e for e in rf.read_merged(rf.merged_path(run))}
-    for mid, e in out.items():
-        title = overrides.get(mid, {}).get("title") or e.get("title") or titles.get(mid)
-        if title: e["title"] = title
+    out = {entry["id"]: entry for entry in rf.read_merged(rf.merged_path(run))}
+    for mid, entry in out.items():
+        title = overrides.get(mid, {}).get("title") or entry.get("title") or titles.get(mid)
+        if title: entry["title"] = title
     return out
 
-def words(e):
-    return mf.words(e.get("title", "") + " " + e.get("claim", ""))
+def words(entry):
+    return mf.words(entry.get("title", "") + " " + entry.get("claim", ""))
 
-def comparable(a, b):
-    return mf.is_credit(a) == mf.is_credit(b)
+def comparable(left, right):
+    return mf.is_credit(left) == mf.is_credit(right)
 
 TEXT_MATCH = 0.5
 
@@ -77,9 +77,9 @@ VERDICTS = ("duplicate", "regressed", "stale", "different")
 APPEND_CANDIDATE_HEADER = ("new_id", "carried_id", "carried_status", "recheck")
 CANDIDATE_HEADER = ("cur_id", "prev_id", "score")
 
-def _cause(n):
-    claim = re.split(r"(?<=[.!?])\s", str(n["_raw"].get("claim", "")).strip())[0]
-    return f"{n['_raw'].get('lens','')}|{n['file']}:{n['line'] or ''}|{claim}"
+def _cause(new_entry):
+    claim = re.split(r"(?<=[.!?])\s", str(new_entry["_raw"].get("claim", "")).strip())[0]
+    return f"{new_entry['_raw'].get('lens','')}|{new_entry['file']}:{new_entry['line'] or ''}|{claim}"
 
 def judged_rows(path, key=rf.merged_key):
     if not os.path.exists(path): sys.exit(f"no judged file at {path}")
@@ -87,34 +87,34 @@ def judged_rows(path, key=rf.merged_key):
 
 def judged_verdicts(path, new, cands):
     verdict = {}
-    for f in judged_rows(path):
-        if len(f) < 3 or f[2] not in VERDICTS: continue
-        nid, cid, v = int(f[0]), f[1], f[2]
+    for row in judged_rows(path):
+        if len(row) < 3 or row[2] not in VERDICTS: continue
+        nid, cid, verdict_kind = int(row[0]), row[1], row[2]
         if not cid.isdigit() or int(cid) not in cands.get(nid, []):
             print(f"new finding {nid}: judged against {cid or 'nothing'}, which was not among its candidates; ignoring that verdict", file=sys.stderr)
             continue
-        if v in ("regressed", "stale") and mf.is_credit(new[nid]):
-            print(f"new finding {nid}: a credit judged {v}; treating it as a duplicate of {cid}", file=sys.stderr)
-            v = "duplicate"
-        verdict[nid] = (int(cid), v)
+        if verdict_kind in ("regressed", "stale") and mf.is_credit(new[nid]):
+            print(f"new finding {nid}: a credit judged {verdict_kind}; treating it as a duplicate of {cid}", file=sys.stderr)
+            verdict_kind = "duplicate"
+        verdict[nid] = (int(cid), verdict_kind)
     return verdict
 
 def read_new_findings(path):
     new = {}
     for raw in rf.raw_entries(path, "n"):
-        e = mf.norm(dict(raw)); e["id"] = rf.entry_id(e) or 0; e["_raw"] = raw
-        new[e["id"]] = e
+        entry = mf.norm(dict(raw)); entry["id"] = rf.entry_id(entry) or 0; entry["_raw"] = raw
+        new[entry["id"]] = entry
     return new
 
 def append_candidates(new, carried):
     cands = {}
-    for nid, n in new.items():
-        nw = words(n); scored = []
-        for cid, c in carried.items():
-            if not comparable(n, c): continue
-            sim = mf.jaccard(nw, words(c))
-            same = n["file"] == c["file"]
-            near = same and n["line"] and c["line"] and abs(n["line"] - c["line"]) <= 15
+    for nid, new_entry in new.items():
+        new_words = words(new_entry); scored = []
+        for cid, carried_entry in carried.items():
+            if not comparable(new_entry, carried_entry): continue
+            sim = mf.jaccard(new_words, words(carried_entry))
+            same = new_entry["file"] == carried_entry["file"]
+            near = same and new_entry["line"] and carried_entry["line"] and abs(new_entry["line"] - carried_entry["line"]) <= 15
             if (same and (near or sim >= 0.25)) or sim >= 0.5:
                 scored.append((sim + (0.5 if near else 0) + (0.2 if same else 0), cid))
         if scored: cands[nid] = [cid for _, cid in sorted(scored, reverse=True)[:3]]
@@ -124,44 +124,44 @@ def write_append_candidates(run, cands, status, since):
     rf.write_rows(rf.reconcile_path(run, "append-candidates.tsv"), APPEND_CANDIDATE_HEADER,
                   ([str(nid), str(cid), rf.status_of(status, cid), since.get(cid, {}).get("outcome", "")] for nid in sorted(cands) for cid in cands[nid]))
 
-def fold_into(entries, status, matches, cid, n, v):
-    ev = str(n["_raw"].get("evidence", "")).strip()
-    if cid in entries and ev:
-        entries[cid] = re.sub(r"(\n  evidence: )([^\n]*)", lambda m: m.group(1) + m.group(2) + " | " + ev, entries[cid], count=1)
-    if v == "regressed" and rf.status_of(status, cid) == "fixed":
+def fold_into(entries, status, matches, cid, new_entry, verdict_kind):
+    evidence = str(new_entry["_raw"].get("evidence", "")).strip()
+    if cid in entries and evidence:
+        entries[cid] = re.sub(r"(\n  evidence: )([^\n]*)", lambda match: match.group(1) + match.group(2) + " | " + evidence, entries[cid], count=1)
+    if verdict_kind == "regressed" and rf.status_of(status, cid) == "fixed":
         status[cid] = {"status": "open", "ref": "", "date": ""}
-        if cid in matches: matches[cid].update(how="reopened", cause=_cause(n))
+        if cid in matches: matches[cid].update(how="reopened", cause=_cause(new_entry))
 
-def append_entry(entries, n, related):
+def append_entry(entries, new_entry, related):
     mid = mf.next_entry_id(entries)
-    raw = {**n["_raw"], "id": str(mid)}
+    raw = {**new_entry["_raw"], "id": str(mid)}
     if related is not None: raw["related_to"] = str(related)
-    entries[mid] = mf.format_entry([("id", mid)] + [(k, val) for k, val in raw.items() if k not in ("id", "_source") and val])
+    entries[mid] = mf.format_entry([("id", mid)] + [(field, val) for field, val in raw.items() if field not in ("id", "_source") and val])
     return mid
 
 AppendResult = namedtuple("AppendResult", "appended amap dropped counts")
 
 def apply_verdicts(new, cands, verdict, entries, status, matches, since):
-    folded = AppendResult([], {}, [], {v: 0 for v in VERDICTS})
-    for nid, n in sorted(new.items()):
-        cid, v = verdict.get(nid, (None, "different"))
-        if v == "regressed" and since.get(cid, {}).get("outcome") == "resolved":
+    folded = AppendResult([], {}, [], {verdict_kind: 0 for verdict_kind in VERDICTS})
+    for nid, new_entry in sorted(new.items()):
+        cid, verdict_kind = verdict.get(nid, (None, "different"))
+        if verdict_kind == "regressed" and since.get(cid, {}).get("outcome") == "resolved":
             print(f"new finding {nid}: judged a regression of {cid}, but its recheck found it resolved; adding it as a separate finding", file=sys.stderr)
-            v = "different"
-        folded.counts[v] += 1
-        if v in ("duplicate", "regressed"): fold_into(entries, status, matches, cid, n, v)
-        elif v == "stale": folded.dropped.append((nid, cid))
+            verdict_kind = "different"
+        folded.counts[verdict_kind] += 1
+        if verdict_kind in ("duplicate", "regressed"): fold_into(entries, status, matches, cid, new_entry, verdict_kind)
+        elif verdict_kind == "stale": folded.dropped.append((nid, cid))
         else:
             related = (cid if cid is not None else cands[nid][0]) if nid in cands else None
-            mid = append_entry(entries, n, related)
+            mid = append_entry(entries, new_entry, related)
             folded.appended.append(mid); folded.amap[nid] = mid
     return folded
 
 def write_append_results(run, folded):
     rf.write_appended(run, rf.read_appended(run) | set(folded.appended))
     rf.write_appended_map(run, folded.amap)
-    with open(rf.reconcile_path(run, "dropped.tsv"), "a") as fh:
-        for nid, cid in folded.dropped: fh.write(f"{nid}\t{cid}\tstale\n")
+    with open(rf.reconcile_path(run, "dropped.tsv"), "a") as f:
+        for nid, cid in folded.dropped: f.write(f"{nid}\t{cid}\tstale\n")
 
 Recheck = namedtuple("Recheck", "prev pinfo")
 
@@ -281,18 +281,18 @@ def seed_resolution(prev, cur, pid, cid, label):
         open(dst, "w").write(f"From the review in {label}:\n\n" + open(src).read())
 
 def seed(prev, cur, label, pnum):
-    matches, st = rf.read_matches(cur), rf.read_status(cur)
+    matches, status = rf.read_matches(cur), rf.read_status(cur)
     os.makedirs(os.path.join(cur, "resolution"), exist_ok=True)
     carried = 0
-    pairs = [(int(m["prev_id"]), cid) for cid, m in matches.items()]
+    pairs = [(int(match["prev_id"]), cid) for cid, match in matches.items()]
     for pid, cid in pairs:
-        m = matches[cid]
-        if m["prev_status"] in ("in-progress", "wont-fix", "deferred") and cid not in st:
-            st[cid] = {"status": m["prev_status"], "ref": m["prev_ref"], "date": ""}; carried += 1
+        match = matches[cid]
+        if match["prev_status"] in ("in-progress", "wont-fix", "deferred") and cid not in status:
+            status[cid] = {"status": match["prev_status"], "ref": match["prev_ref"], "date": ""}; carried += 1
         seed_resolution(prev, cur, pid, cid, label)
     confident = confident_pairs(prev, cur, pairs, matches)
     seeded_posted, left_behind = seed_postings(prev, cur, confident)
-    rf.write_status(cur, st)
+    rf.write_status(cur, status)
     matched, prev_posted = {pid for pid, _ in pairs}, rf.read_posted(prev)
     lost = [pid for pid, row in sorted(prev_posted.items()) if rf.has_thread(row) and pid not in matched]
     loose = [(pid, cid) for pid, cid in pairs if pid in prev_posted and (pid, cid) not in confident]
@@ -302,28 +302,28 @@ def seed(prev, cur, label, pnum):
 
 def judged_same(path):
     pairs = []
-    for f in judged_rows(path, key=str):
-        if len(f) < 3 or f[2] != "same": continue
-        if f[0].isdigit() and f[1].isdigit(): pairs.append((int(f[0]), int(f[1])))
-        else: print(f"judged row {f[0]!r}, {f[1]!r}: an id is not a number; skipped", file=sys.stderr)
+    for row in judged_rows(path, key=str):
+        if len(row) < 3 or row[2] != "same": continue
+        if row[0].isdigit() and row[1].isdigit(): pairs.append((int(row[0]), int(row[1])))
+        else: print(f"judged row {row[0]!r}, {row[1]!r}: an id is not a number; skipped", file=sys.stderr)
     return pairs
 
 def judged_matches(run, judged, pinfo):
     matches = rf.read_matches(run)
     for cid, pid in judged_same(judged):
-        if cid not in matches and pid not in {int(m["prev_id"]) for m in matches.values()}:
+        if cid not in matches and pid not in {int(match["prev_id"]) for match in matches.values()}:
             matches[cid] = {"prev_id": str(pid), "how": "judge", **pinfo(pid)}
     return matches
 
 def proposed_matches(prev, cur, pinfo):
     pairs, cands = [], []
-    for cid, c in cur.items():
-        cw = words(c)
-        for pid, p in prev.items():
-            if not comparable(c, p): continue
-            sim = mf.jaccard(cw, words(p))
-            same_file = c["file"] == p["file"]
-            near = same_file and c["line"] and p["line"] and abs(c["line"] - p["line"]) <= 15
+    for cid, cur_entry in cur.items():
+        cur_words = words(cur_entry)
+        for pid, prev_entry in prev.items():
+            if not comparable(cur_entry, prev_entry): continue
+            sim = mf.jaccard(cur_words, words(prev_entry))
+            same_file = cur_entry["file"] == prev_entry["file"]
+            near = same_file and cur_entry["line"] and prev_entry["line"] and abs(cur_entry["line"] - prev_entry["line"]) <= 15
             if same_file and (near and sim >= 0.2 or sim >= TEXT_MATCH):
                 pairs.append((2 + sim, cid, pid, "line" if near else "text"))
             elif (same_file and sim >= 0.25) or (not same_file and sim >= 0.6):
@@ -333,36 +333,36 @@ def proposed_matches(prev, cur, pinfo):
         if cid in matches or pid in used_p: continue
         used_p.add(pid)
         matches[cid] = {"prev_id": str(pid), "how": how, **pinfo(pid)}
-    return matches, [(s, c, p) for s, c, p in sorted(cands, reverse=True) if c not in matches and p not in used_p]
+    return matches, [(similarity, cur_entry, prev_entry) for similarity, cur_entry, prev_entry in sorted(cands, reverse=True) if cur_entry not in matches and prev_entry not in used_p]
 
 def unmatched(prev, matches, pnum):
-    matched = {int(m["prev_id"]) for m in matches.values()}
-    return {pid: p for pid, p in sorted(prev.items()) if pid not in matched and pid in pnum and not mf.is_credit(p)}
+    matched = {int(match["prev_id"]) for match in matches.values()}
+    return {pid: prev_entry for pid, prev_entry in sorted(prev.items()) if pid not in matched and pid in pnum and not mf.is_credit(prev_entry)}
 
 def write_unmatched(run, left, pinfo):
-    rf.write_unmatched(run, {pid: {**pinfo(pid), "location": f"{p['file']}:{p['line']}", "title": p.get("title") or p.get("claim", "")[:80]}
-                             for pid, p in left.items()})
+    rf.write_unmatched(run, {pid: {**pinfo(pid), "location": f"{prev_entry['file']}:{prev_entry['line']}", "title": prev_entry.get("title") or prev_entry.get("claim", "")[:80]}
+                             for pid, prev_entry in left.items()})
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("prev", nargs="?", help="previous run (with --append, the run the rechecked findings come from)")
-    ap.add_argument("cur", help="current run")
-    ap.add_argument("--append", metavar="NEW_MERGED", help="fold findings from NEW_MERGED into CUR_RUN")
-    ap.add_argument("--judged"); ap.add_argument("--seed", action="store_true")
-    a = ap.parse_args()
-    pnum = rf.read_numbers(a.prev) if a.prev else {}
-    pinfo = functools.partial(rf.previous_state, rf.read_status(a.prev), pnum) if a.prev else None
-    if a.append: return append_mode(a.append, a.cur, a.judged, Recheck(a.prev, pinfo) if a.prev else None)
-    if not a.prev: ap.error("PREV_RUN and CUR_RUN are required without --append")
-    label = rf.run_label(a.prev)
-    rf.write_previous(a.cur, label)
-    if a.seed: return seed(a.prev, a.cur, label, pnum)
-    prev, cur = load(a.prev), load(a.cur)
-    matches, cands = (judged_matches(a.cur, a.judged, pinfo), []) if a.judged else proposed_matches(prev, cur, pinfo)
-    rf.write_matches(a.cur, matches)
-    rf.write_rows(rf.reconcile_path(a.cur, "candidates.tsv"), CANDIDATE_HEADER, [[str(c), str(p), f"{s:.2f}"] for s, c, p in cands])
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("prev", nargs="?", help="previous run (with --append, the run the rechecked findings come from)")
+    parser.add_argument("cur", help="current run")
+    parser.add_argument("--append", metavar="NEW_MERGED", help="fold findings from NEW_MERGED into CUR_RUN")
+    parser.add_argument("--judged"); parser.add_argument("--seed", action="store_true")
+    args = parser.parse_args()
+    pnum = rf.read_numbers(args.prev) if args.prev else {}
+    pinfo = functools.partial(rf.previous_state, rf.read_status(args.prev), pnum) if args.prev else None
+    if args.append: return append_mode(args.append, args.cur, args.judged, Recheck(args.prev, pinfo) if args.prev else None)
+    if not args.prev: parser.error("PREV_RUN and CUR_RUN are required without --append")
+    label = rf.run_label(args.prev)
+    rf.write_previous(args.cur, label)
+    if args.seed: return seed(args.prev, args.cur, label, pnum)
+    prev, cur = load(args.prev), load(args.cur)
+    matches, cands = (judged_matches(args.cur, args.judged, pinfo), []) if args.judged else proposed_matches(prev, cur, pinfo)
+    rf.write_matches(args.cur, matches)
+    rf.write_rows(rf.reconcile_path(args.cur, "candidates.tsv"), CANDIDATE_HEADER, [[str(cur_entry), str(prev_entry), f"{similarity:.2f}"] for similarity, cur_entry, prev_entry in cands])
     left = unmatched(prev, matches, pnum)
-    write_unmatched(a.cur, left, pinfo)
+    write_unmatched(args.cur, left, pinfo)
     print(f"previous {label}: {len(matches)} matched, {len(cands)} candidates for judging, {len(left)} reported earlier and not matched", file=sys.stderr)
 
 if __name__ == "__main__": main()

@@ -41,11 +41,11 @@ def state(run):
     if not run or not os.path.isdir(run): return ("not started", "", None)
     if os.path.exists(os.path.join(run, "report.md")): return ("done", "", None)
     vdir = os.path.join(run, "verify")
-    checked = len([n for n in os.listdir(vdir) if n.endswith(".md")]) if os.path.isdir(vdir) else 0
+    checked = len([name for name in os.listdir(vdir) if name.endswith(".md")]) if os.path.isdir(vdir) else 0
     merged = mtime(rf.merged_path(run))
     if checked: return ("verifying", f"{checked} checked", merged)
     inst = read_instances(run)
-    raws = [m for m in (mtime(os.path.join(run, i.raw)) for i in inst or []) if m]
+    raws = [modified for modified in (mtime(os.path.join(run, instance.raw)) for instance in inst or []) if modified]
     if merged: return ("merging", "", max(raws, default=None))
     if inst is None: return ("planning", "", None)
     return ("reviewing", f"{len(raws)}/{len(inst)}", mtime(os.path.join(run, "plan.md")))
@@ -60,48 +60,48 @@ def minutes(sec):
     return f"{int(sec // 60)} min"
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--run"); ap.add_argument("--worktree", action="append", default=[])
-    ap.add_argument("--since", type=float); ap.add_argument("--interval", type=float, default=30)
-    ap.add_argument("--heartbeat", type=float, default=120)
-    ap.add_argument("--heartbeat-only", action="store_true"); ap.add_argument("--once", action="store_true")
-    a = ap.parse_args()
-    if not a.run and not a.worktree: ap.error("give --run or at least one --worktree")
-    start = time.time(); since = a.since or start
-    trees = [w.split("=", 1) for w in a.worktree]
-    if any(len(t) != 2 for t in trees): ap.error("--worktree takes NAME=PATH")
-    began = a.since or (a.run and mtime(os.path.join(a.run, "plan.md"))) or start
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--run"); parser.add_argument("--worktree", action="append", default=[])
+    parser.add_argument("--since", type=float); parser.add_argument("--interval", type=float, default=30)
+    parser.add_argument("--heartbeat", type=float, default=120)
+    parser.add_argument("--heartbeat-only", action="store_true"); parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+    if not args.run and not args.worktree: parser.error("give --run or at least one --worktree")
+    start = time.time(); since = args.since or start
+    trees = [spec.split("=", 1) for spec in args.worktree]
+    if any(len(tree) != 2 for tree in trees): parser.error("--worktree takes NAME=PATH")
+    began = args.since or (args.run and mtime(os.path.join(args.run, "plan.md"))) or start
 
     def snapshot():
-        if a.run: return [("", state(a.run))]
+        if args.run: return [("", state(args.run))]
         return [(name, state(child_run(path, since))) for name, path in trees]
 
     def line(snap, now, total="{} in"):
         parts = [total.format(minutes(now - began) if now - began >= 60 else "under 1 min")]
-        for name, (step, detail, at) in snap:
-            s = f"{step} {detail}".strip()
-            if at and now - at >= 60: s += f" ({minutes(now - at)})"
-            parts.append(f"{name}: {s}" if name else s)
+        for name, (step, detail, started) in snap:
+            text = f"{step} {detail}".strip()
+            if started and now - started >= 60: text += f" ({minutes(now - started)})"
+            parts.append(f"{name}: {text}" if name else text)
         return " · ".join(parts)
 
     last, last_out = None, start
     while True:
         snap = snapshot()
         now = time.time()
-        steps = [st[0] for _, st in snap]
-        finished = all(s == "done" for s in steps)
-        if a.once:
+        steps = [step_state[0] for _, step_state in snap]
+        finished = all(step_name == "done" for step_name in steps)
+        if args.once:
             print(line(snap, now)); return
         if finished:
-            if not a.heartbeat_only: print(line(snap, now, "all done after {}"), flush=True)
+            if not args.heartbeat_only: print(line(snap, now, "all done after {}"), flush=True)
             return
         if last is not None and steps != last:
             last_out = now
-            if not a.heartbeat_only: print(line(snap, now), flush=True)
-        elif now - last_out >= a.heartbeat:
+            if not args.heartbeat_only: print(line(snap, now), flush=True)
+        elif now - last_out >= args.heartbeat:
             print(line(snap, now), flush=True); last_out = now
         last = steps
-        time.sleep(a.interval)
+        time.sleep(args.interval)
 
 if __name__ == "__main__":
     main()

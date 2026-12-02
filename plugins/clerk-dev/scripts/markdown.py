@@ -1,9 +1,9 @@
 """Readers for the Markdown the plugin keeps: tables, list items, headings."""
 import re
 
-def table_cells(line): return [c.strip() for c in line.strip().strip("|").split("|")]
+def table_cells(line): return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
-def table_separator(cells): return all(set(c) <= set("-: ") for c in cells)
+def table_separator(cells): return all(set(cell) <= set("-: ") for cell in cells)
 
 def table_rows(text):
     rows, head = [], None
@@ -18,4 +18,4 @@ LIST_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
 
 def headings(text, marker):
     parts = re.split(rf"^{marker} (.+?)[ \t]*$", text, flags=re.M)
-    return list(zip(parts[1::2], (b.strip() for b in parts[2::2])))
+    return list(zip(parts[1::2], (body.strip() for body in parts[2::2])))

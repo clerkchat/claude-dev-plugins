@@ -7,7 +7,7 @@ from gitutil import git
 DEFAULT_CAP = 40
 measure_patch = load_script("measure-patch.py")
 
-def tracked(repo, rel): return [f for f in git(repo, "ls-files", "-z", "--", rel, check=True).split("\0") if f]
+def tracked(repo, rel): return [path for path in git(repo, "ls-files", "-z", "--", rel, check=True).split("\0") if path]
 
 def repo_relative(repo, path):
     rel = os.path.relpath(os.path.realpath(os.path.join(repo, path)), repo)
@@ -24,7 +24,7 @@ def expand(repo, path):
 def as_added(repo, rel):
     full = os.path.join(repo, rel)
     try:
-        with open(full, "rb") as fh: lines = fh.read().count(b"\n")
+        with open(full, "rb") as f: lines = f.read().count(b"\n")
     except OSError as e: sys.exit(f"cannot read {full}: {e.strerror}")
     return {"file": rel, "bytes": os.path.getsize(full), "added": lines, "removed": 0}
 
@@ -40,32 +40,32 @@ def resolve(repo, paths, extra):
     return sorted(os.path.join(repo, rel) for rel in files)
 
 def totals(repo, files):
-    sized = [as_added(repo, os.path.relpath(f, repo)) for f in files]
-    return sum(f["added"] for f in sized), sum(measure_patch.estimate_tokens(f["bytes"]) for f in sized)
+    sized = [as_added(repo, os.path.relpath(path, repo)) for path in files]
+    return sum(file["added"] for file in sized), sum(measure_patch.estimate_tokens(file["bytes"]) for file in sized)
 
 def directory_counts(repo, files):
-    counts = Counter(os.path.relpath(os.path.dirname(f), repo) for f in files)
-    return [f"  {d}/: {n}" for d, n in sorted(counts.items())]
+    counts = Counter(os.path.relpath(os.path.dirname(path), repo) for path in files)
+    return [f"  {directory}/: {count}" for directory, count in sorted(counts.items())]
 
 def main():
-    ap = argparse.ArgumentParser(prog="survey-files.py")
-    ap.add_argument("repo"); ap.add_argument("paths", nargs="+")
-    ap.add_argument("--cap", default=str(DEFAULT_CAP))
-    ap.add_argument("--exclude", action="append", default=[])
-    ap.add_argument("--out", required=True)
-    a = ap.parse_args()
-    if os.path.exists(a.out): os.remove(a.out)
-    if not a.cap.isdigit() or int(a.cap) < 1: ap.error("--cap must be at least 1")
-    a.cap = int(a.cap)
-    repo = os.path.realpath(a.repo)
-    files = resolve(repo, a.paths, a.exclude)
+    parser = argparse.ArgumentParser(prog="survey-files.py")
+    parser.add_argument("repo"); parser.add_argument("paths", nargs="+")
+    parser.add_argument("--cap", default=str(DEFAULT_CAP))
+    parser.add_argument("--exclude", action="append", default=[])
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+    if os.path.exists(args.out): os.remove(args.out)
+    if not args.cap.isdigit() or int(args.cap) < 1: parser.error("--cap must be at least 1")
+    args.cap = int(args.cap)
+    repo = os.path.realpath(args.repo)
+    files = resolve(repo, args.paths, args.exclude)
     if not files: sys.exit("no files to survey after exclusions")
-    if len(files) > a.cap:
-        print("\n".join([f"{len(files)} files, over the cap of {a.cap}; narrow the target:"] + directory_counts(repo, files)))
+    if len(files) > args.cap:
+        print("\n".join([f"{len(files)} files, over the cap of {args.cap}; narrow the target:"] + directory_counts(repo, files)))
         sys.exit(1)
-    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    with open(a.out, "w", encoding="utf-8") as fh: fh.write("\n".join(files) + "\n")
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as f: f.write("\n".join(files) + "\n")
     lines, tokens = totals(repo, files)
-    print(f"{len(files)} file{'' if len(files) == 1 else 's'}, {lines:,} lines, ~{tokens:,} tokens in {a.out}")
+    print(f"{len(files)} file{'' if len(files) == 1 else 's'}, {lines:,} lines, ~{tokens:,} tokens in {args.out}")
 
 if __name__ == "__main__": main()

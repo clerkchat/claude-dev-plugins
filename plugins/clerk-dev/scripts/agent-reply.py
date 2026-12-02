@@ -19,26 +19,26 @@ import argparse, json, os, sys
 def reply(path):
     last_text, handback = None, None
     for line in open(path, encoding="utf-8"):
-        try: o = json.loads(line)
+        try: event = json.loads(line)
         except ValueError: continue
-        if o.get("type") != "assistant": continue
-        for c in (o.get("message") or {}).get("content") or []:
-            if c.get("type") == "text" and c.get("text", "").strip(): last_text = c["text"]
-            elif c.get("type") == "tool_use" and c.get("name") == "SubagentHandback":
-                handback = (c.get("input") or {}).get("message") or handback
+        if event.get("type") != "assistant": continue
+        for block in (event.get("message") or {}).get("content") or []:
+            if block.get("type") == "text" and block.get("text", "").strip(): last_text = block["text"]
+            elif block.get("type") == "tool_use" and block.get("name") == "SubagentHandback":
+                handback = (block.get("input") or {}).get("message") or handback
     return handback or last_text
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("output_file"); ap.add_argument("--out"); ap.add_argument("--header", action="append", default=[])
-    a = ap.parse_args()
-    r = reply(a.output_file)
-    if not r: sys.exit(f"no reply in {a.output_file} yet")
-    if not a.out:
-        print(r); return
-    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    body = ("\n".join(a.header) + "\n\n" if a.header else "") + r.rstrip("\n") + "\n"
-    open(a.out, "w", encoding="utf-8").write(body)
-    print(f"{a.out} ({len(body):,} bytes)")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("output_file"); parser.add_argument("--out"); parser.add_argument("--header", action="append", default=[])
+    args = parser.parse_args()
+    text = reply(args.output_file)
+    if not text: sys.exit(f"no reply in {args.output_file} yet")
+    if not args.out:
+        print(text); return
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    body = ("\n".join(args.header) + "\n\n" if args.header else "") + text.rstrip("\n") + "\n"
+    open(args.out, "w", encoding="utf-8").write(body)
+    print(f"{args.out} ({len(body):,} bytes)")
 
 if __name__ == "__main__": main()

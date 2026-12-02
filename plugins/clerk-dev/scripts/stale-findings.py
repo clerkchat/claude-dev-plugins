@@ -43,18 +43,18 @@ QUEUED_CHOICE = {"fix", "noted", "discuss"}
 VERDICTS = {"still", "resolved", "changed"}
 
 def git(repo, *args, check=True):
-    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
-    if check and r.returncode != 0:
-        sys.exit(f"git {' '.join(args)}: {r.stderr.strip()}")
-    return r.stdout.strip() if r.returncode == 0 else ""
+    result = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if check and result.returncode != 0:
+        sys.exit(f"git {' '.join(args)}: {result.stderr.strip()}")
+    return result.stdout.strip() if result.returncode == 0 else ""
 
 def load_findings(run):
-    return {rf.entry_id(e): e for e in rf.raw_entries(rf.merged_path(run)) if rf.entry_id(e) is not None and not rf.mf.is_credit(e)}
+    return {rf.entry_id(entry): entry for entry in rf.raw_entries(rf.merged_path(run)) if rf.entry_id(entry) is not None and not rf.mf.is_credit(entry)}
 
 def state(run):
     status = rf.read_status(run)
-    instr = {mid: i["choice"] for mid, i in rf.read_instructions(run).items()}
-    numbers = {mid: str(n) for mid, n in rf.read_numbers(run).items()}
+    instr = {mid: instruction["choice"] for mid, instruction in rf.read_instructions(run).items()}
+    numbers = {mid: str(number) for mid, number in rf.read_numbers(run).items()}
     return status, instr, numbers
 
 def plain_choice(instr, mid):
@@ -68,7 +68,7 @@ def open_findings(findings, status, instr, numbers):
     return [mid for mid in findings if mid in numbers and is_open(mid, status, instr)]
 
 def open_by_number(findings, status, instr, numbers):
-    return sorted(open_findings(findings, status, instr, numbers), key=lambda m: int(numbers[m]))
+    return sorted(open_findings(findings, status, instr, numbers), key=lambda mid: int(numbers[mid]))
 
 def open_count(run):
     return len(open_findings(load_findings(run), *state(run)))
@@ -88,7 +88,7 @@ def fix_commits(repo, status, run=None):
     a status ever named, and RUN/resolution/, which names each attempt."""
     text = [row["ref"] for row in status.values()]
     if run:
-        text += [r[1] for r in rf.read_rows(rf.commits_path(run)) if len(r) > 1]
+        text += [commit_row[1] for commit_row in rf.read_rows(rf.commits_path(run)) if len(commit_row) > 1]
         rdir = os.path.join(run, "resolution")
         for name in sorted(os.listdir(rdir)) if os.path.isdir(rdir) else []:
             text.append(open(os.path.join(rdir, name), encoding="utf-8").read())
@@ -96,25 +96,25 @@ def fix_commits(repo, status, run=None):
 
 def followup_labels(repo):
     """Commits that closed a follow-up, by full sha, to its id."""
-    bl = load_script("backlog.py")
-    reader = bl.Reader(repo)
-    its = [it for it in reader.items(reader.own) if it.get("kind") == bl.FOLLOWUP]
+    backlog_script = load_script("backlog.py")
+    reader = backlog_script.Reader(repo)
+    followups = [item for item in reader.items(reader.own) if item.get("kind") == backlog_script.FOLLOWUP]
     labels = {}
-    for it in its:
-        m = re.search(r"\bin ([0-9a-f]{7,40})\b", it.get("outcome", ""))
-        if not m: continue
-        full = git(repo, "rev-parse", "--verify", "-q", m.group(1) + "^{commit}", check=False)
-        if full: labels[full] = it["qualified"]
+    for item in followups:
+        match = re.search(r"\bin ([0-9a-f]{7,40})\b", item.get("outcome", ""))
+        if not match: continue
+        full = git(repo, "rev-parse", "--verify", "-q", match.group(1) + "^{commit}", check=False)
+        if full: labels[full] = item["qualified"]
     return labels
 
 def narrow_covered(repo):
     """Commits read by narrow reviews of this branch."""
     covered = set()
     root = paths.runs_dir(repo)
-    for d in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-        p = os.path.join(root, d, "narrow.txt")
-        if d.endswith("-feature") or not os.path.exists(p): continue
-        lines = open(p).read().splitlines()
+    for run_name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        narrow_path = os.path.join(root, run_name, "narrow.txt")
+        if run_name.endswith("-feature") or not os.path.exists(narrow_path): continue
+        lines = open(narrow_path).read().splitlines()
         if len(lines) < 3: continue
         base, head = lines[1].strip(), lines[2].split()[0].strip()
         if base == "HEAD" or not head: continue
@@ -133,7 +133,7 @@ def format_only(repo, sha):
         if cur is None or line.startswith(("---", "+++")): continue
         if line.startswith("-"): cur[0].append(line[1:])
         elif line.startswith("+"): cur[1].append(line[1:])
-    norm = lambda ls: re.sub(r",(?=[)\]}])", "", re.sub(r"\s+", "", "".join(ls)))
+    norm = lambda lines: re.sub(r",(?=[)\]}])", "", re.sub(r"\s+", "", "".join(lines)))
     return bool(files) and all(norm(old) == norm(new) for old, new in files.values())
 
 def classify_since(repo, run, reviewed, head):
@@ -165,15 +165,15 @@ def reviewed_since(run, repo, advice=""):
         sys.exit(f"the reviewed commit {reviewed[:9]} is not an ancestor of HEAD (rebased?){advice}")
     return reviewed, head
 
-def cmd_delta(a, run, repo):
+def cmd_delta(args, run, repo):
     reviewed, head = reviewed_since(run, repo)
     rows = classify_since(repo, run, reviewed, head)
     print("sha\tkind\tfiles\tsubject")
     for sha, kind, subj in rows:
         files = git(repo, "show", "--format=", "--name-only", "-m", "--first-parent", sha, check=False).split()
         print(f"{sha}\t{kind}\t{','.join(dict.fromkeys(files))}\t{subj}")
-    kinds = [k for _, k, _ in rows]
-    print(f"{len(rows)} commits since {reviewed[:9]}: " + ", ".join(f"{kinds.count(k)} {k}" for k in dict.fromkeys(kinds)), file=sys.stderr)
+    kinds = [commit_kind for _, commit_kind, _ in rows]
+    print(f"{len(rows)} commits since {reviewed[:9]}: " + ", ".join(f"{kinds.count(commit_kind)} {commit_kind}" for commit_kind in dict.fromkeys(kinds)), file=sys.stderr)
 
 STALE_FIELDS = ("through", "verdict", "note", "date")
 
@@ -181,7 +181,7 @@ def stale_path(run):
     return os.path.join(run, "stale.tsv")
 
 def through_map(run):
-    return {mid: r["through"] for mid, r in rf.read_keyed(stale_path(run), STALE_FIELDS).items() if r["through"]}
+    return {mid: row["through"] for mid, row in rf.read_keyed(stale_path(run), STALE_FIELDS).items() if row["through"]}
 
 def candidates(run, repo, queued=False):
     """(reviewed commit, rows): one row per open finding whose file a commit
@@ -198,66 +198,66 @@ def candidates(run, repo, queued=False):
     for mid in open_by_number(findings, status, instr, numbers):
         choice = instr.get(mid, "")
         if queued and plain_choice(instr, mid) not in QUEUED_CHOICE: continue
-        f = str(findings[mid].get("file", "")).strip()
-        if not f: continue
+        file = str(findings[mid].get("file", "")).strip()
+        if not file: continue
         start = reviewed
         if mid in through and subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", reviewed, through[mid]]).returncode == 0:
             start = through[mid]
-        log = git(repo, "log", "--first-parent", "--reverse", "--format=%H", f"{start}..{head}", "--", f, check=False)
-        commits = [c for c in log.splitlines() if c and c not in skip]
+        log = git(repo, "log", "--first-parent", "--reverse", "--format=%H", f"{start}..{head}", "--", file, check=False)
+        commits = [commit for commit in log.splitlines() if commit and commit not in skip]
         if not commits: continue
-        tags = sorted({labels[c] for c in commits if c in labels})
-        rows.append((numbers[mid], str(mid), choice or "-", f, ",".join(c[:9] for c in commits), ",".join(tags) or "-"))
+        tags = sorted({labels[commit] for commit in commits if commit in labels})
+        rows.append((numbers[mid], str(mid), choice or "-", file, ",".join(commit[:9] for commit in commits), ",".join(tags) or "-"))
     return reviewed, rows
 
-def cmd_candidates(a, run, repo):
-    reviewed, rows = candidates(run, repo, a.queued)
+def cmd_candidates(args, run, repo):
+    reviewed, rows = candidates(run, repo, args.queued)
     print("number\tmerged_id\tinstruction\tfile\tcommits\tlabels")
-    for r in rows: print("\t".join(r))
+    for row in rows: print("\t".join(row))
     print(f"{len(rows)} open findings with code changed since {reviewed[:9]}", file=sys.stderr)
 
-def cmd_open_in(a, run, repo):
+def cmd_open_in(args, run, repo):
     findings = load_findings(run)
     status, instr, numbers = state(run)
-    wanted = {os.path.normpath(p) for p in a.open_in}
+    wanted = {os.path.normpath(path) for path in args.open_in}
     print("number\tmerged_id\tinstruction\tfile\tline\tclaim")
     for mid in open_by_number(findings, status, instr, numbers):
-        e = findings[mid]
-        f = os.path.normpath(str(e.get("file", "")).strip() or ".")
-        if f not in wanted: continue
-        claim = re.sub(r"\s+", " ", str(e.get("claim", "")))[:200]
-        print("\t".join([numbers[mid], str(mid), instr.get(mid, "") or "-", f, str(e.get("line", "")), claim]))
+        entry = findings[mid]
+        file = os.path.normpath(str(entry.get("file", "")).strip() or ".")
+        if file not in wanted: continue
+        claim = re.sub(r"\s+", " ", str(entry.get("claim", "")))[:200]
+        print("\t".join([numbers[mid], str(mid), instr.get(mid, "") or "-", file, str(entry.get("line", "")), claim]))
 
-def cmd_record(a, run, repo):
-    if not a.through: sys.exit("--record needs --through <sha>")
+def cmd_record(args, run, repo):
+    if not args.through: sys.exit("--record needs --through <sha>")
     numbers = rf.read_numbers(run)
-    sha = git(repo, "rev-parse", a.through)
+    sha = git(repo, "rev-parse", args.through)
     path = stale_path(run)
     rows = rf.read_keyed(path, STALE_FIELDS)
     today = datetime.date.today().isoformat()
-    for spec in a.record:
-        m = re.match(r"^(#?\d+)=([a-z]+)(?::(.*))?$", spec.strip())
-        if not m or m.group(2) not in VERDICTS:
+    for spec in args.record:
+        match = re.match(r"^(#?\d+)=([a-z]+)(?::(.*))?$", spec.strip())
+        if not match or match.group(2) not in VERDICTS:
             sys.exit(f"bad --record {spec!r}; use N=still, N=resolved:<note>, N=changed:<note>")
-        mid = rf.finding_id(m.group(1), numbers)
-        rows[mid] = dict(through=sha, verdict=m.group(2), note=m.group(3) or "", date=today)
+        mid = rf.finding_id(match.group(1), numbers)
+        rows[mid] = dict(through=sha, verdict=match.group(2), note=match.group(3) or "", date=today)
     rf.write_keyed(path, STALE_FIELDS, rows)
-    print(f"recorded {len(a.record)} in {path}")
+    print(f"recorded {len(args.record)} in {path}")
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("run"); ap.add_argument("--repo", default=".")
-    ap.add_argument("--queued", action="store_true")
-    ap.add_argument("--open-in", nargs="+", metavar="FILE")
-    ap.add_argument("--record", action="append", default=[], metavar="ID=VERDICT[:NOTE]")
-    ap.add_argument("--through", metavar="SHA")
-    ap.add_argument("--delta", action="store_true")
-    a = ap.parse_args()
-    run, repo = os.path.realpath(a.run), a.repo
-    if a.record: cmd_record(a, run, repo)
-    elif a.open_in: cmd_open_in(a, run, repo)
-    elif a.delta: cmd_delta(a, run, repo)
-    else: cmd_candidates(a, run, repo)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("run"); parser.add_argument("--repo", default=".")
+    parser.add_argument("--queued", action="store_true")
+    parser.add_argument("--open-in", nargs="+", metavar="FILE")
+    parser.add_argument("--record", action="append", default=[], metavar="ID=VERDICT[:NOTE]")
+    parser.add_argument("--through", metavar="SHA")
+    parser.add_argument("--delta", action="store_true")
+    args = parser.parse_args()
+    run, repo = os.path.realpath(args.run), args.repo
+    if args.record: cmd_record(args, run, repo)
+    elif args.open_in: cmd_open_in(args, run, repo)
+    elif args.delta: cmd_delta(args, run, repo)
+    else: cmd_candidates(args, run, repo)
 
 if __name__ == "__main__":
     main()

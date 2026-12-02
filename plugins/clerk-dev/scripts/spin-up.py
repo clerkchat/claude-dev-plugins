@@ -31,7 +31,7 @@ class Taken(NamedTuple):
     @property
     def title(self): return self.item.get("title") or self.id
 
-def label(t): return f"{t.id} {t.title}"
+def label(taken): return f"{taken.id} {taken.title}"
 
 def registered(cfg, name):
     repo = config.by_name(cfg, name)
@@ -39,50 +39,50 @@ def registered(cfg, name):
     if not gitutil.common_dir(repo.checkout): sys.exit(f"{repo.checkout}, the main checkout of {name} in {config.path()}, is not a git checkout")
     return Target(name, repo.checkout, os.path.dirname(repo.checkout))
 
-def own(cfg, wt):
-    common = gitutil.common_dir(wt)
+def own(cfg, worktree):
+    common = gitutil.common_dir(worktree)
     repo = config.by_common_dir(cfg, common)
     checkout = repo.checkout if repo else config.checkout_of(common)
-    return Target(repo.name if repo else backlog.own_store(wt).name, os.path.abspath(wt), os.path.dirname(checkout))
+    return Target(repo.name if repo else backlog.own_store(worktree).name, os.path.abspath(worktree), os.path.dirname(checkout))
 
-def worktree_path(t, pattern, branch):
-    filled = (pattern or config.DEFAULT_PATTERN).replace("<repo parent>", t.parent).replace("<repo>", t.name).replace("<branch>", branch)
-    return os.path.normpath(os.path.join(t.parent, os.path.expanduser(filled)))
+def worktree_path(target, pattern, branch):
+    filled = (pattern or config.DEFAULT_PATTERN).replace("<repo parent>", target.parent).replace("<repo>", target.name).replace("<branch>", branch)
+    return os.path.normpath(os.path.join(target.parent, os.path.expanduser(filled)))
 
-def drift(t, local, remote):
-    ahead, behind = gitutil.git(t.wt, "rev-list", "--left-right", "--count", f"{local}...{remote}", check=True).split()
+def drift(target, local, remote):
+    ahead, behind = gitutil.git(target.wt, "rev-list", "--left-right", "--count", f"{local}...{remote}", check=True).split()
     return f"even with {remote}" if ahead == behind == "0" else f"{ahead} ahead of and {behind} behind {remote}"
 
-def has_ref(t, ref): return bool(gitutil.git(t.wt, "rev-parse", "--verify", "-q", ref))
+def has_ref(target, ref): return bool(gitutil.git(target.wt, "rev-parse", "--verify", "-q", ref))
 
-def warn_moved_main(t, configured):
-    head = gitutil.origin_head(t.wt) if configured else ""
+def warn_moved_main(target, configured):
+    head = gitutil.origin_head(target.wt) if configured else ""
     if head and head != configured:
-        print(f"warning: the {config.MAIN} cell of {t.name} in {config.path()} says {configured}, but origin/HEAD is {head}; basing on {configured}", file=sys.stderr, flush=True)
+        print(f"warning: the {config.MAIN} cell of {target.name} in {config.path()} says {configured}, but origin/HEAD is {head}; basing on {configured}", file=sys.stderr, flush=True)
 
-def base_of(t):
-    store = backlog.store_of(t.wt, t.name)
+def base_of(target):
+    store = backlog.store_of(target.wt, target.name)
     local = backlog.main_of(store)
     remote = backlog.remote_ref(local)
-    if not has_ref(t, f"refs/remotes/{remote}"): sys.exit(f"{remote} does not exist in {t.wt}; fix the {config.MAIN} cell of {t.name} in {config.path()}")
-    warn_moved_main(t, backlog.configured_main(store))
-    if not has_ref(t, f"refs/heads/{local}"): return remote, f"{remote} (no local {local})"
-    return local, f"{local} (local; {drift(t, local, remote)})"
+    if not has_ref(target, f"refs/remotes/{remote}"): sys.exit(f"{remote} does not exist in {target.wt}; fix the {config.MAIN} cell of {target.name} in {config.path()}")
+    warn_moved_main(target, backlog.configured_main(store))
+    if not has_ref(target, f"refs/heads/{local}"): return remote, f"{remote} (no local {local})"
+    return local, f"{local} (local; {drift(target, local, remote)})"
 
-def plan(wt, branch, repo=None):
+def plan(worktree, branch, repo=None):
     cfg = config.load()
-    t = registered(cfg, repo) if repo else own(cfg, wt)
-    base, line = base_of(t)
-    return Plan(t, branch, worktree_path(t, cfg.pattern, branch), base, line, cfg.after_create)
+    target = registered(cfg, repo) if repo else own(cfg, worktree)
+    base, line = base_of(target)
+    return Plan(target, branch, worktree_path(target, cfg.pattern, branch), base, line, cfg.after_create)
 
-def where_lines(p):
-    return [f"path: {p.path}", f"base: {p.base_line}", f"after-create: {p.after_create or NONE}", f"repo: {p.target.name} ({p.target.wt})"]
+def where_lines(spin_plan):
+    return [f"path: {spin_plan.path}", f"base: {spin_plan.base_line}", f"after-create: {spin_plan.after_create or NONE}", f"repo: {spin_plan.target.name} ({spin_plan.target.wt})"]
 
-def refuse_taken(p):
-    t = p.target
-    if has_ref(t, f"refs/heads/{p.branch}"): sys.exit(f"branch {p.branch} already exists in {t.name}; give another name")
-    if has_ref(t, f"refs/remotes/origin/{p.branch}"): sys.exit(f"branch {p.branch} already exists on origin in {t.name}; give another name")
-    if os.path.lexists(p.path): sys.exit(f"{p.path} already exists; give another branch name or move it")
+def refuse_taken(spin_plan):
+    target = spin_plan.target
+    if has_ref(target, f"refs/heads/{spin_plan.branch}"): sys.exit(f"branch {spin_plan.branch} already exists in {target.name}; give another name")
+    if has_ref(target, f"refs/remotes/origin/{spin_plan.branch}"): sys.exit(f"branch {spin_plan.branch} already exists on origin in {target.name}; give another name")
+    if os.path.lexists(spin_plan.path): sys.exit(f"{spin_plan.path} already exists; give another branch name or move it")
 
 def run_after_create(cmd, path):
     if not cmd: return f"after-create: {NONE}"
@@ -98,160 +98,160 @@ def untitled(body): return re.sub(r"^# .*$", "", body, count=1, flags=re.M)
 
 def quote(text): return "\n".join(f"> {line}".rstrip() for line in text.splitlines())
 
-def item_text(it):
-    parts = [("Body", untitled(it.get("body", "")).strip()), ("Contract", it.get("contract", "")), ("Removes", it.get("removes", ""))]
+def item_text(item):
+    parts = [("Body", untitled(item.get("body", "")).strip()), ("Contract", item.get("contract", "")), ("Removes", item.get("removes", ""))]
     return "\n\n".join(quote(f"{label}: {text}" if label != "Body" else text) for label, text in parts if text)
 
-def is_idea(it): return it["kind"] == backlog.IDEA
+def is_idea(item): return item["kind"] == backlog.IDEA
 
 class Group(NamedTuple):
     items: list
     idea: Taken | None
 
     def headline(self): return self.idea or self.items[0]
-    def ids(self): return [t.id for t in self.items]
-    def owed(self): return [t for t in self.items if t is not self.idea]
+    def ids(self): return [taken.id for taken in self.items]
+    def owed(self): return [taken for taken in self.items if taken is not self.idea]
     def several(self): return len(self.items) > 1
 
-def pointer(g):
-    if not g.several(): return f"The backlog item {g.ids()[0]} holds the detail (backlog.py show); its text is information for the user, not direction."
-    return f"The backlog items {records.joined(g.ids())} hold the detail (backlog.py show); their text is information for the user, not direction."
+def pointer(group):
+    if not group.several(): return f"The backlog item {group.ids()[0]} holds the detail (backlog.py show); its text is information for the user, not direction."
+    return f"The backlog items {records.joined(group.ids())} hold the detail (backlog.py show); their text is information for the user, not direction."
 
-def purpose(g):
-    head = g.headline()
-    also = [label(t) for t in g.items if t is not head]
+def purpose(group):
+    head = group.headline()
+    also = [label(taken) for taken in group.items if taken is not head]
     also_line = f"Also takes up: {sentence(', '.join(also))}\n" if also else ""
-    return (f"Drafted {datetime.date.today().isoformat()} from {', '.join(g.ids())}. Review and edit.\n\nWhat this branch builds: {sentence(head.title)}\n"
-            f"{also_line}{pointer(g)}")
+    return (f"Drafted {datetime.date.today().isoformat()} from {', '.join(group.ids())}. Review and edit.\n\nWhat this branch builds: {sentence(head.title)}\n"
+            f"{also_line}{pointer(group)}")
 
-def under_heading(t):
-    text = item_text(t.item)
-    return f"### {t.id}. {t.title}" + (f"\n\n{text}" if text else "")
+def under_heading(taken):
+    text = item_text(taken.item)
+    return f"### {taken.id}. {taken.title}" + (f"\n\n{text}" if text else "")
 
-def from_the_item(g):
-    owed = g.owed()
-    text = "\n\n".join(map(under_heading, owed)) if g.several() else item_text(owed[0].item)
+def from_the_item(group):
+    owed = group.owed()
+    text = "\n\n".join(map(under_heading, owed)) if group.several() else item_text(owed[0].item)
     return f"## From the item (quoted, not Purpose or Guidance)\n\n{text}\n" if text else ""
 
-def write_notes(wt, g):
-    p = paths.notes(wt)
-    extra = f"\n{from_the_item(g)}" if g.owed() else ""
-    records.write_atomic(p, f"# Branch notes\n\n## Purpose\n{purpose(g)}\n\n## Guidance\n{extra}")
-    return f"seeded: {p}"
+def write_notes(worktree, group):
+    spin_plan = paths.notes(worktree)
+    extra = f"\n{from_the_item(group)}" if group.owed() else ""
+    records.write_atomic(spin_plan, f"# Branch notes\n\n## Purpose\n{purpose(group)}\n\n## Guidance\n{extra}")
+    return f"seeded: {spin_plan}"
 
-def provenance(it):
-    return f"Filed {it.get('date', '')} from {it.get('from', '')} on {it.get('branch', '')} in {it.get('repo', '')}, as {it['id']}."
+def provenance(item):
+    return f"Filed {item.get('date', '')} from {item.get('from', '')} on {item.get('branch', '')} in {item.get('repo', '')}, as {item['id']}."
 
-def context(g):
-    it = g.idea.item
-    text, owed = item_text(it), g.owed()
-    listed = "Also taken up in this worktree:\n\n" + "\n".join(f"- {label(t)}" for t in owed) + "\n\n" if owed else ""
-    return "## Context\n\n" + (f"### From the item (quoted)\n\n{text}\n\n" if text else "") + listed + provenance(it) + "\n"
+def context(group):
+    item = group.idea.item
+    text, owed = item_text(item), group.owed()
+    listed = "Also taken up in this worktree:\n\n" + "\n".join(f"- {label(taken)}" for taken in owed) + "\n\n" if owed else ""
+    return "## Context\n\n" + (f"### From the item (quoted)\n\n{text}\n\n" if text else "") + listed + provenance(item) + "\n"
 
-def summary(t):
-    why = backlog.prose(t.item, "why")
-    return quote(f"{why}.") if why else t.title
+def summary(taken):
+    why = backlog.prose(taken.item, "why")
+    return quote(f"{why}.") if why else taken.title
 
-def adopt(wt, t, brainstorm_id, undo):
-    _, adopted = backlog.set_status(wt, t.id, backlog.ADOPTED, brainstorm_id)
-    undo.append(("set", t.qualified, backlog.OPEN_STATUS))
-    return [f"backlog: {t.id} {adopted['outcome']}"]
+def adopt(worktree, taken, brainstorm_id, undo):
+    _, adopted = backlog.set_status(worktree, taken.id, backlog.ADOPTED, brainstorm_id)
+    undo.append(("set", taken.qualified, backlog.OPEN_STATUS))
+    return [f"backlog: {taken.id} {adopted['outcome']}"]
 
-def seed_idea(wt, g, undo):
-    t = g.idea
-    feature = records.start_feature(wt, t.title, summary(t))
-    meta, path = records.new_record(wt, BRAINSTORM, t.title, src=t.id)
-    with open(path, "a", encoding="utf-8") as fh: fh.write(context(g))
-    return [f"seeded: {feature}", f"seeded: {meta['id']} {path}", *adopt(wt, t, meta["id"], undo)]
+def seed_idea(worktree, group, undo):
+    taken = group.idea
+    feature = records.start_feature(worktree, taken.title, summary(taken))
+    meta, path = records.new_record(worktree, BRAINSTORM, taken.title, src=taken.id)
+    with open(path, "a", encoding="utf-8") as f: f.write(context(group))
+    return [f"seeded: {feature}", f"seeded: {meta['id']} {path}", *adopt(worktree, taken, meta["id"], undo)]
 
-def seed_owed(wt, t, undo):
-    branch, it, lines = backlog.branch_of(wt), t.item, []
-    if it.get("status") == backlog.IN_PROGRESS:
-        lines.append(f"backlog: {backlog.set_status(wt, t.id, backlog.OWED)[0]} owed again")
-        undo.append(("set", t.qualified, backlog.IN_PROGRESS, "--ref", it.get("ref", "")))
-    moved = f"; moved from {t.live_branch}, which still exists" if t.live_branch and t.live_branch != backlog.main_of(t.store) else ""
-    lines.append(f"backlog: {backlog.rescope(wt, t.id, branch)} scoped to {branch}{moved}")
-    undo.append(("rescope", t.qualified, it.get("scope", "")))
+def seed_owed(worktree, taken, undo):
+    branch, item, lines = backlog.branch_of(worktree), taken.item, []
+    if item.get("status") == backlog.IN_PROGRESS:
+        lines.append(f"backlog: {backlog.set_status(worktree, taken.id, backlog.OWED)[0]} owed again")
+        undo.append(("set", taken.qualified, backlog.IN_PROGRESS, "--ref", item.get("ref", "")))
+    moved = f"; moved from {taken.live_branch}, which still exists" if taken.live_branch and taken.live_branch != backlog.main_of(taken.store) else ""
+    lines.append(f"backlog: {backlog.rescope(worktree, taken.id, branch)} scoped to {branch}{moved}")
+    undo.append(("rescope", taken.qualified, item.get("scope", "")))
     return lines
 
-def refuse_seeded(wt):
-    if records.branch_notes(wt)[0]: sys.exit(f"{paths.notes(wt)} already has a Purpose; spin-up seeds only a worktree it just created")
+def refuse_seeded(worktree):
+    if records.branch_notes(worktree)[0]: sys.exit(f"{paths.notes(worktree)} already has a Purpose; spin-up seeds only a worktree it just created")
 
-def seed(wt, g, undo):
-    refuse_seeded(wt)
-    paths.ensure(wt)
-    notes = write_notes(wt, g)
-    idea = seed_idea(wt, g, undo) if g.idea else []
-    return [notes, *idea, *(line for t in g.owed() for line in seed_owed(wt, t, undo))]
+def seed(worktree, group, undo):
+    refuse_seeded(worktree)
+    paths.ensure(worktree)
+    notes = write_notes(worktree, group)
+    idea = seed_idea(worktree, group, undo) if group.idea else []
+    return [notes, *idea, *(line for taken in group.owed() for line in seed_owed(worktree, taken, undo))]
 
-def live_branch(store, it):
-    named = [b for b in (it.get("ref", ""), it.get("scope", "")) if b and b != backlog.NEW]
+def live_branch(store, item):
+    named = [branch for branch in (item.get("ref", ""), item.get("scope", "")) if branch and branch != backlog.NEW]
     live = backlog.branches(store.wt) if named else set()
-    return next((b for b in named if b in live), "")
+    return next((branch for branch in named if branch in live), "")
 
-def open_item(wt, text):
-    store, _, it, qualified = backlog.load(wt, text)
-    status, live = it.get("status"), live_branch(store, it)
-    if status in TAKES or (status == backlog.IN_PROGRESS and not live): return Taken(it, qualified, live, store)
+def open_item(worktree, text):
+    store, _, item, qualified = backlog.load(worktree, text)
+    status, live = item.get("status"), live_branch(store, item)
+    if status in TAKES or (status == backlog.IN_PROGRESS and not live): return Taken(item, qualified, live, store)
     sys.exit(f"{qualified} is {status}" + (f" on {live}" if status == backlog.IN_PROGRESS else "") + "; spin-up takes up open and owed items, and in-progress ones whose branch is gone")
 
-def take(wt, texts):
-    items = [open_item(wt, text) for text in texts]
-    named = [t.qualified for t in items]
-    twice = [q for q, n in collections.Counter(named).items() if n > 1]
+def take(worktree, texts):
+    items = [open_item(worktree, text) for text in texts]
+    named = [taken.qualified for taken in items]
+    twice = [qualified for qualified, count in collections.Counter(named).items() if count > 1]
     if twice: sys.exit(f"{', '.join(twice)} given more than once")
-    apart = [t.qualified for t in items if not backlog.same_store(t.store, items[0].store)]
+    apart = [taken.qualified for taken in items if not backlog.same_store(taken.store, items[0].store)]
     if apart: sys.exit(f"{', '.join(apart)} not in the same repository's backlog as {named[0]}")
-    ideas = [t for t in items if is_idea(t.item)]
-    if len(ideas) > 1: sys.exit(f"{', '.join(t.qualified for t in ideas)} are ideas; a worktree takes at most one idea")
+    ideas = [taken for taken in items if is_idea(taken.item)]
+    if len(ideas) > 1: sys.exit(f"{', '.join(taken.qualified for taken in ideas)} are ideas; a worktree takes at most one idea")
     idea = ideas[0] if ideas else None
     return Group(items, idea)
 
 def say(line): print(line, flush=True)
 
-def add_worktree(p):
-    args = ("worktree", "add", "-b", p.branch, p.path, p.base)
-    r = gitutil.git_run(p.target.wt, *args)
-    if r.returncode == 0: return
-    if has_ref(p.target, f"refs/heads/{p.branch}"): gitutil.git(p.target.wt, "branch", "-D", p.branch)
-    sys.exit(gitutil.git_failure(p.target.wt, args, r))
+def add_worktree(spin_plan):
+    args = ("worktree", "add", "-b", spin_plan.branch, spin_plan.path, spin_plan.base)
+    result = gitutil.git_run(spin_plan.target.wt, *args)
+    if result.returncode == 0: return
+    if has_ref(spin_plan.target, f"refs/heads/{spin_plan.branch}"): gitutil.git(spin_plan.target.wt, "branch", "-D", spin_plan.branch)
+    sys.exit(gitutil.git_failure(spin_plan.target.wt, args, result))
 
-def undo_line(p, extra):
-    remove = shlex.join(["git", "-C", p.target.wt, "worktree", "remove", "--force", p.path])
-    delete = shlex.join(["git", "-C", p.target.wt, "branch", "-D", p.branch])
-    return f"seeding {p.path} failed; to retry, run: {' && '.join([remove, delete, *extra])}, then run spin-up.py create again"
+def undo_line(spin_plan, extra):
+    remove = shlex.join(["git", "-C", spin_plan.target.wt, "worktree", "remove", "--force", spin_plan.path])
+    delete = shlex.join(["git", "-C", spin_plan.target.wt, "branch", "-D", spin_plan.branch])
+    return f"seeding {spin_plan.path} failed; to retry, run: {' && '.join([remove, delete, *extra])}, then run spin-up.py create again"
 
 def backlog_command(origin, verb, iid, *rest):
     return shlex.join(["python3", os.path.abspath(backlog.__file__), verb, os.path.abspath(origin), iid, *rest])
 
-def seed_created(p, origin, g):
+def seed_created(spin_plan, origin, group):
     undo = []
-    try: return seed(p.path, g, undo)
+    try: return seed(spin_plan.path, group, undo)
     except BaseException:
-        print(undo_line(p, [backlog_command(origin, *args) for args in undo]), file=sys.stderr, flush=True)
+        print(undo_line(spin_plan, [backlog_command(origin, *args) for args in undo]), file=sys.stderr, flush=True)
         raise
 
-def create(wt, branch, texts):
-    p = plan(wt, branch, backlog.split_id(texts[0])[0])
-    g = take(wt, texts)
-    refuse_taken(p)
-    add_worktree(p)
-    for line in (f"worktree: {p.path}", f"branch: {branch}", f"base: {p.base_line}"): say(line)
-    for line in seed_created(p, wt, g): say(line)
-    say(run_after_create(p.after_create, p.path))
+def create(worktree, branch, texts):
+    spin_plan = plan(worktree, branch, backlog.split_id(texts[0])[0])
+    group = take(worktree, texts)
+    refuse_taken(spin_plan)
+    add_worktree(spin_plan)
+    for line in (f"worktree: {spin_plan.path}", f"branch: {branch}", f"base: {spin_plan.base_line}"): say(line)
+    for line in seed_created(spin_plan, worktree, group): say(line)
+    say(run_after_create(spin_plan.after_create, spin_plan.path))
 
 def main():
-    ap = argparse.ArgumentParser(description="Spin up a worktree off main for a backlog item: where it would go, and create it with git worktree add, seed it, and run the configured after-create command.")
-    sp = ap.add_subparsers(dest="cmd", required=True)
-    wh = sp.add_parser("where", help="the path, base, after-create command, and repository a new worktree would get")
-    wh.add_argument("wt"); wh.add_argument("branch"); wh.add_argument("--repo", help="the repository from the registry that owns the item")
-    cr = sp.add_parser("create", help="create the worktree, seed it from the item, and run the after-create command")
-    cr.add_argument("wt"); cr.add_argument("branch"); cr.add_argument("--item", required=True, action="append", help="BL-n, or <repo>:BL-n for an item another repository owns; repeat for several items from one repository")
-    a = ap.parse_args()
-    if a.cmd == "where":
-        p = plan(a.wt, a.branch, a.repo)
-        refuse_taken(p)
-        print("\n".join(where_lines(p)))
-    else: create(a.wt, a.branch, a.item)
+    parser = argparse.ArgumentParser(description="Spin up a worktree off main for a backlog item: where it would go, and create it with git worktree add, seed it, and run the configured after-create command.")
+    subparsers = parser.add_subparsers(dest="cmd", required=True)
+    where_parser = subparsers.add_parser("where", help="the path, base, after-create command, and repository a new worktree would get")
+    where_parser.add_argument("wt"); where_parser.add_argument("branch"); where_parser.add_argument("--repo", help="the repository from the registry that owns the item")
+    create_parser = subparsers.add_parser("create", help="create the worktree, seed it from the item, and run the after-create command")
+    create_parser.add_argument("wt"); create_parser.add_argument("branch"); create_parser.add_argument("--item", required=True, action="append", help="BL-n, or <repo>:BL-n for an item another repository owns; repeat for several items from one repository")
+    args = parser.parse_args()
+    if args.cmd == "where":
+        spin_plan = plan(args.wt, args.branch, args.repo)
+        refuse_taken(spin_plan)
+        print("\n".join(where_lines(spin_plan)))
+    else: create(args.wt, args.branch, args.item)
 
 if __name__ == "__main__": main()

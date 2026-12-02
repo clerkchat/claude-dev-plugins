@@ -69,23 +69,23 @@ def answer_of(data, mutation):
     return (data or {}).get(mutation) or {}
 
 def thread_result(data):
-    t = answer_of(data, "addPullRequestReviewThread").get("thread") or {}
-    nodes = (t.get("comments") or {}).get("nodes") or []
+    thread = answer_of(data, "addPullRequestReviewThread").get("thread") or {}
+    nodes = (thread.get("comments") or {}).get("nodes") or []
     if not nodes: raise UnexpectedReply("GitHub's answer named no new comment")
-    c = nodes[0]
-    return {"thread_id": t["id"], "comment_id": c["databaseId"], "comment_node": c["id"], "url": c["url"]}
+    comment = nodes[0]
+    return {"thread_id": thread["id"], "comment_id": comment["databaseId"], "comment_node": comment["id"], "url": comment["url"]}
 
 def reply_result(data):
-    c = answer_of(data, "addPullRequestReviewThreadReply").get("comment")
-    if not c: raise UnexpectedReply("GitHub's answer named no reply")
-    return {"comment_id": c["databaseId"], "url": c["url"], "login": pc.login(c)}
+    comment = answer_of(data, "addPullRequestReviewThreadReply").get("comment")
+    if not comment: raise UnexpectedReply("GitHub's answer named no reply")
+    return {"comment_id": comment["databaseId"], "url": comment["url"], "login": pc.login(comment)}
 
 def resolve_result(data):
     return {"resolved": bool((answer_of(data, "resolveReviewThread").get("thread") or {}).get("isResolved"))}
 
 MUTATIONS = {"addPullRequestReviewThread": (ADD_THREAD, thread_result),
-             "updatePullRequestReviewComment": (UPDATE_COMMENT, lambda d: d),
-             "deletePullRequestReviewComment": (DELETE_COMMENT, lambda d: d),
+             "updatePullRequestReviewComment": (UPDATE_COMMENT, lambda data: data),
+             "deletePullRequestReviewComment": (DELETE_COMMENT, lambda data: data),
              "addPullRequestReviewThreadReply": (ADD_REPLY, reply_result),
              "resolveReviewThread": (RESOLVE_THREAD, resolve_result)}
 
@@ -106,17 +106,17 @@ def prose(text):
     return CODE_SPAN.sub(" ", "\n".join("" if code else line for line, code in rf.fenced_lines(text.split("\n"))))
 
 def local_paths(*dirs):
-    found = {os.path.expanduser("~")} | {norm(d) for d in dirs for norm in (os.path.abspath, os.path.realpath)}
-    return sorted((p for p in found if len(p.rstrip("/")) > 1), key=len, reverse=True)
+    found = {os.path.expanduser("~")} | {norm(directory) for directory in dirs for norm in (os.path.abspath, os.path.realpath)}
+    return sorted((path for path in found if len(path.rstrip("/")) > 1), key=len, reverse=True)
 
 def matches_in(patterns, text):
-    return [(what, m.group(0)) for what, rx in patterns for m in [rx.search(text)] if m]
+    return [(what, match.group(0)) for what, regex in patterns for match in [regex.search(text)] if match]
 
 def looks_like(what, found):
     return f"what looks like {what}: {found[:12]}..."
 
 def screen(text, local):
-    path, token = next((p for p in local if p in text), None), CROSS_REFERENCE.search(text)
+    path, token = next((local_path for local_path in local if local_path in text), None), CROSS_REFERENCE.search(text)
     secret = next(iter(matches_in(SECRETS, text)), None)
     problem = (f"its text holds {looks_like(*secret)}" if secret else
                f"its text names a local path of this machine ({path})" if path else
@@ -124,9 +124,9 @@ def screen(text, local):
     warnings = [f"the text names {what}: {found}" for what, found in matches_in(INTERNAL, text)]
     warnings += [f"the text holds {looks_like(what, found)}" for what, found in matches_in(SUSPECT_RUNS, text)]
     plain = prose(text)
-    for rx, lead, says in LINKED:
-        found = sorted(set(rx.findall(plain)))
-        if found: warnings.append("the text " + says.format(", ".join(lead + f for f in found)))
+    for regex, lead, says in LINKED:
+        found = sorted(set(regex.findall(plain)))
+        if found: warnings.append("the text " + says.format(", ".join(lead + found_path for found_path in found)))
     return problem, warnings
 
 def outgoing(text, plain):
@@ -135,12 +135,12 @@ def outgoing(text, plain):
 
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
-def hunk_counts(m):
-    return int(m.group(1)), int(m.group(2) or 1), int(m.group(3)), int(m.group(4) or 1)
+def hunk_counts(match):
+    return int(match.group(1)), int(match.group(2) or 1), int(match.group(3)), int(match.group(4) or 1)
 
 def git_diff(repo, *args):
-    r = subprocess.run(["git", "-C", repo, "diff", "--no-color", "--no-ext-diff", *args], capture_output=True)
-    return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace").strip()
+    result = subprocess.run(["git", "-C", repo, "diff", "--no-color", "--no-ext-diff", *args], capture_output=True)
+    return result.returncode, result.stdout.decode("utf-8", "replace"), result.stderr.decode("utf-8", "replace").strip()
 
 def pr_patch(repo, base, reviewed):
     code, patch, err = git_diff(repo, "--src-prefix=a/", "--dst-prefix=b/", base, reviewed)
@@ -158,9 +158,9 @@ def read_hunks(patch):
         if raw.startswith("+++ "):
             path = None if raw[4:].strip() == "/dev/null" else re.sub(r"^b/", "", raw[4:].strip())
             continue
-        m = HUNK.match(raw)
-        if m and path:
-            _, old_left, start, new_left = hunk_counts(m)
+        match = HUNK.match(raw)
+        if match and path:
+            _, old_left, start, new_left = hunk_counts(match)
             if new_left: hunks.setdefault(path, []).append((start, start + new_left - 1))
     return hunks
 
@@ -168,7 +168,7 @@ def edits_since(repo, found, reviewed, path):
     code, patch, _ = git_diff(repo, "-U0", "--no-renames", found, reviewed, "--", path)
     lines = patch.split("\n")
     if code or "--- /dev/null" in lines: return None
-    return [hunk_counts(m) for m in map(HUNK.match, lines) if m]
+    return [hunk_counts(match) for match in map(HUNK.match, lines) if match]
 
 def shifted(edits, line, end):
     shift = 0
@@ -188,19 +188,19 @@ def found_lines(repo, found, reviewed, path, line, end):
     return now, None if now else f"the code at the found lines ({where} on {found[:9]}) changed since"
 
 def nearest_lines(hunks, line, end):
-    for s, e in hunks:
-        if s <= line and end <= e: return (line, end), False
-    s, e = min(hunks, key=lambda h: max(0, h[0] - end, line - h[1]))
-    lo, hi = max(line, s), min(end, e)
-    if lo > hi: lo = hi = s if s > end else e
-    return (lo, hi), True
+    for hunk_start, hunk_end in hunks:
+        if hunk_start <= line and end <= hunk_end: return (line, end), False
+    hunk_start, hunk_end = min(hunks, key=lambda hunk: max(0, hunk[0] - end, line - hunk[1]))
+    first_line, last_line = max(line, hunk_start), min(end, hunk_end)
+    if first_line > last_line: first_line = last_line = hunk_start if hunk_start > end else hunk_end
+    return (first_line, last_line), True
 
 def anchor(kind, path="", line=None, end_line=None):
     return {"kind": kind, "path": path, "line": line, "end_line": end_line}
 
-def resolve(e, note, files, hunks, lines_now):
-    where = rf.located(e, note)
-    if where is None: return anchor("body", e.get("file", "")), None, None
+def resolve(entry, note, files, hunks, lines_now):
+    where = rf.located(entry, note)
+    if where is None: return anchor("body", entry.get("file", "")), None, None
     path, line, end = where
     if not path: return anchor("body"), "fallback: no file; sent in the review body", None
     if path not in files: return None, None, f"its file {path} is not in the pull request"
@@ -209,41 +209,41 @@ def resolve(e, note, files, hunks, lines_now):
     if changed: return anchor("file", path), f"fallback: {changed}; sent on the file", None
     line, end = now
     if not hunks.get(path): return anchor("file", path), f"fallback: {path} has no lines in the reviewed diff; sent on the file", None
-    (lo, hi), moved = nearest_lines(hunks[path], line, end)
-    moved_to = f"fallback: {path}:{rf.line_span(line, end)} is outside the diff; moved to {rf.line_span(lo, hi)}" if moved else None
-    return anchor("line" if lo == hi else "range", path, lo, hi), moved_to, None
+    (first_line, last_line), moved = nearest_lines(hunks[path], line, end)
+    moved_to = f"fallback: {path}:{rf.line_span(line, end)} is outside the diff; moved to {rf.line_span(first_line, last_line)}" if moved else None
+    return anchor("line" if first_line == last_line else "range", path, first_line, last_line), moved_to, None
 
 def on_github(row, ctx):
     return row["review_id"] in ctx["review_ids"] if row["kind"] == "body" else row["comment_id"] in ctx["comment_ids"]
 
 def row_anchor(row):
-    num = lambda v: int(v) if v else None
+    num = lambda value: int(value) if value else None
     return anchor(row["kind"], row.get("path", ""), num(row.get("line")), num(row.get("end_line")))
 
 def findings(run):
-    return {e["id"]: e for e in rf.read_findings(run)}
+    return {entry["id"]: entry for entry in rf.read_findings(run)}
 
 def item_head(mid, nums, found, titles):
     return {"id": mid, "number": rf.number_of(mid, nums), "title": rf.title_of(found[mid], titles) if mid in found else "(not in merged.md)"}
 
 def in_number_order(mids, nums):
-    return sorted(mids, key=lambda m: nums.get(m, 10 ** 6))
+    return sorted(mids, key=lambda mid: nums.get(mid, 10 ** 6))
 
-def named(it):
-    return rf.finding_word(it["number"])
+def named(item):
+    return rf.finding_word(item["number"])
 
 def refuse_problems(outcome, problems):
     blocked = [f"{name}: {problem}" for name, problem in problems if problem]
     if blocked: sys.exit(f"{outcome}; " + "; ".join(blocked))
 
 def refuse_blocked(items):
-    refuse_problems("nothing sent", ((named(it), it["problem"]) for it in items))
+    refuse_problems("nothing sent", ((named(item), item["problem"]) for item in items))
 
 def print_warnings(label, warnings):
     if warnings: print("\n".join([label, *warning_lines(warnings)]), file=sys.stderr)
 
-def drafted_elsewhere(it, e, reviewed):
-    return it["action"] == "new" and e is not None and rf.code_moved(it["row"], rf.drafted_for(e, it["note"], reviewed))
+def drafted_elsewhere(item, entry, reviewed):
+    return item["action"] == "new" and entry is not None and rf.code_moved(item["row"], rf.drafted_for(entry, item["note"], reviewed))
 
 SENDS = ("new", "update")
 RECORDS = (*SENDS, "adopt")
@@ -254,23 +254,23 @@ def pending_id(ctx):
 def pending_comments(ctx):
     return (ctx["pending"] or {}).get("comments") or {}
 
-def published(it, ctx):
-    row = it["row"]
-    if it["action"] != "update": return False
+def published(item, ctx):
+    row = item["row"]
+    if item["action"] != "update": return False
     return row["review_id"] != pending_id(ctx) if row["kind"] == "body" else int(row["comment_id"]) not in pending_comments(ctx)
 
-def submitted_review(it):
-    return it["row"]["review_id"] if it["published"] and it["row"]["kind"] == "body" else None
+def submitted_review(item):
+    return item["row"]["review_id"] if item["published"] and item["row"]["kind"] == "body" else None
 
 def recorded_comments(rows):
     return {row["comment_id"] for row in rows.values() if row.get("comment_id")}
 
 def in_pending_review(ctx):
-    return [c for c in ctx["comments"] if c["id"] in pending_comments(ctx)]
+    return [comment for comment in ctx["comments"] if comment["id"] in pending_comments(ctx)]
 
 def own_drafts(ctx, rows):
     ours = recorded_comments(rows)
-    return [c for c in in_pending_review(ctx) if str(c["id"]) not in ours]
+    return [comment for comment in in_pending_review(ctx) if str(comment["id"]) not in ours]
 
 def draft_place(comment):
     line = comment.get("line") or comment.get("original_line")
@@ -283,17 +283,17 @@ def draft_line(comment):
 def own_draft_lines(drafts):
     return ["your own drafts in this pending review; submitting publishes them too:", *map(draft_line, drafts)] if drafts else []
 
-def holds(comment, a, text):
-    at = comment.get("subject_type") == "file" if a["kind"] == "file" else a["end_line"] in (comment.get("line"), comment.get("original_line"))
-    return comment.get("path") == a["path"] and at and comment.get("body") == text
+def holds(comment, anchor, text):
+    on_anchor = comment.get("subject_type") == "file" if anchor["kind"] == "file" else anchor["end_line"] in (comment.get("line"), comment.get("original_line"))
+    return comment.get("path") == anchor["path"] and on_anchor and comment.get("body") == text
 
 def written_by(comment, login):
     return (comment.get("user") or {}).get("login") == login
 
-def already_on_github(it, ctx, taken):
-    a = it["anchor"]
-    if it["action"] != "new" or not a or a["kind"] == "body": return None
-    return next((c for c in ctx["comments"] if str(c["id"]) not in taken and written_by(c, ctx["viewer"]) and holds(c, a, it["text"])), None)
+def already_on_github(item, ctx, taken):
+    anchor = item["anchor"]
+    if item["action"] != "new" or not anchor or anchor["kind"] == "body": return None
+    return next((comment for comment in ctx["comments"] if str(comment["id"]) not in taken and written_by(comment, ctx["viewer"]) and holds(comment, anchor, item["text"])), None)
 
 def lines_now_for(run, mid, note, repo, reviewed):
     found = reviewed if rf.placement(note) else rf.found_on(run, mid)
@@ -314,59 +314,59 @@ class Planning(NamedTuple):
     taken: set
     groups: dict
 
-def place_item(p, mid, e, row, note, gone):
+def place_item(planning, mid, entry, row, note, gone):
     if row.get("kind") and not gone:
         return row_anchor(row), None, None, "skip" if row["state"] == "posted" else "update"
-    if e is None:
+    if entry is None:
         return None, None, "it is not in merged.md", "new"
-    if rf.mf.is_credit(e) and p.sections.get(mid) != "credit":
+    if rf.mf.is_credit(entry) and planning.sections.get(mid) != "credit":
         return None, None, f"it is a credit the report no longer shows; clear its Post with --instruct #{mid}=none", "new"
-    where, fallback, problem = resolve(e, note, p.ctx["files"], p.hunks, lines_now_for(p.run, mid, note, p.repo, p.reviewed))
+    where, fallback, problem = resolve(entry, note, planning.ctx["files"], planning.hunks, lines_now_for(planning.run, mid, note, planning.repo, planning.reviewed))
     return where, fallback, problem, "new"
 
-def lead_problem(p, mid, lead):
-    row = p.rows.get(lead, {})
-    if rf.has_comment(row) and on_github(row, p.ctx): return None
-    named_lead = rf.numbered(lead, p.nums)
-    unmark = f"mark it Post or --ungroup {rf.number_of(mid, p.nums)}"
-    if p.ins.get(lead, {}).get("choice") != "post": return f"its lead, {named_lead}, is not marked Post; {unmark}"
-    if lead not in p.found: return f"its lead, {named_lead}, is not in merged.md; --ungroup {rf.number_of(mid, p.nums)}"
+def lead_problem(planning, mid, lead):
+    row = planning.rows.get(lead, {})
+    if rf.has_comment(row) and on_github(row, planning.ctx): return None
+    named_lead = rf.numbered(lead, planning.nums)
+    unmark = f"mark it Post or --ungroup {rf.number_of(mid, planning.nums)}"
+    if planning.ins.get(lead, {}).get("choice") != "post": return f"its lead, {named_lead}, is not marked Post; {unmark}"
+    if lead not in planning.found: return f"its lead, {named_lead}, is not in merged.md; --ungroup {rf.number_of(mid, planning.nums)}"
     return None
 
-def covered_item(p, mid, lead):
-    return {**item_head(mid, p.nums, p.found, p.titles), "action": "covered", "lead": rf.number_of(lead, p.nums),
-            "problem": lead_problem(p, mid, lead), "warnings": [], "published": False, "existing": None}
+def covered_item(planning, mid, lead):
+    return {**item_head(mid, planning.nums, planning.found, planning.titles), "action": "covered", "lead": rf.number_of(lead, planning.nums),
+            "problem": lead_problem(planning, mid, lead), "warnings": [], "published": False, "existing": None}
 
-def plan_item(p, mid):
-    lead = rf.lead_of(p.groups, mid)
-    if lead is not None: return covered_item(p, mid, lead)
-    ctx = p.ctx
-    e, row, note = p.found.get(mid), p.rows.get(mid, {}), p.ins[mid].get("note", "")
-    it = {**item_head(mid, p.nums, p.found, p.titles), "note": note, "row": row, "fallback": None, "problem": None, "gone": None}
+def plan_item(planning, mid):
+    lead = rf.lead_of(planning.groups, mid)
+    if lead is not None: return covered_item(planning, mid, lead)
+    ctx = planning.ctx
+    entry, row, note = planning.found.get(mid), planning.rows.get(mid, {}), planning.ins[mid].get("note", "")
+    item = {**item_head(mid, planning.nums, planning.found, planning.titles), "note": note, "row": row, "fallback": None, "problem": None, "gone": None}
     if row.get("kind") and not on_github(row, ctx):
-        it["gone"] = f"its earlier comment is no longer on GitHub (review {row['review_id']}); --post posts it again"
-    it["anchor"], it["fallback"], it["problem"], it["action"] = place_item(p, mid, e, row, note, it["gone"])
-    raw = rf.posted_text(p.run, mid)
-    if not raw: it["problem"] = it["problem"] or "it has no posted text"
-    if it["action"] != "skip" and rf.stale_text(row, note):
-        it["problem"] = it["problem"] or "its posted text is to be redrafted; the note changed"
-    it["moved"] = drafted_elsewhere(it, e, p.reviewed)
-    plain = bool(it["fallback"]) or it["moved"] or (it["anchor"] or {}).get("kind") not in LINE_KINDS
-    it["text"], it["downgraded"] = outgoing(raw, plain)
-    problem, it["warnings"] = screen(it["text"], ctx["local"])
-    it["problem"] = it["problem"] or problem
-    it["published"] = published(it, ctx)
-    it["submitted"], it["existing"] = submitted_review(it), already_on_github(it, ctx, p.taken)
-    if it["existing"]: it["action"] = "adopt"; p.taken.add(str(it["existing"]["id"]))
-    return it
+        item["gone"] = f"its earlier comment is no longer on GitHub (review {row['review_id']}); --post posts it again"
+    item["anchor"], item["fallback"], item["problem"], item["action"] = place_item(planning, mid, entry, row, note, item["gone"])
+    raw = rf.posted_text(planning.run, mid)
+    if not raw: item["problem"] = item["problem"] or "it has no posted text"
+    if item["action"] != "skip" and rf.stale_text(row, note):
+        item["problem"] = item["problem"] or "its posted text is to be redrafted; the note changed"
+    item["moved"] = drafted_elsewhere(item, entry, planning.reviewed)
+    plain = bool(item["fallback"]) or item["moved"] or (item["anchor"] or {}).get("kind") not in LINE_KINDS
+    item["text"], item["downgraded"] = outgoing(raw, plain)
+    problem, item["warnings"] = screen(item["text"], ctx["local"])
+    item["problem"] = item["problem"] or problem
+    item["published"] = published(item, ctx)
+    item["submitted"], item["existing"] = submitted_review(item), already_on_github(item, ctx, planning.taken)
+    if item["existing"]: item["action"] = "adopt"; planning.taken.add(str(item["existing"]["id"]))
+    return item
 
 def plan_items(run, ctx, hunks, reviewed, repo):
-    ins, rows, nums = rf.read_instructions(run), rf.read_posted(run), rf.read_numbers(run)
-    p = Planning(run=run, ctx=ctx, hunks=hunks, reviewed=reviewed, repo=repo, ins=ins, rows=rows, nums=nums,
+    instructions, rows, nums = rf.read_instructions(run), rf.read_posted(run), rf.read_numbers(run)
+    planning = Planning(run=run, ctx=ctx, hunks=hunks, reviewed=reviewed, repo=repo, ins=instructions, rows=rows, nums=nums,
                  found=findings(run), sections=rf.read_sections(run), titles=rf.report_titles(run),
                  taken=recorded_comments(rows), groups=rf.read_groups(run))
-    posting = in_number_order((m for m, i in ins.items() if i.get("choice") == "post"), nums)
-    return [plan_item(p, mid) for mid in posting]
+    posting = in_number_order((candidate for candidate, instruction in instructions.items() if instruction.get("choice") == "post"), nums)
+    return [plan_item(planning, mid) for mid in posting]
 
 def review_head(run):
     head = rf.read_text(rf.review_text_path(run))
@@ -374,17 +374,17 @@ def review_head(run):
 
 def our_texts(run):
     groups = rf.read_groups(run)
-    posting = [mid for mid, i in rf.read_instructions(run).items() if i.get("choice") == "post" and mid not in groups]
+    posting = [mid for mid, instruction in rf.read_instructions(run).items() if instruction.get("choice") == "post" and mid not in groups]
     return [DEFAULT_BODY, outside_block(review_head(run))[0], *(outgoing(rf.posted_text(run, mid), True)[0] for mid in posting)]
 
 def before_ours(body, ours):
-    return body[:min((at for at in (body.find(t) for t in ours if t) if at >= 0), default=len(body))].strip()
+    return body[:min((position for position in (body.find(text) for text in ours if text) if position >= 0), default=len(body))].strip()
 
 def kept_body(run, ctx):
-    p = ctx["pending"]
-    if not p: return ""
-    if str(p["id"]) in rf.own_reviews(run, rf.read_posted(run)): return rf.kept_body_text(run, p["id"])
-    return before_ours(outside_block(p.get("body") or "")[0], our_texts(run))
+    pending = ctx["pending"]
+    if not pending: return ""
+    if str(pending["id"]) in rf.own_reviews(run, rf.read_posted(run)): return rf.kept_body_text(run, pending["id"])
+    return before_ours(outside_block(pending.get("body") or "")[0], our_texts(run))
 
 def holds_our_body(run, ctx, rows):
     if ctx["pending"]: return str(ctx["pending"]["id"]) in rf.own_reviews(run, rows)
@@ -399,12 +399,12 @@ def review_body(run, rows, review_id, kept):
             parts.append((f"**`{row['path']}`**\n\n" if row.get("path") else "") + text)
     return "\n\n".join(parts)
 
-def spelled(n):
-    return NUMBER_WORDS[n] if n < len(NUMBER_WORDS) else str(n)
+def spelled(number):
+    return NUMBER_WORDS[number] if number < len(NUMBER_WORDS) else str(number)
 
 def commits_between(repo, base, head):
-    r = subprocess.run(["git", "-C", repo, "rev-list", "--count", f"{base}..{head}"], capture_output=True, text=True)
-    return int(r.stdout) if r.returncode == 0 and r.stdout.strip().isdigit() else None
+    result = subprocess.run(["git", "-C", repo, "rev-list", "--count", f"{base}..{head}"], capture_output=True, text=True)
+    return int(result.stdout) if result.returncode == 0 and result.stdout.strip().isdigit() else None
 
 def is_ancestor(repo, base, head):
     return subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", base, head], capture_output=True).returncode == 0
@@ -423,7 +423,7 @@ def range_line(run, repo, parts):
     return f"{reviewed}, " + (f"in {plural(len(parts), 'part', spelled)} plus a pass over the whole change." if parts else "as one piece.")
 
 def in_name_order(names, lenses):
-    rank = {lens: at for at, lens in enumerate(names)}
+    rank = {lens: position for position, lens in enumerate(names)}
     return sorted(dict.fromkeys(lens for lens in lenses if lens != "credit"), key=lambda lens: rank.get(lens, len(rank)))
 
 def entry(head, lines):
@@ -439,27 +439,27 @@ def part_label(slices, name):
     return one_line(rf.label_of(slices, name))
 
 def seams_line(slices):
-    crossings = [f"{in_sentence(part_label(slices, s.source))} to {in_sentence(part_label(slices, s.target))} ({one_line(s.crosses)})" for s in slices.seams]
+    crossings = [f"{in_sentence(part_label(slices, seam.source))} to {in_sentence(part_label(slices, seam.target))} ({one_line(seam.crosses)})" for seam in slices.seams]
     return "Checked between parts: " + ", ".join(crossings) if crossings else ""
 
 def part_entry(names, slices, instances, name):
     summary = one_line(slices.by_name[name].summary)
     head = f"**{part_label(slices, name)}**" + (f": {summary}" if summary else "")
-    return entry(head, [phrases(names, in_name_order(names, (i.lens for i in instances if i.scope == name)))])
+    return entry(head, [phrases(names, in_name_order(names, (instance.lens for instance in instances if instance.scope == name)))])
 
 def whole_change_entry(names, slices, instances):
-    whole = in_name_order(names, (i.lens for i in instances if i.scope == "all" or not slices.order))
+    whole = in_name_order(names, (instance.lens for instance in instances if instance.scope == "all" or not slices.order))
     return entry(WHOLE_CHANGE, [phrases(names, whole), seams_line(slices)])
 
 def described(names, lens):
     return ": ".join(filter(None, (phrase_of(names, lens), names[lens].description if lens in names else "")))
 
 def legend(names, instances):
-    ran = in_name_order(names, (i.lens for i in instances))
+    ran = in_name_order(names, (instance.lens for instance in instances))
     return entry("**Focuses**", [described(names, lens) for lens in ran]) if ran else ""
 
 def not_run_line(run, names):
-    cut = {n.lens: NOT_RUN_CAUSES[n.cause] for n in rf.read_not_run(run) if n.cause in NOT_RUN_CAUSES}
+    cut = {not_run.lens: NOT_RUN_CAUSES[not_run.cause] for not_run in rf.read_not_run(run) if not_run.cause in NOT_RUN_CAUSES}
     return "Not run: " + ", ".join(f"{phrase_of(names, lens)} ({cut[lens]})" for lens in in_name_order(names, cut)) + "." if cut else ""
 
 def assisted_by_line():
@@ -500,48 +500,48 @@ def result_key(mid):
 def pulls_path(ctx):
     return f"repos/{ctx['owner']}/{ctx['name']}/pulls/{ctx['pr']}"
 
-def thread_call(it, review_node):
-    a = it["anchor"]
-    v = {"pullRequestReviewId": review_node, "path": a["path"], "body": it["text"]}
-    if a["kind"] == "file": v["subjectType"] = "FILE"
-    else: v.update(subjectType="LINE", line=a["end_line"], side="RIGHT")
-    if a["kind"] == "range": v.update(startLine=a["line"], startSide="RIGHT")
-    return {"graphql": "addPullRequestReviewThread", "variables": v, "finding": it["id"], "as": result_key(it["id"])}
+def thread_call(item, review_node):
+    anchor = item["anchor"]
+    variables = {"pullRequestReviewId": review_node, "path": anchor["path"], "body": item["text"]}
+    if anchor["kind"] == "file": variables["subjectType"] = "FILE"
+    else: variables.update(subjectType="LINE", line=anchor["end_line"], side="RIGHT")
+    if anchor["kind"] == "range": variables.update(startLine=anchor["line"], startSide="RIGHT")
+    return {"graphql": "addPullRequestReviewThread", "variables": variables, "finding": item["id"], "as": result_key(item["id"])}
 
-def update_call(ctx, it):
-    comment = int(it["row"]["comment_id"])
+def update_call(ctx, item):
+    comment = int(item["row"]["comment_id"])
     node = pending_comments(ctx).get(comment)
     if node:
-        return {"graphql": "updatePullRequestReviewComment", "finding": it["id"],
-                "variables": {"pullRequestReviewCommentId": node, "body": it["text"]}}
+        return {"graphql": "updatePullRequestReviewComment", "finding": item["id"],
+                "variables": {"pullRequestReviewCommentId": node, "body": item["text"]}}
     return {"method": "PATCH", "path": f"repos/{ctx['owner']}/{ctx['name']}/pulls/comments/{comment}",
-            "fields": {"body": it["text"]}, "finding": it["id"]}
+            "fields": {"body": item["text"]}, "finding": item["id"]}
 
-def placed(a, review_id):
-    return {"kind": a["kind"], "path": a["path"], "line": str(a["line"] or ""), "end_line": str(a["end_line"] or ""),
-            "side": "RIGHT" if a["kind"] in LINE_KINDS else "", "review_id": review_id}
+def placed(anchor, review_id):
+    return {"kind": anchor["kind"], "path": anchor["path"], "line": str(anchor["line"] or ""), "end_line": str(anchor["end_line"] or ""),
+            "side": "RIGHT" if anchor["kind"] in LINE_KINDS else "", "review_id": review_id}
 
 def existing_ids(comment):
     return {"thread_id": "", "comment_id": str(comment["id"]), "url": comment.get("html_url", "")}
 
-def sent_ids(it):
-    if it["anchor"]["kind"] == "body": return {"thread_id": "", "comment_id": "", "url": Ref("review", "html_url")}
-    return {k: Ref(result_key(it["id"]), k) for k in ("thread_id", "comment_id", "url")}
+def sent_ids(item):
+    if item["anchor"]["kind"] == "body": return {"thread_id": "", "comment_id": "", "url": Ref("review", "html_url")}
+    return {k: Ref(result_key(item["id"]), k) for k in ("thread_id", "comment_id", "url")}
 
 def planned_rows(rows, sending, review_id, today):
     out = dict(rows)
-    for it in sending:
-        a, row = it["anchor"], it["row"]
-        new = {"state": "posted", "date": today, "note": row.get("note", it["note"])}
-        if it["action"] == "adopt":
-            new.update(placed(a, str(it["existing"].get("pull_request_review_id") or "")), **existing_ids(it["existing"]))
-        elif it["action"] == "new" or (a["kind"] == "body" and not it["submitted"]):
-            new.update(placed(a, review_id), **sent_ids(it))
-        out[it["id"]] = {**row, **new}
+    for item in sending:
+        anchor, row = item["anchor"], item["row"]
+        new = {"state": "posted", "date": today, "note": row.get("note", item["note"])}
+        if item["action"] == "adopt":
+            new.update(placed(anchor, str(item["existing"].get("pull_request_review_id") or "")), **existing_ids(item["existing"]))
+        elif item["action"] == "new" or (anchor["kind"] == "body" and not item["submitted"]):
+            new.update(placed(anchor, review_id), **sent_ids(item))
+        out[item["id"]] = {**row, **new}
     return out
 
 def submitted_ids(sending):
-    return sorted({it["submitted"] for it in sending if it["submitted"]})
+    return sorted({item["submitted"] for item in sending if item["submitted"]})
 
 def submitted_label(review_id):
     return f"body of submitted review {review_id}"
@@ -550,13 +550,13 @@ def submitted_body(run, rows, review_id):
     return review_body(run, rows, review_id, rf.kept_body_text(run, review_id))
 
 def comment_updates(ctx, sending):
-    return [update_call(ctx, it) for it in sending if it["action"] == "update" and it["anchor"]["kind"] != "body"]
+    return [update_call(ctx, item) for item in sending if item["action"] == "update" and item["anchor"]["kind"] != "body"]
 
 def post_calls(ctx, sending, body, reviewed):
     base, pending = pulls_path(ctx), ctx["pending"]
     calls = [] if pending else [{"method": "POST", "path": f"{base}/reviews", "fields": {"commit_id": reviewed, "body": body}, "as": "review"}]
     review_node = pending["node_id"] if pending else Ref("review", "node_id")
-    calls += [thread_call(it, review_node) for it in sending if it["action"] == "new" and it["anchor"]["kind"] != "body"]
+    calls += [thread_call(item, review_node) for item in sending if item["action"] == "new" and item["anchor"]["kind"] != "body"]
     calls += comment_updates(ctx, sending)
     if pending: calls.append({"method": "PUT", "path": f"{base}/reviews/{pending['id']}", "fields": {"body": body}})
     return calls
@@ -596,7 +596,7 @@ def undo_of(call, results, items):
     return None, f"{name}'s comment {row_url(call, items)}, which keeps its new text"
 
 def pending_now(call, repo):
-    try: return next((r for r in gh_api.rest_list(call["path"], repo) if r["state"] == "PENDING"), None)
+    try: return next((review for review in gh_api.rest_list(call["path"], repo) if review["state"] == "PENDING"), None)
     except FAILURES: return None
 
 def began_review(call, repo):
@@ -614,9 +614,9 @@ def unknown_of(call, results, items, ctx, repo):
 
 def recover(call, results, repo, ctx):
     if not (is_thread(call) and ctx["pending"]): return None
-    v, known = call["variables"], set(ctx["pending"]["comments"]) | {r.get("comment_id") for r in results.values()}
-    found = next((c for c in gh_api.rest_list(f"{pulls_path(ctx)}/reviews/{ctx['pending']['id']}/comments", repo)
-                  if c["id"] not in known and c["path"] == v["path"] and c["body"] == v["body"]), None)
+    variables, known = call["variables"], set(ctx["pending"]["comments"]) | {result.get("comment_id") for result in results.values()}
+    found = next((comment for comment in gh_api.rest_list(f"{pulls_path(ctx)}/reviews/{ctx['pending']['id']}/comments", repo)
+                  if comment["id"] not in known and comment["path"] == variables["path"] and comment["body"] == variables["body"]), None)
     return found and {"comment_id": found["id"], "comment_node": found["node_id"], "url": found["html_url"]}
 
 def found_by(call, results, repo, ctx):
@@ -624,7 +624,7 @@ def found_by(call, results, repo, ctx):
     except FAILURES: return None
 
 def without_threads(entries):
-    return [(c, w) for c, w in entries if not is_thread(c)]
+    return [(comment, warning) for comment, warning in entries if not is_thread(comment)]
 
 def rollback(done, results, repo, items, ctx, inflight):
     maybe = []
@@ -638,7 +638,7 @@ def rollback(done, results, repo, items, ctx, inflight):
         try: send(undo, results, repo)
         except FAILURES as err: left.append((call, f"{what} (could not delete it: {err})")); continue
         if call.get("as") == "review": left, maybe = without_threads(left), without_threads(maybe)
-    kept, unsure = "; ".join(w for _, w in reversed(left)), "; ".join(w for _, w in maybe)
+    kept, unsure = "; ".join(description for _, description in reversed(left)), "; ".join(description for _, description in maybe)
     parts = (["rolled back"] if done else []) + ([f"still on GitHub: {kept}"] if kept else [])
     parts += [f"possibly on GitHub: {unsure}"] if unsure else []
     if done and not (kept or unsure): parts.append("nothing from this batch is left on GitHub")
@@ -646,11 +646,11 @@ def rollback(done, results, repo, items, ctx, inflight):
 
 def execute(calls, repo, ctx, items=()):
     results, done = {}, []
-    stop = lambda: rollback(done, results, repo, {it["id"]: it for it in items}, ctx, calls[len(done)])
+    stop = lambda: rollback(done, results, repo, {item["id"]: item for item in items}, ctx, calls[len(done)])
     try:
         for call in calls:
-            r = send(call, results, repo)
-            if "as" in call: results[call["as"]] = r
+            result = send(call, results, repo)
+            if "as" in call: results[call["as"]] = result
             done.append(call)
     except gh_api.GhError as err:
         sys.exit(f"{err}\nGitHub answered with an error; {stop()}")
@@ -663,25 +663,25 @@ def execute(calls, repo, ctx, items=()):
 
 def write_payload(run, calls):
     os.makedirs(os.path.join(run, "posted"), exist_ok=True)
-    p = os.path.join(run, "posted", "payload.json")
-    with open(p, "w", encoding="utf-8") as fh: json.dump({"calls": calls}, fh, indent=1)
-    print(f"dry run: wrote {len(calls)} calls to {p}", file=sys.stderr)
+    path = os.path.join(run, "posted", "payload.json")
+    with open(path, "w", encoding="utf-8") as f: json.dump({"calls": calls}, f, indent=1)
+    print(f"dry run: wrote {len(calls)} calls to {path}", file=sys.stderr)
 
 def reviewed_commit(run, repo):
     head = rf.reviewed_head(run) or sys.exit("target.txt has no HEAD line")
     return head if len(head) == 40 else full_sha(head, repo)
 
 def full_sha(commit, repo):
-    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"], cwd=repo, capture_output=True, text=True)
-    return r.stdout.strip() or sys.exit(f"target.txt names commit {commit}, which git does not find in {repo}")
+    result = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"], cwd=repo, capture_output=True, text=True)
+    return result.stdout.strip() or sys.exit(f"target.txt names commit {commit}, which git does not find in {repo}")
 
 def recorded_pr(run):
     number, url = (rf.read_text(os.path.join(run, "pr", "pr.txt")).split("\t") + [""])[:2]
     target = rf.read_target(run).target
-    m = PULL_URL.search(url.strip()) or PULL_URL.search(target)
-    if m: return int(m.group(3)), f"{m.group(1)}/{m.group(2)}"
-    m = TARGET_PR.match(number.strip()) or TARGET_PR.match(target)
-    return (int(m.group(1)) if m else None), None
+    match = PULL_URL.search(url.strip()) or PULL_URL.search(target)
+    if match: return int(match.group(3)), f"{match.group(1)}/{match.group(2)}"
+    match = TARGET_PR.match(number.strip()) or TARGET_PR.match(target)
+    return (int(match.group(1)) if match else None), None
 
 def branch_pr(repo):
     try: return gh_api.pr_number(repo)
@@ -708,34 +708,34 @@ def fetch_pr(repo, run, pr, reviewed):
     view = json.loads(gh_api.gh(["pr", "view", str(pr), "--repo", f"{owner}/{name}", "--json", "headRefOid,baseRefOid"], repo))
     ctx["head"], ctx["base"] = view["headRefOid"], view["baseRefOid"]
     ctx["merge_base"] = merge_base(ctx, reviewed, repo)
-    ctx["files"] = [f["filename"] for f in gh_api.rest_list(f"{base}/files", repo)]
+    ctx["files"] = [changed_file["filename"] for changed_file in gh_api.rest_list(f"{base}/files", repo)]
     reviews = gh_api.rest_list(f"{base}/reviews", repo)
-    ctx["review_ids"] = {str(r["id"]) for r in reviews}
+    ctx["review_ids"] = {str(review["id"]) for review in reviews}
     ctx["comments"] = gh_api.rest_list(f"{base}/comments", repo)
-    pending = next((r for r in reviews if r["state"] == "PENDING"), None)
+    pending = next((review for review in reviews if review["state"] == "PENDING"), None)
     if pending:
         comments = gh_api.rest_list(f"{base}/reviews/{pending['id']}/comments", repo)
         ctx["pending"] = {"id": pending["id"], "node_id": pending["node_id"], "commit_id": pending["commit_id"],
-                          "html_url": pending.get("html_url", ""), "body": pending.get("body") or "", "comments": {c["id"]: c["node_id"] for c in comments}}
+                          "html_url": pending.get("html_url", ""), "body": pending.get("body") or "", "comments": {comment["id"]: comment["node_id"] for comment in comments}}
         ctx["comments"] = [*ctx["comments"], *comments]
-    ctx["comment_ids"] = {str(c["id"]) for c in ctx["comments"]}
+    ctx["comment_ids"] = {str(comment["id"]) for comment in ctx["comments"]}
     return ctx
 
 def current_review(ctx):
     return str(ctx["pending"]["id"]) if ctx["pending"] else Ref("review", "id")
 
 def pending_line(ctx, reviewed, verb):
-    p = ctx["pending"]
-    if not p: return f"pending review: none; {verb} creates one on {reviewed[:9]}"
-    if rf.same_commit(p["commit_id"], reviewed): return f"pending review: {p['id']} on {reviewed[:9]} exists; {verb} adds to it"
-    return (f"pending review: {p['id']} exists on {p['commit_id'][:9]}, another commit than the reviewed {reviewed[:9]}; "
+    pending = ctx["pending"]
+    if not pending: return f"pending review: none; {verb} creates one on {reviewed[:9]}"
+    if rf.same_commit(pending["commit_id"], reviewed): return f"pending review: {pending['id']} on {reviewed[:9]} exists; {verb} adds to it"
+    return (f"pending review: {pending['id']} exists on {pending['commit_id'][:9]}, another commit than the reviewed {reviewed[:9]}; "
             f"{verb} adds to it anyway")
 
 def indent(text):
-    return "\n".join("    " + l if l else "" for l in text.split("\n"))
+    return "\n".join("    " + line if line else "" for line in text.split("\n"))
 
 def warning_lines(warnings):
-    return [f"  warning: {w}" for w in warnings]
+    return [f"  warning: {warning}" for warning in warnings]
 
 def screened(label, text, ctx):
     problem, warnings = screen(text, ctx["local"])
@@ -751,62 +751,62 @@ def checked_body(run, ctx, rows, review_id):
     return checked("review body", review_body(run, rows, review_id, ctx["kept"]), ctx)
 
 def pending_comment_label(comment, rows, nums):
-    mid = next((m for m, row in rows.items() if row.get("comment_id") == str(comment["id"])), None)
+    mid = next((candidate for candidate, row in rows.items() if row.get("comment_id") == str(comment["id"])), None)
     return f"comment of {rf.numbered(mid, nums)}" if mid else f"draft of yours on {draft_place(comment)}"
 
 def pending_warnings(run, ctx, rows, body):
     nums = rf.read_numbers(run)
     found = screened("review body", body, ctx)
-    return found + [w for c in in_pending_review(ctx) for w in screened(pending_comment_label(c, rows, nums), c.get("body") or "", ctx)]
+    return found + [warning for comment in in_pending_review(ctx) for warning in screened(pending_comment_label(comment, rows, nums), comment.get("body") or "", ctx)]
 
 def body_lines(label, body, ctx):
     problem, warnings = screen(body, ctx["local"])
     return [f"{label}:", indent(body)] + ([f"  cannot post: {problem}"] if problem else []) + warning_lines(warnings)
 
-def updates_what(it):
-    if it["submitted"]: return f"the {submitted_label(it['submitted'])}"
-    return f"its published comment {it['row'].get('url', '')}" if it["published"] else "the comment"
+def updates_what(item):
+    if item["submitted"]: return f"the {submitted_label(item['submitted'])}"
+    return f"its published comment {item['row'].get('url', '')}" if item["published"] else "the comment"
 
-def update_line(it):
-    if it["published"]: return f"  changed since posting: --update-published {it['number']} updates {updates_what(it)}"
-    return f"  changed since posting: --post updates {updates_what(it)}"
+def update_line(item):
+    if item["published"]: return f"  changed since posting: --update-published {item['number']} updates {updates_what(item)}"
+    return f"  changed since posting: --post updates {updates_what(item)}"
 
-def item_lines(it):
-    out = [f"{named(it)}: {it['title']}"]
-    if it["action"] == "covered":
-        return out + [f"  covered by {rf.finding_word(it['lead'])}"] + ([f"  cannot post: {it['problem']}"] if it["problem"] else [])
-    a = it["anchor"]
-    if a: out.append(f"  anchor: " + ("review body" if a["kind"] == "body" else f"{a['path']}" + (f":{rf.line_span(a['line'], a['end_line'])}" if a["line"] else "")) + f" ({a['kind']})")
-    if it["gone"]: out.append(f"  {it['gone']}")
-    if it["fallback"]: out.append(f"  {it['fallback']}")
-    if it["moved"]: out.append("  the code moved since its text was drafted")
-    if it["downgraded"]: out.append("  suggestion sent as a plain code block")
-    if it["action"] == "skip": return out + [f"  already posted: {it['row'].get('url', '')}"]
-    if it["action"] == "adopt":
-        return out + [f"  already on GitHub, though this run has no record of it: {it['existing'].get('html_url', '')}; --post records it"]
-    if it["action"] == "update": out.append(update_line(it))
-    if it["problem"]: return out + [f"  cannot post: {it['problem']}"]
-    return out + ["  text:", indent(it["text"])] + warning_lines(it["warnings"])
+def item_lines(item):
+    out = [f"{named(item)}: {item['title']}"]
+    if item["action"] == "covered":
+        return out + [f"  covered by {rf.finding_word(item['lead'])}"] + ([f"  cannot post: {item['problem']}"] if item["problem"] else [])
+    anchor = item["anchor"]
+    if anchor: out.append(f"  anchor: " + ("review body" if anchor["kind"] == "body" else f"{anchor['path']}" + (f":{rf.line_span(anchor['line'], anchor['end_line'])}" if anchor["line"] else "")) + f" ({anchor['kind']})")
+    if item["gone"]: out.append(f"  {item['gone']}")
+    if item["fallback"]: out.append(f"  {item['fallback']}")
+    if item["moved"]: out.append("  the code moved since its text was drafted")
+    if item["downgraded"]: out.append("  suggestion sent as a plain code block")
+    if item["action"] == "skip": return out + [f"  already posted: {item['row'].get('url', '')}"]
+    if item["action"] == "adopt":
+        return out + [f"  already on GitHub, though this run has no record of it: {item['existing'].get('html_url', '')}; --post records it"]
+    if item["action"] == "update": out.append(update_line(item))
+    if item["problem"]: return out + [f"  cannot post: {item['problem']}"]
+    return out + ["  text:", indent(item["text"])] + warning_lines(item["warnings"])
 
 def published_items(items):
-    return [it for it in items if it["published"]]
+    return [item for item in items if item["published"]]
 
 def numbers_of(items):
-    return ",".join(str(it["number"]) for it in items)
+    return ",".join(str(item["number"]) for item in items)
 
 def published_lines(run, ctx, held):
     if not held: return []
-    out = ["published; changes on GitHub at once:", *(line for it in held for line in item_lines(it))]
+    out = ["published; changes on GitHub at once:", *(line for item in held for line in item_lines(item))]
     rows = rf.read_posted(run)
     for rid in submitted_ids(held): out += body_lines(submitted_label(rid), submitted_body(run, rows, rid), ctx)
     return out + [f"  --post leaves these as they are; --update-published {numbers_of(held)} sends them, "
                   "once you type the pull request number at a terminal"]
 
 def preview(run, ctx, items, reviewed):
-    staged, held = [it for it in items if not it["published"]], published_items(items)
-    out = [f"pull request: {ctx['owner']}/{ctx['name']}#{ctx['pr']}", *(line for it in staged for line in item_lines(it))]
+    staged, held = [item for item in items if not item["published"]], published_items(items)
+    out = [f"pull request: {ctx['owner']}/{ctx['name']}#{ctx['pr']}", *(line for item in staged for line in item_lines(item))]
     review_id = current_review(ctx)
-    sending = [it for it in staged if it["action"] in RECORDS and not it["problem"]]
+    sending = [item for item in staged if item["action"] in RECORDS and not item["problem"]]
     rows = planned_rows(rf.read_posted(run), sending, review_id, "")
     out += body_lines("review body", review_body(run, rows, review_id, ctx["kept"]), ctx)
     if ctx["kept"]: out.append(f"  keeps the text already in pending review {ctx['pending']['id']} on GitHub, with this run's text below it")
@@ -817,21 +817,21 @@ def preview(run, ctx, items, reviewed):
     out += own_draft_lines(own_drafts(ctx, rows))
     print("\n".join(out))
 
-def posted_where(it, c):
-    if it["submitted"]: return f"in the {submitted_label(it['submitted'])}"
-    return "in the review body" if it["anchor"]["kind"] == "body" else f"comment {c.get('comment_id', '')} {c.get('url', '')}"
+def posted_where(item, posted):
+    if item["submitted"]: return f"in the {submitted_label(item['submitted'])}"
+    return "in the review body" if item["anchor"]["kind"] == "body" else f"comment {posted.get('comment_id', '')} {posted.get('url', '')}"
 
 def posted_lines(sending, results):
     review = results.get("review")
     out = [f"  review {review['id']} {review.get('html_url', '')}"] if review else []
-    return out + [f"  {named(it)}: {posted_where(it, results.get(result_key(it['id'])) or it['row'])}" for it in sending]
+    return out + [f"  {named(item)}: {posted_where(item, results.get(result_key(item['id'])) or item['row'])}" for item in sending]
 
 def posted_summary(items, sending, adopted, held, results, sent_body):
-    new, review = sum(it["action"] == "new" for it in sending), results["review"]["id"] if sent_body else ""
+    new, review = sum(item["action"] == "new" for item in sending), results["review"]["id"] if sent_body else ""
     parts = ([f"posted {new} comments and updated {len(sending) - new} on review {review}"] if sending else
              [f"sent the review body to review {review}"] if sent_body else [])
     parts += [f"recorded {len(adopted)} already on GitHub"] if adopted else []
-    return "; ".join(parts + [f"skipped {sum(it['action'] == 'skip' for it in items)} already posted"])
+    return "; ".join(parts + [f"skipped {sum(item['action'] == 'skip' for item in items)} already posted"])
 
 def held_line(held):
     return (f"not sent: {', '.join(map(named, held))} changed since posting, and GitHub already shows the comment; "
@@ -848,28 +848,28 @@ def record_sent(run, rows, results, sending, kept=None):
 def today():
     return datetime.date.today().isoformat()
 
-def post(a, ctx, items, reviewed):
+def post(args, ctx, items, reviewed):
     held = published_items(items)
-    sending = [it for it in items if it["action"] in SENDS and not it["published"]]
-    adopted = [it for it in items if it["action"] == "adopt"]
-    refuse_blocked(sending + [it for it in items if it["action"] == "covered"])
+    sending = [item for item in items if item["action"] in SENDS and not item["published"]]
+    adopted = [item for item in items if item["action"] == "adopt"]
+    refuse_blocked(sending + [item for item in items if item["action"] == "covered"])
     if held: print(held_line(held), file=sys.stderr)
     review_id = current_review(ctx)
-    rows = planned_rows(rf.read_posted(a.run), sending + adopted, review_id, today())
-    sends_body = bool(sending) or not holds_our_body(a.run, ctx, rows)
+    rows = planned_rows(rf.read_posted(args.run), sending + adopted, review_id, today())
+    sends_body = bool(sending) or not holds_our_body(args.run, ctx, rows)
     if not (sends_body or adopted):
         print("nothing to post: the review body and every Post-marked finding are already posted", file=sys.stderr); return
-    calls = post_calls(ctx, sending, checked_body(a.run, ctx, rows, review_id), reviewed) if sends_body else []
+    calls = post_calls(ctx, sending, checked_body(args.run, ctx, rows, review_id), reviewed) if sends_body else []
     if sends_body: print(pending_line(ctx, reviewed, "this batch"), file=sys.stderr)
-    if a.dry_run: write_payload(a.run, calls); return
-    results = execute(calls, a.repo, ctx, items)
+    if args.dry_run: write_payload(args.run, calls); return
+    results = execute(calls, args.repo, ctx, items)
     if ctx["pending"]: results["review"] = ctx["pending"]
-    kept = sends_body and (rf.kept_body_path(a.run, results["review"]["id"]), ctx["kept"] + "\n")
-    record_sent(a.run, rows, results, sending, kept)
+    kept = sends_body and (rf.kept_body_path(args.run, results["review"]["id"]), ctx["kept"] + "\n")
+    record_sent(args.run, rows, results, sending, kept)
     print(posted_summary(items, sending, adopted, held, results, sends_body), file=sys.stderr)
 
 def unpicked_siblings(held, picked):
-    return {rid: [it for it in held if it["submitted"] == rid and it not in picked] for rid in submitted_ids(picked)}
+    return {rid: [item for item in held if item["submitted"] == rid and item not in picked] for rid in submitted_ids(picked)}
 
 def refuse_split_bodies(held, picked):
     split = [f"the {submitted_label(rid)} also holds the changed text of {', '.join(map(named, rest))}; name it too"
@@ -877,24 +877,24 @@ def refuse_split_bodies(held, picked):
     if split: sys.exit("nothing sent; " + "; ".join(split))
 
 def picked_published(run, spec, held):
-    nums, by_id = rf.read_numbers(run), {it["id"]: it for it in held}
+    nums, by_id = rf.read_numbers(run), {item["id"]: item for item in held}
     picked = picked_ids(spec, nums, "--update-published")
     refused = [rf.numbered(mid, nums) for mid in sorted(picked) if mid not in by_id]
     if refused: sys.exit("nothing sent; not a published comment changed since posting: " + ", ".join(refused))
-    return [it for it in held if it["id"] in picked]
+    return [item for item in held if item["id"] in picked]
 
-def update_published(a, ctx, items):
+def update_published(args, ctx, items):
     held = published_items(items)
-    picked = picked_published(a.run, a.update_published, held)
+    picked = picked_published(args.run, args.update_published, held)
     refuse_blocked(picked)
     refuse_split_bodies(held, picked)
-    rows = planned_rows(rf.read_posted(a.run), picked, "", today())
-    calls = published_calls(a.run, ctx, picked, rows)
-    if a.dry_run: write_payload(a.run, calls); return
-    confirm(a, ctx, f"change {plural(len(picked), 'published comment')} on GitHub now",
-            ["--update-published", a.update_published])
-    results = execute(calls, a.repo, ctx, items)
-    record_sent(a.run, rows, results, picked)
+    rows = planned_rows(rf.read_posted(args.run), picked, "", today())
+    calls = published_calls(args.run, ctx, picked, rows)
+    if args.dry_run: write_payload(args.run, calls); return
+    confirm(args, ctx, f"change {plural(len(picked), 'published comment')} on GitHub now",
+            ["--update-published", args.update_published])
+    results = execute(calls, args.repo, ctx, items)
+    record_sent(args.run, rows, results, picked)
     print("\n".join(["updated on GitHub:", *posted_lines(picked, results)]), file=sys.stderr)
 
 def ask_terminal(prompt):
@@ -902,43 +902,43 @@ def ask_terminal(prompt):
         tty.write(prompt.encode())
         return tty.readline().decode()
 
-def own_command(a, action):
-    pr = ["--pr", str(a.pr)] if a.pr else []
-    return shlex.join(["python3", os.path.abspath(__file__), os.path.abspath(a.run), "--repo", os.path.abspath(a.repo), *pr, *action])
+def own_command(args, action):
+    pr_args = ["--pr", str(args.pr)] if args.pr else []
+    return shlex.join(["python3", os.path.abspath(__file__), os.path.abspath(args.run), "--repo", os.path.abspath(args.repo), *pr_args, *action])
 
-def confirm(a, ctx, what, action):
-    if a.confirm is not None: return confirmed_by_flag(a, ctx)
+def confirm(args, ctx, what, action):
+    if args.confirm is not None: return confirmed_by_flag(args, ctx)
     try: typed = ask_terminal(f"Type the pull request number ({ctx['pr']}) to {what}: ").strip()
     except OSError:
         sys.exit(f"nothing sent; to {what}, confirm with --confirm {ctx['pr']} once the user has said yes to it, "
-                 f"or run this at a terminal:\n! {own_command(a, action)}")
+                 f"or run this at a terminal:\n! {own_command(args, action)}")
     if typed != str(ctx["pr"]): sys.exit(f"nothing sent; you typed {typed!r}, not the pull request number {ctx['pr']}")
 
-def confirmed_by_flag(a, ctx):
-    if a.confirm != ctx["pr"]: sys.exit(f"nothing sent; --confirm {a.confirm} is not the pull request number {ctx['pr']}")
+def confirmed_by_flag(args, ctx):
+    if args.confirm != ctx["pr"]: sys.exit(f"nothing sent; --confirm {args.confirm} is not the pull request number {ctx['pr']}")
 
 def submit_confirmation(verdict, drafts, warned):
     if not (drafts or warned or verdict in CONFIRMED_VERDICTS): return None
     also = f", publishing {plural(len(drafts), 'draft')} of your own with it" if drafts else ""
     return CONFIRMED_VERDICTS.get(verdict, "submit as comment") + also + (", despite the warnings above" if warned else "")
 
-def submit(a, ctx, verdict):
-    p = ctx["pending"]
-    if not p: sys.exit("no pending review on the pull request; run --post first")
-    rows = rf.read_posted(a.run)
-    if str(p["id"]) not in rf.own_reviews(a.run, rows):
-        sys.exit(f"nothing sent; pending review {p['id']} holds nothing this run posted; run --post first, or submit it on GitHub")
-    body = review_body(a.run, rows, p["id"], ctx["kept"])
-    warned = pending_warnings(a.run, ctx, rows, body)
+def submit(args, ctx, verdict):
+    pending = ctx["pending"]
+    if not pending: sys.exit("no pending review on the pull request; run --post first")
+    rows = rf.read_posted(args.run)
+    if str(pending["id"]) not in rf.own_reviews(args.run, rows):
+        sys.exit(f"nothing sent; pending review {pending['id']} holds nothing this run posted; run --post first, or submit it on GitHub")
+    body = review_body(args.run, rows, pending["id"], ctx["kept"])
+    warned = pending_warnings(args.run, ctx, rows, body)
     drafts = own_drafts(ctx, rows)
     if drafts: print("\n".join(own_draft_lines(drafts)), file=sys.stderr)
-    calls = [{"method": "POST", "path": f"{pulls_path(ctx)}/reviews/{p['id']}/events", "fields": {"event": VERDICTS[verdict], "body": body}}]
-    if a.dry_run: write_payload(a.run, calls); return
+    calls = [{"method": "POST", "path": f"{pulls_path(ctx)}/reviews/{pending['id']}/events", "fields": {"event": VERDICTS[verdict], "body": body}}]
+    if args.dry_run: write_payload(args.run, calls); return
     what = submit_confirmation(verdict, drafts, warned)
-    if what: confirm(a, ctx, what, ["--submit", verdict])
-    execute(calls, a.repo, ctx)
-    rf.record_submitted(a.run, p["id"])
-    print(f"submitted review {p['id']} as {verdict}", file=sys.stderr)
+    if what: confirm(args, ctx, what, ["--submit", verdict])
+    execute(calls, args.repo, ctx)
+    rf.record_submitted(args.run, pending["id"])
+    print(f"submitted review {pending['id']} as {verdict}", file=sys.stderr)
 
 def close_text(run, mid, shas):
     own = rf.read_text(rf.close_text_path(run, mid))
@@ -977,38 +977,38 @@ def already_replied(thread, text, viewer):
 def close_items(run, ctx, repo, viewer):
     nums, found, titles, closable, items = rf.read_numbers(run), findings(run), rf.report_titles(run), rf.closable(run), []
     for mid in in_number_order(closable, nums):
-        c = closable[mid]
-        shas = rf.commits_named(repo, c.status["ref"])
+        candidate = closable[mid]
+        shas = rf.commits_named(repo, candidate.status["ref"])
         text = unwrap(close_text(run, mid, shas))
-        replied = already_replied(c.thread, text, viewer)
-        off, fix_warnings = fix_check(ctx, shas, rf.commits_unknown(repo, c.status["ref"]), repo)
+        replied = already_replied(candidate.thread, text, viewer)
+        off, fix_warnings = fix_check(ctx, shas, rf.commits_unknown(repo, candidate.status["ref"]), repo)
         problem, warnings = (None, []) if replied else screen(text, ctx["local"])
-        items.append({**item_head(mid, nums, found, titles), "ref": c.status["ref"], "url": c.posted["url"], "thread": c.thread,
+        items.append({**item_head(mid, nums, found, titles), "ref": candidate.status["ref"], "url": candidate.posted["url"], "thread": candidate.thread,
                       "text": text, "replied": replied, "problem": off or problem, "warnings": fix_warnings + warnings})
     return items
 
-def can_resolve(it):
-    return it["thread"]["can_resolve"] == "1"
+def can_resolve(item):
+    return item["thread"]["can_resolve"] == "1"
 
 def last_reply(replies, viewer):
     return next((rf.reply_line(author, text) for author, text in reversed(replies) if author != viewer), "none")
 
 def pending_refusal(ctx):
-    p = ctx["pending"]
-    return p and (f"you have pending review {p['id']} on the pull request; submit or delete your pending review first, "
+    pending = ctx["pending"]
+    return pending and (f"you have pending review {pending['id']} on the pull request; submit or delete your pending review first, "
                   "since a reply held in it would be invisible to the author")
 
-def replied_then(it):
-    return "--close only resolves the thread" if can_resolve(it) else "you cannot resolve the thread, so --close keeps it open and no longer offers it"
+def replied_then(item):
+    return "--close only resolves the thread" if can_resolve(item) else "you cannot resolve the thread, so --close keeps it open and no longer offers it"
 
 def list_closable(ctx, items, viewer):
     out = [f"pull request: {ctx['owner']}/{ctx['name']}#{ctx['pr']}"]
-    for it in items:
-        out += [f"{named(it)}: {it['title']}", f"  fixed in: {it['ref'] or '(no ref)'}", f"  thread: {it['url']}",
-                f"  last reply: {last_reply(it['thread']['replies'], viewer)}",
-                "  can resolve: " + ("yes" if can_resolve(it) else "no; the reply is sent and the thread left open")]
-        reply = [f"  reply: already sent; {replied_then(it)}"] if it["replied"] else ["  reply:", indent(it["text"])]
-        out += ([f"  cannot send: {it['problem']}"] if it["problem"] else []) + reply + warning_lines(it["warnings"])
+    for item in items:
+        out += [f"{named(item)}: {item['title']}", f"  fixed in: {item['ref'] or '(no ref)'}", f"  thread: {item['url']}",
+                f"  last reply: {last_reply(item['thread']['replies'], viewer)}",
+                "  can resolve: " + ("yes" if can_resolve(item) else "no; the reply is sent and the thread left open")]
+        reply = [f"  reply: already sent; {replied_then(item)}"] if item["replied"] else ["  reply:", indent(item["text"])]
+        out += ([f"  cannot send: {item['problem']}"] if item["problem"] else []) + reply + warning_lines(item["warnings"])
     if not items: out.append("nothing to close: no posted finding is marked fixed with its thread still open")
     refused = pending_refusal(ctx)
     if refused and items: out.append(f"cannot close: {refused}")
@@ -1021,71 +1021,71 @@ def settled_threads(run, mids):
     return {mid: SETTLED[threads[mid]["state"]] for mid in mids if threads.get(mid, {}).get("state") in SETTLED}
 
 def picked_ids(spec, nums, flag):
-    picked = {rf.finding_id(n.strip(), nums) for n in spec.split(",") if n.strip()}
+    picked = {rf.finding_id(token.strip(), nums) for token in spec.split(",") if token.strip()}
     if not picked: sys.exit(f"bad {flag} {spec!r}; use {flag} N[,M]")
     return picked
 
 def chosen(run, spec, items):
-    nums, by_id = rf.read_numbers(run), {it["id"]: it for it in items}
+    nums, by_id = rf.read_numbers(run), {item["id"]: item for item in items}
     picked = picked_ids(spec, nums, "--close")
     settled = settled_threads(run, picked - by_id.keys())
     refused = [rf.numbered(mid, nums) for mid in sorted(picked) if mid not in by_id and mid not in settled]
     if refused: sys.exit("nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): " + ", ".join(refused))
     refuse_blocked([by_id[mid] for mid in sorted(picked) if mid in by_id])
     for mid in sorted(settled): print(f"{rf.numbered(mid, nums)}: {settled[mid]}; skipped", file=sys.stderr)
-    return [it for it in items if it["id"] in picked]
+    return [item for item in items if item["id"] in picked]
 
-def close_calls(it):
-    tid = it["thread"]["thread_id"]
-    calls = [] if it["replied"] else [{"graphql": "addPullRequestReviewThreadReply", "finding": it["id"], "as": "reply",
-                                       "variables": {"pullRequestReviewThreadId": tid, "body": it["text"]}}]
-    if can_resolve(it): calls.append({"graphql": "resolveReviewThread", "variables": {"threadId": tid}, "finding": it["id"], "as": "resolve"})
+def close_calls(item):
+    tid = item["thread"]["thread_id"]
+    calls = [] if item["replied"] else [{"graphql": "addPullRequestReviewThreadReply", "finding": item["id"], "as": "reply",
+                                       "variables": {"pullRequestReviewThreadId": tid, "body": item["text"]}}]
+    if can_resolve(item): calls.append({"graphql": "resolveReviewThread", "variables": {"threadId": tid}, "finding": item["id"], "as": "resolve"})
     return calls
 
 def resolved(results):
     return results.get("resolve", {}).get("resolved")
 
-def closed_row(it, row, results, today):
+def closed_row(item, row, results, today):
     if not results: return row
     reply = results.get("reply")
     return {**row, "state": "resolved" if resolved(results) else row["state"], "date": today,
-            "replies": pc.add_reply(row["replies"], reply["login"], it["text"]) if reply else row["replies"]}
+            "replies": pc.add_reply(row["replies"], reply["login"], item["text"]) if reply else row["replies"]}
 
-def reply_word(it, results):
-    return "replied" if results.get("reply") else "already replied" if it["replied"] else None
+def reply_word(item, results):
+    return "replied" if results.get("reply") else "already replied" if item["replied"] else None
 
-def close_outcome(it, results):
-    said_so = reply_word(it, results)
-    if not said_so: return f"{named(it)}: nothing sent"
-    if resolved(results): return f"{named(it)}: {said_so} and resolved"
-    return f"{named(it)}: {said_so}; " + ("not resolved" if can_resolve(it) else "left open, you cannot resolve it; no longer offered for closing")
+def close_outcome(item, results):
+    said_so = reply_word(item, results)
+    if not said_so: return f"{named(item)}: nothing sent"
+    if resolved(results): return f"{named(item)}: {said_so} and resolved"
+    return f"{named(item)}: {said_so}; " + ("not resolved" if can_resolve(item) else "left open, you cannot resolve it; no longer offered for closing")
 
-def in_flight(it, results, err):
-    rejected, said_so = isinstance(err, gh_api.GhError), reply_word(it, results)
-    if not said_so: return f"{named(it)}: " + ("nothing sent" if rejected else "its reply may be on GitHub")
-    return f"{named(it)}: {said_so}; " + ("not resolved" if rejected else "it may be resolved")
+def in_flight(item, results, err):
+    rejected, said_so = isinstance(err, gh_api.GhError), reply_word(item, results)
+    if not said_so: return f"{named(item)}: " + ("nothing sent" if rejected else "its reply may be on GitHub")
+    return f"{named(item)}: {said_so}; " + ("not resolved" if rejected else "it may be resolved")
 
-def stopped_at(it, results, err, done):
-    return (f"the close stopped at {in_flight(it, results, err)}; done before it: " + ("; ".join(done) or "none")
+def stopped_at(item, results, err, done):
+    return (f"the close stopped at {in_flight(item, results, err)}; done before it: " + ("; ".join(done) or "none")
             + "; pr/threads.tsv holds what was done")
 
 def close_threads(run, items, repo):
     rows, done, today = rf.read_threads(run), [], datetime.date.today().isoformat()
-    for it in items:
+    for item in items:
         results = {}
         try:
-            for call in close_calls(it): results[call["as"]] = send(call, results, repo)
+            for call in close_calls(item): results[call["as"]] = send(call, results, repo)
         except BaseException as err:
-            message = stopped_at(it, results, err, done)
+            message = stopped_at(item, results, err, done)
             if isinstance(err, (gh_api.GhError, UnexpectedReply)): sys.exit(f"{err}\n{message}")
             print(message, file=sys.stderr)
             raise
         finally:
-            rows[it["id"]] = closed_row(it, rows[it["id"]], results, today)
+            rows[item["id"]] = closed_row(item, rows[item["id"]], results, today)
             rf.write_threads(run, rows)
-        if not can_resolve(it): record_kept(run, it["id"], CANNOT_RESOLVE)
-        done.append(close_outcome(it, results))
-    print("\n".join(["closed:", *(f"  {d}" for d in done)]), file=sys.stderr)
+        if not can_resolve(item): record_kept(run, item["id"], CANNOT_RESOLVE)
+        done.append(close_outcome(item, results))
+    print("\n".join(["closed:", *(f"  {outcome}" for outcome in done)]), file=sys.stderr)
 
 def refresh_threads(run, ctx, repo):
     pull = pc.fetch(ctx["owner"], ctx["name"], ctx["pr"], repo)
@@ -1094,20 +1094,20 @@ def refresh_threads(run, ctx, repo):
         sys.exit(f"nothing sent; --close reads only the first {pc.THREAD_LIMIT} review threads of a pull request, and this one has "
                  f"{threads.unread} more; resolve the posted findings' threads on GitHub by hand")
 
-def close(a, ctx):
+def close(args, ctx):
     viewer = ctx["viewer"]
-    refresh_threads(a.run, ctx, a.repo)
-    items = close_items(a.run, ctx, a.repo, viewer)
-    if not a.close: return list_closable(ctx, items, viewer)
-    sending = chosen(a.run, a.close, items)
+    refresh_threads(args.run, ctx, args.repo)
+    items = close_items(args.run, ctx, args.repo, viewer)
+    if not args.close: return list_closable(ctx, items, viewer)
+    sending = chosen(args.run, args.close, items)
     if not sending: print("nothing sent", file=sys.stderr); return
     refused = pending_refusal(ctx)
     if refused: sys.exit(f"nothing sent; {refused}")
-    for it in sending: print_warnings(f"{named(it)}:", it["warnings"])
-    calls = [call for it in sending for call in close_calls(it)]
-    if a.dry_run: write_payload(a.run, calls); return
-    confirm(a, ctx, f"reply and resolve {plural(len(sending), 'thread')}", ["--close", a.close])
-    close_threads(a.run, sending, a.repo)
+    for item in sending: print_warnings(f"{named(item)}:", item["warnings"])
+    calls = [call for item in sending for call in close_calls(item)]
+    if args.dry_run: write_payload(args.run, calls); return
+    confirm(args, ctx, f"reply and resolve {plural(len(sending), 'thread')}", ["--close", args.close])
+    close_threads(args.run, sending, args.repo)
 
 CANNOT_RESOLVE = "replied that it looks fixed; you cannot resolve the thread"
 
@@ -1119,12 +1119,12 @@ def record_kept(run, mid, reason):
 KEEP_SPEC = re.compile(r"^(#?\d+)(?::(.*))?$", re.S)
 
 def keep_open(run, spec):
-    m = KEEP_SPEC.match(spec.strip())
-    if not m: sys.exit(f"bad --keep-open {spec!r}; use N[:reason]")
+    match = KEEP_SPEC.match(spec.strip())
+    if not match: sys.exit(f"bad --keep-open {spec!r}; use N[:reason]")
     nums = rf.read_numbers(run)
-    mid = rf.finding_id(m.group(1), nums)
+    mid = rf.finding_id(match.group(1), nums)
     if not rf.has_thread(rf.read_posted(run).get(mid, {})): sys.exit(f"{rf.numbered(mid, nums)} has no posted thread to keep open")
-    record_kept(run, mid, m.group(2) or "")
+    record_kept(run, mid, match.group(2) or "")
     print(f"{rf.numbered(mid, nums)}: its thread is kept open; it is no longer offered for closing", file=sys.stderr)
 
 GROUP_SPEC = re.compile(r"^(#?\d+):(.+)$", re.S)
@@ -1142,37 +1142,37 @@ def grouping(run):
     return Grouping(nums=rf.read_numbers(run), ins=rf.read_instructions(run), rows=rf.read_posted(run), groups=groups,
                     leads=rf.members_of(groups), credits=rf.credit_ids(rf.read_findings(run)))
 
-def group_problem(g, lead, mid):
-    covering = rf.lead_of(g.groups, mid)
-    if g.ins.get(mid, {}).get("choice") != "post": return "it is not marked Post"
-    if mid in g.credits: return "it is a credit"
-    if rf.has_comment(g.rows.get(mid, {})): return "it already has a comment on GitHub"
-    if covering is not None and (mid == lead or covering != lead): return f"it is covered by {rf.numbered(covering, g.nums)}"
-    if mid != lead and mid in g.leads: return "it leads a group of its own"
+def group_problem(grouped, lead, mid):
+    covering = rf.lead_of(grouped.groups, mid)
+    if grouped.ins.get(mid, {}).get("choice") != "post": return "it is not marked Post"
+    if mid in grouped.credits: return "it is a credit"
+    if rf.has_comment(grouped.rows.get(mid, {})): return "it already has a comment on GitHub"
+    if covering is not None and (mid == lead or covering != lead): return f"it is covered by {rf.numbered(covering, grouped.nums)}"
+    if mid != lead and mid in grouped.leads: return "it leads a group of its own"
     return None
 
-def member_problem(g, lead, mid):
-    return "it is the lead itself" if mid == lead else group_problem(g, lead, mid)
+def member_problem(grouped, lead, mid):
+    return "it is the lead itself" if mid == lead else group_problem(grouped, lead, mid)
 
-def redraft_lead(run, g, lead):
-    state = g.rows.get(lead, {}).get("state")
+def redraft_lead(run, grouped, lead):
+    state = grouped.rows.get(lead, {}).get("state")
     if state == "edited":
-        print(f"{rf.numbered(lead, g.nums)}: its text is marked edited and stays, though the group changed under it", file=sys.stderr)
+        print(f"{rf.numbered(lead, grouped.nums)}: its text is marked edited and stays, though the group changed under it", file=sys.stderr)
     if state != "drafted": return
-    rf.write_posted(run, {mid: row for mid, row in g.rows.items() if mid != lead})
+    rf.write_posted(run, {mid: row for mid, row in grouped.rows.items() if mid != lead})
     if os.path.exists(rf.posted_path(run, lead)): os.remove(rf.posted_path(run, lead))
-    print(f"{rf.numbered(lead, g.nums)}: its drafted text is dropped; draft it again with the findings it covers", file=sys.stderr)
+    print(f"{rf.numbered(lead, grouped.nums)}: its drafted text is dropped; draft it again with the findings it covers", file=sys.stderr)
 
 def group(run, spec):
-    m = GROUP_SPEC.match(spec.strip())
-    if not m: sys.exit(f"bad --group {spec!r}; use LEAD:M[,N]")
-    g = grouping(run)
-    lead, members = rf.finding_id(m.group(1), g.nums), in_number_order(picked_ids(m.group(2), g.nums, "--group"), g.nums)
-    refuse_problems("nothing recorded", [(rf.numbered(lead, g.nums), group_problem(g, lead, lead)),
-                                         *((rf.numbered(mid, g.nums), member_problem(g, lead, mid)) for mid in members)])
-    rf.write_groups(run, {**g.groups, **{mid: {"lead": str(lead), "date": today()} for mid in members}})
-    for mid in members: print(f"{rf.numbered(mid, g.nums)}: covered by {rf.numbered(lead, g.nums)}", file=sys.stderr)
-    redraft_lead(run, g, lead)
+    match = GROUP_SPEC.match(spec.strip())
+    if not match: sys.exit(f"bad --group {spec!r}; use LEAD:M[,N]")
+    grouped = grouping(run)
+    lead, members = rf.finding_id(match.group(1), grouped.nums), in_number_order(picked_ids(match.group(2), grouped.nums, "--group"), grouped.nums)
+    refuse_problems("nothing recorded", [(rf.numbered(lead, grouped.nums), group_problem(grouped, lead, lead)),
+                                         *((rf.numbered(mid, grouped.nums), member_problem(grouped, lead, mid)) for mid in members)])
+    rf.write_groups(run, {**grouped.groups, **{mid: {"lead": str(lead), "date": today()} for mid in members}})
+    for mid in members: print(f"{rf.numbered(mid, grouped.nums)}: covered by {rf.numbered(lead, grouped.nums)}", file=sys.stderr)
+    redraft_lead(run, grouped, lead)
 
 def ungroup(run, spec):
     nums, groups = rf.read_numbers(run), rf.read_groups(run)
@@ -1188,41 +1188,41 @@ DRAFT_FORM = re.compile(r"^(?:comment|question|suggestion)(?:, one general comme
 NOT_DRAFTED = re.compile(r"^not drafted: (.+)$")
 DRAFT_FENCE = re.compile(r"^(`{4,}|~{4,})\s*$")
 
-def refuse_answer(at, expected):
-    sys.exit(f"nothing saved; line {at + 1} of the answer: {expected}")
+def refuse_answer(index, expected):
+    sys.exit(f"nothing saved; line {index + 1} of the answer: {expected}")
 
-def skip_blank(lines, at):
-    while at < len(lines) and not lines[at].strip(): at += 1
-    return at
+def skip_blank(lines, index):
+    while index < len(lines) and not lines[index].strip(): index += 1
+    return index
 
-def fenced_draft(lines, at):
-    fence = DRAFT_FENCE.match(lines[at]) if at < len(lines) else None
-    if not fence: refuse_answer(at, "a fence of four or more backticks or tildes was expected")
-    end = next((i for i in range(at + 1, len(lines)) if rf.closes_fence(lines[i], fence.group(1))), None)
-    if end is None: refuse_answer(at, "its fence is never closed")
-    return end + 1, "\n".join(lines[at + 1:end])
+def fenced_draft(lines, index):
+    fence = DRAFT_FENCE.match(lines[index]) if index < len(lines) else None
+    if not fence: refuse_answer(index, "a fence of four or more backticks or tildes was expected")
+    end = next((i for i in range(index + 1, len(lines)) if rf.closes_fence(lines[i], fence.group(1))), None)
+    if end is None: refuse_answer(index, "its fence is never closed")
+    return end + 1, "\n".join(lines[index + 1:end])
 
 def answer_parts(text):
-    lines, parts, at = text.split("\n"), [], 0
-    while (at := skip_blank(lines, at)) < len(lines):
-        head = DRAFT_HEAD.match(lines[at])
-        if not head: refuse_answer(at, "a heading `## <number>: <form>` was expected")
+    lines, parts, index = text.split("\n"), [], 0
+    while (index := skip_blank(lines, index)) < len(lines):
+        head = DRAFT_HEAD.match(lines[index])
+        if not head: refuse_answer(index, "a heading `## <number>: <form>` was expected")
         number, said = head.groups()
         missing = NOT_DRAFTED.match(said)
-        if missing: parts.append((number, None, missing.group(1))); at += 1; continue
-        if not DRAFT_FORM.match(said): refuse_answer(at, f"{said!r} is not comment, question, or suggestion")
-        start = at
-        at, draft = fenced_draft(lines, skip_blank(lines, at + 1))
+        if missing: parts.append((number, None, missing.group(1))); index += 1; continue
+        if not DRAFT_FORM.match(said): refuse_answer(index, f"{said!r} is not comment, question, or suggestion")
+        start = index
+        index, draft = fenced_draft(lines, skip_blank(lines, index + 1))
         if not draft.strip(): refuse_answer(start, f"the draft of finding {number} is empty")
         parts.append((number, said, draft))
     return parts
 
 def checked_drafts(run, parts):
-    nums, ins, groups, seen = rf.read_numbers(run), rf.read_instructions(run), rf.read_groups(run), set()
+    nums, instructions, groups, seen = rf.read_numbers(run), rf.read_instructions(run), rf.read_groups(run), set()
     out = []
     for number, form, text in parts:
         mid = rf.finding_id(number, nums)
-        if ins.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; finding {number} is not marked Post")
+        if instructions.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; finding {number} is not marked Post")
         if covered := rf.covered_refusal(groups, mid, nums): sys.exit(f"nothing saved; {covered}")
         if mid in seen: sys.exit(f"nothing saved; finding {number} is answered twice")
         seen.add(mid)
@@ -1240,9 +1240,9 @@ def save_drafts(run, answer):
         print(f"finding {number}: {form}", file=sys.stderr)
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Preview, post, and submit a run's Post-marked findings as a pending GitHub review.")
-    ap.add_argument("run"); ap.add_argument("--repo", default="."); ap.add_argument("--pr", type=int)
-    action = ap.add_mutually_exclusive_group()
+    parser = argparse.ArgumentParser(description="Preview, post, and submit a run's Post-marked findings as a pending GitHub review.")
+    parser.add_argument("run"); parser.add_argument("--repo", default="."); parser.add_argument("--pr", type=int)
+    action = parser.add_mutually_exclusive_group()
     action.add_argument("--post", action="store_true", help="send the previewed comments and the review body to the pending review")
     action.add_argument("--submit", choices=list(VERDICTS),
                         help="submit the pending review with this verdict; approve, request-changes, and comment on a pending review "
@@ -1262,24 +1262,24 @@ def main(argv=None):
                         help="write how the change was reviewed into posted/review.md below the text already there, replacing what an earlier run wrote")
     action.add_argument("--save-drafts", metavar="FILE",
                         help="save the post-drafter's answer in FILE as posted/draft-<merged id>.md, one per Post-marked finding; print N=<path> for each")
-    ap.add_argument("--confirm", type=int, metavar="PR",
+    parser.add_argument("--confirm", type=int, metavar="PR",
                     help="the pull request number, given in place of typing it at a terminal, once the user has said yes to this step")
-    ap.add_argument("--dry-run", action="store_true", help="write the calls to <run>/posted/payload.json instead of making them")
-    a = ap.parse_args(argv)
-    if a.dry_run and not (a.post or a.submit or a.close or a.update_published):
-        ap.error("--dry-run goes with --post, --submit, --close N, or --update-published N")
-    if a.keep_open is not None: return keep_open(a.run, a.keep_open)
-    if a.group: return group(a.run, a.group)
-    if a.ungroup: return ungroup(a.run, a.ungroup)
-    if a.save_drafts: return save_drafts(a.run, a.save_drafts)
-    if a.render_body: return render_body(a.run, a.repo)
-    reviewed = reviewed_commit(a.run, a.repo)
-    ctx = {**fetch_pr(a.repo, a.run, a.pr, reviewed), "local": local_paths(a.run, a.repo)}
-    ctx["kept"] = kept_body(a.run, ctx)
-    if a.submit: return submit(a, ctx, a.submit)
-    if a.close is not None: return close(a, ctx)
-    items = plan_items(a.run, ctx, read_hunks(pr_patch(a.repo, ctx["merge_base"], reviewed)), reviewed, a.repo)
-    if a.update_published: return update_published(a, ctx, items)
-    return post(a, ctx, items, reviewed) if a.post else preview(a.run, ctx, items, reviewed)
+    parser.add_argument("--dry-run", action="store_true", help="write the calls to <run>/posted/payload.json instead of making them")
+    args = parser.parse_args(argv)
+    if args.dry_run and not (args.post or args.submit or args.close or args.update_published):
+        parser.error("--dry-run goes with --post, --submit, --close N, or --update-published N")
+    if args.keep_open is not None: return keep_open(args.run, args.keep_open)
+    if args.group: return group(args.run, args.group)
+    if args.ungroup: return ungroup(args.run, args.ungroup)
+    if args.save_drafts: return save_drafts(args.run, args.save_drafts)
+    if args.render_body: return render_body(args.run, args.repo)
+    reviewed = reviewed_commit(args.run, args.repo)
+    ctx = {**fetch_pr(args.repo, args.run, args.pr, reviewed), "local": local_paths(args.run, args.repo)}
+    ctx["kept"] = kept_body(args.run, ctx)
+    if args.submit: return submit(args, ctx, args.submit)
+    if args.close is not None: return close(args, ctx)
+    items = plan_items(args.run, ctx, read_hunks(pr_patch(args.repo, ctx["merge_base"], reviewed)), reviewed, args.repo)
+    if args.update_published: return update_published(args, ctx, items)
+    return post(args, ctx, items, reviewed) if args.post else preview(args.run, ctx, items, reviewed)
 
 if __name__ == "__main__": main()

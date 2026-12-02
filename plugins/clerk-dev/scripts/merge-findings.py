@@ -40,10 +40,10 @@ STOP = set("the a an and or of to in on for is are be by with that this it as at
 SAME_DEFECT = 0.3
 
 def lens_set(text):
-    return {l.strip() for l in re.split(r"[,/]", text) if l.strip()}
+    return {lens.strip() for lens in re.split(r"[,/]", text) if lens.strip()}
 
-def is_credit(e):
-    return e.get("lenses", lens_set(str(e.get("lens", "")))) == {"credit"}
+def is_credit(entry):
+    return entry.get("lenses", lens_set(str(entry.get("lens", "")))) == {"credit"}
 
 def parse_blocks(text):
     blocks, inside, buf = [], False, []
@@ -70,16 +70,16 @@ def parse_entries(lines, source):
     for raw in lines:
         if not raw.strip():
             continue
-        m = re.match(r"^-\s+([a-z_]+):\s*(.*)$", raw)
-        if m:
+        match = re.match(r"^-\s+([a-z_]+):\s*(.*)$", raw)
+        if match:
             if cur: entries.append(cur)
-            cur, key = {"_source": source}, m.group(1)
-            cur[key] = value(m.group(2))
+            cur, key = {"_source": source}, match.group(1)
+            cur[key] = value(match.group(2))
             continue
-        m = re.match(r"^\s{1,4}([a-z_]+):\s*(.*)$", raw)
-        if m and cur is not None and m.group(1) in FIELDS:
-            key = m.group(1)
-            cur[key] = value(m.group(2))
+        match = re.match(r"^\s{1,4}([a-z_]+):\s*(.*)$", raw)
+        if match and cur is not None and match.group(1) in FIELDS:
+            key = match.group(1)
+            cur[key] = value(match.group(2))
             continue
         if cur is not None and key:
             if key in LIST_FIELDS and re.match(r"^\s*(\d+[.)]|-)\s+", raw):
@@ -90,172 +90,172 @@ def parse_entries(lines, source):
     return entries
 
 def format_entry(pairs):
-    return "\n".join(("- " if i == 0 else "  ") + f"{k}: {v}" for i, (k, v) in enumerate(pairs))
+    return "\n".join(("- " if i == 0 else "  ") + f"{field}: {value}" for i, (field, value) in enumerate(pairs))
 
 def normalize_merged(text):
     """Return (header, entries) with every `- id:` entry in the file, inside
     or outside a fenced block, in id order. Entries written after the closing
     fence by an earlier hand edit are recovered here."""
-    i = text.find("```findings")
-    header = text[:i] if i >= 0 else ""
-    body = text[i:] if i >= 0 else text
+    fence_start = text.find("```findings")
+    header = text[:fence_start] if fence_start >= 0 else ""
+    body = text[fence_start:] if fence_start >= 0 else text
     body = re.sub(r"^```[a-z]*\s*$", "", body, flags=re.M)
-    chunks = [c.strip("\n") for c in re.split(r"\n(?=- id: \d+\n)", "\n" + body) if re.match(r"^- id: \d+\n", c.strip("\n") + "\n")]
+    chunks = [chunk.strip("\n") for chunk in re.split(r"\n(?=- id: \d+\n)", "\n" + body) if re.match(r"^- id: \d+\n", chunk.strip("\n") + "\n")]
     byid = {}
-    for c in chunks:
-        byid[int(re.match(r"^- id: (\d+)", c).group(1))] = c
+    for chunk in chunks:
+        byid[int(re.match(r"^- id: (\d+)", chunk).group(1))] = chunk
     return header, dict(sorted(byid.items()))
 
 def read_entries(path):
-    with open(path, encoding="utf-8") as fh: return normalize_merged(fh.read())
+    with open(path, encoding="utf-8") as f: return normalize_merged(f.read())
 
 def write_entries(path, header, entries):
-    text = header.rstrip("\n") + "\n\n```findings\n" + "\n\n".join(entries[k] for k in sorted(entries)) + "\n```\n"
-    with open(path, "w", encoding="utf-8") as fh: fh.write(text)
+    text = header.rstrip("\n") + "\n\n```findings\n" + "\n\n".join(entries[entry_id] for entry_id in sorted(entries)) + "\n```\n"
+    with open(path, "w", encoding="utf-8") as f: f.write(text)
 
 def next_entry_id(entries):
     return max(entries, default=0) + 1
 
-def norm(e):
-    e["file"] = re.sub(r"^\./", "", e.get("file","")).strip("`")
-    try: e["confidence"] = int(re.sub(r"\D","", str(e.get("confidence","0"))) or 0)
-    except ValueError: e["confidence"] = 0
-    def num(v):
-        m = re.search(r"\d+", str(v or ""))
-        return int(m.group()) if m else None
-    line = e.get("line","")
-    rng = re.match(r"^\s*(\d+)\s*(?:-|to)\s*(\d+)", str(line))
-    e["line"] = int(rng.group(1)) if rng else num(line)
-    e["end_line"] = int(rng.group(2)) if rng else (num(e.get("end_line")) or e["line"])
-    e["severity"] = (e.get("severity","minor").lower().strip())
-    if e["severity"] not in SEVERITY_RANK: e["severity"] = "minor"
-    e["lenses"] = lens_set(e.get("lens","?"))
-    e["slices"] = {s.strip() for s in re.split(r"[,/]", e.get("slice","whole")) if s.strip()}
-    e["evidence_all"] = [e.get("evidence","")] if e.get("evidence") else []
-    e["sources"] = [e["_source"]]
-    o = str(e.get("origin", "")).lower().strip()
-    e["origin"] = o if o in ORIGIN_RANK else ""
-    z = str(e.get("fix_size", "")).lower().strip()
-    e["fix_size"] = z if z in SIZE_RANK else ""
-    f = str(e.get("follow_up", "")).strip()
-    e["follow_up"] = "" if f.lower() in ("", "none", "n/a") else f
-    d = str(e.get("debt", "")).lower().strip()
-    e["debt"] = d if d in DEBT_KINDS else ""
-    sv = re.search(r"\d+", str(e.get("saves", "")))
-    e["saves"] = int(sv.group()) if sv and e["debt"] else 0
-    return e
+def norm(entry):
+    entry["file"] = re.sub(r"^\./", "", entry.get("file","")).strip("`")
+    try: entry["confidence"] = int(re.sub(r"\D","", str(entry.get("confidence","0"))) or 0)
+    except ValueError: entry["confidence"] = 0
+    def num(text):
+        match = re.search(r"\d+", str(text or ""))
+        return int(match.group()) if match else None
+    line = entry.get("line","")
+    range_match = re.match(r"^\s*(\d+)\s*(?:-|to)\s*(\d+)", str(line))
+    entry["line"] = int(range_match.group(1)) if range_match else num(line)
+    entry["end_line"] = int(range_match.group(2)) if range_match else (num(entry.get("end_line")) or entry["line"])
+    entry["severity"] = (entry.get("severity","minor").lower().strip())
+    if entry["severity"] not in SEVERITY_RANK: entry["severity"] = "minor"
+    entry["lenses"] = lens_set(entry.get("lens","?"))
+    entry["slices"] = {part.strip() for part in re.split(r"[,/]", entry.get("slice","whole")) if part.strip()}
+    entry["evidence_all"] = [entry.get("evidence","")] if entry.get("evidence") else []
+    entry["sources"] = [entry["_source"]]
+    origin = str(entry.get("origin", "")).lower().strip()
+    entry["origin"] = origin if origin in ORIGIN_RANK else ""
+    fix_size = str(entry.get("fix_size", "")).lower().strip()
+    entry["fix_size"] = fix_size if fix_size in SIZE_RANK else ""
+    follow_up = str(entry.get("follow_up", "")).strip()
+    entry["follow_up"] = "" if follow_up.lower() in ("", "none", "n/a") else follow_up
+    debt = str(entry.get("debt", "")).lower().strip()
+    entry["debt"] = debt if debt in DEBT_KINDS else ""
+    saves_match = re.search(r"\d+", str(entry.get("saves", "")))
+    entry["saves"] = int(saves_match.group()) if saves_match and entry["debt"] else 0
+    return entry
 
-def same_lines(a, b, slack=3):
-    if a["file"] != b["file"] or a["line"] is None or b["line"] is None: return False
-    return a["line"] <= b["end_line"] + slack and b["line"] <= a["end_line"] + slack
+def same_lines(left, right, slack=3):
+    if left["file"] != right["file"] or left["line"] is None or right["line"] is None: return False
+    return left["line"] <= right["end_line"] + slack and right["line"] <= left["end_line"] + slack
 
-def same_kind(a, b):
-    return bool(a["debt"]) == bool(b["debt"]) and is_credit(a) == is_credit(b)
+def same_kind(left, right):
+    return bool(left["debt"]) == bool(right["debt"]) and is_credit(left) == is_credit(right)
 
 def words(text):
-    return {w for w in re.findall(r"[a-z_][a-z0-9_]{2,}", text.lower()) if w not in STOP}
+    return {word for word in re.findall(r"[a-z_][a-z0-9_]{2,}", text.lower()) if word not in STOP}
 
-def jaccard(a, b):
-    return len(a & b) / len(a | b) if a and b else 0.0
+def jaccard(left, right):
+    return len(left & right) / len(left | right) if left and right else 0.0
 
-def same_defect(a, b):
-    topic = lambda e: words(e.get("title") or e.get("claim", ""))
-    return jaccard(topic(a), topic(b)) >= SAME_DEFECT
+def same_defect(left, right):
+    topic = lambda entry: words(entry.get("title") or entry.get("claim", ""))
+    return jaccard(topic(left), topic(right)) >= SAME_DEFECT
 
-def overlaps(a, b, slack=3):
-    return same_lines(a, b, slack) and same_kind(a, b) and same_defect(a, b)
+def overlaps(left, right, slack=3):
+    return same_lines(left, right, slack) and same_kind(left, right) and same_defect(left, right)
 
-def new_card(e):
-    return {**e, "lenses": set(e["lenses"]), "slices": set(e["slices"]), "evidence_all": list(e["evidence_all"]), "sources": list(e["sources"]), "_members": [e]}
+def new_card(entry):
+    return {**entry, "lenses": set(entry["lenses"]), "slices": set(entry["slices"]), "evidence_all": list(entry["evidence_all"]), "sources": list(entry["sources"]), "_members": [entry]}
 
-def merge(into, e):
-    if e["confidence"] > into["confidence"]:
-        for k in ("title","claim","context","what_changed","scenario","steps","impact","uncertainty","snippet","fix","debt"):
-            if e.get(k): into[k] = e[k]
-        into["confidence"] = e["confidence"]
-    if SEVERITY_RANK[e["severity"]] > SEVERITY_RANK[into["severity"]]: into["severity"] = e["severity"]
-    into["lenses"] |= e["lenses"]; into["slices"] |= e["slices"]
-    into["evidence_all"] += e["evidence_all"]; into["sources"] += e["sources"]
-    into["line"] = min(into["line"], e["line"]); into["end_line"] = max(into["end_line"], e["end_line"])
-    if ORIGIN_RANK.get(e["origin"], 0) > ORIGIN_RANK.get(into["origin"], 0): into["origin"] = e["origin"]
-    if SIZE_RANK.get(e["fix_size"], 0) > SIZE_RANK.get(into["fix_size"], 0): into["fix_size"] = e["fix_size"]
-    into["saves"] = max(into["saves"], e["saves"])
-    into["_members"].append(e)
-    if e["follow_up"] and e["follow_up"] not in into["follow_up"]:
-        into["follow_up"] = "; ".join(x for x in (into["follow_up"], e["follow_up"]) if x)
+def merge(into, entry):
+    if entry["confidence"] > into["confidence"]:
+        for field in ("title","claim","context","what_changed","scenario","steps","impact","uncertainty","snippet","fix","debt"):
+            if entry.get(field): into[field] = entry[field]
+        into["confidence"] = entry["confidence"]
+    if SEVERITY_RANK[entry["severity"]] > SEVERITY_RANK[into["severity"]]: into["severity"] = entry["severity"]
+    into["lenses"] |= entry["lenses"]; into["slices"] |= entry["slices"]
+    into["evidence_all"] += entry["evidence_all"]; into["sources"] += entry["sources"]
+    into["line"] = min(into["line"], entry["line"]); into["end_line"] = max(into["end_line"], entry["end_line"])
+    if ORIGIN_RANK.get(entry["origin"], 0) > ORIGIN_RANK.get(into["origin"], 0): into["origin"] = entry["origin"]
+    if SIZE_RANK.get(entry["fix_size"], 0) > SIZE_RANK.get(into["fix_size"], 0): into["fix_size"] = entry["fix_size"]
+    into["saves"] = max(into["saves"], entry["saves"])
+    into["_members"].append(entry)
+    if entry["follow_up"] and entry["follow_up"] not in into["follow_up"]:
+        into["follow_up"] = "; ".join(part for part in (into["follow_up"], entry["follow_up"]) if part)
 
 def merge_all(findings):
     merged, merges_by_lens = [], defaultdict(int)
-    for e in sorted(findings, key=lambda x: (x["file"], x["line"] or 0)):
-        target = next((c for c in merged if any(overlaps(m, e) for m in c["_members"])), None)
+    for entry in sorted(findings, key=lambda entry: (entry["file"], entry["line"] or 0)):
+        target = next((card for card in merged if any(overlaps(member, entry) for member in card["_members"])), None)
         if target:
-            merge(target, e)
-            for l in e["lenses"]: merges_by_lens[l] += 1
+            merge(target, entry)
+            for lens in entry["lenses"]: merges_by_lens[lens] += 1
         else:
-            merged.append(new_card(e))
-    merged.sort(key=lambda x: (-SEVERITY_RANK[x["severity"]], -x["confidence"], x["file"], x["line"] or 0))
+            merged.append(new_card(entry))
+    merged.sort(key=lambda card: (-SEVERITY_RANK[card["severity"]], -card["confidence"], card["file"], card["line"] or 0))
     return merged, merges_by_lens
 
 def render_readable(merged, title, pending, per_file):
     out=[f"# {title}", "", "Unverified. These are the reviewers' raw findings before the verification pass; some will be rejected or downgraded. An area with no findings may simply not have been reviewed yet.", ""]
     if pending.strip():
         out += [f"Still to review: {pending.strip()}.", ""]
-    done = sum(1 for v in per_file.values())
+    done = sum(1 for _ in per_file.values())
     out += [f"Reviewers finished: {done}. Findings: {len(merged)}.", ""]
-    groups=[("Fix before merging", lambda m: m["severity"] in ("blocker","major")), ("Worth a look", lambda m: m["severity"]=="minor")]
+    groups=[("Fix before merging", lambda card: card["severity"] in ("blocker","major")), ("Worth a look", lambda card: card["severity"]=="minor")]
     for heading, pred in groups:
-        items=[m for m in merged if pred(m) and not is_credit(m)]
+        items=[card for card in merged if pred(card) and not is_credit(card)]
         if not items: continue
         out += [f"## {heading}", ""]
-        for m in items:
-            loc = f"{m['file']}:{m['line']}" if m['line'] else m['file']
-            out += [f"**{m.get('claim','').rstrip('.')}**", loc, m.get("scenario",""), ""]
-            if m.get("fix") and m["fix"].lower() != "none obvious":
-                out += [f"Suggested: {m['fix']}", ""]
+        for card in items:
+            loc = f"{card['file']}:{card['line']}" if card['line'] else card['file']
+            out += [f"**{card.get('claim','').rstrip('.')}**", loc, card.get("scenario",""), ""]
+            if card.get("fix") and card["fix"].lower() != "none obvious":
+                out += [f"Suggested: {card['fix']}", ""]
     out += ["Scores, lens attribution, and evidence: merged.md. Raw reviewer output: raw/.", ""]
     return "\n".join(out)
 
-def entry_text(i, m):
-    rng = f"{m['line']}" + (f"\n  end_line: {m['end_line']}" if m["end_line"] and m["end_line"] != m["line"] else "")
-    fields = [("id", i), ("lens", ", ".join(sorted(m["lenses"]))), ("slice", ", ".join(sorted(m["slices"]))), ("severity", m["severity"]),
-              ("confidence", m["confidence"]), ("file", m["file"]), ("line", rng), ("title", m.get("title", "")), ("origin", m["origin"]),
-              ("fix_size", m["fix_size"]), ("follow_up", m["follow_up"] or "none")]
-    fields += ([("debt", m["debt"])] if m["debt"] else []) + ([("saves", f"~{m['saves']}")] if m["saves"] else [])
-    fields += [("claim", m.get("claim", "")), ("context", m.get("context", "") or m.get("what_changed", "")), ("scenario", m.get("scenario", "")),
-               ("steps", m.get("steps", "").replace("\n", "\n    ")), ("impact", m.get("impact", "")), ("uncertainty", m.get("uncertainty", "")),
-               ("snippet", m.get("snippet", "")), ("fix", m.get("fix", "")), ("evidence", " | ".join(m["evidence_all"])), ("sources", ", ".join(m["sources"]))]
-    if is_credit(m): fields = [(k, v) for k, v in fields if k in CREDIT_FIELDS]
+def entry_text(number, card):
+    line_range = f"{card['line']}" + (f"\n  end_line: {card['end_line']}" if card["end_line"] and card["end_line"] != card["line"] else "")
+    fields = [("id", number), ("lens", ", ".join(sorted(card["lenses"]))), ("slice", ", ".join(sorted(card["slices"]))), ("severity", card["severity"]),
+              ("confidence", card["confidence"]), ("file", card["file"]), ("line", line_range), ("title", card.get("title", "")), ("origin", card["origin"]),
+              ("fix_size", card["fix_size"]), ("follow_up", card["follow_up"] or "none")]
+    fields += ([("debt", card["debt"])] if card["debt"] else []) + ([("saves", f"~{card['saves']}")] if card["saves"] else [])
+    fields += [("claim", card.get("claim", "")), ("context", card.get("context", "") or card.get("what_changed", "")), ("scenario", card.get("scenario", "")),
+               ("steps", card.get("steps", "").replace("\n", "\n    ")), ("impact", card.get("impact", "")), ("uncertainty", card.get("uncertainty", "")),
+               ("snippet", card.get("snippet", "")), ("fix", card.get("fix", "")), ("evidence", " | ".join(card["evidence_all"])), ("sources", ", ".join(card["sources"]))]
+    if is_credit(card): fields = [(field, value) for field, value in fields if field in CREDIT_FIELDS]
     return format_entry(fields) + "\n"
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("raw_dir"); ap.add_argument("-o","--out"); ap.add_argument("--json")
-    ap.add_argument("--readable"); ap.add_argument("--title", default="Findings so far"); ap.add_argument("--pending", default="")
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("raw_dir"); parser.add_argument("-o","--out"); parser.add_argument("--json")
+    parser.add_argument("--readable"); parser.add_argument("--title", default="Findings so far"); parser.add_argument("--pending", default="")
+    args = parser.parse_args()
     findings, per_file = [], {}
-    for name in sorted(os.listdir(a.raw_dir)):
+    for name in sorted(os.listdir(args.raw_dir)):
         if not name.endswith(".md"): continue
-        text = open(os.path.join(a.raw_dir, name), encoding="utf-8").read()
-        n = 0
+        text = open(os.path.join(args.raw_dir, name), encoding="utf-8").read()
+        count = 0
         for block in parse_blocks(text):
-            for e in parse_entries(block, name):
-                findings.append(norm(e)); n += 1
-        per_file[name] = n
+            for entry in parse_entries(block, name):
+                findings.append(norm(entry)); count += 1
+        per_file[name] = count
     merged, merges_by_lens = merge_all(findings)
     out = []
     out.append(f"# Merged findings\n\nparsed: {len(findings)} findings from {sum(1 for v in per_file.values() if v)} of {len(per_file)} files; merged into {len(merged)}\n")
-    out.append("per file: " + ", ".join(f"{k} {v}" for k,v in per_file.items()) + "\n")
-    out.append("merges per lens: " + (", ".join(f"{k} {v}" for k,v in sorted(merges_by_lens.items())) or "none") + "\n")
+    out.append("per file: " + ", ".join(f"{file} {count}" for file,count in per_file.items()) + "\n")
+    out.append("merges per lens: " + (", ".join(f"{lens} {count}" for lens,count in sorted(merges_by_lens.items())) or "none") + "\n")
     out.append("```findings")
-    out += [entry_text(i, m) for i, m in enumerate(merged, 1)]
+    out += [entry_text(number, card) for number, card in enumerate(merged, 1)]
     out.append("```")
     text = "\n".join(out)
-    if a.out: open(a.out,"w",encoding="utf-8").write(text)
+    if args.out: open(args.out,"w",encoding="utf-8").write(text)
     else: print(text)
-    if a.readable:
-        open(a.readable,"w",encoding="utf-8").write(render_readable(merged, a.title, a.pending, per_file))
-    if a.json:
-        json.dump([{k:(sorted(v) if isinstance(v,set) else v) for k,v in m.items() if not k.startswith("_")} for m in merged], open(a.json,"w"), indent=1)
+    if args.readable:
+        open(args.readable,"w",encoding="utf-8").write(render_readable(merged, args.title, args.pending, per_file))
+    if args.json:
+        json.dump([{k:(sorted(v) if isinstance(v,set) else v) for k,v in card.items() if not k.startswith("_")} for card in merged], open(args.json,"w"), indent=1)
     print(f"parsed {len(findings)} findings from {len(per_file)} files, merged into {len(merged)}", file=sys.stderr)
 
 if __name__ == "__main__": main()
