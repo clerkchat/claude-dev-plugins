@@ -88,7 +88,7 @@ def worktree_id(repo, branch, kind, number): return _built(Id(_named(repo), _che
 
 def part(canonical, number, kind=""):
     parsed = _parsed(canonical)
-    return _built(parsed._replace(parts=(*parsed.parts, Part(kind or "", str(number)))))
+    return _built(parsed._replace(parts=(*parsed.parts, Part(kind, str(number)))))
 
 def local(canonical):
     parsed = _parsed(canonical)
