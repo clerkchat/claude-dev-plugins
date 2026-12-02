@@ -65,7 +65,8 @@ from typing import NamedTuple
 from records import plural, record_id, write_atomic
 from markdown_text import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
-import ids, passes, paths, records
+import old_ids as ids
+import passes, paths, records
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATES = ("handed-off", "stopped", "done", "abandoned", "dropped")

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-import gitutil, ids, items, markdown_text, paths, records
+import old_ids as ids
+import gitutil, items, markdown_text, paths, records
 import config
 
 IDEA, CLEANUP, FOLLOWUP = "idea", "cleanup", "followup"

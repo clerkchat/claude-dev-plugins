@@ -26,7 +26,8 @@ import argparse, os
 from records import DESIGN_CHECK, checks, feature_name, hub, load_script, open_checks, plural, records, started, workspace_rows
 from gitutil import git
 from ledgers import builder_logs, read_build, read_passes
-import build as build_script, ids, passes as passes_script, paths
+import old_ids as ids
+import build as build_script, passes as passes_script, paths
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")

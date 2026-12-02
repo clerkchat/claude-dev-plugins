@@ -42,7 +42,8 @@ Entry format:
 import argparse, datetime, json, os, re, subprocess, sys
 from records import PLUGIN_ROOT, load_script, plugin_version, write_atomic
 from gitutil import git, is_ancestor
-import ids, paths
+import old_ids as ids
+import paths
 import run_files as rf
 
 STATES = ("open", "ended", "checked", "abandoned")

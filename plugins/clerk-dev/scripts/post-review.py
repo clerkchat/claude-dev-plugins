@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 import argparse, datetime, json, os, re, shlex, subprocess, sys
 from typing import NamedTuple
-import gh_api, ids
+import old_ids as ids
+import gh_api
 from gitutil import is_ancestor
 import run_files as rf
 from records import ROUTING, joined, load_script, phrase_of, phrases, plugin_version, plural, read_plain_names

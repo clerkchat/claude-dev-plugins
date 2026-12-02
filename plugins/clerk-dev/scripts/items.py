@@ -18,7 +18,7 @@ Other scripts import read(), write(), and the constants.
 """
 import argparse, datetime, os, re, sys
 from records import SURVEY, check_header, write_atomic
-import ids
+import old_ids as ids
 
 INSTRUCTIONS = ("Fix as recommended", "Fix as noted", "Discuss", "Defer", "Ignore", "Refine")
 STATUSES = ("open", "in-progress", "fixed", "wont-fix", "deferred")

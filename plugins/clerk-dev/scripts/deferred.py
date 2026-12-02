@@ -17,7 +17,8 @@ a handoff "BUILD-9", or "this session".
 """
 import argparse, datetime, os
 from records import load_script
-import ids, paths
+import old_ids as ids
+import paths
 
 items = load_script("items.py")
 

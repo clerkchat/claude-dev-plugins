@@ -89,7 +89,8 @@ from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, ope
 from gitutil import branch_name, git, is_ancestor, worktrees
 from markdown_text import body_section, section, table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, config, ids, items, lifecycle, passes, paths, records
+import old_ids as ids
+import backlog, build, config, items, lifecycle, passes, paths, records
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")

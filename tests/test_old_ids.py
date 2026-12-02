@@ -5,7 +5,7 @@ import unittest
 from helpers import SCRIPTS
 
 sys.path.insert(0, SCRIPTS)
-import ids
+import old_ids as ids
 
 
 class FormatTests(unittest.TestCase):

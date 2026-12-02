@@ -53,7 +53,8 @@ Record frontmatter:
 """
 import argparse, datetime, importlib.util, json, os, re, sys, tempfile, time
 from typing import NamedTuple
-import config, ids, paths
+import old_ids as ids
+import config, paths
 from markdown_text import LIST_RE, body_section, headings, section, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
