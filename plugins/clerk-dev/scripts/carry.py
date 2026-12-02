@@ -47,7 +47,7 @@ def main():
     nums = rf.read_numbers(prev)
     ids = [int(digits) for digits in re.findall(r"^- id: (\d+)$", rf.read_text(rf.merged_path(prev)), re.M)]
     rf.write_previous(cur, rf.run_label(prev))
-    rf.write_matches(cur, {number: {"prev_id": str(number), "how": "carried", **rf.previous_state(status, nums, number)} for number in ids})
+    rf.write_matches(cur, {mid: {"prev_id": str(mid), "how": "carried", **rf.previous_state(status, nums, mid)} for mid in ids})
     rf.write_unmatched(cur, {})
     print(f"carried {len(ids)} findings from {os.path.basename(os.path.normpath(prev))}", file=sys.stderr)
 

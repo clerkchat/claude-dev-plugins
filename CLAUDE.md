@@ -38,7 +38,7 @@ plugin needs nothing beyond `python3`.
   and `v` in a one-line dict comprehension.
 - A module that other scripts import by attribute (`run_files`, `records`)
   keeps its public names stable, because tests and other scripts reach them by
-  name.
+  name. That includes the short module aliases they reach (`rf`, `mf`, `pc`).
 - Write a comment only for a non-obvious why, a constraint, or a gotcha. Names
   and small functions carry the rest, and the reason for a change goes in its
   commit message.

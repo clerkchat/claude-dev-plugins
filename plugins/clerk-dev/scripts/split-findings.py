@@ -31,9 +31,9 @@ def main():
     args = parser.parse_args()
     keep = {int(digits) for digits in re.findall(r"\d+", args.keep)}
     header, byid = chunks(open(args.merged, encoding="utf-8").read())
-    write(args.o, header, [byid[number] for number in sorted(byid) if number in keep])
-    if args.rest: write(args.rest, header, [byid[number] for number in sorted(byid) if number not in keep])
-    print(f"kept {sum(1 for number in byid if number in keep)} of {len(byid)}")
+    write(args.o, header, [byid[mid] for mid in sorted(byid) if mid in keep])
+    if args.rest: write(args.rest, header, [byid[mid] for mid in sorted(byid) if mid not in keep])
+    print(f"kept {sum(1 for mid in byid if mid in keep)} of {len(byid)}")
 
 if __name__ == "__main__":
     main()

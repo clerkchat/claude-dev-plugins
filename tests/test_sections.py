@@ -6,23 +6,23 @@ from helpers import SCRIPTS, FeatureRepoCase, TempCase, git, init_repo, write_re
 
 sys.path.insert(0, SCRIPTS)
 import build
-import gitutil, markdown, records
+import gitutil, markdown_text, records
 
 TEXT = "## Open items\n- [ ] one\n```\n# not a heading\n```\n- [x] two\n\n## Next\ntext\n"
 
 
 class SectionTests(unittest.TestCase):
     def test_a_level_one_line_inside_a_section_does_not_end_it(self):
-        self.assertIn("- [x] two", markdown.section(TEXT, "Open items"))
+        self.assertIn("- [x] two", markdown_text.section(TEXT, "Open items"))
 
     def test_a_level_two_heading_ends_the_section(self):
-        self.assertNotIn("text", markdown.section(TEXT, "Open items"))
+        self.assertNotIn("text", markdown_text.section(TEXT, "Open items"))
 
     def test_a_missing_section_is_empty(self):
-        self.assertEqual(markdown.section(TEXT, "Absent"), "")
+        self.assertEqual(markdown_text.section(TEXT, "Absent"), "")
 
     def test_body_section_strips(self):
-        self.assertEqual(markdown.body_section(TEXT, "Next"), "text")
+        self.assertEqual(markdown_text.body_section(TEXT, "Next"), "text")
 
     def test_open_items_read_through_the_section(self):
         self.assertEqual(records.brief_open_items(TEXT), ["one"])
@@ -30,18 +30,18 @@ class SectionTests(unittest.TestCase):
 
 class HasSectionTests(unittest.TestCase):
     def test_a_present_heading(self):
-        self.assertTrue(markdown.has_section(TEXT, "Next"))
+        self.assertTrue(markdown_text.has_section(TEXT, "Next"))
 
     def test_an_absent_heading(self):
-        self.assertFalse(markdown.has_section(TEXT, "Absent"))
+        self.assertFalse(markdown_text.has_section(TEXT, "Absent"))
 
     def test_an_empty_section_is_still_present(self):
-        self.assertTrue(markdown.has_section("## Empty\n\n## Next\ntext\n", "Empty"))
+        self.assertTrue(markdown_text.has_section("## Empty\n\n## Next\ntext\n", "Empty"))
 
     def test_a_heading_with_trailing_spaces(self):
         text = "## Purpose  \nWhat it builds.\n"
-        self.assertTrue(markdown.has_section(text, "Purpose"))
-        self.assertEqual(markdown.body_section(text, "Purpose"), "What it builds.")
+        self.assertTrue(markdown_text.has_section(text, "Purpose"))
+        self.assertEqual(markdown_text.body_section(text, "Purpose"), "What it builds.")
 
 
 class GistTests(TempCase):
@@ -171,20 +171,20 @@ TABLE = "| Repo | Worktree | Main |\n| --- | --- | --- |\n| api | /w/api | origi
 
 class TableRowsTests(unittest.TestCase):
     def test_rows_are_keyed_by_the_header_cells(self):
-        self.assertEqual(markdown.table_rows(TABLE)[0], {"Repo": "api", "Worktree": "/w/api", "Main": "origin/main"})
+        self.assertEqual(markdown_text.table_rows(TABLE)[0], {"Repo": "api", "Worktree": "/w/api", "Main": "origin/main"})
 
     def test_an_empty_cell_is_an_empty_string(self):
-        self.assertEqual(markdown.table_rows(TABLE)[1]["Main"], "")
+        self.assertEqual(markdown_text.table_rows(TABLE)[1]["Main"], "")
 
     def test_the_separator_is_not_a_row(self):
-        self.assertEqual(len(markdown.table_rows(TABLE)), 2)
+        self.assertEqual(len(markdown_text.table_rows(TABLE)), 2)
 
     def test_text_between_tables_starts_a_new_header(self):
-        rows = markdown.table_rows(TABLE + "\nmore\n\n| Name | Size |\n| - | - |\n| a | 1 |\n")
+        rows = markdown_text.table_rows(TABLE + "\nmore\n\n| Name | Size |\n| - | - |\n| a | 1 |\n")
         self.assertEqual(rows[2], {"Name": "a", "Size": "1"})
 
     def test_text_without_a_table_has_no_rows(self):
-        self.assertEqual(markdown.table_rows("Hub: api\n"), [])
+        self.assertEqual(markdown_text.table_rows("Hub: api\n"), [])
 
 
 class RenderTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-import gitutil, ids, markdown, paths, records
+import gitutil, ids, markdown_text, paths, records
 import config
 
 items = records.load_script("items.py")
@@ -57,9 +57,10 @@ def locate(worktree, name):
     _, repos = records.workspace(worktree)
     row = store_of(repos[name], name) if repos.get(name) else None
     if row and row.dir: return row
-    repo = config.registered_or_exit(config.load(), name, f"the workspace manifest ({paths.workspace(worktree)}) or {config.path()}")
+    known_in = f"the workspace manifest ({paths.workspace(worktree)}) or {config.path()}"
+    repo = config.registered_or_exit(config.load(), name, known_in)
     store = registry_store(repo)
-    if not store: sys.exit(f"repository {name} is not in the workspace manifest ({paths.workspace(worktree)}) or {config.path()}, and {repo.checkout} is not a git checkout")
+    if not store: sys.exit(f"repository {name} is not in {known_in}, and {repo.checkout} is not a git checkout")
     return store
 
 def same_store(left, right): return os.path.realpath(left.dir) == os.path.realpath(right.dir)
@@ -83,7 +84,7 @@ def read_item(path):
     meta, body = records.parse(path)
     return {**meta, "body": body}
 
-def prose(item, arg): return re.sub(r"\s+", " ", markdown.body_section(item.get("body", ""), dict(SECTIONS)[arg])).rstrip(".")
+def prose(item, arg): return re.sub(r"\s+", " ", markdown_text.body_section(item.get("body", ""), dict(SECTIONS)[arg])).rstrip(".")
 
 def kind_name(item): return NAMES.get(item.get("kind"), item.get("kind", ""))
 

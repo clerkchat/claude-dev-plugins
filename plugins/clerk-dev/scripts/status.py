@@ -84,7 +84,7 @@ import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, this_repo
 from gitutil import branch_name, git, is_ancestor, worktrees
-from markdown import body_section, section, table_rows
+from markdown_text import body_section, section, table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees, workspace_rows
 import ids, lifecycle, paths
 import run_files as rf

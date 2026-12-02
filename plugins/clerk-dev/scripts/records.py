@@ -55,7 +55,7 @@ import argparse, datetime, importlib.util, json, os, re, sys, tempfile, time
 from typing import NamedTuple
 import ids, paths
 from gitutil import common_dir, git
-from markdown import LIST_RE, body_section, headings, section, table_cells, table_rows
+from markdown_text import LIST_RE, body_section, headings, section, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
 STATUSES = ("active", "superseded", "discarded")
@@ -656,14 +656,14 @@ def build_log(hub_dir):
     _, repos = workspace(hub_dir)
     lines, direct, built = [], [], Built(set(), {}, [])
     canon = resolver(records(hub_dir))
-    for checkout in dict.fromkeys([hub_dir] + list(repos.values())):
-        repo = this_repo(checkout, repos)
-        if not os.path.isdir(checkout) or not os.access(checkout, os.R_OK | os.X_OK):
-            built.unread.append(repo); lines.append(f"{repo}: (worktree {checkout} {'cannot be read' if os.path.isdir(checkout) else 'does not exist'}; its build log is not counted)"); continue
-        if not os.path.exists(paths.build_log(checkout)): continue
+    for worktree in dict.fromkeys([hub_dir] + list(repos.values())):
+        repo = this_repo(worktree, repos)
+        if not os.path.isdir(worktree) or not os.access(worktree, os.R_OK | os.X_OK):
+            built.unread.append(repo); lines.append(f"{repo}: (worktree {worktree} {'cannot be read' if os.path.isdir(worktree) else 'does not exist'}; its build log is not counted)"); continue
+        if not os.path.exists(paths.build_log(worktree)): continue
         try:
-            entries = build_script.log_entries(checkout)
-            rows = build_script.progress(checkout, entries)
+            entries = build_script.log_entries(worktree)
+            rows = build_script.progress(worktree, entries)
         except (SystemExit, OSError) as e:
             built.unread.append(repo); lines.append(f"{repo}: (build log unreadable: {e})"); continue
         lines += [f"{repo}: {line}" for line in build_script.progress_lines(rows)]

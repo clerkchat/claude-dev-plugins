@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, os, re, sys
 from typing import NamedTuple
-import gitutil, markdown
+import gitutil, markdown_text
 
 ENV = "CLERK_DEV_CONFIG"
 DEFAULT_PATH = os.path.join("~", ".claude", "clerk-dev", "local.md")
@@ -28,16 +28,16 @@ EMPTY = Config([], [], "", "")
 def path(): return os.path.expanduser(os.environ.get(ENV) or DEFAULT_PATH)
 
 def list_items(text):
-    return [markdown.LIST_RE.sub("", line).strip() for line in text.splitlines() if markdown.LIST_RE.match(line)]
+    return [markdown_text.LIST_RE.sub("", line).strip() for line in text.splitlines() if markdown_text.LIST_RE.match(line)]
 
 def labeled_line(text, label):
     match = re.search(rf"^{re.escape(label)}:[ \t]*(.*?)[ \t]*$", text, re.M)
     return match.group(1) if match else ""
 
 def repo_rows(text):
-    return [Repo(row[NAME], row[CHECKOUT], row.get(MAIN, "")) for row in markdown.table_rows(text) if row.get(NAME) and row.get(CHECKOUT)]
+    return [Repo(row[NAME], row[CHECKOUT], row.get(MAIN, "")) for row in markdown_text.table_rows(text) if row.get(NAME) and row.get(CHECKOUT)]
 
-def sections_of(text): return dict(markdown.headings(text, "##"))
+def sections_of(text): return dict(markdown_text.headings(text, "##"))
 
 def missing_sections(text):
     found = sections_of(text)

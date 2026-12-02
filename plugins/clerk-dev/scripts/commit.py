@@ -12,7 +12,7 @@ import os, re, sys
 
 import records
 from gitutil import git
-from markdown import table_cells
+from markdown_text import table_cells
 
 COMMITS_MD = os.path.join(records.PLUGIN_ROOT, "skills", "review", "commits.md")
 TRAILER_LINE = re.compile(r"^[A-Za-z][A-Za-z-]*: \S")

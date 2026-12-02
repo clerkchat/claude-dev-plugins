@@ -63,7 +63,7 @@ Entry format:
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import load_script, plural, record_id, write_atomic
-from markdown import section
+from markdown_text import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
 import ids, paths
 

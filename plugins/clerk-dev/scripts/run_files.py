@@ -2,7 +2,7 @@ import json, os, re, subprocess, sys
 from collections import namedtuple
 import paths
 from records import load_script
-from markdown import section, table_rows
+from markdown_text import section, table_rows
 
 mf = load_script("merge-findings.py")
 
@@ -184,9 +184,9 @@ COMMIT_TOKEN = re.compile(r"\b[0-9a-f]{7,40}\b")
 def commits_named(repo, text):
     toks = COMMIT_TOKEN.findall(text)
     if not toks: return []
-    row = subprocess.run(["git", "-C", repo, "cat-file", "--batch-check=%(objectname) %(objecttype)"],
+    result = subprocess.run(["git", "-C", repo, "cat-file", "--batch-check=%(objectname) %(objecttype)"],
                        input="".join(token + "^{commit}\n" for token in toks), capture_output=True, text=True)
-    return [parts[0] for parts in (line.split() for line in row.stdout.splitlines()) if len(parts) == 2 and parts[1] == "commit"]
+    return [parts[0] for parts in (line.split() for line in result.stdout.splitlines()) if len(parts) == 2 and parts[1] == "commit"]
 
 def commits_unknown(repo, text):
     known = commits_named(repo, text)

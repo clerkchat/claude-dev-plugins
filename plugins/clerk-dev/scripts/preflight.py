@@ -22,7 +22,7 @@ import argparse, os, re
 from records import load_script, plural
 from gitutil import branch_name, common_dir, git, git_run, remote_main
 from ledgers import workspace_rows
-from markdown import body_section, has_section
+from markdown_text import body_section, has_section
 import paths
 import run_files as rf
 

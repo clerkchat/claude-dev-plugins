@@ -200,7 +200,7 @@ def render_readable(merged, title, pending, per_file):
     out=[f"# {title}", "", "Unverified. These are the reviewers' raw findings before the verification pass; some will be rejected or downgraded. An area with no findings may simply not have been reviewed yet.", ""]
     if pending.strip():
         out += [f"Still to review: {pending.strip()}.", ""]
-    done = sum(1 for _ in per_file.values())
+    done = len(per_file)
     out += [f"Reviewers finished: {done}. Findings: {len(merged)}.", ""]
     groups=[("Fix before merging", lambda card: card["severity"] in ("blocker","major")), ("Worth a look", lambda card: card["severity"]=="minor")]
     for heading, pred in groups:
@@ -215,9 +215,9 @@ def render_readable(merged, title, pending, per_file):
     out += ["Scores, lens attribution, and evidence: merged.md. Raw reviewer output: raw/.", ""]
     return "\n".join(out)
 
-def entry_text(number, card):
+def entry_text(mid, card):
     line_range = f"{card['line']}" + (f"\n  end_line: {card['end_line']}" if card["end_line"] and card["end_line"] != card["line"] else "")
-    fields = [("id", number), ("lens", ", ".join(sorted(card["lenses"]))), ("slice", ", ".join(sorted(card["slices"]))), ("severity", card["severity"]),
+    fields = [("id", mid), ("lens", ", ".join(sorted(card["lenses"]))), ("slice", ", ".join(sorted(card["slices"]))), ("severity", card["severity"]),
               ("confidence", card["confidence"]), ("file", card["file"]), ("line", line_range), ("title", card.get("title", "")), ("origin", card["origin"]),
               ("fix_size", card["fix_size"]), ("follow_up", card["follow_up"] or "none")]
     fields += ([("debt", card["debt"])] if card["debt"] else []) + ([("saves", f"~{card['saves']}")] if card["saves"] else [])

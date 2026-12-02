@@ -333,7 +333,7 @@ def proposed_matches(prev, cur, pinfo):
         if cid in matches or pid in used_p: continue
         used_p.add(pid)
         matches[cid] = {"prev_id": str(pid), "how": how, **pinfo(pid)}
-    return matches, [(similarity, cur_entry, prev_entry) for similarity, cur_entry, prev_entry in sorted(cands, reverse=True) if cur_entry not in matches and prev_entry not in used_p]
+    return matches, [(similarity, cid, pid) for similarity, cid, pid in sorted(cands, reverse=True) if cid not in matches and pid not in used_p]
 
 def unmatched(prev, matches, pnum):
     matched = {int(match["prev_id"]) for match in matches.values()}
@@ -360,7 +360,7 @@ def main():
     prev, cur = load(args.prev), load(args.cur)
     matches, cands = (judged_matches(args.cur, args.judged, pinfo), []) if args.judged else proposed_matches(prev, cur, pinfo)
     rf.write_matches(args.cur, matches)
-    rf.write_rows(rf.reconcile_path(args.cur, "candidates.tsv"), CANDIDATE_HEADER, [[str(cur_entry), str(prev_entry), f"{similarity:.2f}"] for similarity, cur_entry, prev_entry in cands])
+    rf.write_rows(rf.reconcile_path(args.cur, "candidates.tsv"), CANDIDATE_HEADER, [[str(cid), str(pid), f"{similarity:.2f}"] for similarity, cid, pid in cands])
     left = unmatched(prev, matches, pnum)
     write_unmatched(args.cur, left, pinfo)
     print(f"previous {label}: {len(matches)} matched, {len(cands)} candidates for judging, {len(left)} reported earlier and not matched", file=sys.stderr)
