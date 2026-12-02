@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 import argparse, os, re, sys
 from typing import NamedTuple
-import old_ids as ids
-import gitutil, markdown_text
+import gitutil, ids, markdown_text
 
 ENV = "CLERK_DEV_CONFIG"
 DEFAULT_PATH = os.path.join("~", ".claude", "clerk-dev", "local.md")
