@@ -235,7 +235,7 @@ BRIEF-85").
   step 3 of "Running the lenses" is named in the report as not run, never
   counted as no items.
 
-A survey file is a check file over code: cited as `SURVEY-2`, its items as
+A survey file is a check file over code: cited as `SURVEY-x7qa4tn`, its items as
 `SURVEY-x7qa4tn.Q-3`.
 
 ## Check file
