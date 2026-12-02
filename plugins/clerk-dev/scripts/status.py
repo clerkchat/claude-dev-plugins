@@ -118,10 +118,10 @@ def hub_feature_elsewhere(worktree, rows):
     for path in dict.fromkeys([*rows.values(), *near]):
         if path != real and os.path.isdir(path) and started(path) and (path in mine or real in workspace_rows(path).values()): return path
 
-def other_repos(worktree, rows, hub_dir):
+def other_repos(worktree, own_repo, hub_dir):
     """Repositories other than this one that its active records and open
     follow-ups name."""
-    records_script = load_script("records.py"); own_repo = this_repo(worktree, rows)
+    records_script = load_script("records.py")
     named = {record.get("repo") for record in (records_script.records(hub_dir) if hub_dir and records_script.started(hub_dir) else []) if record.get("type") != "brainstorm" and record.get("status") == "active"}
     named |= {origin_repo(followup) for followup in backlog_script.owed_followups(worktree)}
     return sorted(name for name in named if name and name != own_repo)
@@ -154,7 +154,7 @@ def milestone_drift(worktree, hub_dir, entries):
     except SystemExit: pass
     return out
 
-def setup_gaps(worktree, rows, built):
+def setup_gaps(worktree, rows, own_repo, built):
     """What a feature work session in this worktree is missing, one line each
     with what to do. Reads only; never writes."""
     records_script = load_script("records.py"); gaps = []
@@ -176,7 +176,7 @@ def setup_gaps(worktree, rows, built):
         passes, _ = read_passes(worktree)
         if elsewhere: gaps.append(f"feature records are in {elsewhere} but this worktree has no hub; add a `Hub:` line to {manifest} (skills/review/workspace-manifest.md)")
         elif built or passes: gaps.append("this worktree has a " + ("build log" if built else "pass log") + " but no feature; start one: records.py start <worktree> \"<name>\" (the feature skill)")
-    named = other_repos(worktree, rows, hub_dir)
+    named = other_repos(worktree, own_repo, hub_dir)
     if named:
         have = set(rows)
         if not rows: gaps.append(f"records or follow-ups name {', '.join(named)} but there is no review workspace; set one up as skills/review/workspace-manifest.md describes")
@@ -494,14 +494,14 @@ def counts_line(worktree):
     parts = ([f"owed here: {plural(owed, 'follow-up')}"] if owed else []) + ([f"parked: {plural(parked, 'idea')}"] if parked else [])
     return [f"  {' · '.join(parts)}"] if parts else []
 
-def map_lines(worktree, rows, mine, theirs):
+def map_lines(worktree, rows, own_repo, mine, theirs):
     """Where the work sits across the feature, or [] with nothing to map: no
     steps or pieces for this worktree and no other worktrees."""
     records_script = load_script("records.py")
     try: hub_dir = records_script.hub(worktree)
     except SystemExit: return []
     if not records_script.started(hub_dir): return []
-    home, own_repo = this_repo(hub_dir, rows), this_repo(worktree, rows)
+    home = this_repo(hub_dir, rows)
     kind, items = work_items(hub_dir, set(rows) | {own_repo, home}, home)
     canon = records_script.resolver(records_script.records(hub_dir))
     here = marks(mine, items, own_repo, canon)
@@ -522,11 +522,10 @@ def briefs_in_scope(recs, own_repo, entries, passes):
     named = logged_briefs(load_script("records.py").resolver(recs), entries, passes)
     return [record for record in recs if record.get("type") == "brief" and record.get("status") == "active" and (record.get("repo") in ("", None, own_repo) or record["id"] in named)]
 
-def implementation_view(worktree, rows, out, unreviewed, pass_steps, passes, mine, theirs):
+def implementation_view(worktree, own_repo, out, unreviewed, pass_steps, passes, mine, theirs):
     build_script = load_script("build.py"); records_script = load_script("records.py")
     first, later, elsewhere = build_block(worktree, out, unreviewed, mine, theirs, render=build_script.checklist_lines)
     entries = mine.entries
-    own_repo = this_repo(worktree, rows)
     try: hub_dir = records_script.hub(worktree)
     except SystemExit: hub_dir = None
     recs = records_script.records(hub_dir) if hub_dir and records_script.started(hub_dir) else []
@@ -920,8 +919,7 @@ def followups_here(worktree, reader, own, mark, out):
     if own and mark: write_seen(worktree, {reader.own.name: 0, **read_seen(worktree), **highest(open_items)})
     return open_items
 
-def related_followups(worktree, rows):
-    own_repo = this_repo(worktree, rows)
+def related_followups(worktree, rows, own_repo):
     rel = []
     for name, other in related_worktrees(worktree, rows):
         if detached(other):
@@ -931,11 +929,11 @@ def related_followups(worktree, rows):
         rel.append(f"{name} {len(items)} open" + (f" ({len(from_me)} from {own_repo})" if items else ""))
     return rel
 
-def followups_section(worktree, rows, reader, own, mark, out):
+def followups_section(worktree, rows, own_repo, reader, own, mark, out):
     out.append("")
     open_items = followups_here(worktree, reader, own, mark, out)
     out += deferred_lines(worktree)
-    rel = related_followups(worktree, rows)
+    rel = related_followups(worktree, rows, own_repo)
     if rel: out.append(f"**Follow-ups owed by related worktrees:** {'; '.join(rel)}.")
     return open_items
 
@@ -1037,18 +1035,19 @@ def main():
     out = []
     fresh = not run and unbuilt(worktree)
     rows = workspace_rows(worktree)
+    own_repo = this_repo(worktree, rows)
     mine = read_build(worktree)
     strip = "" if args.setup else lifecycle.strip(worktree, args.run)
     if args.map:
-        emit(worktree, "\n".join(map_lines(worktree, rows, mine, builder_logs(worktree, rows))), strip)
+        emit(worktree, "\n".join(map_lines(worktree, rows, own_repo, mine, builder_logs(worktree, rows))), strip)
         return
-    gaps = setup_gaps(worktree, rows, mine.entries)
+    gaps = setup_gaps(worktree, rows, own_repo, mine.entries)
     if args.setup:
         emit(worktree, "\n".join(f"- {gap}" for gap in gaps) if gaps else "Setup: complete."); return
     theirs = builder_logs(worktree, rows)
     lead = {"implementation": "the implementation in ", "design": "the design of "}.get(args.focus, "")
-    out.append(f"## What blocks {this_repo(worktree, rows)} ({branch})\n" if args.focus == "blockers" else f"## Where {lead}{this_repo(worktree, rows)} stands ({branch})\n")
-    if args.focus == "all" and not args.area: out += map_block(map_lines(worktree, rows, mine, theirs))
+    out.append(f"## What blocks {own_repo} ({branch})\n" if args.focus == "blockers" else f"## Where {lead}{own_repo} stands ({branch})\n")
+    if args.focus == "all" and not args.area: out += map_block(map_lines(worktree, rows, own_repo, mine, theirs))
     out += setup_lines(gaps)
     if fresh and args.focus == "all": out += purpose_lead(worktree)
     if args.focus == "blockers":
@@ -1063,13 +1062,13 @@ def main():
     review, steps = review_section(worktree, run, head, out)
     reader = backlog_script.Reader(worktree)
     own = reader.items(reader.own)
-    open_items = followups_section(worktree, rows, reader, own, not args.no_mark, out)
+    open_items = followups_section(worktree, rows, own_repo, reader, own, not args.no_mark, out)
     steps += backlog_section(worktree, reader, own, out)
     passes, pass_steps = passes_section(worktree, out)
     notes = next_step_lines(passes, mine.entries)
     if args.focus == "implementation":
         out[:] = [out[0]] + setup_lines(gaps) + [line for line in out[1:] if line.startswith("**Working tree")]
-        steps = implementation_view(worktree, rows, out, review.unreviewed, pass_steps, passes, mine, theirs)
+        steps = implementation_view(worktree, own_repo, out, review.unreviewed, pass_steps, passes, mine, theirs)
         out += notes
         out += next_lines(steps, "nothing pending in the building.")
         emit_view(worktree, out, strip); return
