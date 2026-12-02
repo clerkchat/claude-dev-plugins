@@ -76,6 +76,18 @@ class BuiltTests(FeatureRepoCase):
         self.assertEqual(self.repo.field("BUILD-1", "Subject"), "feat: spec five piece")
         self.assertEqual(self.repo.field("BUILD-1", "Commit"), self.c4)
 
+    def test_done_with_covered_records_each_requirement_status(self):
+        self.repo.build_ok("add", "Five piece", "--spec", "BRIEF-5", "--reqs", "1,2")
+        self.repo.build_ok("done", "BUILD-1", "--commit", self.c4, "--covered", "1:done,2:partial: no retry yet")
+        self.assertEqual(self.repo.field("BUILD-1", "Requirements"), "1 done, 2 partial (no retry yet)")
+
+    def test_done_with_an_unreadable_covered_spec_is_refused_and_leaves_the_entry_open(self):
+        self.repo.build_ok("add", "Five piece", "--spec", "BRIEF-5", "--reqs", "1")
+        code, out = self.repo.build("done", "BUILD-1", "--commit", self.c4, "--covered", "1:finished")
+        self.assertEqual(code, 1)
+        self.assertIn("cannot read '1:finished' in --covered", out)
+        self.assertNotEqual(self.repo.field("BUILD-1", "Status"), "done")
+
     def test_a_whole_spec_is_one_entry_per_commit(self):
         self.repo.build_ok("built", "BRIEF-6", "--commit", self.c3)
         self.repo.build_ok("built", "BRIEF-6", "--commit", self.c4)

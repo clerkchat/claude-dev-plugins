@@ -174,6 +174,9 @@ class TwoClonesOfOneRemoteTests(TempCase):
     def test_each_clones_worktree_is_named_by_its_own_row(self):
         self.assertEqual([config.repo_of(self.worktree_of(name)).name for name in self.clones], ["web-app", "web-app-prs"])
 
+    def test_the_name_command_prints_each_clones_own_row(self):
+        self.assertEqual([run_ok("config", "name", self.worktree_of(name)) for name in self.clones], ["web-app", "web-app-prs"])
+
 
 class RepoOrProblemTests(ConfigFileCase):
     def test_returns_the_row_and_no_problem(self):
@@ -284,6 +287,14 @@ class CommandTests(ConfigFileCase):
 
     def test_name_outside_git_fails_in_one_line(self):
         self.assertEqual(run_script("config", "name", self.tmp), (1, f"{self.tmp} is not in a git repository"))
+
+    def test_name_without_a_config_file_fails_naming_the_setup_skill(self):
+        os.environ[config.ENV] = self.path("absent.md")
+        self.assertEqual(run_script("config", "name", self.api.path), (1, config.MISSING.format(self.path("absent.md"))))
+
+    def test_name_of_a_path_that_does_not_exist_fails_in_one_line(self):
+        gone = self.path("gone")
+        self.assertEqual(run_script("config", "name", gone), (1, config.DOES_NOT_EXIST.format(gone)))
 
     def test_show_of_a_missing_file_prints_nothing_and_succeeds(self):
         code, out = run_script("config", "show", env=self.env(self.path("absent.md")))
