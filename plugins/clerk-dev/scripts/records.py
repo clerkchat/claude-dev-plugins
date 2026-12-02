@@ -337,8 +337,10 @@ def gist(record, limit=220):
     if len(para) > limit: para = para[:limit].rsplit(" ", 1)[0].rstrip(",;:") + " …"
     return para
 
+def type_rank(record): return TYPE_ORDER.index(record["type"]) if record.get("type") in TYPE_ORDER else len(TYPE_ORDER)
+
 def ordered(record_list):
-    return sorted(record_list, key=lambda record: (TYPE_ORDER.index(record.get("type")) if record.get("type") in TYPE_ORDER else 9, order(record)))
+    return sorted(record_list, key=lambda record: (type_rank(record), order(record)))
 
 def overview_state(hub_dir):
     """(through id or None, basis in the file or None, current basis, ids added since)."""
@@ -767,7 +769,7 @@ def digest(hub_dir, worktree):
     out += ["# Summary", "", feature_summary(hub_dir) or "(none)", ""]
     live = [record for record in record_list if record.get("status") == "active" and record.get("type") != "brainstorm"]
     lines, built = build_log(hub_dir)
-    for record in sorted(live, key=lambda record: (record.get("area", ""), TYPE_ORDER.index(record["type"]) if record["type"] in TYPE_ORDER else 9, order(record))):
+    for record in sorted(live, key=lambda record: (record.get("area", ""), type_rank(record), order(record))):
         _, body = parse(record["path"])
         out += [f"===== {record['id']} {record['type']} (area: {record.get('area') or 'feature-wide'}; from: {record.get('from') or '-'}; supersedes: {record.get('supersedes') or '-'}{built_mark(hub_dir, record, built)})", body.strip(), ""]
     out += ["# Brainstorms (history; one line each)", ""]
