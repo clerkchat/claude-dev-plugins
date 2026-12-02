@@ -78,7 +78,7 @@ At any step:
 | "checkpoint"        | Saves what the conversation settled, so you can `/clear` safely                                                                                                               |
 | "spin up"           | Takes up one or more backlog items (at most one an idea) in a new worktree off main, ready to start                                                                           |
 | "grab the PR comments" | Brings the reviewers' comments into the latest review, to fix like findings                                                                                                    |
-| "set up the config" | Writes the optional `~/.claude/clerk-dev/local.md`: your repositories, worktree path pattern, and after-create command, which let spin-up and filing reach other repositories |
+| "set up the config" | Writes `~/.claude/clerk-dev/local.md`, which the plugin needs: your repositories and their Names, worktree path pattern, and after-create command, which spin-up and filing into other repositories use |
 
 Nothing is pushed and no pull request is opened for you.
 

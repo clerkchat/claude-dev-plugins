@@ -516,6 +516,9 @@ passes between them, the order things happen in, how options differ.
 
 ### Naming ids
 
+A branch is not renamed once ids exist, because an id carries its branch and a
+renamed branch would leave them pointing at no branch.
+
 When an id does appear, it names what it stands for. On its first
 mention in a message, an id is never bare: lead with what it is and give the
 id after it ("the chunk plan (PLAN-31) allows independent improvements as PRs

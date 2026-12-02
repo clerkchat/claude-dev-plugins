@@ -34,8 +34,9 @@ Hub: api
 | worker | /Users/me/src/worker-exports |             |
 ```
 
-- `Repo`: the short name used in reports, follow-up `origin` fields, and finding
-  references ("api 8").
+- `Repo`: the repository's Name in the per-user config, the one name every
+  script uses for it, in reports, follow-up `origin` fields, and finding
+  references ("api 8"). It is never a name picked from a remote or a directory.
 - `Worktree`: absolute path of the worktree that holds this job's branch.
 - `Main`: optional, the remote main branch to compare against. Empty means
   that repository's `origin/HEAD`; when that is missing, run
@@ -56,17 +57,18 @@ set it up with the user before anything else. A headless session never asks: it
 stops and prints, as its last line, that the review workspace has to be set up
 in an interactive session first.
 
-1. Name this repository. Take its name from its row in the per-user config
-   when it has one; otherwise propose the last path segment of
-   `git remote get-url origin` without `.git`, or else the directory name of
-   the main checkout (the parent of
-   `git rev-parse --path-format=absolute --git-common-dir`).
+1. Name this repository with
+   `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py name <worktree>`, which
+   prints its Name from its row in the per-user config. When it fails because
+   the config or the row is missing, register the repository with the
+   `clerk-dev:setup` skill first, then run it again.
 2. Ask which other repositories take part. Offer as choices the repositories
    registered in the per-user config (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py show`
-   lists each one's name and main checkout), and take each one's `Repo` name
-   from its row there. When there is no config, set it up first with the
-   `clerk-dev:setup` skill, then offer. Let the user also give any other path;
-   a path anywhere in a repository will do. The worktree comes next.
+   lists each one's name and main checkout), and use each row's Name as its
+   `Repo` cell. Let the user also give any other path; a path anywhere in a
+   repository will do, and a repository without a row is registered through
+   the `clerk-dev:setup` skill first, so its `Repo` cell is its Name too. The
+   worktree comes next.
 3. For each one, list its worktrees with
    `git -C <path> worktree list --porcelain` and ask which holds this job,
    listing worktrees on the same branch name as this one first. The user can

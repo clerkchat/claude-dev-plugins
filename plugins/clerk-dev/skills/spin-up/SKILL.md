@@ -33,11 +33,9 @@ worktree is the config's after-create command.
 ## Setup first
 
 Find the per-user config: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py path`
-prints where it is read from. When that file does not exist, offer the
-`clerk-dev:setup` skill's steps first, then carry on. When the user declines,
-say in one line that spin-up goes on with the defaults: the new worktree at
-`<repo parent>/<branch>`, no after-create command, and only this repository's
-backlog.
+prints where it is read from. Spin-up needs it, and it needs a row for this
+repository: when the file does not exist or has no row, run the
+`clerk-dev:setup` skill's steps first, then carry on.
 
 ## The walk
 
@@ -48,8 +46,7 @@ backlog.
    feat/x, branch gone"), its age from its `date`
    (`backlog.py show <worktree> BL-n`), and for a row another repository owns,
    "owned by api, also touches agent-swarm". An owed item whose scope branch
-   still exists is shown with that branch and that it still exists. Without the
-   config, say in one line that items owned by other repositories are not shown.
+   still exists is shown with that branch and that it still exists.
 3. For each item whose branch is gone, offer to rescope it to new work
    (`backlog.py rescope <worktree> BL-n new`) or drop it
    (`backlog.py set <worktree> BL-n dropped --ref "<reason>"`).

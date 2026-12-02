@@ -7,27 +7,32 @@ allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config-setup.py *), Ba
 # Setting up the config
 
 The config is `~/.claude/clerk-dev/local.md` (`config.py path` prints where it
-is read from). It is optional: without it the plugin works in the current
-repository only. Filing into another repository's backlog, listing across
-repositories, setting up a review workspace across repositories, and spin-up
-need it, and say so with this line when it is missing:
+is read from). The plugin needs it: every repository name it stores comes from
+a row of its Repositories table, so a script that names a repository stops
+without one. A script says so with this line when the file is missing:
 
 ```
-No clerk-dev config at <path>; run the config setup to reach other repositories.
+No clerk-dev config at <path>; run the clerk-dev:setup skill to create it.
 ```
 
-A caller that gets that line, or finds the file missing before it starts, runs
-the steps below and then carries on with the request that needed the config.
+and with this line when the file has no row for the worktree's repository:
+
+```
+<worktree> has no row in the clerk-dev config at <path>; run the clerk-dev:setup skill to add its repository.
+```
+
+A caller that gets either line, or finds the file missing before it starts,
+runs the steps below and then carries on with the request that needed the
+config.
 
 A headless session never asks: it stops and prints, as its last line, that the
 config has to be set up in an interactive session first.
 
 ## Steps
 
-1. Offer, in one line: cross-repository work needs
-   `~/.claude/clerk-dev/local.md`, and a scan of the repositories near this one
-   can propose it. When the user says no, carry on in this repository only.
-2. On yes, ask whether to also scan other directories, or register
+1. Say, in one line: the plugin needs `~/.claude/clerk-dev/local.md` to name
+   repositories, and a scan of the repositories near this one can propose it.
+2. Ask whether to also scan other directories, or register
    repositories by a path anywhere inside them. Never offer the home directory
    itself; the script refuses it.
 3. Run
@@ -86,7 +91,10 @@ After create:
 
 - `Search roots`: directories the scan walks, three levels down, for
   repositories.
-- `Repositories`: one row per repository, each with its own name.
+- `Repositories`: one row per repository, each with its own Name. A Name is
+  unique, is made of ASCII letters, digits, `_`, `.`, and `-`, and is not
+  renamed once ids exist, because ids carry it and a renamed row would leave
+  them pointing at no repository.
   `Main checkout` is the directory holding its git common dir, or the common
   dir itself for a bare repository; `Main branch` is `origin/HEAD` without
   `origin/`.
