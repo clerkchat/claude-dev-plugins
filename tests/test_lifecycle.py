@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import RunCase, TempCase, check_file, check_id, pass_id, part_id, record_path, records, run_files, run_ok, run_script, write_feature_md, write_file, write_record
+from helpers import RunCase, TempCase, check_file, check_id, pass_id, ref_id, record_path, records, run_files, run_ok, run_script, write_feature_md, write_file, write_record
 import lifecycle
 import paths
 
@@ -166,7 +166,7 @@ class BuildTests(LifecycleCase):
 class MilestoneTests(LifecycleCase):
     def test_a_milestone_under_way_names_its_plan_step(self):
         plan = write_record(self.repo.path, 4, "plan", "The plan", body=f"1. Step one, brief {self.brief}. Done: when it runs.\n2. Step two, brief {self.brief}. Done: when it reads.\n")
-        self.milestone("--step", part_id(plan, 2))
+        self.milestone("--step", ref_id(plan, 2))
         self.assertEqual(self.strip(), "test · design ✓ · build (milestone 2)")
 
     def test_a_milestone_without_a_plan_is_named_by_its_piece(self):

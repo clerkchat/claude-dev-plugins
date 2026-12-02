@@ -10,7 +10,7 @@ from helpers import (
     backlog_id,
     clone,
     init_repo,
-    part_id,
+    ref_id,
     pass_id,
     read_feature_md,
     record_id,
@@ -84,7 +84,7 @@ class StatusCase(TempCase):
         self.c3 = self.repo.commit("feat: spec six")
         self.c4 = self.repo.commit("feat: spec five")
         self.c5 = self.repo.commit("feat: unlogged work")
-        self.step = part_id(self.plan, 2)
+        self.step = ref_id(self.plan, 2)
         self.decision_entry = self.repo.logged("built", self.decision_one, "--commit", self.c1)
         self.step_entry = self.repo.logged("built", self.step, "--commit", self.c2)
         self.brief_entry = self.repo.logged("built", self.brief_six, "--commit", self.c3)
@@ -144,11 +144,11 @@ class NamesTests(StatusCase):
         super().setUp()
         self.typed_piece = self.piece_entry.lower()
         self.typed_step = self.step.lower()
-        self.missing_step = part_id(self.plan, 9)
-        self.missing_requirement = part_id(self.brief_six, 7)
+        self.missing_step = ref_id(self.plan, 9)
+        self.missing_requirement = ref_id(self.brief_six, 7)
 
     def names(self):
-        return run_script("records", "names", self.repo.path, self.decision_entry, self.step_entry, self.typed_piece, self.typed_step, part_id(self.brief_five, 1), self.missing_step, self.missing_requirement)[1]
+        return run_script("records", "names", self.repo.path, self.decision_entry, self.step_entry, self.typed_piece, self.typed_step, ref_id(self.brief_five, 1), self.missing_step, self.missing_requirement)[1]
 
     def test_a_record_entry_reads_as_a_handoff_for_its_record(self):
         self.assertIn(f"{self.decision_entry}: handoff for {self.decision_one}: Decision one", self.names())
@@ -163,7 +163,7 @@ class NamesTests(StatusCase):
         self.assertIn(f"{self.typed_step}: step 2 of plan {self.plan}: Piece two, the second thing", self.names())
 
     def test_a_spec_requirement_still_reads_as_a_requirement(self):
-        requirement = part_id(self.brief_five, 1)
+        requirement = ref_id(self.brief_five, 1)
         self.assertIn(f"{requirement}: requirement of {self.brief_five}: Five one", self.names())
 
     def test_a_missing_step_or_requirement_is_unknown(self):

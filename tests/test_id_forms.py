@@ -11,7 +11,7 @@ from helpers import (
     write_feature_md,
     write_file,
     write_log,
-    write_legacy_record as write_record,
+    write_legacy_record,
 )
 import build
 import items
@@ -37,8 +37,8 @@ class OldRecordsCase(TempCase):
         super().setUp()
         self.root = self.registered_repo("hub", with_origin=False).path
         write_feature_md(self.root)
-        write_record(self.root, "R1", "decision", "Decision one", body="## Decision\n\nOne.")
-        write_record(self.root, "R2", "spec", "Spec two", body=SPEC_BODY.format(a="Two one", b="Two two"))
+        write_legacy_record(self.root, "R1", "decision", "Decision one", body="## Decision\n\nOne.")
+        write_legacy_record(self.root, "R2", "spec", "Spec two", body=SPEC_BODY.format(a="Two one", b="Two two"))
 
     def records(self, *args):
         return run_ok("records", args[0], self.root, *args[1:])
@@ -82,8 +82,8 @@ class RecordsTests(OldRecordsCase):
         self.assertTrue(out.startswith("PLAN-4 "), out)
 
     def test_old_citations_read_in_the_new_form(self):
-        write_record(self.root, "R3", "decision", "Decision three", "superseded", "from: R1, P4\nsuperseded_by: R5\n")
-        write_record(self.root, "R5", "decision", "Decision five", "active", "supersedes: R3\n")
+        write_legacy_record(self.root, "R3", "decision", "Decision three", "superseded", "from: R1, P4\nsuperseded_by: R5\n")
+        write_legacy_record(self.root, "R5", "decision", "Decision five", "active", "supersedes: R3\n")
         line = next(l for l in self.records("list").splitlines() if l.startswith("DEC-3 "))
         self.assertIn("from: DEC-1, PASS-4; superseded_by: DEC-5", line)
 
@@ -201,8 +201,8 @@ class BuildLogTests(TempCase):
         self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
-        write_record(self.repo.path, "R2", "spec", "Spec two", body=SPEC_BODY.format(a="Two one", b="Two two"))
-        write_record(self.repo.path, "R3", "plan", "The plan", body="1. Piece one, spec R2. Done: when two is built.")
+        write_legacy_record(self.repo.path, "R2", "spec", "Spec two", body=SPEC_BODY.format(a="Two one", b="Two two"))
+        write_legacy_record(self.repo.path, "R3", "plan", "The plan", body="1. Piece one, spec R2. Done: when two is built.")
         self.c1 = self.repo.commit("feat: two one")
         write_log(
             self.repo.path,
@@ -279,8 +279,8 @@ class PassStepTests(TempCase):
         self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
-        write_record(self.repo.path, "R5", "spec", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
-        write_record(self.repo.path, "R9", "spec", "Spec nine", body=SPEC_BODY.format(a="Nine one", b="Nine two"))
+        write_legacy_record(self.repo.path, "R5", "spec", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
+        write_legacy_record(self.repo.path, "R9", "spec", "Spec nine", body=SPEC_BODY.format(a="Nine one", b="Nine two"))
         head = self.repo.head()
         write_log(self.repo.path, "- [ ] M1. Piece five\n  - Spec: R5\n  - Passes: edge-cases\n  - Started: 2026-10-01\n")
         entries = [f"- [ ] P{n}. tests on R9\n  - Piece: R9\n  - Status: abandoned\n" for n in range(2, 12)]

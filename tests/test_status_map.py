@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempCase, add_followup, add_idea, part_id, write_feature_md, write_file, write_record
+from helpers import TempCase, add_followup, add_idea, ref_id, write_feature_md, write_file, write_record
 import paths
 
 def plan_body(brief):
@@ -44,8 +44,8 @@ class WhenThePlanHasStepsTests(MapCase):
     def setUp(self):
         super().setUp()
         self.plan()
-        self.milestone("--step", part_id(self.plan_record, 1))
-        self.milestone("--step", part_id(self.plan_record, 2), passes="prep,happy-path")
+        self.milestone("--step", ref_id(self.plan_record, 1))
+        self.milestone("--step", ref_id(self.plan_record, 2), passes="prep,happy-path")
 
     def test_the_header_names_the_feature_repository_and_branch(self):
         self.assertEqual(self.map()[0], "test · api (feat)")
@@ -58,7 +58,7 @@ class WhenThePlanHasStepsTests(MapCase):
         self.assertIn("  [>] Step two  <- the draft: Wire the reader", self.map())
 
     def test_a_step_built_by_a_record_entry_is_done(self):
-        self.repo.build_ok("built", part_id(self.plan_record, 3), "--commit", self.repo.commit("feat: step three"))
+        self.repo.build_ok("built", ref_id(self.plan_record, 3), "--commit", self.repo.commit("feat: step three"))
         self.assertIn("  [x] Step three", self.map())
 
     def test_the_default_status_shows_the_same_map_right_after_its_heading(self):

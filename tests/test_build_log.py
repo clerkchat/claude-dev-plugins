@@ -9,9 +9,10 @@ from helpers import (
     init_repo,
     log_error,
     log_unlinked_commit,
-    part_id,
     printed_id,
     record_id,
+    ref_id,
+    typed_id,
     write_feature_md,
     write_log,
     write_record,
@@ -47,28 +48,28 @@ class BuiltTests(FeatureRepoCase):
         self.assertEqual(self.repo.field(entry, "Commit"), self.c1)
 
     def test_built_takes_the_record_title(self):
-        entry = printed_id(self.built(self.feature.decision, self.c1))
+        entry = self.repo.logged("built", self.feature.decision, "--commit", self.c1)
         self.assertIn(f"- [x] {entry}. Decision one\n", self.repo.log_text())
 
     def test_built_on_a_plan_step_is_titled_with_its_piece(self):
-        step = part_id(self.feature.plan, 2)
-        entry = printed_id(self.built(step.replace("-", "").lower(), self.c2))
+        step = ref_id(self.feature.plan, 2)
+        entry = self.repo.logged("built", typed_id(step), "--commit", self.c2)
         self.assertEqual(self.repo.field(entry, "Record"), step)
         self.assertIn(f"- [x] {entry}. Piece two, the second thing\n", self.repo.log_text())
 
     def test_built_on_a_whole_spec_takes_a_given_title(self):
-        entry = printed_id(self.built(self.feature.brief_six, self.c3, "--title", "Spec six whole."))
+        entry = self.repo.logged("built", self.feature.brief_six, "--commit", self.c3, "--title", "Spec six whole.")
         self.assertEqual(self.repo.field(entry, "Record"), self.feature.brief_six)
         self.assertIn(f"- [x] {entry}. Spec six whole\n", self.repo.log_text())
 
     def test_built_writes_the_subject(self):
-        first = printed_id(self.built(self.feature.decision, self.c1))
-        second = printed_id(self.built(self.feature.brief_six, self.c3))
+        first = self.repo.logged("built", self.feature.decision, "--commit", self.c1)
+        second = self.repo.logged("built", self.feature.brief_six, "--commit", self.c3)
         self.assertEqual(self.repo.field(first, "Subject"), "feat: decision one")
         self.assertEqual(self.repo.field(second, "Subject"), "feat: spec six")
 
     def test_record_and_subject_sit_in_field_order(self):
-        entry = printed_id(self.built(self.feature.decision, self.c1))
+        entry = self.repo.logged("built", self.feature.decision, "--commit", self.c1)
         self.assertEqual(
             block_keys(self.repo, entry),
             ["Record", "Status", "Commit", "Subject", "Started"],
@@ -99,7 +100,7 @@ class BuiltTests(FeatureRepoCase):
 
     def test_a_whole_spec_is_one_entry_per_commit(self):
         self.built(self.feature.brief_six, self.c3)
-        second = printed_id(self.built(self.feature.brief_six, self.c4))
+        second = self.repo.logged("built", self.feature.brief_six, "--commit", self.c4)
         self.assertIn(f"{self.feature.brief_six} Spec six: 2 of 2", self.repo.build_ok("progress"))
         self.assertEqual(self.repo.field(second, "Record"), self.feature.brief_six)
 
@@ -119,17 +120,17 @@ class BuiltRefusalTests(FeatureRepoCase):
         self.refuses(f"{self.feature.old_decision} is superseded by {self.feature.new_decision}", self.feature.old_decision, "--commit", self.c1)
 
     def test_a_step_of_an_inactive_plan(self):
-        self.refuses(f"plan {self.feature.old_plan} is superseded (by {self.feature.plan})", part_id(self.feature.old_plan, 1), "--commit", self.c1)
+        self.refuses(f"plan {self.feature.old_plan} is superseded (by {self.feature.plan})", ref_id(self.feature.old_plan, 1), "--commit", self.c1)
 
     def test_a_missing_plan_step(self):
-        self.refuses(f"plan {self.feature.plan} has no step 9", part_id(self.feature.plan, 9), "--commit", self.c1)
+        self.refuses(f"plan {self.feature.plan} has no step 9", ref_id(self.feature.plan, 9), "--commit", self.c1)
 
     def test_a_plan_whose_steps_sit_under_a_heading_names_the_cause(self):
         headed = write_record(self.repo.path, 9, "plan", "Headed plan", body="## Steps\n\n1. Piece one. Done: when it is.")
-        self.refuses(f"plan {headed} has numbered steps under a '## ' heading", part_id(headed, 1), "--commit", self.c1)
+        self.refuses(f"plan {headed} has numbered steps under a '## ' heading", ref_id(headed, 1), "--commit", self.c1)
 
     def test_a_step_of_a_record_that_is_not_a_plan(self):
-        self.refuses(f"{self.feature.brief_five} is not a plan record", part_id(self.feature.brief_five, 1), "--commit", self.c1)
+        self.refuses(f"{self.feature.brief_five} is not a plan record", ref_id(self.feature.brief_five, 1), "--commit", self.c1)
 
     def test_a_type_that_is_not_decision_plan_or_spec(self):
         self.refuses(f"{self.feature.brainstorm} is a brainstorm", self.feature.brainstorm, "--commit", self.c1)
@@ -138,7 +139,7 @@ class BuiltRefusalTests(FeatureRepoCase):
         self.refuses("is not a commit here", self.feature.new_decision, "--commit", "deadbeef")
 
     def test_a_bare_plan_points_at_its_steps(self):
-        self.refuses(f"{self.feature.plan} is a plan; log its steps instead, such as {part_id(self.feature.plan, 1)}", self.feature.plan, "--commit", "HEAD")
+        self.refuses(f"{self.feature.plan} is a plan; log its steps instead, such as {ref_id(self.feature.plan, 1)}", self.feature.plan, "--commit", "HEAD")
 
     def test_a_second_entry_for_the_same_record_and_commit(self):
         entry = printed_id(self.repo.build_ok("built", self.feature.decision, "--commit", self.c1))
@@ -169,17 +170,20 @@ class BuiltRefusalTests(FeatureRepoCase):
         self.assertNotEqual(code, 0, out)
 
 
-class ReaderTests(FeatureRepoCase):
+class LoggedSampleCase(FeatureRepoCase):
     def setUp(self):
         super().setUp()
-        self.step = part_id(self.feature.plan, 2)
+        self.step = ref_id(self.feature.plan, 2)
         self.decision_entry = self.repo.logged("built", self.feature.decision, "--commit", self.c1)
         self.step_entry = self.repo.logged("built", self.step, "--commit", self.c2)
         self.brief_entry = self.repo.logged("built", self.feature.brief_six, "--commit", self.c3, "--title", "Spec six whole.")
         self.later_decision_entry = self.repo.logged("built", self.feature.decision, "--commit", self.c2)
         self.piece_entry = self.repo.logged("add", "Five piece", "--spec", self.feature.brief_five, "--reqs", "1")
         self.repo.build_ok("done", self.piece_entry, "--commit", self.c4)
+        self.all = [self.decision_entry, self.step_entry, self.brief_entry, self.later_decision_entry, self.piece_entry]
 
+
+class ReaderTests(LoggedSampleCase):
     def test_a_whole_spec_entry_counts_every_requirement(self):
         self.assertIn(f"{self.feature.brief_six} Spec six: 2 of 2 requirements done", self.repo.build_ok("progress"))
 
@@ -213,20 +217,7 @@ class ReaderTests(FeatureRepoCase):
         self.assertEqual(self.repo.build_ok("records"), expected)
 
 
-class RelinkTests(FeatureRepoCase):
-    def setUp(self):
-        super().setUp()
-        self.step = part_id(self.feature.plan, 2)
-        self.all = [
-            self.repo.logged("built", self.feature.decision, "--commit", self.c1),
-            self.repo.logged("built", self.step, "--commit", self.c2),
-            self.repo.logged("built", self.feature.brief_six, "--commit", self.c3),
-            self.repo.logged("built", self.feature.decision, "--commit", self.c2),
-            self.repo.logged("add", "Five piece", "--spec", self.feature.brief_five, "--reqs", "1"),
-        ]
-        self.decision_entry, self.step_entry, self.brief_entry, self.moved_entry, self.piece_entry = self.all
-        self.repo.build_ok("done", self.piece_entry, "--commit", self.c4)
-
+class RelinkTests(LoggedSampleCase):
     def test_nothing_is_re_pointed_before_a_rebase(self):
         self.assertEqual(self.repo.state(), ([], []))
 
@@ -249,7 +240,7 @@ class RelinkTests(FeatureRepoCase):
     def test_an_entry_on_a_moved_commit_is_re_pointed_by_its_own_subject(self):
         self.repo.main_moves()
         out = self.repo.build_ok("list")
-        self.assertRegex(out, rf"{self.moved_entry} .*\[{self.feature.decision}; done; {self.repo.find('feat: plan step two')}\]")
+        self.assertRegex(out, rf"{self.later_decision_entry} .*\[{self.feature.decision}; done; {self.repo.find('feat: plan step two')}\]")
 
     def test_relink_persists_the_re_found_hashes(self):
         self.repo.main_moves()

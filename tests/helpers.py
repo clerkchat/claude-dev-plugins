@@ -16,7 +16,7 @@ SCRIPTS = os.path.join(PLUGIN, "scripts")
 sys.path.insert(0, SCRIPTS)
 import config
 import gh_api
-import old_ids as ids
+import old_ids
 import paths
 import records
 import run_files
@@ -117,27 +117,19 @@ def write_file(path, text):
 
 
 def record_id(record_type, number):
-    return ids.record(number, ids.record_type(record_type))
+    return old_ids.record(number, old_ids.record_type(record_type))
 
 
 def build_id(number):
-    return ids.item(ids.BUILD, number)
-
-
-def milestone_id(number):
-    return ids.item(ids.MILESTONE, number)
+    return old_ids.item(old_ids.BUILD, number)
 
 
 def pass_id(number):
-    return ids.item(ids.PASS, number)
-
-
-def deferred_id(number):
-    return ids.item(ids.DEFERRED, number)
+    return old_ids.item(old_ids.PASS, number)
 
 
 def backlog_id(number, repo=None):
-    return ids.qualified(repo, ids.item(ids.BACKLOG, number))
+    return old_ids.qualified(repo, old_ids.item(old_ids.BACKLOG, number))
 
 
 def backlog_file(number):
@@ -145,19 +137,23 @@ def backlog_file(number):
 
 
 def check_file(name):
-    return ids.check_file(name)
+    return old_ids.check_file(name)
 
 
 def survey_id(number):
-    return ids.survey(number)
+    return old_ids.survey(number)
 
 
-def check_id(record, number):
-    return ids.check(record, number)
+def check_id(parent_id, number):
+    return old_ids.check(parent_id, number)
 
 
-def part_id(parent, number):
-    return ids.ref(parent, number)
+def ref_id(parent_id, number):
+    return old_ids.ref(parent_id, number)
+
+
+def typed_id(canonical_id):
+    return canonical_id.replace("-", "").lower()
 
 
 def printed_id(out):
@@ -165,35 +161,32 @@ def printed_id(out):
 
 
 def record_file(number, record_type, title):
-    return ids.record_file(number, ids.record_type(record_type), records.slug(title))
+    return old_ids.record_file(number, old_ids.record_type(record_type), records.slug(title))
+
+
+def write_record_file(root, written_id, filename, record_type, title, status, extra, body):
+    records_path = paths.records_dir(root)
+    os.makedirs(records_path, exist_ok=True)
+    text = (
+        f"---\nid: {written_id}\ntype: {record_type}\ntitle: {title}\n"
+        f"status: {status}\n{extra}---\n\n# {written_id}. {title}\n\n{body}\n"
+    )
+    with open(os.path.join(records_path, filename), "w") as f:
+        f.write(text)
 
 
 def write_record(root, number, record_type, title, status="active", extra="", body=""):
-    record = record_id(record_type, number)
-    records_path = paths.records_dir(root)
-    os.makedirs(records_path, exist_ok=True)
-    text = (
-        f"---\nid: {record}\ntype: {record_type}\ntitle: {title}\n"
-        f"status: {status}\n{extra}---\n\n# {record}. {title}\n\n{body}\n"
-    )
-    with open(os.path.join(records_path, record_file(number, record_type, title)), "w") as f:
-        f.write(text)
-    return record
+    new_id = record_id(record_type, number)
+    write_record_file(root, new_id, record_file(number, record_type, title), record_type, title, status, extra, body)
+    return new_id
 
 
-def write_legacy_record(root, record_id, record_type, title, status="active", extra="", body=""):
-    records_path = paths.records_dir(root)
-    os.makedirs(records_path, exist_ok=True)
-    text = (
-        f"---\nid: {record_id}\ntype: {record_type}\ntitle: {title}\n"
-        f"status: {status}\n{extra}---\n\n# {record_id}. {title}\n\n{body}\n"
-    )
-    with open(os.path.join(records_path, record_id + ".md"), "w") as f:
-        f.write(text)
+def write_legacy_record(root, legacy_id, record_type, title, status="active", extra="", body=""):
+    write_record_file(root, legacy_id, legacy_id + ".md", record_type, title, status, extra, body)
 
 
-def record_path(root, record):
-    return records.find(root, record)["path"]
+def record_path(root, target_id):
+    return records.find(root, target_id)["path"]
 
 
 def write_feature_md(root):

@@ -2,7 +2,7 @@ import os
 import re
 import unittest
 
-from helpers import TempCase, check_id, feature_md_link, part_id, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, write_file, write_record
+from helpers import TempCase, check_id, feature_md_link, ref_id, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, write_file, write_record
 import config
 import paths
 
@@ -247,10 +247,10 @@ class RefOrderTests(TempCase):
         self.assertEqual(self.ordered(self.brief, self.plan), [self.plan, self.brief])
 
     def test_puts_a_record_before_its_parts(self):
-        self.assertEqual(self.ordered(part_id(self.plan, 1), self.plan), [self.plan, part_id(self.plan, 1)])
+        self.assertEqual(self.ordered(ref_id(self.plan, 1), self.plan), [self.plan, ref_id(self.plan, 1)])
 
     def test_orders_the_parts_of_a_record_by_number(self):
-        self.assertEqual(self.ordered(part_id(self.plan, 2), part_id(self.plan, 1)), [part_id(self.plan, 1), part_id(self.plan, 2)])
+        self.assertEqual(self.ordered(ref_id(self.plan, 2), ref_id(self.plan, 1)), [ref_id(self.plan, 1), ref_id(self.plan, 2)])
 
     def test_orders_checks_by_their_records_place(self):
         self.assertEqual(self.ordered(check_id(self.brief, 1), check_id(self.plan, 1)), [check_id(self.plan, 1), check_id(self.brief, 1)])

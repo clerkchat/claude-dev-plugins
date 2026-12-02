@@ -4,7 +4,7 @@ import unittest
 from helpers import (
     TempCase,
     build_id,
-    part_id,
+    ref_id,
     printed_id,
     record_id,
     record_file,
@@ -101,7 +101,7 @@ class OldLogTests(BuildWordsCase):
     def test_a_briefed_entry_reads_as_handed_off(self):
         self.assertIn(f"{self.open_entry} Old open entry  [{self.old_brief}: 1; handed-off; sonnet medium]", self.repo.build_ok("list", "--open"))
         progress = self.repo.build_ok("progress", "--brief", self.old_brief)
-        self.assertIn(f"in progress: {part_id(self.old_brief, 1)}", progress)
+        self.assertIn(f"in progress: {ref_id(self.old_brief, 1)}", progress)
         self.assertIn(f"{self.open_entry} Old open entry: handed-off", progress)
 
     def test_a_briefed_entry_takes_a_note_and_is_written_in_the_new_words(self):
@@ -131,7 +131,7 @@ class NewWordsTests(BuildWordsCase):
         self.assertEqual(out, f"{entry} handed off again (attempt 2, sonnet medium)")
 
     def test_a_plan_step_naming_its_brief_gives_the_milestone_its_brief(self):
-        step = part_id(self.plan, 1)
+        step = ref_id(self.plan, 1)
         out = self.repo.build_ok("milestone", "--step", step, "--passes", "edge-cases")
         milestone = printed_id(out)
         self.assertEqual(out, f"{milestone} planned from {step}: edge-cases")

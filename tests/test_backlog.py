@@ -3,7 +3,7 @@ import os
 import sys
 import unittest
 
-from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_file, backlog_id, git, init_repo, run_ok, run_script, write_file
+from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_file, backlog_id, git, init_repo, run_ok, run_script, typed_id, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -214,7 +214,7 @@ class HubTests(TwoRepositoryCase):
     def test_a_qualified_id_reaches_the_item_from_the_other_repository(self):
         self.idea(wt=self.web_feat)
         self.assertEqual(self.ok("set", self.web_feat, backlog_id(1, "api"), "adopted", "--ref", "STORM-1"), f"{backlog_id(1, 'api')} adopted (adopted as STORM-1)")
-        self.assertEqual(self.ok("path", self.web_feat, backlog_id(1, "api").lower().replace("-", "")), os.path.join(self.backlog_dir(self.api), backlog_file(1)))
+        self.assertEqual(self.ok("path", self.web_feat, typed_id(backlog_id(1, "api"))), os.path.join(self.backlog_dir(self.api), backlog_file(1)))
 
     def test_a_bare_id_only_in_the_hub_reaches_it_from_the_other_repository(self):
         self.idea(wt=self.web_feat)
