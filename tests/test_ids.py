@@ -243,6 +243,10 @@ class CreatedTests(unittest.TestCase):
     def test_a_time_in_another_zone_is_written_in_utc(self):
         self.assertEqual(ids.created(self.AT.astimezone(timezone(timedelta(hours=-8)))), "2026-12-01T14:32:05.123Z")
 
+    def test_a_time_without_a_zone_is_refused(self):
+        with self.assertRaises(ValueError):
+            ids.created(self.AT.replace(tzinfo=None))
+
     def test_results_compare_as_strings_in_time_order(self):
         later = (0, 1, 9, 10, 99, 100, 877, 1000, 59999, 3600000, 86400000)
         written = [ids.created(self.AT + timedelta(milliseconds=milliseconds)) for milliseconds in later]
