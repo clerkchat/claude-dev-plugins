@@ -53,8 +53,7 @@ Record frontmatter:
 """
 import argparse, datetime, importlib.util, json, os, re, sys, tempfile, time
 from typing import NamedTuple
-import ids, paths
-from gitutil import common_dir, git
+import config, ids, paths
 from markdown_text import LIST_RE, body_section, headings, section, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
@@ -77,6 +76,10 @@ def workspace(worktree):
 def workspace_rows(worktree):
     return {name: os.path.realpath(os.path.expanduser(path)) for name, path in workspace(worktree)[1].items()}
 
+def row_named(rows, worktree):
+    real = os.path.realpath(worktree)
+    return next((name for name, path in rows.items() if path == real), None)
+
 def count_of(amount): return amount if isinstance(amount, int) else len(amount)
 
 def plural_s(amount):
@@ -86,15 +89,6 @@ def plural(amount, word, say=str, form=None):
     """'3 words' for a count or a sized value; form is the irregular plural."""
     count = count_of(amount)
     return f"{say(count)} {word if count == 1 else form or word + 's'}"
-
-def this_repo(worktree, repos):
-    real = os.path.realpath(worktree)
-    for name, path in repos.items():
-        if os.path.realpath(os.path.expanduser(path)) == real: return name
-    url = git(worktree, "remote", "get-url", "origin")
-    if url: return re.sub(r"\.git$", "", url.rstrip("/").split("/")[-1].split(":")[-1])
-    common = common_dir(worktree)
-    return os.path.basename(os.path.dirname(common) if common else real)
 
 def age(seconds):
     if seconds < 3600: return f"{int(seconds // 60)} minutes ago"
@@ -659,7 +653,7 @@ def build_log(hub_dir):
     repos = workspace_rows(hub_dir)
     lines, direct, built = [], [], Built(set(), {}, [])
     canon = resolver(records(hub_dir))
-    hub_repo = this_repo(hub_dir, repos)
+    hub_repo = row_named(repos, hub_dir) or config.repo_of(hub_dir).name
     repo_at = {}
     for repo, worktree in [(hub_repo, hub_dir), *repos.items()]: repo_at.setdefault(worktree, repo)
     for worktree, repo in repo_at.items():
@@ -785,12 +779,12 @@ def area_of(hub_dir, rids):
 
 def start_feature(worktree, name, summary=""):
     hub_dir = hub(worktree)
+    repo_name = config.repo_of(hub_dir).name
     paths.ensure(hub_dir); os.makedirs(paths.records_dir(hub_dir), exist_ok=True)
     path = paths.feature_meta(hub_dir)
     if os.path.exists(path): sys.exit(f"{path} already exists")
-    _, repos = workspace(worktree)
     open(path, "w", encoding="utf-8").write(
-        f"# Feature: {name}\n\nStarted {datetime.date.today().isoformat()} in {this_repo(hub_dir, repos)} ({hub_dir}). Edit freely.\n\n"
+        f"# Feature: {name}\n\nStarted {datetime.date.today().isoformat()} in {repo_name} ({hub_dir}). Edit freely.\n\n"
         f"## Summary\n\n{summary or 'One paragraph: what the feature is for and who it serves.'}\n")
     concatenate(hub_dir, worktree)
     return path
@@ -798,7 +792,6 @@ def start_feature(worktree, name, summary=""):
 def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=None):
     hub_dir = hub(worktree)
     record_list = records(hub_dir); num = ids.next_number([record["id"] for record in record_list], ids.RECORD)
-    _, repos = workspace(worktree)
     old = find(hub_dir, supersedes) if supersedes else None
     canon = resolver(record_list)
     parts = [part.strip() for part in src.split(",") if part.strip()] if src else []
@@ -806,7 +799,7 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
     cited = [part for part in parts if ids.kind_of(part) == ids.RECORD and any(ids.same(record["id"], part) for record in record_list)]
     area = area if area is not None else (old.get("area", "") if old else area_of(hub_dir, cited) if cited else "")
     meta = {"id": ids.record(num, rtype), "type": rtype, "title": title.rstrip("."), "date": datetime.date.today().isoformat(),
-            "repo": repo or this_repo(worktree, repos), "area": slug(area) if area else "",
+            "repo": repo or config.repo_of(worktree).name, "area": slug(area) if area else "",
             "status": "" if rtype == "brainstorm" else "active",
             "from": ", ".join(parts),
             "supersedes": old["id"] if old else ""}

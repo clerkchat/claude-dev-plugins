@@ -3,7 +3,7 @@ import re
 import sys
 import unittest
 
-from helpers import SCRIPTS, TempCase, feature_md_link, init_repo, read_feature_md, run_ok, run_script, write_feature_md, write_file, write_record
+from helpers import SCRIPTS, TempCase, feature_md_link, read_feature_md, run_ok, run_script, write_feature_md, write_file, write_record
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -38,7 +38,7 @@ class SurveyFileCase(TempCase):
 
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"), with_origin=False)
+        self.repo = self.registered_repo("work", with_origin=False)
         self.root = self.repo.path
         write_feature_md(self.root)
         write_record(self.root, "BRIEF-5", "brief", "Spec five", body=BRIEF_BODY)

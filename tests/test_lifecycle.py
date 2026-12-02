@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import RunCase, TempCase, init_repo, records, run_files, run_ok, run_script, write_feature_md, write_file, write_record
+from helpers import RunCase, TempCase, records, run_files, run_ok, run_script, write_feature_md, write_file, write_record
 import lifecycle
 import paths
 
@@ -29,14 +29,14 @@ def pass_entry(n, status, piece="R5", check=""):
 
 class NoFeatureTests(TempCase):
     def test_prints_nothing_and_exits_zero(self):
-        repo = init_repo(self.path("work"))
+        repo = self.registered_repo("work")
         self.assertEqual(run_script("lifecycle", repo.path), (0, ""))
 
 
 class LifecycleCase(RunCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
         write_record(self.repo.path, "R5", "brief", "The brief", body=BRIEF_BODY)
@@ -194,7 +194,7 @@ class MilestoneTests(LifecycleCase):
 class TwoWorktreesTests(LifecycleCase):
     def setUp(self):
         super().setUp()
-        self.web = init_repo(self.path("web"), with_origin=False)
+        self.web = self.registered_repo("web", with_origin=False)
         self.web.git("checkout", "-q", "-b", "feat-web")
         write_record(self.repo.path, "R6", "brief", "The web brief", extra="repo: web\n", body=BRIEF_BODY)
         table = f"| Repo | Worktree |\n| --- | --- |\n| work | {self.repo.path} |\n| web | {self.web.path} |\n"
@@ -235,6 +235,19 @@ class WorkspaceFileOnlyTests(LifecycleCase):
         self.landed()
         run_ok("build", "add", other, "Render it", "--brief", "R6", "--reqs", "1")
         self.assertEqual(self.strip(), "test · design ✓ · build 1/4")
+
+
+class WhenAnotherWorktreeOfThisRepositoryCannotBeNamedTests(LifecycleCase):
+    def setUp(self):
+        super().setUp()
+        other = self.path("other")
+        self.repo.git("worktree", "add", "-q", "-b", "feat-other", other)
+        write_file(paths.workspace(other), f"Hub: {self.repo.path}\n")
+        self.unconfigure()
+        self.configure()
+
+    def test_exits_zero_with_build_and_passes_unknown(self):
+        self.assertEqual(run_script("lifecycle", self.repo.path), (0, "test · design ✓ · build ? · passes ?"))
 
 
 class PassesTests(LifecycleCase):

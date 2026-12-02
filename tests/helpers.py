@@ -294,18 +294,31 @@ class TempCase(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {config.ENV: self.config_file})
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.configured = config.EMPTY
 
     def path(self, name):
         return os.path.join(self.tmp, name)
 
-    def configure(self, repos=(), pattern="", after_create="", main="main"):
-        write_config(self.config_file, [(name, path, main) for name, path in repos], pattern, after_create)
+    def configure(self, repos=(), pattern=None, after_create=None, main="main"):
+        rows = {repo.name: repo for repo in self.configured.repos} | {name: config.Repo(name, path, main) for name, path in repos}
+        lines = {key: value for key, value in (("pattern", pattern), ("after_create", after_create)) if value is not None}
+        self.configured = self.configured._replace(repos=list(rows.values()), **lines)
+        write_config(self.config_file, self.configured.repos, self.configured.pattern, self.configured.after_create)
+
+    def registered_repo(self, directory, name=None, with_origin=True):
+        repo = init_repo(self.path(directory), with_origin)
+        self.configure(repos=[(name or os.path.basename(directory), repo.path)])
+        return repo
+
+    def unconfigure(self):
+        os.remove(self.config_file)
+        self.configured = config.EMPTY
 
 
 class FeatureRepoCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.base = self.repo.base
         self.repo.git("checkout", "-q", "-b", "feat")
         self.c1 = self.repo.commit("feat: decision one")

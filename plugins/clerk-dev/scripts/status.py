@@ -56,12 +56,15 @@ Prints a short Markdown summary:
     `rerouted:` (an answer recorded in the wrong place): the count, and which.
 
 --setup prints only what a feature work session is missing, one line each with
-what to do, or "Setup: complete.": the move of plugin files left in the old
-layout (migrate-layout.py); a Purpose in the branch notes; a hub and
-feature when the worktree has a build log or passes, or another worktree names
-it in its workspace and holds feature records; a review workspace when
-records, briefs, or follow-ups name other repositories (or it lacks a row for
-one); workspace rows whose worktree is missing; a plan with a done line on
+what to do, or "Setup: complete.": a clerk-dev config with a row for this
+worktree's repository (without one, the checks that need its name are left
+out, and every other view exits with that line); the move of plugin files
+left in the old layout (migrate-layout.py); a Purpose in the branch notes; a
+hub and feature when the worktree has a build log or passes, or another
+worktree names it in its workspace and holds feature records; a review
+workspace when records, briefs, or follow-ups name other repositories (or it
+lacks a row for one); workspace rows whose worktree is missing, or whose Repo
+cell is not the config Name of its worktree; a plan with a done line on
 every step when active briefs exist; a milestone under way whose Plan step is
 gone or whose plan was superseded or discarded. It changes nothing.
 
@@ -82,11 +85,11 @@ here and no other worktrees. The default view shows the same map first.
 """
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, this_repo, workspace_rows
+from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
 from gitutil import branch_name, git, is_ancestor, worktrees
 from markdown_text import body_section, section, table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, ids, items, lifecycle, passes, paths, records
+import backlog, build, config, ids, items, lifecycle, passes, paths, records
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -111,6 +114,7 @@ class Here(NamedTuple):
     worktree: str
     rows: dict
     own_repo: str
+    name_problem: str
     hub_dir: str | None
     hub_error: str | None
 
@@ -118,10 +122,10 @@ class Here(NamedTuple):
     def featured(self): return bool(self.hub_dir) and started(self.hub_dir)
 
 def here_of(worktree):
-    rows = workspace_rows(worktree)
+    own, name_problem = config.repo_or_problem(worktree)
     try: hub_dir, hub_error = records.hub(worktree), None
     except SystemExit as e: hub_dir, hub_error = None, str(e)
-    return Here(worktree, rows, this_repo(worktree, rows), hub_dir, hub_error)
+    return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error)
 
 def hub_feature_elsewhere(worktree, rows):
     """A worktree holding feature records that names this one in its review
@@ -176,9 +180,16 @@ def purpose_gaps(worktree):
 
 def manifest_name(worktree): return f"the workspace manifest ({os.path.relpath(paths.workspace(worktree), worktree)})"
 
+def row_gap(name, path, manifest):
+    if not os.path.isdir(path): return f"workspace row {name}: {path} does not exist; fix the row in {manifest} or create the worktree"
+    repo, problem = config.repo_or_problem(path)
+    if problem: return problem
+    if repo.name != name: return f"workspace row {name}: {path} is {repo.name} in {config.path()}; change the Repo cell to {repo.name} in {manifest}"
+    return None
+
 def workspace_gaps(here):
     manifest = manifest_name(here.worktree)
-    gaps = [f"workspace row {name}: {path} does not exist; fix the row in {manifest} or create the worktree" for name, path in here.rows.items() if not os.path.isdir(path)]
+    gaps = [gap for name, path in here.rows.items() if (gap := row_gap(name, path, manifest))]
     declared, _ = records.workspace(here.worktree)
     if declared and os.path.realpath(os.path.expanduser(declared)) not in here.rows.values() and not os.path.isdir(os.path.expanduser(declared)):
         gaps.append(f"hub {declared} (the Hub line of {manifest}) does not exist; fix the line")
@@ -201,11 +212,16 @@ def coverage_gaps(here):
 def plan_progress_gaps(here, built):
     return plan_gaps(here.hub_dir) + milestone_drift(here.worktree, here.hub_dir, built) if here.featured else []
 
+def name_gaps(here): return [here.name_problem] if here.name_problem else []
+
 def setup_gaps(here, built):
     """What a feature work session in this worktree is missing, one line each
     with what to do. Reads only; never writes."""
-    return (layout_gaps(here.worktree) + purpose_gaps(here.worktree) + workspace_gaps(here)
-            + feature_gaps(here, built) + coverage_gaps(here) + plan_progress_gaps(here, built))
+    named = coverage_gaps(here) if here.own_repo else []
+    gaps = (name_gaps(here) + layout_gaps(here.worktree) + purpose_gaps(here.worktree) + workspace_gaps(here)
+            + feature_gaps(here, built) + named + plan_progress_gaps(here, built))
+    # A row's lookup repeats this worktree's name problem when the config is missing or the row is this worktree's.
+    return list(dict.fromkeys(gaps))
 
 def setup_lines(gaps):
     return ["**Setup:**"] + [f"- {gap}" for gap in gaps] + [""] if gaps else []
@@ -513,7 +529,7 @@ def map_lines(here, mine, theirs):
     steps or pieces for this worktree and no other worktrees."""
     if not here.featured: return []
     hub_dir = here.hub_dir
-    home = this_repo(hub_dir, here.rows)
+    home = config.repo_of(hub_dir).name
     kind, items = work_items(hub_dir, set(here.rows) | {here.own_repo, home}, home)
     canon = records.resolver(records.records(hub_dir))
     marked = marks(mine, items, here.own_repo, canon)
@@ -1040,8 +1056,9 @@ def main():
     branch = branch_name(worktree)
     head = git(worktree, "rev-parse", "HEAD")
     out = []
-    fresh = not run and unbuilt(worktree)
     here = here_of(worktree)
+    if here.name_problem and not args.setup: sys.exit(here.name_problem)
+    fresh = not run and unbuilt(worktree)
     mine = read_build(worktree)
     strip = "" if args.setup else lifecycle.strip(worktree, args.run)
     if args.map:

@@ -37,11 +37,9 @@ def registered(name):
     repo = config.registered_or_exit(name)
     return Target(name, repo.checkout, os.path.dirname(repo.checkout))
 
-def own(cfg, worktree):
-    common = gitutil.common_dir(worktree)
-    repo = config.by_common_dir(cfg, common)
-    checkout = repo.checkout if repo else config.checkout_of(common)
-    return Target(repo.name if repo else backlog.own_store(worktree).name, os.path.abspath(worktree), os.path.dirname(checkout))
+def own(worktree):
+    repo = config.repo_of(worktree)
+    return Target(repo.name, os.path.abspath(worktree), os.path.dirname(repo.checkout))
 
 def worktree_path(target, pattern, branch):
     filled = (pattern or config.DEFAULT_PATTERN).replace("<repo parent>", target.parent).replace("<repo>", target.name).replace("<branch>", branch)
@@ -69,7 +67,7 @@ def base_of(target):
 
 def plan(worktree, branch, repo=None):
     cfg = config.load()
-    target = registered(repo) if repo else own(cfg, worktree)
+    target = registered(repo) if repo else own(worktree)
     base, line = base_of(target)
     return Plan(target, branch, worktree_path(target, cfg.pattern, branch), base, line, cfg.after_create)
 

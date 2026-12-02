@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempCase, add_followup, add_idea, init_repo, write_feature_md, write_file, write_record
+from helpers import TempCase, add_followup, add_idea, write_feature_md, write_file, write_record
 import paths
 
 PLAN_BODY = (
@@ -16,7 +16,7 @@ PIECES_BODY = "1. **Export job**: create the export.\n2. **Status endpoint**: re
 class MapCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
         write_record(self.repo.path, "R5", "brief", "The brief", body=BRIEF_BODY)
@@ -47,7 +47,7 @@ class WhenThePlanHasStepsTests(MapCase):
         self.milestone("--step", "R4.2", passes="prep,happy-path")
 
     def test_the_header_names_the_feature_repository_and_branch(self):
-        self.assertEqual(self.map()[0], "test · origin (feat)")
+        self.assertEqual(self.map()[0], "test · api (feat)")
 
     def test_lists_the_steps_in_order_marked_done_current_and_not_started(self):
         self.assertEqual(self.map()[1:], ["  [x] Step one", "  [>] Step two  <- the draft", "  [ ] Step three"])
@@ -68,7 +68,7 @@ class WhenThePlanHasStepsTests(MapCase):
 class WhenTheFeatureHasAnotherWorktreeTests(MapCase):
     def setUp(self):
         super().setUp()
-        self.web = init_repo(self.path("web"), with_origin=False)
+        self.web = self.registered_repo("web", with_origin=False)
         self.web.git("checkout", "-q", "-b", "feat-web")
         table = "| Repo | Worktree |\n| --- | --- |\n" + f"| api | {self.repo.path} |\n| web | {self.web.path} |\n"
         write_file(paths.workspace(self.repo.path), table)
@@ -87,6 +87,17 @@ class WhenTheFeatureHasAnotherWorktreeTests(MapCase):
 
     def test_with_no_plan_the_map_still_shows_the_other_worktree(self):
         self.assertEqual(self.map(), ["test · api (feat)", "  web (feat-web): nothing built yet"])
+
+
+class WhenAnotherWorktreeOfThisRepositorySharesTheHubTests(MapCase):
+    def setUp(self):
+        super().setUp()
+        other = self.path("other")
+        self.repo.git("worktree", "add", "-q", "-b", "feat-other", other)
+        write_file(paths.workspace(other), f"Hub: {self.repo.path}\n")
+
+    def test_it_is_named_by_the_config_row_of_this_repository(self):
+        self.assertEqual(self.map(), ["test · api (feat)", "  api (feat-other): nothing built yet"])
 
 
 class CountsLineTests(MapCase):

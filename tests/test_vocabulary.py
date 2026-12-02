@@ -3,7 +3,6 @@ import unittest
 
 from helpers import (
     TempCase,
-    init_repo,
     run_ok,
     write_feature_md,
     write_log,
@@ -23,8 +22,7 @@ def frontmatter(path):
 class RecordTypeTests(TempCase):
     def setUp(self):
         super().setUp()
-        self.root = self.path("hub")
-        os.makedirs(self.root)
+        self.root = self.registered_repo("hub", with_origin=False).path
         write_feature_md(self.root)
         write_record(self.root, "R2", "spec", "Old brief", body=BRIEF_BODY.format(a="Two one", b="Two two"))
         write_record(self.root, "R3", "capabilities", "Old pieces", body="1. A piece.")
@@ -74,7 +72,7 @@ class RecordTypeTests(TempCase):
 class BuildWordsCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
         write_record(self.repo.path, "R2", "spec", "Old brief", body=BRIEF_BODY.format(a="Two one", b="Two two"))

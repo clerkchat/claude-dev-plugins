@@ -60,7 +60,7 @@ def write_old_layout(wt):
 class MigrateCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.wt = init_repo(self.path("hub"), with_origin=False).path
+        self.wt = self.registered_repo("hub", with_origin=False).path
         write_old_layout(self.wt)
 
     def migrate(self, *wts, dry_run=False):

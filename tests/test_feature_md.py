@@ -2,7 +2,8 @@ import os
 import re
 import unittest
 
-from helpers import TempCase, feature_md_link, init_repo, read_feature_md, records, run_ok, write_file, write_record
+from helpers import TempCase, feature_md_link, read_feature_md, records, run_ok, run_script, write_file, write_record
+import config
 import paths
 
 
@@ -18,7 +19,7 @@ def section(text, heading):
 class FeatureCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.root = init_repo(self.path("work"), with_origin=False).path
+        self.root = self.registered_repo("work", with_origin=False).path
         self.records("start", "Phone digits", "--summary", "Faster lookups.")
 
     def records(self, cmd, *args):
@@ -56,6 +57,43 @@ class WhenTheFeatureStartsTests(FeatureCase):
 
     def test_status_names_the_feature(self):
         self.assertIn("**Feature:** Phone digits: 0 records", run_ok("status", self.root, "--no-mark"))
+
+
+class InAWorktreeOfARegisteredRepositoryCase(TempCase):
+    def setUp(self):
+        super().setUp()
+        repo = self.registered_repo("app/app-main", "web-app")
+        self.wt = self.path("app/feat")
+        repo.git("worktree", "add", "-q", "-b", "feat", self.wt)
+
+    def start(self):
+        return run_script("records", "start", self.wt, "Phone digits")
+
+
+class InAWorktreeOfARegisteredRepositoryTests(InAWorktreeOfARegisteredRepositoryCase):
+    def test_the_started_feature_names_the_config_row(self):
+        self.start()
+        with open(paths.feature_meta(self.wt)) as f:
+            self.assertIn(f"in web-app ({self.wt})", f.read())
+
+    def test_a_new_record_takes_its_repo_from_the_config_row(self):
+        self.start()
+        path = run_ok("records", "new", self.wt, "decision", "Poll").split()[1]
+        self.assertEqual(records.parse(path)[0]["repo"], "web-app")
+
+
+class WhenTheRepositoryHasNoConfigRowTests(InAWorktreeOfARegisteredRepositoryCase):
+    def setUp(self):
+        super().setUp()
+        self.unconfigure()
+        self.configure()
+
+    def test_starting_a_feature_exits_with_the_setup_line(self):
+        self.assertEqual(self.start(), (1, config.UNLISTED.format(worktree=self.wt, config=self.config_file)))
+
+    def test_starting_a_feature_writes_nothing(self):
+        self.start()
+        self.assertFalse(os.path.exists(paths.feature_meta(self.wt)))
 
 
 class WithRecordsCase(FeatureCase):

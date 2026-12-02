@@ -37,15 +37,12 @@ def branch_of(worktree):
 
 def store_of(worktree, name): return Store(name, os.path.abspath(worktree), backlog_dir(worktree))
 
-def own_store(worktree):
-    _, repos = records.workspace(worktree)
-    return store_of(worktree, records.this_repo(worktree, repos))
+def own_store(worktree): return store_of(worktree, config.repo_of(worktree).name)
 
 def hub_store(worktree, own):
     hub_dir = records.hub(worktree)
     if gitutil.common_dir(hub_dir) == gitutil.common_dir(worktree): return own
-    _, repos = records.workspace(worktree)
-    return store_of(hub_dir, records.this_repo(hub_dir, repos))
+    return own_store(hub_dir)
 
 def registry_store(repo):
     store = store_of(repo.checkout, repo.name)
@@ -124,10 +121,6 @@ def not_in(found, its):
     known = {os.path.realpath(item["path"]) for item in found}
     return [item for item in its if os.path.realpath(item["path"]) not in known]
 
-def my_names(reader, cfg):
-    own_repo = config.by_common_dir(cfg, gitutil.common_dir(reader.wt))
-    return {reader.own.name} | ({own_repo.name} if own_repo else set())
-
 def is_open(item): return item.get("status") in OPEN
 
 def scoped(reader, store, kind, branch):
@@ -161,11 +154,9 @@ def read(worktree, kind=None, scope=None, include_closed=False):
     if kind in (None, IDEA) and not same_store(hub, reader.own):
         found += scoped(reader, hub, IDEA, branch)
     if kind != FOLLOWUP:
-        cfg = config.load()
-        mine = my_names(reader, cfg)
-        for other in cfg.repos:
+        for other in config.load().repos:
             store = registry_store(other)
-            if store and not same_store(store, reader.own): found += not_in(found, touching(reader.items(store), mine))
+            if store and not same_store(store, reader.own): found += not_in(found, touching(reader.items(store), {reader.own.name}))
     return matching(found, kind, scope, include_closed)
 
 def stores_for(worktree, repo, own):
@@ -212,7 +203,6 @@ def target_store(worktree, args, own, scope):
     return own
 
 def create(store, meta, body):
-    if not store.dir: sys.exit(f"{store.wt} is not a git checkout, so {store.name} has no backlog there")
     os.makedirs(store.dir, exist_ok=True)
     number = (numbers(store) or [0])[-1] + 1
     while True:

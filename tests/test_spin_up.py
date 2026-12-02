@@ -33,7 +33,7 @@ class SpinUpCase(TempCase):
         self.home = self.path("home")
         os.makedirs(self.home)
         self.env = {**GIT_ENV, "HOME": self.home, config.ENV: self.config_file}
-        self.api = init_repo(self.path("api/api-main"))
+        self.api = self.registered_repo("api/api-main", "api")
 
     def idea(self, title="Phone digits"):
         return add_idea(self.api.path, title, "--scope", "new", "--why", "faster lookups", "--when", "after launch", env=self.env)
@@ -195,6 +195,12 @@ class WhenACleanupIsSpunUp(SpinUpCase):
 
 
 class WithNoConfig(SpinUpCase):
+    def test_refuses_with_the_setup_line(self):
+        self.unconfigure()
+        self.assertEqual(self.refused("where", self.api.path, "feat/x"), config.MISSING.format(self.config_file))
+
+
+class WithNoWorktreesLines(SpinUpCase):
     def setUp(self):
         super().setUp()
         self.found = self.where("feat/x")
@@ -223,7 +229,7 @@ class TheBase(SpinUpCase):
 class ThePattern(SpinUpCase):
     def test_places_the_worktree_where_the_pattern_says(self):
         self.configure(pattern="<repo parent>/trees/<repo>-<branch>")
-        self.assertEqual(self.where("x")["path"], self.path("api/trees/origin-x"))
+        self.assertEqual(self.where("x")["path"], self.path("api/trees/api-x"))
 
     def test_takes_a_relative_pattern_from_the_repo_parent(self):
         self.configure(pattern="trees/<branch>")
@@ -423,18 +429,19 @@ class Seeding(SpinUpCase):
 class FromAnotherRepository(SpinUpCase):
     def setUp(self):
         super().setUp()
-        self.web = init_repo(self.path("web/web-main"))
+        self.web = self.registered_repo("web/web-main", "web")
         self.idea()
 
     def test_creates_the_worktree_in_the_owning_repository(self):
-        self.configure(repos=[("api", self.api.path)])
         self.create("feat/x", "api:BL-1", wt=self.web.path)
         self.assertEqual(git(self.path("api/feat/x"), "rev-parse", "--git-common-dir"), os.path.join(self.api.path, ".git"))
 
     def test_refuses_without_the_registry(self):
+        self.unconfigure()
         self.assertIn("No clerk-dev config", self.refused("create", self.web.path, "feat/x", "--item", "api:BL-1"))
 
     def test_refuses_a_repository_the_config_does_not_name(self):
+        self.unconfigure()
         self.configure(repos=[("web", self.web.path)])
         self.assertEqual(self.refused("create", self.web.path, "feat/x", "--item", "api:BL-1"), f"repository api is not in {self.config_file}")
 
@@ -481,6 +488,7 @@ class InABareRepositoryLayout(SpinUpCase):
         git(bare, "remote", "set-head", "origin", "main")
         self.main = self.path("svc/main")
         git(bare, "worktree", "add", "-q", self.main, "main")
+        self.configure(repos=[("svc", bare)])
 
     def test_puts_the_worktree_beside_the_bare_repository(self):
         self.assertEqual(self.where("feat/x", wt=self.main)["path"], self.path("svc/feat/x"))

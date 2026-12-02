@@ -6,7 +6,6 @@ import unittest
 from helpers import (
     TempCase,
     feature_md_link,
-    init_repo,
     read_feature_md,
     run_ok,
     write_feature_md,
@@ -32,8 +31,7 @@ def frontmatter(path):
 class OldRecordsCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.root = self.path("hub")
-        os.makedirs(self.root)
+        self.root = self.registered_repo("hub", with_origin=False).path
         write_feature_md(self.root)
         write_record(self.root, "R1", "decision", "Decision one", body="## Decision\n\nOne.")
         write_record(self.root, "R2", "spec", "Spec two", body=SPEC_BODY.format(a="Two one", b="Two two"))
@@ -145,9 +143,7 @@ class CheckTests(OldRecordsCase):
         )
 
     def test_the_digest_cites_open_questions_by_the_new_check_name(self):
-        repo = init_repo(self.path("digest"), with_origin=False)
-        os.rename(paths.clerk_dev(self.root), paths.clerk_dev(repo.path))
-        out = run_ok("records", "digest", repo.path)
+        out = self.records("digest")
         self.assertIn("- BRIEF-2-1.Q1 (settle-first): Old question", out)
         self.assertIn("- BRIEF-2-2.Q-1 (minor): New question", out)
 
@@ -182,7 +178,7 @@ class OverviewTests(OldRecordsCase):
 class BuildLogTests(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
         write_record(self.repo.path, "R2", "spec", "Spec two", body=SPEC_BODY.format(a="Two one", b="Two two"))
@@ -260,7 +256,7 @@ class ItemListTests(TempCase):
 class PassStepTests(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
         write_record(self.repo.path, "R5", "spec", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))

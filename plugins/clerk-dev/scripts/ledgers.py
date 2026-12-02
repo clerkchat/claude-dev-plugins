@@ -1,29 +1,29 @@
 import os
 from typing import NamedTuple
-from records import hub, this_repo, workspace, workspace_rows
+from records import hub
 from gitutil import worktrees
-import build, passes, paths
+import build, config, passes, paths
 
 def related_worktrees(worktree, rows):
     real = os.path.realpath(worktree)
     return [(name, path) for name, path in rows.items() if path != real and os.path.isdir(path)]
 
+def hub_or_none(worktree):
+    try: return os.path.realpath(hub(worktree))
+    except SystemExit: return None
+
 def builders(worktree, rows):
     """(repo, name, path) of the other worktrees building this feature: the
     workspace's rows, and any worktree of this repository whose workspace
     file names this worktree's hub."""
-    try: mine = os.path.realpath(hub(worktree))
-    except SystemExit: mine = ""
+    mine = hub_or_none(worktree)
     out = [(name, name, path) for name, path in related_worktrees(worktree, rows)]
-    seen = {os.path.realpath(path) for _, _, path in out} | {os.path.realpath(worktree)}
-    for path in (candidate.path for candidate in worktrees(worktree)):
-        if path in seen or not os.path.isdir(path): continue
-        try: theirs = os.path.realpath(hub(path))
-        except SystemExit: continue
-        if mine and theirs == mine and path != mine:
-            repo = this_repo(path, {})
-            out.append((repo, f"{repo} ({os.path.basename(path)})", path)); seen.add(path)
-    return out
+    seen = {os.path.realpath(path) for _, _, path in out} | {os.path.realpath(worktree), mine}
+    sharing = [path for path in dict.fromkeys(candidate.path for candidate in worktrees(worktree))
+               if path not in seen and os.path.isdir(path) and mine and hub_or_none(path) == mine]
+    if not sharing: return out
+    repo = config.repo_of(worktree).name
+    return out + [(repo, f"{repo} ({os.path.basename(path)})", path) for path in sharing]
 
 class BuildLog(NamedTuple):
     name: str

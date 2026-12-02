@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import RunCase, add_backlog_item, defect, init_repo, records, run_ok, write_file
+from helpers import RunCase, add_backlog_item, defect, records, run_ok, write_file
 import paths
 
 sf = records.load_script("stale-findings.py")
@@ -10,7 +10,7 @@ sf = records.load_script("stale-findings.py")
 class FollowUpCommitCase(RunCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.reviewed = self.repo.git("rev-parse", "HEAD")
         self.fix = self.repo.commit("feat: send exportId back")

@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 
-from helpers import SCRIPTS, FeatureRepoCase, TempCase, git, init_repo, write_record
+from helpers import SCRIPTS, FeatureRepoCase, TempCase, init_repo, write_record
 
 sys.path.insert(0, SCRIPTS)
 import build
@@ -227,12 +227,6 @@ class RepoHelpersTests(FeatureRepoCase):
         self.assertRegex(stamp, r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
         self.assertEqual(ago, "0 minutes ago")
 
-    def test_this_repo_is_the_origin_name(self):
-        self.assertEqual(records.this_repo(self.repo.path, {}), "origin")
-
-    def test_this_repo_is_the_workspace_row_name_first(self):
-        self.assertEqual(records.this_repo(self.repo.path, {"api": self.repo.path}), "api")
-
 
 class NoOriginRepoTests(TempCase):
     def setUp(self):
@@ -244,11 +238,6 @@ class NoOriginRepoTests(TempCase):
 
     def test_last_fetch_is_none(self):
         self.assertIsNone(records.last_fetch(gitutil.common_dir(self.repo.path)))
-
-    def test_this_repo_is_the_main_checkouts_directory_from_a_worktree(self):
-        wt = self.path("feat")
-        git(self.repo.path, "worktree", "add", "-q", wt, "-b", "feat")
-        self.assertEqual(records.this_repo(wt, {}), "checkout")
 
     def test_age_words(self):
         self.assertEqual(records.age(120), "2 minutes ago")

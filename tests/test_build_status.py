@@ -17,6 +17,7 @@ from helpers import (
     write_file,
     write_record,
 )
+import config
 import paths
 
 PLAN_BODY = (
@@ -59,7 +60,7 @@ def progress_section(repo):
 class StatusCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
         root = self.repo.path
         write_feature_md(root)
@@ -116,17 +117,17 @@ class DigestBuiltMarkTests(StatusCase):
 class DigestProgressTests(StatusCase):
     def test_per_spec_lines_stay_first(self):
         lines = progress_section(self.repo).splitlines()
-        self.assertEqual(lines[2], "origin: BRIEF-5 Spec five: 2 of 2 requirements done")
+        self.assertEqual(lines[2], "api: BRIEF-5 Spec five: 2 of 2 requirements done")
 
     def test_records_built_directly_are_listed_per_repository(self):
         self.assertIn(
-            f"origin: records built directly: DEC-1 ({self.c1}), PLAN-4.2 ({self.c2}), BRIEF-6 ({self.c3})",
+            f"api: records built directly: DEC-1 ({self.c1}), PLAN-4.2 ({self.c2}), BRIEF-6 ({self.c3})",
             progress_section(self.repo),
         )
 
     def test_each_plans_built_steps_come_after_the_records_line(self):
         section = progress_section(self.repo)
-        self.assertIn("origin: PLAN-4 steps built: 1, 2, 4", section)
+        self.assertIn("api: PLAN-4 steps built: 1, 2, 4", section)
         self.assertGreater(section.index("steps built"), section.index("records built directly"))
 
 
@@ -247,7 +248,7 @@ class BacklogNamesTests(BacklogIdeasCase):
 class AnotherRepositoryCase(BacklogIdeasCase):
     def setUp(self):
         super().setUp()
-        self.web = init_repo(self.path("web"), with_origin=False)
+        self.web = self.registered_repo("web", with_origin=False)
         self.write_workspace(self.web.path, ("api", self.repo.path), ("web", self.web.path), hub="api")
         self.idea()
 
@@ -488,7 +489,7 @@ class WorkspaceTests(StatusCase):
 class DecisionsOnlyCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("nospec"))
+        self.repo = self.registered_repo("nospec")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.write_decision(self.repo.path)
         self.first = self.repo.commit("feat: built the decision")
@@ -512,7 +513,7 @@ class DecisionsOnlyTests(DecisionsOnlyCase):
 
 class NoUsableBaseTests(DecisionsOnlyCase):
     def test_no_origin_is_not_merged_and_has_no_audit(self):
-        bare = init_repo(self.path("noorigin"), with_origin=False)
+        bare = self.registered_repo("noorigin", with_origin=False)
         bare.git("checkout", "-q", "-b", "feat")
         self.write_decision(bare.path)
         bare.commit("feat: built with no origin")
@@ -534,6 +535,7 @@ class NoUsableBaseTests(DecisionsOnlyCase):
             "1",
             "--no-single-branch",
         )
+        self.configure(repos=[("shallow", shallow.path)])
         shallow.git("checkout", "-q", "feat")
         self.write_decision(shallow.path)
         shallow.build_ok("built", "R1", "--commit", "HEAD")
@@ -544,6 +546,7 @@ class NoUsableBaseTests(DecisionsOnlyCase):
 
     def test_a_fresh_branch_with_only_a_handed_off_entry_is_not_merged(self):
         fresh = clone(self.repo.origin, self.path("fresh"))
+        self.configure(repos=[("fresh", fresh.path)])
         fresh.git("checkout", "-q", "-b", "feat2")
         self.write_decision(fresh.path)
         fresh.build_ok("add", "First piece", "--spec", "R1", "--reqs", "1")
@@ -559,27 +562,11 @@ class NoUsableBaseTests(DecisionsOnlyCase):
 
 
 class GitFailureTests(DecisionsOnlyCase):
-    def outside_git(self, with_log):
+    def test_outside_a_git_repository_status_exits_with_one_line(self):
         self.repo.build_ok("built", "R1", "--commit", "HEAD")
         outside = self.path("norepo")
-        os.makedirs(outside)
         shutil.copytree(paths.clerk_dev(self.repo.path), paths.clerk_dev(outside))
-        if not with_log:
-            os.remove(paths.build_log(outside))
-        code, out = run_script("status", outside, "--focus", "implementation", "--no-mark")
-        self.assertEqual(code, 0, out)
-        return out
-
-    def test_outside_a_git_repository_status_reports_the_build_log_error_once(self):
-        out = self.outside_git(with_log=True)
-        self.assertIn("**Implementation:** the build log could not be read: git rev-parse --git-dir failed in", out)
-        self.assertEqual(out.count("git rev-parse --git-dir failed"), 1)
-        self.assertNotIn("Commits on the branch", out)
-        self.assertIn("**Next:**", out)
-
-    def test_with_no_build_log_a_git_failure_in_the_audit_is_reported_in_its_place(self):
-        out = self.outside_git(with_log=False)
-        self.assertIn("- Commits on the branch: could not be read: git rev-parse --git-dir failed in", out)
+        self.assertEqual(run_script("status", outside, "--focus", "implementation", "--no-mark"), (1, config.NOT_A_REPOSITORY.format(outside)))
 
     def corrupt_range(self):
         self.repo.build_ok("built", "R1", "--commit", "HEAD")
@@ -607,7 +594,7 @@ class GitFailureTests(DecisionsOnlyCase):
 class SupersededStepTests(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("chain"), with_origin=False)
+        self.repo = self.registered_repo("chain", with_origin=False)
         root = self.repo.path
         write_feature_md(root)
         write_record(root, "R10", "decision", "First take", "superseded", "superseded_by: R11\n", "## Decision\n\nA.")
@@ -644,7 +631,7 @@ class SupersededStepTests(TempCase):
 
 class StartBuildingTests(TempCase):
     def test_a_brief_with_nothing_built_points_at_the_building_skill(self):
-        repo = init_repo(self.path("fresh"))
+        repo = self.registered_repo("fresh")
         repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(repo.path)
         write_record(repo.path, "R5", "spec", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))

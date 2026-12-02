@@ -18,7 +18,7 @@ def workspace_md(hub, rows):
 class BacklogCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.api = init_repo(self.path("api/api-main"), with_origin=False)
+        self.api = self.registered_repo("api/api-main", "api", with_origin=False)
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.feat = self.worktree(self.api, "api/feat", "feat/x")
 
@@ -90,7 +90,7 @@ class AddTests(BacklogCase):
     def test_provenance_comes_from_the_worktree(self):
         self.idea()
         m = self.meta("BL-1")
-        self.assertEqual((m["repo"], m["branch"], m["date"], m["from"]), ("api-main", "feat/x", datetime.date.today().isoformat(), "this session"))
+        self.assertEqual((m["repo"], m["branch"], m["date"], m["from"]), ("api", "feat/x", datetime.date.today().isoformat(), "this session"))
 
     def test_from_is_free_text(self):
         self.idea("An idea", "--from", "2026-11-06-review 8")
@@ -173,6 +173,7 @@ class AddRefusalTests(BacklogCase):
         self.assertEqual(self.refused("add", self.feat, "...", "--kind", "idea"), "the title is blank; give the item a title")
 
     def test_repo_without_workspace_or_config_gives_the_setup_line(self):
+        self.unconfigure()
         out = self.refused("add", self.feat, "x", "--kind", "followup", "--origin", "a b", "--repo", "web")
         self.assertEqual(out, config.MISSING.format(self.config_file))
 
@@ -180,7 +181,7 @@ class AddRefusalTests(BacklogCase):
 class TwoRepositoryCase(BacklogCase):
     def setUp(self):
         super().setUp()
-        self.web = init_repo(self.path("web/web-main"), with_origin=False)
+        self.web = self.registered_repo("web/web-main", "web", with_origin=False)
         self.web_feat = self.worktree(self.web, "web/feat", "feat/web-x")
 
 
@@ -241,9 +242,10 @@ class SameIdInBothBacklogsTests(TwoRepositoryCase):
         self.assertEqual(self.ok("path", self.feat, "BL-1"), os.path.join(self.backlog_dir(self.api), "001.md"))
 
 
-class StaleWorkspaceRowTests(TwoRepositoryCase):
+class StaleWorkspaceRowTests(BacklogCase):
     def setUp(self):
         super().setUp()
+        self.web = init_repo(self.path("web/web-main"), with_origin=False)
         write_file(paths.workspace(self.feat), workspace_md("api", [("api", self.feat), ("web", self.path("web/removed"))]))
 
     def test_repo_falls_through_to_the_registry(self):
@@ -253,12 +255,12 @@ class StaleWorkspaceRowTests(TwoRepositoryCase):
 
     def test_repo_without_a_registry_is_refused(self):
         out = self.refused("add", self.feat, "x", "--kind", "followup", "--origin", "a b", "--repo", "web")
-        self.assertEqual(out, config.MISSING.format(self.config_file))
+        self.assertEqual(out, f"repository web is not in the workspace manifest ({paths.workspace(self.feat)}) or {self.config_file}")
 
     def test_nothing_is_filed_outside_a_checkout(self):
         os.makedirs(self.path("plain"))
         out = self.refused("add", self.path("plain"), "x", "--kind", "idea", "--scope", "new")
-        self.assertEqual(out, f"{self.path('plain')} is not a git checkout, so plain has no backlog there")
+        self.assertEqual(out, config.NOT_A_REPOSITORY.format(self.path("plain")))
 
 
 class NonHubFollowUpTests(TwoRepositoryCase):
@@ -307,7 +309,7 @@ class ListTests(BacklogCase):
 
     def test_the_in_process_reader_returns_the_frontmatter_with_path_owner_and_body(self):
         found = backlog.read(self.feat, kind="followup", include_closed=True)
-        self.assertEqual([(it["id"], it["owner"], it["qualified"], it["orphaned"]) for it in found], [("BL-5", "api-main", "BL-5", False), ("BL-6", "api-main", "BL-6", False)])
+        self.assertEqual([(it["id"], it["owner"], it["qualified"], it["orphaned"]) for it in found], [("BL-5", "api", "BL-5", False), ("BL-6", "api", "BL-6", False)])
         self.assertIn("# BL-5. Owed here", found[0]["body"])
         self.assertTrue(found[0]["path"].endswith("005.md"))
 
@@ -541,7 +543,7 @@ class HubWithRegistryTests(TwoRepositoryCase):
 class CheckCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.api = init_repo(self.path("api/api-main"))
+        self.api = self.registered_repo("api/api-main", "api")
         self.feat = self.path("api/feat")
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.api.git("push", "-q", "origin", "main")
@@ -606,6 +608,7 @@ class CheckTests(CheckCase):
         self.assertIn("origin/master", out)
 
     def test_without_a_remote_main_it_refuses_in_one_line(self):
+        self.configure(repos=[("api", self.api.path)], main="")
         self.api.git("remote", "remove", "origin")
         code, out = run_script("backlog", "check", self.feat)
         self.assertEqual((code, len(out.splitlines())), (1, 1))

@@ -15,7 +15,9 @@ hub worktree, --run naming the hub's review run in place of latest (a
 worktree that is not the hub reads the hub's latest). Open design
 questions ride after the last segment once a later stage has begun. A build,
 pass, review, or approvals check that cannot be read shows as
-"build ?", "passes ?", "review ?", or "PR ?".
+"build ?", "passes ?", "review ?", or "PR ?"; so do build and passes when
+the other worktrees building the feature cannot be named, as when the
+repository has no row in the clerk-dev config.
 
 Prints nothing when the worktree has no hub with a started feature. It reads
 files and git only, starts nothing, writes nothing, and exits 0.
@@ -48,7 +50,10 @@ def has_design(hub_dir):
     return bool(records(hub_dir)) or any(check["kind"] == DESIGN_CHECK for check in checks(hub_dir))
 
 def feature_logs(worktree, hub_dir):
-    logs = [read_build(worktree)] + builder_logs(worktree, workspace_rows(worktree))
+    """The build logs of every worktree building the feature, or None when they cannot all be named."""
+    try: theirs = builder_logs(worktree, workspace_rows(worktree))
+    except SystemExit: return None
+    logs = [read_build(worktree)] + theirs
     return logs if any(same_path(log.path, hub_dir) for log in logs) else logs + [read_build(hub_dir)]
 
 def same_path(left, right): return os.path.realpath(left) == os.path.realpath(right)
@@ -94,6 +99,10 @@ def passes_segment(logs):
     left = sum((passes_script.check_findings(worktree, entry) or ("", 0))[1] for worktree, entry in checked)
     return segment("passes", len(checked) == len(counted) and not left, f"{len(checked)}/{len(counted)} checked", f"{left} open" if left else "")
 
+def log_segments(logs):
+    if logs is None: return "build ?", "passes ?"
+    return build_segment(logs), passes_segment(logs)
+
 def review_segment(run):
     if not run: return None
     try: return review_text(run)
@@ -124,7 +133,7 @@ def strip(worktree, run=None):
     if not started(hub_dir): return ""
     logs = feature_logs(worktree, hub_dir)
     review = rf.review_run(hub_dir, run if same_path(worktree, hub_dir) else None)
-    later = [segment_text for segment_text in (build_segment(logs), passes_segment(logs), review_segment(review), pr_segment(hub_dir, review)) if segment_text]
+    later = [segment_text for segment_text in (*log_segments(logs), review_segment(review), pr_segment(hub_dir, review)) if segment_text]
     asked, settle = design_questions(hub_dir)
     design = []
     if has_design(hub_dir):

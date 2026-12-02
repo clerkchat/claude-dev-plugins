@@ -3,6 +3,7 @@ import os
 import unittest
 
 from helpers import SCRIPTS, RunCase, add_backlog_item, drop_backlog_title, init_repo, records, run_ok, run_script, write_feature_md, write_file, write_record
+import config
 import paths
 
 link = records.load_script("link-latest.py")
@@ -23,7 +24,7 @@ FINDING = "- id: {n}\n  lens: tests\n  severity: minor\n  file: a.py\n  line: 1\
 class BlockersCase(RunCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.run_dir = paths.latest(self.repo.path)
         write_feature_md(self.repo.path)
@@ -270,7 +271,7 @@ class WhenHeadIsDetachedTests(BacklogStatusCase):
 class RelatedWorktreeCase(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.web = init_repo(self.path("web"), with_origin=False)
+        self.web = self.registered_repo("web", with_origin=False)
         self.web.git("checkout", "-q", "-b", "feat/web")
         self.write_workspace(("api", self.repo.path), ("web", self.web.path))
         add_backlog_item(self.web.path, "followup", "Accept exportId", "--origin", "api abc1234")
@@ -280,6 +281,26 @@ class RelatedWorktreeCase(BacklogStatusCase):
 class RelatedWorktreeTests(RelatedWorktreeCase):
     def test_counts_their_open_follow_ups_and_those_this_repository_asked_for(self):
         self.assertIn("**Follow-ups owed by related worktrees:** web 2 open (1 from api).", self.full_status())
+
+
+class WorkspaceRowNameTests(BacklogStatusCase):
+    def test_a_row_named_as_in_the_config_is_no_gap(self):
+        self.assertNotIn("workspace row", self.setup_gaps())
+
+    def test_a_row_whose_repo_cell_differs_from_the_config_names_both(self):
+        self.write_workspace(("app", self.repo.path))
+        manifest = os.path.relpath(paths.workspace(self.repo.path), self.repo.path)
+        self.assertIn(f"- workspace row app: {self.repo.path} is api in {self.config_file}; change the Repo cell to api in the workspace manifest ({manifest})", self.setup_gaps())
+
+    def test_a_row_whose_worktree_has_no_config_row_gives_the_setup_line(self):
+        web = init_repo(self.path("web"), with_origin=False)
+        self.write_workspace(("api", self.repo.path), ("web", web.path))
+        self.assertIn(f"- {config.UNLISTED.format(worktree=web.path, config=self.config_file)}", self.setup_gaps())
+
+    def test_a_row_whose_worktree_is_missing_gets_only_the_missing_gap(self):
+        gone = self.path("gone")
+        self.write_workspace(("api", self.repo.path), ("web", gone))
+        self.assertEqual([line for line in self.setup_gaps().splitlines() if gone in line], [f"- workspace row web: {gone} does not exist; fix the row in the workspace manifest ({os.path.relpath(paths.workspace(self.repo.path), self.repo.path)}) or create the worktree"])
 
 
 class WhenTheRelatedWorktreeIsDetachedTests(RelatedWorktreeCase):
@@ -316,11 +337,62 @@ class WhenThePluginFilesHaveTheOldLayoutTests(BlockersCase):
         self.assertIn(f"- old file layout in .clerk-dev/: move it with python3 {script} {self.repo.path} (--dry-run first)", self.setup_gaps())
 
 
+class WhenTheWorktreeHasNoConfigRowTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
+        self.unconfigure()
+        self.configure()
+        self.problem = config.UNLISTED.format(worktree=self.repo.path, config=self.config_file)
+
+    def test_setup_lists_the_setup_line_as_a_gap(self):
+        self.assertIn(f"- {self.problem}", self.setup_gaps())
+
+    def test_setup_still_lists_the_gaps_that_need_no_name(self):
+        self.assertIn("- Purpose: no .clerk-dev/branch-notes.md", self.setup_gaps())
+
+    def test_setup_skips_the_checks_that_need_the_name(self):
+        self.assertNotIn("name web", self.setup_gaps())
+
+    def test_setup_lists_the_setup_line_once_when_a_workspace_row_names_this_worktree(self):
+        write_file(paths.workspace(self.repo.path), workspace_md(("api", self.repo.path)))
+        self.assertEqual(self.setup_gaps().count(self.problem), 1)
+
+    def test_every_other_focus_exits_with_the_setup_line(self):
+        for focus in ("all", "design", "implementation", "review", "blockers"):
+            with self.subTest(focus=focus):
+                self.assertEqual(self.repo.status("--focus", focus), (1, self.problem))
+
+    def test_the_map_exits_with_the_setup_line(self):
+        self.assertEqual(self.repo.status("--map"), (1, self.problem))
+
+
+class WhenThereIsNoConfigTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.unconfigure()
+        self.problem = config.MISSING.format(self.config_file)
+
+    def test_setup_lists_the_missing_config_line_as_a_gap(self):
+        self.assertIn(f"- {self.problem}", self.setup_gaps())
+
+    def test_status_exits_with_it(self):
+        self.assertEqual(self.repo.status(), (1, self.problem))
+
+
 class PreflightTests(BlockersCase):
     def test_counts_the_follow_ups_owed_on_this_branch(self):
         add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
         add_backlog_item(self.repo.path, "followup", "Later", "--origin", "web abc1234", "--scope", "new")
         self.assertIn("- Open follow-ups: 1", run_ok("preflight", self.repo.path))
+
+    def test_heads_the_block_with_the_config_name_and_the_branch(self):
+        self.assertIn("## api (feat)", run_ok("preflight", self.repo.path).splitlines())
+
+    def test_a_worktree_without_a_config_row_fails_its_block_with_the_setup_line(self):
+        self.unconfigure()
+        self.configure()
+        self.assertIn(f"preflight failed: {config.UNLISTED.format(worktree=self.repo.path, config=self.config_file)}", run_ok("preflight", self.repo.path))
 
 
 class ParkedIdeasTests(BacklogStatusCase):

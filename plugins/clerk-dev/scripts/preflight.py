@@ -19,10 +19,10 @@ Never fetches, writes nothing, and always exits 0: a missing piece is
 printed as missing rather than failing the call.
 """
 import argparse, os, re
-from records import last_fetch, plural, this_repo, workspace_rows
+from records import last_fetch, plural, workspace_rows
 from gitutil import branch_name, common_dir, git, git_run, remote_main
 from markdown_text import body_section, has_section
-import backlog, paths
+import backlog, config, paths
 import run_files as rf
 
 def git_raw(repo, *args):
@@ -59,11 +59,12 @@ def block(path, log_n):
     worktree = git(path, "rev-parse", "--show-toplevel")
     if not worktree:
         return [f"## {path}", "", "Not a git worktree (or the path does not exist).", ""]
+    name = config.repo_of(worktree).name
     rows = workspace_rows(worktree)
     branch = branch_name(worktree)
     head = git(worktree, "rev-parse", "HEAD")
     common = common_dir(worktree)
-    out += [f"## {this_repo(worktree, rows)} ({branch})", "",
+    out += [f"## {name} ({branch})", "",
             f"- Worktree: `{worktree}`", f"- HEAD: `{head[:9]}`", f"- Common dir: `{common}`"]
 
     setup = paths.setup_path(worktree)

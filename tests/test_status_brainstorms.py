@@ -1,6 +1,6 @@
 import unittest
 
-from helpers import TempCase, init_repo, write_feature_md, write_record
+from helpers import TempCase, write_feature_md, write_record
 
 LEANING = "## Leaning\n\nTyped fragments beside the builder.\n"
 
@@ -8,7 +8,7 @@ LEANING = "## Leaning\n\nTyped fragments beside the builder.\n"
 class BrainstormStatusTests(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(self.repo.path)
         write_record(self.repo.path, "IDEAS-1", "brainstorm", "Typed fragments", status="", body=LEANING)
