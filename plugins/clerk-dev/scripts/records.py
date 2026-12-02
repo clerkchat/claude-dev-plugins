@@ -144,37 +144,53 @@ def render(meta, body, fields=FIELDS):
     head = "".join(f"{field}: {meta[field]}\n" for field in fields if meta.get(field))
     return f"---\n{head}---\n{body}"
 
-def records(hub_dir):
+def record_file_metas(hub_dir):
     records_dir = paths.records_dir(hub_dir)
     if not os.path.isdir(records_dir): return []
-    out = [parse(os.path.join(records_dir, filename))[0] for filename in os.listdir(records_dir) if filename.endswith(".md")]
-    record_list = sorted((record for record in out if ids.kind_of(record.get("id", "")) == ids.RECORD), key=order)
+    return [parse(os.path.join(records_dir, filename))[0] for filename in sorted(os.listdir(records_dir)) if filename.endswith(".md")]
+
+def record_problem(meta):
+    """Why a record file is not read as a record, or None when it is."""
+    if ids.kind_of(meta.get("id", "")) != ids.RECORD:
+        return f"{os.path.basename(meta['path'])} has no record header with an id: the body replaced the header records.py new wrote; the body belongs below the header, and this record is left out of the index"
+    return None
+
+def records(hub_dir):
+    record_list = sorted((meta for meta in record_file_metas(hub_dir) if record_problem(meta) is None), key=order_key)
     types = types_of(record_list)
     return [cited_as(record, types) for record in record_list]
 
-def order(record):
-    """The sort key of a record, or of a ref or check given as {"id": ...}: a
-    record's parts come right after it."""
+def order_key(record):
+    """The sort key of a record. records() is the one sort by it; every other
+    view of the records keeps the order records() returns them in."""
     return ids.sort_key(record["id"])
 
-def newer(record, than): return order(record) > order(than)
+def newer(record, than): return order_key(record) > order_key(than)
+
+def ref_order(record_list):
+    """A sort key over the text of an id that names a record or one of its parts:
+    its record's place in record_list, a record before its parts, and an id whose
+    record the list does not hold last, by its text."""
+    position = {record["id"]: i for i, record in enumerate(record_list)}
+    def key(text):
+        record = record_for(record_list, text)
+        if record is None: return (1, text)
+        return (0, position[record["id"]], ids.read(text, ids.RECORD, ids.REF, ids.CHECK).sub or 0)
+    return key
 
 def record_file_problems(hub_dir):
     """Why record files go unread: no header with a record id (the body replaced the
     header `new` wrote), or an id another file also uses. One message per problem."""
-    records_dir = paths.records_dir(hub_dir)
-    if not os.path.isdir(records_dir): return []
-    problems, owners = [], {}
-    for filename in sorted(os.listdir(records_dir)):
-        if not filename.endswith(".md"): continue
-        meta = parse(os.path.join(records_dir, filename))[0]
-        if ids.kind_of(meta.get("id", "")) != ids.RECORD:
-            problems.append(f"{filename} has no record header with an id: the body replaced the header records.py new wrote; the body belongs below the header, and this record is left out of the index")
-        else:
-            owners.setdefault(ids.number(meta["id"]), []).append((meta["id"], filename))
-    for same in owners.values():
-        if len(same) > 1:
-            problems.append(f"{same[0][0]} is used by both {' and '.join(filename for _, filename in same)}; each record needs its own id")
+    problems, owners = [], []
+    for meta in record_file_metas(hub_dir):
+        problem = record_problem(meta)
+        if problem:
+            problems.append(problem); continue
+        filename = os.path.basename(meta["path"])
+        owner = entry_with_id(owners, meta["id"])
+        if owner: owner["files"].append(filename)
+        else: owners.append({"id": meta["id"], "files": [filename]})
+    problems += [f"{owner['id']} is used by both {' and '.join(owner['files'])}; each record needs its own id" for owner in owners if len(owner["files"]) > 1]
     return problems
 
 def types_of(record_list): return {ids.number(record["id"]): ids.record_type(record["type"]) for record in record_list if ids.record_type(record.get("type")) in TYPES}
@@ -192,6 +208,11 @@ def record_id(record_list, text, rtype=None):
     rtype = types_of(record_list).get(parsed.n, rtype) if parsed else None
     return ids.render(parsed, rtype) if rtype else ids.normalize(text)
 
+def record_for(record_list, text):
+    """The record that text names, itself or through one of its parts, or None."""
+    parsed = ids.parse(record_id(record_list, text))
+    return entry_with_id(record_list, parsed.record) if parsed and parsed.record else None
+
 def entry_with_id(entries, entry_id):
     return next((entry for entry in entries if ids.same(entry["id"], entry_id)), None)
 
@@ -199,6 +220,9 @@ def find_entry(entries, entry_id):
     entry = entry_with_id(entries, entry_id)
     if not entry: sys.exit(f"{entry_id} not found")
     return entry
+
+def next_id(entries, kind):
+    return ids.item(kind, ids.next_number([entry["id"] for entry in entries], kind))
 
 def find(hub_dir, rid):
     record_list = records(hub_dir)
@@ -245,9 +269,10 @@ def question_in(path, question_number):
 def checks(hub_dir):
     checks_dir = paths.checks_dir(hub_dir)
     if not os.path.isdir(checks_dir): return []
-    canon = resolver(records(hub_dir))
+    record_list = records(hub_dir)
+    canon = resolver(record_list)
     out = []
-    for filename in sorted(check_files(checks_dir), key=check_order):
+    for filename in sorted(check_files(checks_dir), key=check_order(record_list)):
         name = ids.check_from_file(filename)
         text = open(os.path.join(checks_dir, filename), encoding="utf-8").read()
         kind, named = check_header(text, name)
@@ -275,10 +300,15 @@ def settle_refs(check, question_ids): return [ids.in_check(check["name"], questi
 
 def check_files(checks_dir): return [filename for filename in os.listdir(checks_dir) if ids.check_from_file(filename) is not None] if os.path.isdir(checks_dir) else []
 
-def check_order(filename):
-    name = ids.check_from_file(filename)
-    natural = [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", filename)]
-    return (0, order({"id": name})) if ids.kind_of(name) == ids.CHECK else (1, natural)
+def check_order(record_list):
+    """A sort key over check file names: the checks of records by ref_order, then
+    the surveys in natural order."""
+    by_record = ref_order(record_list)
+    def key(filename):
+        name = ids.check_from_file(filename)
+        if ids.kind_of(name) == ids.CHECK: return (0, by_record(name))
+        return (1, [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", filename)])
+    return key
 
 def check_path(hub_dir, name):
     checks_dir = paths.checks_dir(hub_dir)
@@ -340,7 +370,8 @@ def gist(record, limit=220):
 def type_rank(record): return TYPE_ORDER.index(record["type"]) if record.get("type") in TYPE_ORDER else len(TYPE_ORDER)
 
 def ordered(record_list):
-    return sorted(record_list, key=lambda record: (type_rank(record), order(record)))
+    """By type, each type in the order record_list holds, as records() gives it."""
+    return sorted(record_list, key=type_rank)
 
 def overview_state(hub_dir):
     """(through id or None, basis in the file or None, current basis, ids added since)."""
@@ -352,7 +383,8 @@ def overview_state(hub_dir):
     match = re.search(rf"through ({ids.pattern(ids.RECORD)}|{NO_RECORDS}) \(basis ([0-9a-f]+)\)", head)
     if not match: return None, None, basis, [record["id"] for record in record_list]
     through = match.group(1)
-    added = [record["id"] for record in record_list if through == NO_RECORDS or newer(record, {"id": through})]
+    by_order = ref_order(record_list)
+    added = [record["id"] for record in record_list if through == NO_RECORDS or by_order(record["id"]) > by_order(through)]
     return resolver(record_list)(through), match.group(2), basis, added
 
 def basis_of(record_list):
@@ -424,7 +456,7 @@ def rules(hub_dir, area=None):
     to an area plus the feature-wide ones when one is given."""
     record_list = [record for record in records(hub_dir) if record.get("type") == "guidance" and record.get("status") == "active"]
     if area is not None: record_list = [record for record in record_list if not record.get("area") or record.get("area") == area]
-    return [(record, gist(record, limit=400)) for record in sorted(record_list, key=lambda record: (bool(record.get("area")), record.get("area", ""), order(record)))]
+    return [(record, gist(record, limit=400)) for record in sorted(record_list, key=lambda record: record.get("area", ""))]
 
 def labeled(label, text):
     """A bold label and its text: inline for one paragraph, below it for lists
@@ -526,8 +558,9 @@ def misplaced_steps(record):
 
 def plan_step(hub_dir, ref):
     parsed = ids.read(ref, ids.REF)
-    record = next((record for record in records(hub_dir) if parsed and ids.number(record["id"]) == parsed.n and record.get("type") == "plan"), None)
-    return record, plan_steps(record).get(parsed.sub) if record else None
+    record = record_for(records(hub_dir), ref) if parsed else None
+    plan = record if record and record.get("type") == "plan" else None
+    return plan, plan_steps(plan).get(parsed.sub) if plan else None
 
 def plan_pieces(hub_dir):
     """{code: name} of the plan's pieces, from the overview's Plan table, whose
@@ -549,14 +582,17 @@ def load_script(name):
 class Lookup(NamedTuple):
     hub_dir: str
     here: str
-    recs: dict
+    record_list: list
+
+    def record(self, parsed): return record_for(self.record_list, parsed.record)
 
     def record_id(self, parsed):
-        return self.recs[parsed.n]["id"] if parsed.n in self.recs else parsed.record
+        record = self.record(parsed)
+        return record["id"] if record else parsed.record
 
 def gloss_record(lookup, parsed, normalized):
-    if parsed.n not in lookup.recs: return None
-    record = lookup.recs[parsed.n]
+    record = lookup.record(parsed)
+    if not record: return None
     return f"{record.get('type')}: {record.get('title')}" + ("" if record.get("status") in ("active", "") else f" ({record.get('status')})")
 
 def gloss_ref(lookup, parsed, normalized):
@@ -612,7 +648,7 @@ def name_of(lookup, pieces, raw):
 
 def names(worktree, wanted):
     hub_dir = hub(worktree)
-    lookup = Lookup(hub_dir, os.path.abspath(worktree), {ids.number(record["id"]): record for record in records(hub_dir)})
+    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir))
     pieces = plan_pieces(hub_dir)
     return [name_of(lookup, pieces, raw) for raw in wanted]
 
@@ -645,22 +681,29 @@ def gloss(worktree, text, limit=50):
         done.add(cited); return f"{match.group(0)} ({known[cited]})"
     return ID_RE.sub(sub, text)
 
+def area_designs(record_list):
+    """(area, active decisions, newest active design or None, the decisions newer
+    than it) for each area of the active records, feature-wide first. record_list
+    is in the order records() gives."""
+    live = [record for record in record_list if record.get("status") == "active"]
+    for area in sorted({record.get("area", "") for record in live}):
+        decs = [record for record in live if record.get("area", "") == area and record.get("type") == "decision"]
+        designs = [record for record in live if record.get("area", "") == area and record.get("type") == "design"]
+        newest = designs[-1] if designs else None
+        yield area, decs, newest, [record for record in decs if newest and newer(record, newest)]
+
 def suggestions(hub_dir):
     """Records worth writing: roll-up designs, plans, and a stale overview."""
     record_list = records(hub_dir); live = [record for record in record_list if record.get("status") == "active"]
     out = []
-    areas = sorted({record.get("area", "") for record in live}, key=lambda area: (area != "", area))
-    for area in areas:
-        decs = [record for record in live if record.get("area", "") == area and record.get("type") == "decision"]
-        designs = [record for record in live if record.get("area", "") == area and record.get("type") == "design"]
+    for area, decs, newest, later in area_designs(record_list):
         name = area or "the feature-wide records"
-        if len(decs) >= 3 and not designs:
+        if len(decs) >= 3 and not newest:
             out.append(f"{name}: {len(decs)} active decisions and no design; roll them up into a design that cites them.")
-        elif designs:
-            newest = max(designs, key=order)
+        elif newest:
             cited = {match.group(1) for match in ID_RE.finditer(parse(newest["path"])[1])}
-            later = [record["id"] for record in decs if newer(record, newest) and record["id"] not in cited]
-            if len(later) >= 3: out.append(f"{name}: design {newest['id']} predates {len(later)} active decisions ({', '.join(later)}); supersede it with one that includes them.")
+            uncited = [record["id"] for record in later if record["id"] not in cited]
+            if len(uncited) >= 3: out.append(f"{name}: design {newest['id']} predates {len(uncited)} active decisions ({', '.join(uncited)}); supersede it with one that includes them.")
     plans = [record for record in live if record.get("type") in ("plan", "pieces")]
     planlike = [record for record in live if record.get("type") == "decision" and re.search(r"\b(chunks|ordering|order of|sequenc\w*|dependencies|phases|milestones|pieces|plan|roadmap|breakdown)\b", record.get("title", ""), re.I)]
     if not plans:
@@ -682,9 +725,9 @@ class Built(NamedTuple):
     records: dict
     unread: list
 
-def commits_by_record(build_script, entries, canon):
-    found = build_script.built_records(entries, canon)
-    return {ref: [build_script.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=lambda ref: order({"id": ref}))}
+def commits_by_record(build_script, entries, record_list):
+    found = build_script.built_records(entries, resolver(record_list))
+    return {ref: [build_script.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=ref_order(record_list))}
 
 def cited(refs):
     return ", ".join(f"{ref} ({', '.join(commits)})" for ref, commits in refs.items())
@@ -693,7 +736,7 @@ def build_log(hub_dir):
     build_script = load_script("build.py")
     repos = workspace_rows(hub_dir)
     lines, direct, built = [], [], Built(set(), {}, [])
-    canon = resolver(records(hub_dir))
+    record_list = records(hub_dir)
     hub_repo = row_named(repos, hub_dir) or config.repo_of(hub_dir).name
     repo_at = {}
     for repo, worktree in [(hub_repo, hub_dir), *repos.items()]: repo_at.setdefault(worktree, repo)
@@ -708,7 +751,7 @@ def build_log(hub_dir):
             built.unread.append(repo); lines.append(f"{repo}: (build log unreadable: {e})"); continue
         lines += [f"{repo}: {line}" for line in build_script.progress_lines(rows)]
         built.specs.update(built_specs(rows))
-        mine = commits_by_record(build_script, entries, canon)
+        mine = commits_by_record(build_script, entries, record_list)
         if mine: direct.append(f"{repo}: records built directly: {cited(mine)}")
         for ref, commits in mine.items(): built.records.setdefault(ref, []).extend(commits)
     lines += direct + plan_lines(hub_dir, built, hub_repo)
@@ -769,7 +812,7 @@ def digest(hub_dir, worktree):
     out += ["# Summary", "", feature_summary(hub_dir) or "(none)", ""]
     live = [record for record in record_list if record.get("status") == "active" and record.get("type") != "brainstorm"]
     lines, built = build_log(hub_dir)
-    for record in sorted(live, key=lambda record: (record.get("area", ""), type_rank(record), order(record))):
+    for record in sorted(live, key=lambda record: (record.get("area", ""), type_rank(record))):
         _, body = parse(record["path"])
         out += [f"===== {record['id']} {record['type']} (area: {record.get('area') or 'feature-wide'}; from: {record.get('from') or '-'}; supersedes: {record.get('supersedes') or '-'}{built_mark(hub_dir, record, built)})", body.strip(), ""]
     out += ["# Brainstorms (history; one line each)", ""]
@@ -813,10 +856,21 @@ def area_for(worktree, ref):
     if not parsed or parsed.kind not in ids.RECORD_KINDS or names(worktree, [normalized])[0].endswith(": unknown"): sys.exit(f"{ref} is not a record, requirement, or design question in this feature")
     return find(hub(worktree), parsed.record).get("area", "")
 
-def area_of(hub_dir, rids):
-    """The area records share, or "" when they have none or differ."""
-    got = {find(hub_dir, item).get("area", "") for item in rids}
-    return got.pop() if len(got) == 1 else ""
+def stored_sources(text, record_list):
+    """(the parts of --from text as stored, the records they cite): one part per
+    comma, an id in its canonical form and any other text as typed."""
+    canon = resolver(record_list)
+    parts = [part.strip() for part in text.split(",") if part.strip()] if text else []
+    parts = [canon(ids.normalize(part)) if ids.parse(ids.normalize(part)) else part for part in parts]
+    cited = [entry_with_id(record_list, part) for part in parts if ids.kind_of(part) == ids.RECORD]
+    return parts, [record for record in cited if record]
+
+def inherited_area(old, cited):
+    """The area of a new record given none: the area of the record it supersedes,
+    else the one area its cited records share, else feature-wide."""
+    if old: return old.get("area", "")
+    areas = {record.get("area", "") for record in cited}
+    return areas.pop() if len(areas) == 1 else ""
 
 def start_feature(worktree, name, summary=""):
     hub_dir = hub(worktree)
@@ -834,11 +888,8 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
     hub_dir = hub(worktree)
     record_list = records(hub_dir); num = ids.next_number([record["id"] for record in record_list], ids.RECORD)
     old = find(hub_dir, supersedes) if supersedes else None
-    canon = resolver(record_list)
-    parts = [part.strip() for part in src.split(",") if part.strip()] if src else []
-    parts = [canon(ids.normalize(part)) if ids.parse(ids.normalize(part)) else part for part in parts]
-    cited = [part for part in parts if ids.kind_of(part) == ids.RECORD and any(ids.same(record["id"], part) for record in record_list)]
-    area = area if area is not None else (old.get("area", "") if old else area_of(hub_dir, cited) if cited else "")
+    parts, cited = stored_sources(src, record_list)
+    area = area if area is not None else inherited_area(old, cited)
     meta = {"id": ids.record(num, rtype), "type": rtype, "title": title.rstrip("."), "date": datetime.date.today().isoformat(),
             "repo": repo or config.repo_of(worktree).name, "area": slug(area) if area else "",
             "status": "" if rtype == "brainstorm" else "active",

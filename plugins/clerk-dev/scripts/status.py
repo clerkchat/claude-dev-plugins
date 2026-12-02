@@ -651,14 +651,9 @@ def spec_facts(hub_dir, record, check_list):
 
 def area_states(recs):
     """[(area, decisions, design note)] for every area with active records."""
-    live = [record for record in recs if record.get("status") == "active"]
     out = []
-    for area in sorted({record.get("area", "") for record in live}, key=lambda area: (area != "", area)):
-        decs = [record for record in live if record.get("area", "") == area and record.get("type") == "decision"]
-        designs = [record for record in live if record.get("area", "") == area and record.get("type") == "design"]
-        if designs:
-            newest = max(designs, key=lambda record: ids.number(record["id"]))
-            later = [record["id"] for record in decs if ids.number(record["id"]) > ids.number(newest["id"])]
+    for area, decs, newest, later in records.area_designs(recs):
+        if newest:
             note = f"design {newest['id']}" + (f", older than {plural(later, 'decision')}" if later else ", current")
         else: note = "no design"
         out.append((area or "feature-wide", decs, note))

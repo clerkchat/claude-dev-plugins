@@ -2,7 +2,7 @@ import os
 import re
 import unittest
 
-from helpers import TempCase, feature_md_link, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, write_file, write_record
+from helpers import TempCase, check_id, feature_md_link, part_id, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, write_file, write_record
 import config
 import paths
 
@@ -231,6 +231,92 @@ class RegenerationTests(FeatureCase):
         write_file(paths.overview(self.root), "# Overview\n")
         self.records("stamp-overview")
         self.assertIn(records.GENERATED, self.text().splitlines())
+
+
+class RefOrderTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.plan = write_record(self.tmp, 2, "plan", "Plan")
+        self.brief = write_record(self.tmp, 3, "brief", "Brief")
+        self.key = records.ref_order(records.records(self.tmp))
+
+    def ordered(self, *texts):
+        return sorted(texts, key=self.key)
+
+    def test_orders_ids_by_their_records_place(self):
+        self.assertEqual(self.ordered(self.brief, self.plan), [self.plan, self.brief])
+
+    def test_puts_a_record_before_its_parts(self):
+        self.assertEqual(self.ordered(part_id(self.plan, 1), self.plan), [self.plan, part_id(self.plan, 1)])
+
+    def test_orders_the_parts_of_a_record_by_number(self):
+        self.assertEqual(self.ordered(part_id(self.plan, 2), part_id(self.plan, 1)), [part_id(self.plan, 1), part_id(self.plan, 2)])
+
+    def test_orders_checks_by_their_records_place(self):
+        self.assertEqual(self.ordered(check_id(self.brief, 1), check_id(self.plan, 1)), [check_id(self.plan, 1), check_id(self.brief, 1)])
+
+    def test_puts_an_id_whose_record_the_list_does_not_hold_last(self):
+        unheld = record_id("decision", 1)
+        self.assertEqual(self.ordered(unheld, self.brief), [self.brief, unheld])
+
+
+class AreaDesignsCase(TempCase):
+    def area_designs(self):
+        return list(records.area_designs(records.records(self.tmp)))
+
+
+class AreaDesignsTests(AreaDesignsCase):
+    def setUp(self):
+        super().setUp()
+        self.older = write_record(self.tmp, 1, "design", "Older", extra="area: delivery\n")
+        self.before = write_record(self.tmp, 2, "decision", "Before", extra="area: delivery\n")
+        self.newest = write_record(self.tmp, 3, "design", "Newest", extra="area: delivery\n")
+        self.after = write_record(self.tmp, 4, "decision", "After", extra="area: delivery\n")
+        write_record(self.tmp, 5, "decision", "Wide")
+        [(self.wide_area, *_), (_, self.decisions, self.design, self.later)] = self.area_designs()
+
+    def test_puts_the_feature_wide_records_first(self):
+        self.assertEqual(self.wide_area, "")
+
+    def test_lists_the_decisions_of_the_area(self):
+        self.assertEqual([record["id"] for record in self.decisions], [self.before, self.after])
+
+    def test_takes_the_newest_design(self):
+        self.assertEqual(self.design["id"], self.newest)
+
+    def test_lists_the_decisions_newer_than_the_design(self):
+        self.assertEqual([record["id"] for record in self.later], [self.after])
+
+
+class WhenAnAreaHasNoActiveDesignTests(AreaDesignsCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.tmp, 1, "design", "Dropped", status="discarded")
+        write_record(self.tmp, 2, "decision", "Only")
+
+    def test_gives_no_design(self):
+        [(_, _, design, _)] = self.area_designs()
+        self.assertIsNone(design)
+
+
+class InheritedAreaTests(FeatureCase):
+    def setUp(self):
+        super().setUp()
+        self.poll = write_record(self.root, 1, "decision", "Poll", extra="area: delivery\n")
+        self.batch = write_record(self.root, 2, "decision", "Batch", extra="area: delivery\n")
+        self.wide = write_record(self.root, 3, "decision", "Wide")
+
+    def new_from(self, *args):
+        return self.records("new", "design", "Shape", *args)
+
+    def test_takes_the_area_its_cited_records_share(self):
+        self.assertIn("(area delivery)", self.new_from("--from", f"{self.poll}, {self.batch}, this session"))
+
+    def test_takes_no_area_when_its_cited_records_differ(self):
+        self.assertNotIn("(area", self.new_from("--from", f"{self.poll}, {self.wide}"))
+
+    def test_takes_the_area_of_the_record_it_supersedes(self):
+        self.assertIn("(area delivery)", self.new_from("--from", self.wide, "--supersedes", self.poll))
 
 
 if __name__ == "__main__":

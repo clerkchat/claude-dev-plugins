@@ -62,7 +62,7 @@ Entry format:
 """
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-from records import entry_with_id, find_entry, plural, record_id, write_atomic
+from records import entry_with_id, find_entry, next_id, plural, record_id, write_atomic
 from markdown_text import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
 import old_ids as ids
@@ -165,9 +165,6 @@ def reqs_of(entry):
 def fmt_reqs(requirements):
     return ", ".join(f"{number}" + (f" {status}" if status else "") + (f" ({note})" if note else "") for number, status, note in requirements)
 
-def next_id(entries, kind):
-    return ids.item(kind, ids.next_number([entry["id"] for entry in entries], kind))
-
 def blank_entry(eid, title, **fields):
     return {"id": eid, "title": title, "f": fields, "multi": {field: [] for field in REPEATABLE}}
 
@@ -267,7 +264,7 @@ def progress(worktree, entries, spec=None):
     recs = records.records(hub_dir)
     canon, kinds = records.resolver(recs), {record["id"]: record.get("type") for record in recs}
     tagged = [(spec_of(entry, canon, kinds), entry) for entry in entries]
-    specs = [spec_id(worktree, spec)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=lambda brief: records.order({"id": brief}))
+    specs = [spec_id(worktree, spec)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=records.ref_order(recs))
     out = []
     for current_spec in specs:
         record, texts = spec_requirements(hub_dir, current_spec)

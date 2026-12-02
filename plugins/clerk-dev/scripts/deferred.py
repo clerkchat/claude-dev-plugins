@@ -16,7 +16,7 @@ SRC is a finding "<run> N", a question "BRIEF-18-1.Q-6", a pass item "PASS-3.4",
 a handoff "BUILD-9", or "this session".
 """
 import argparse, datetime, os
-from records import load_script
+from records import load_script, next_id
 import old_ids as ids
 import paths
 
@@ -46,7 +46,7 @@ def read(path):
 def write(path, deferred_items): items.write(path, deferred_items, HEADER, order=FIELDS)
 
 def add(deferred_items, text, source, instruction_value=None, **extra):
-    iid = ids.item(ids.DEFERRED, ids.next_number([item["id"] for item in deferred_items], ids.DEFERRED))
+    iid = next_id(deferred_items, ids.DEFERRED)
     fields = {"From": source, **{k: extra.get(k) or "" for k in EXTRAS}, "Added": datetime.date.today().isoformat(),
          "Instruction": items.instruction(instruction_value) if instruction_value else "", "Status": "open"}
     deferred_items.append({"done": False, "id": iid, "text": text.rstrip(".") + ".", "fields": {k: v for k, v in fields.items() if v}, "order": []})
