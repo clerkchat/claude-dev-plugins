@@ -5,7 +5,7 @@ import re
 import string
 import sys
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from unittest import mock
 
 from helpers import SCRIPTS, run_ok, run_script
@@ -244,8 +244,11 @@ class CreatedTests(unittest.TestCase):
         self.assertEqual(ids.created(self.AT.astimezone(timezone(timedelta(hours=-8)))), "2026-12-01T14:32:05.123Z")
 
     def test_a_time_without_a_zone_is_refused(self):
-        with self.assertRaises(ValueError):
-            ids.created(self.AT.replace(tzinfo=None))
+        class NoOffset(tzinfo):
+            def utcoffset(self, at): return None
+        for zone in (None, NoOffset()):
+            with self.subTest(zone=zone), self.assertRaises(ValueError):
+                ids.created(self.AT.replace(tzinfo=zone))
 
     def test_results_compare_as_strings_in_time_order(self):
         later = (0, 1, 9, 10, 99, 100, 877, 1000, 59999, 3600000, 86400000)

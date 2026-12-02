@@ -105,7 +105,7 @@ def check_from_file(filename):
 def new_number(): return "".join(secrets.choice(ALPHABET) for _ in range(NUMBER_LENGTH))
 
 def created(at=None):
-    if at is not None and at.tzinfo is None: raise ValueError(f"{at} has no time zone, so its UTC time is unknown")
+    if at is not None and at.utcoffset() is None: raise ValueError(f"{at} has no time zone, so its UTC time is unknown")
     return (at or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 def pattern(*kinds): return rf"(?:(?<![:{REPO_CHARS}]){_shape(kinds)}(?!\w))"
