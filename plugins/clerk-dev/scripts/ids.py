@@ -39,14 +39,17 @@ class Id(NamedTuple):
     @property
     def home(self): return HOMES.get((bool(self.repo), bool(self.branch)))
 
+def _group(name, body, named): return f"(?P<{name}>{body})" if named else f"(?:{body})"
+
+def _slots(named): return f"{_group('repo', f'(?:{REPO_NAME})?', named)}:{_group('branch', BRANCH, named)}:"
+
 def _shape(kinds=(), named=False):
-    def group(name, body): return f"(?P<{name}>{body})" if named else f"(?:{body})"
     kind = "|".join(map(re.escape, kinds)) or KIND
-    return f"{group('repo', f'(?:{REPO_NAME})?')}:{group('branch', BRANCH)}:{group('kind', kind)}-{group('number', NUMBER)}{group('parts', PARTS)}"
+    return f"{_slots(named)}{_group('kind', kind, named)}-{_group('number', NUMBER, named)}{_group('parts', PARTS, named)}"
 
 PARSER = re.compile(_shape(named=True))
 TYPED_PART = r"\.(?:([A-Za-z]+)-?)?([0-9]+)"
-TYPED = re.compile(rf"(?:(?P<repo>(?:{REPO_NAME})?):(?P<branch>{BRANCH}):)?(?P<lead>[0-9A-Za-z]+)(?:-(?P<prefix>[0-9A-Za-z]+))?(?P<parts>(?:{TYPED_PART})*)")
+TYPED = re.compile(rf"(?:{_slots(True)})?(?P<lead>[0-9A-Za-z]+)(?:-(?P<prefix>[0-9A-Za-z]+))?(?P<parts>(?:{TYPED_PART})*)")
 PREFIX = re.compile(f"[{ALPHABET}]{{1,{NUMBER_LENGTH}}}")
 CHECK_FILE = re.compile(rf"(?P<local>{KIND}-{NUMBER}{PARTS}\.{CHECK}-[0-9]+)\.md")
 
@@ -63,9 +66,9 @@ def _parsed(text):
 
 def _part_text(part): return f".{part.kind}-{part.number}" if part.kind else f".{part.number}"
 
-def _local(kind, number, parts): return f"{kind}-{number}" + "".join(map(_part_text, parts))
+def _local(parsed): return f"{parsed.kind}-{parsed.number}" + "".join(map(_part_text, parsed.parts))
 
-def render(parsed): return f"{parsed.repo}:{parsed.branch}:{_local(parsed.kind, parsed.number, parsed.parts)}"
+def render(parsed): return f"{parsed.repo}:{parsed.branch}:{_local(parsed)}"
 
 def _built(built):
     text = render(built)
@@ -90,9 +93,7 @@ def part(canonical, number, kind=""):
     parsed = _parsed(canonical)
     return _built(parsed._replace(parts=(*parsed.parts, Part(kind, str(number)))))
 
-def local(canonical):
-    parsed = _parsed(canonical)
-    return _local(parsed.kind, parsed.number, parsed.parts)
+def local(canonical): return _local(_parsed(canonical))
 
 def record_file(local_name, rtype, slug): return f"{local_name}-{rtype}-{slug}.md"
 
@@ -127,7 +128,7 @@ def short(canonical, known):
     if top not in same_kind or any(other.number == top.number for other in others): return canonical
     shown = next(top.number[:length] for length in range(SHORTEST, NUMBER_LENGTH + 1)
                  if not any(other.number.startswith(top.number[:length]) for other in others))
-    return _local(top.kind, shown, parsed.parts)
+    return _local(parsed._replace(number=shown))
 
 def _readings(typed, kinds):
     read = {(kind.upper(), prefix.lower()) for kind, prefix in typed if kind.isalpha()}
