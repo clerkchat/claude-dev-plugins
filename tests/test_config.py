@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 from helpers import SCRIPTS, TempCase, git, init_repo, run_ok, run_script, write_file
 
@@ -92,6 +93,33 @@ class LookupTests(ConfigFileCase):
     def test_a_checkout_that_does_not_exist_never_matches(self):
         cwd_common = os.path.realpath(os.getcwd())
         self.assertIsNone(config.by_common_dir(self.cfg, cwd_common))
+
+
+class RegisteredOrExitTests(ConfigFileCase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.dict(os.environ, {config.ENV: self.file})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_returns_the_row(self):
+        self.assertEqual(config.registered_or_exit(self.cfg, "web").name, "web")
+
+    def test_exits_when_the_repository_has_no_row(self):
+        with self.assertRaises(SystemExit) as raised:
+            config.registered_or_exit(self.cfg, "worker")
+        self.assertEqual(raised.exception.code, f"repository worker is not in {self.file}")
+
+    def test_names_where_else_it_looked(self):
+        with self.assertRaises(SystemExit) as raised:
+            config.registered_or_exit(self.cfg, "worker", "the manifest or the config")
+        self.assertEqual(raised.exception.code, "repository worker is not in the manifest or the config")
+
+    def test_exits_when_there_is_no_config_file(self):
+        os.environ[config.ENV] = self.path("absent.md")
+        with self.assertRaises(SystemExit) as raised:
+            config.registered_or_exit(self.cfg, "web")
+        self.assertEqual(raised.exception.code, config.MISSING.format(self.path("absent.md")))
 
 
 class RenderTests(ConfigFileCase):

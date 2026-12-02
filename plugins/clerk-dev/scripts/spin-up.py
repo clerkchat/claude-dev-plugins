@@ -34,8 +34,7 @@ class Taken(NamedTuple):
 def label(taken): return f"{taken.id} {taken.title}"
 
 def registered(cfg, name):
-    repo = config.by_name(cfg, name)
-    if not repo: sys.exit(config.MISSING.format(config.path()) if not os.path.exists(config.path()) else f"repository {name} is not in {config.path()}")
+    repo = config.registered_or_exit(cfg, name)
     if not gitutil.common_dir(repo.checkout): sys.exit(f"{repo.checkout}, the main checkout of {name} in {config.path()}, is not a git checkout")
     return Target(name, repo.checkout, os.path.dirname(repo.checkout))
 

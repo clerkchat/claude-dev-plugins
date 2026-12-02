@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, os, re
+import argparse, os, re, sys
 from typing import NamedTuple
 import gitutil, markdown
 
@@ -70,6 +70,12 @@ def render(cfg, header):
                       f"## {WORKTREES}", "", f"{PATTERN}: {cfg.pattern}".rstrip(), f"{AFTER_CREATE}: {cfg.after_create}".rstrip(), ""])
 
 def by_name(cfg, name): return next((repo for repo in cfg.repos if repo.name == name), None)
+
+def registered_or_exit(cfg, name, where=None):
+    if not os.path.exists(path()): sys.exit(MISSING.format(path()))
+    repo = by_name(cfg, name)
+    if not repo: sys.exit(f"repository {name} is not in {where or path()}")
+    return repo
 
 def shared_names(repos):
     checkouts = {}

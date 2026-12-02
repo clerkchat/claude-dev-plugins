@@ -57,10 +57,9 @@ def locate(worktree, name):
     _, repos = records.workspace(worktree)
     row = store_of(repos[name], name) if repos.get(name) else None
     if row and row.dir: return row
-    if not os.path.exists(config.path()): sys.exit(config.MISSING.format(config.path()))
-    repo = config.by_name(config.load(), name)
-    store = registry_store(repo) if repo else None
-    if not store: sys.exit(f"repository {name} is not in the workspace manifest ({paths.workspace(worktree)}) or {config.path()}" + (f", and {repo.checkout} is not a git checkout" if repo else ""))
+    repo = config.registered_or_exit(config.load(), name, f"the workspace manifest ({paths.workspace(worktree)}) or {config.path()}")
+    store = registry_store(repo)
+    if not store: sys.exit(f"repository {name} is not in the workspace manifest ({paths.workspace(worktree)}) or {config.path()}, and {repo.checkout} is not a git checkout")
     return store
 
 def same_store(left, right): return os.path.realpath(left.dir) == os.path.realpath(right.dir)
