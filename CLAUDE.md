@@ -25,6 +25,24 @@ scripts and tests use the Python standard library only. A single module needs
 write to the repository's own files; copy what they change into a temporary
 directory.
 
+## Code style
+
+The scripts are Python using the standard library only, so the installed
+plugin needs nothing beyond `python3`.
+
+- Name variables and parameters for what they hold, in the domain's words
+  (`worktree`, `record`, `finding`, `run_dir`, `match`), and use the same name
+  for the same concept in every script. Single letters are kept only where they
+  are conventional: `i` and `j` as indices, `e` for a caught exception, `f` for
+  a file handle in a short `with` block, `_` for a discarded value, and `k`
+  and `v` in a one-line dict comprehension.
+- A module that other scripts import by attribute (`run_files`, `records`)
+  keeps its public names stable, because tests and other scripts reach them by
+  name.
+- Write a comment only for a non-obvious why, a constraint, or a gotcha. Names
+  and small functions carry the rest, and the reason for a change goes in its
+  commit message.
+
 ## Skills and scripts
 
 Skills, agents, and lens files are prompts: change a skill's behavior by
