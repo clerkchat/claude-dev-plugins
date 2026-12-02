@@ -23,10 +23,10 @@ Prints nothing when the worktree has no hub with a started feature. It reads
 files and git only, starts nothing, writes nothing, and exits 0.
 """
 import argparse, os
-from records import DESIGN_CHECK, checks, feature_name, hub, load_script, open_checks, plural, records, started, workspace_rows
+from records import DESIGN_CHECK, checks, feature_name, hub, load_script, open_checks, plural, records, started, step_number, workspace_rows
 from gitutil import git
 from ledgers import builder_logs, read_build, read_passes
-import build as build_script, ids, passes as passes_script, paths
+import build as build_script, passes as passes_script, paths
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -59,8 +59,8 @@ def feature_logs(worktree, hub_dir):
 def same_path(left, right): return os.path.realpath(left) == os.path.realpath(right)
 
 def milestone_name(milestone):
-    step = ids.parse(milestone["f"].get("Plan"))
-    return step.parts[-1].number if step and step.parts else milestone["title"]
+    step = step_number(milestone["f"].get("Plan"))
+    return str(step) if step is not None else milestone["title"]
 
 def under_way(log):
     """The milestones not yet through; all of them when the pass log cannot be read, which "passes ?" reports."""
