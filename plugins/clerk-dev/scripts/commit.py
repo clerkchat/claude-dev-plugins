@@ -12,13 +12,14 @@ import os, re, sys
 
 import records
 from gitutil import git
+from markdown import table_cells
 
 COMMITS_MD = os.path.join(records.PLUGIN_ROOT, "skills", "review", "commits.md")
 TRAILER_LINE = re.compile(r"^[A-Za-z][A-Za-z-]*: \S")
 
 def allowed_types(path=COMMITS_MD):
-    with open(path, encoding="utf-8") as f: rows = [line for line in f if line.startswith("|")]
-    return [match.group(1) for line in rows[2:] if (match := re.match(r"\|\s*`([a-z]+)`\s*\|", line))]
+    with open(path, encoding="utf-8") as f: rows = [table_cells(line) for line in f if line.startswith("|")]
+    return [match.group(1) for cells in rows if (match := re.fullmatch(r"`([a-z]+)`", cells[0]))]
 
 def subject_error(subject, types):
     if re.fullmatch(rf"(?:{'|'.join(types)})\([^()\s][^()]*\)!?: \S.*", subject): return None

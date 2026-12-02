@@ -82,9 +82,9 @@ here and no other worktrees. The default view shows the same map first.
 """
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-from records import DESIGN_CHECK, OPEN_ITEMS, body_section, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, section, settle_refs, started, this_repo
+from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, this_repo
 from gitutil import branch_name, git, is_ancestor, worktrees
-from markdown import table_rows
+from markdown import body_section, section, table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees, workspace_rows
 import ids, lifecycle, paths
 import run_files as rf
@@ -118,11 +118,11 @@ def hub_feature_elsewhere(worktree, rows):
     for path in dict.fromkeys([*rows.values(), *near]):
         if path != real and os.path.isdir(path) and started(path) and (path in mine or real in workspace_rows(path).values()): return path
 
-def other_repos(worktree, own_repo, hub_dir):
+def other_repos(worktree, own_repo, hub_dir, featured):
     """Repositories other than this one that its active records and open
     follow-ups name."""
     records_script = load_script("records.py")
-    named = {record.get("repo") for record in (records_script.records(hub_dir) if hub_dir and records_script.started(hub_dir) else []) if record.get("type") != "brainstorm" and record.get("status") == "active"}
+    named = {record.get("repo") for record in (records_script.records(hub_dir) if featured else []) if record.get("type") != "brainstorm" and record.get("status") == "active"}
     named |= {origin_repo(followup) for followup in backlog_script.owed_followups(worktree)}
     return sorted(name for name in named if name and name != own_repo)
 
@@ -176,7 +176,7 @@ def setup_gaps(worktree, rows, own_repo, built):
         passes, _ = read_passes(worktree)
         if elsewhere: gaps.append(f"feature records are in {elsewhere} but this worktree has no hub; add a `Hub:` line to {manifest} (skills/review/workspace-manifest.md)")
         elif built or passes: gaps.append("this worktree has a " + ("build log" if built else "pass log") + " but no feature; start one: records.py start <worktree> \"<name>\" (the feature skill)")
-    named = other_repos(worktree, own_repo, hub_dir)
+    named = other_repos(worktree, own_repo, hub_dir, featured)
     if named:
         have = set(rows)
         if not rows: gaps.append(f"records or follow-ups name {', '.join(named)} but there is no review workspace; set one up as skills/review/workspace-manifest.md describes")

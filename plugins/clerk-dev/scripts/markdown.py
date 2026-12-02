@@ -19,3 +19,16 @@ LIST_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
 def headings(text, marker):
     parts = re.split(rf"^{marker} (.+?)[ \t]*$", text, flags=re.M)
     return list(zip(parts[1::2], (body.strip() for body in parts[2::2])))
+
+def heading_line(heading, level=2):
+    return rf"^{'#' * level} {re.escape(heading)}[ \t]*$"
+
+def has_section(text, heading, level=2):
+    return re.search(heading_line(heading, level), text, re.M) is not None
+
+def section(text, heading, level=2):
+    match = re.search(rf"{heading_line(heading, level)}\n(.*?)(?=^#{{2,{level}}} |\Z)", text, re.S | re.M)
+    return match.group(1) if match else ""
+
+def body_section(body, heading):
+    return section(body, heading).strip()

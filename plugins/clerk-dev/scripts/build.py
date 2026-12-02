@@ -63,6 +63,7 @@ Entry format:
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import load_script, plural, record_id, write_atomic
+from markdown import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
 import ids, paths
 
@@ -203,7 +204,7 @@ def spec_requirements(hub, spec_id):
     if not record: return None, None
     _, body = records_script.parse(record["path"])
     items, cur = {}, None
-    for line in records_script.section(body, "Requirements").splitlines():
+    for line in section(body, "Requirements").splitlines():
         match = re.match(r"^(\d+)\.\s+(.*)", line)
         if match: cur = int(match.group(1)); items[cur] = match.group(2).strip()
         elif cur and line.startswith(" ") and line.strip(): items[cur] += " " + line.strip()

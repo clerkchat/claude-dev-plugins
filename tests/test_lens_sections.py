@@ -48,7 +48,7 @@ def catalogue_lenses():
 
 class EveryLensTest(unittest.TestCase):
     def test_has_concerns(self):
-        missing = [lens for lens in lens_mode.lenses() if not records.has_section(lens_text(lens), "Concerns")]
+        missing = [lens for lens in lens_mode.lenses() if not markdown.has_section(lens_text(lens), "Concerns")]
         self.assertEqual(missing, [])
         self.assertEqual(len(lens_mode.lenses()), 25)
 
@@ -77,7 +77,7 @@ class LensConcernsTest(unittest.TestCase):
         for lens in lens_mode.lenses():
             for heading in MODE_HEADINGS:
                 with self.subTest(lens=lens, heading=heading):
-                    self.assertFalse(records.has_section(lens_text(lens), heading))
+                    self.assertFalse(markdown.has_section(lens_text(lens), heading))
 
     def test_has_concerns_that_parse(self):
         for lens in lens_mode.lenses():
@@ -120,7 +120,7 @@ class RolloutCleanupsOwedTest(unittest.TestCase):
         self.text = lens_text("rollout")
 
     def test_is_a_section_of_the_lens(self):
-        self.assertTrue(records.has_section(self.text, "Cleanups owed"))
+        self.assertTrue(markdown.has_section(self.text, "Cleanups owed"))
 
     def test_follows_the_concerns(self):
         found = heading_names(self.text)
@@ -259,7 +259,7 @@ class RoutingSurveysTest(unittest.TestCase):
         self.assertEqual(self.found[self.found.index("Surveys") - 1], "Design checks")
 
     def test_names_the_six_lenses(self):
-        body = records.section(self.text, "Surveys")
+        body = markdown.section(self.text, "Surveys")
         for lens in SURVEY_LENSES:
             with self.subTest(lens=lens):
                 self.assertIn(f"`{lens}`", body)
@@ -276,13 +276,13 @@ class RoutingCreditTest(unittest.TestCase):
         self.assertEqual(records.read_plain_names(ROUTING)["credit"].description, "what the change does well, worth telling the author")
 
     def test_triggers_on_any_category_in_every_mode(self):
-        self.assertRegex(records.section(self.text, "Lens triggers"), r"\| `credit` +\| any +\| yes in every mode +\|")
+        self.assertRegex(markdown.section(self.text, "Lens triggers"), r"\| `credit` +\| any +\| yes in every mode +\|")
 
     def test_quick_mode_runs_it_outside_the_cap(self):
-        self.assertIn("`credit` still runs, outside the cap", records.section(self.text, "Quick mode"))
+        self.assertIn("`credit` still runs, outside the cap", markdown.section(self.text, "Quick mode"))
 
     def test_triage_never_drops_it(self):
-        self.assertIn("credit,", records.section(self.text, "Triage questions").split("Lenses never dropped by triage:")[1])
+        self.assertIn("credit,", markdown.section(self.text, "Triage questions").split("Lenses never dropped by triage:")[1])
 
 
 class PlainNamesTest(TempCase):

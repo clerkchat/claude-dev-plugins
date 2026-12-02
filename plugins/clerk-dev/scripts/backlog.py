@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-import gitutil, ids, paths, records
+import gitutil, ids, markdown, paths, records
 import config
 
 items = records.load_script("items.py")
@@ -31,7 +31,7 @@ class Store(NamedTuple):
     wt: str
     dir: str
 
-def backlog_dir(worktree): return os.path.join(records.repo_dir(worktree), "backlog") if gitutil.common_dir(worktree) else ""
+def backlog_dir(worktree): return os.path.join(paths.repo_dir(worktree), "backlog") if gitutil.common_dir(worktree) else ""
 
 def branch_of(worktree):
     branch = gitutil.branch_name(worktree)
@@ -83,7 +83,7 @@ def read_item(path):
     meta, body = records.parse(path)
     return {**meta, "body": body}
 
-def prose(item, arg): return re.sub(r"\s+", " ", records.body_section(item.get("body", ""), dict(SECTIONS)[arg])).rstrip(".")
+def prose(item, arg): return re.sub(r"\s+", " ", markdown.body_section(item.get("body", ""), dict(SECTIONS)[arg])).rstrip(".")
 
 def kind_name(item): return NAMES.get(item.get("kind"), item.get("kind", ""))
 

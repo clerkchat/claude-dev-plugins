@@ -22,6 +22,7 @@ import argparse, os, re
 from records import load_script, plural
 from gitutil import branch_name, common_dir, git, git_run, remote_main
 from ledgers import workspace_rows
+from markdown import body_section, has_section
 import paths
 import run_files as rf
 
@@ -36,9 +37,8 @@ def fence(text):
 def purpose_state(path):
     if not os.path.exists(path): return "missing"
     text = open(path, encoding="utf-8").read()
-    rec = load_script("records.py")
-    if not rec.has_section(text, "Purpose"): return "present, no Purpose section"
-    return "present, Purpose filled in" if rec.body_section(text, "Purpose") else "present, Purpose empty"
+    if not has_section(text, "Purpose"): return "present, no Purpose section"
+    return "present, Purpose filled in" if body_section(text, "Purpose") else "present, Purpose empty"
 
 def latest_run(worktree, head):
     run = os.path.realpath(paths.latest(worktree))
@@ -68,10 +68,10 @@ def block(path, log_n):
     out += [f"## {rec.this_repo(worktree, rows)} ({branch})", "",
             f"- Worktree: `{worktree}`", f"- HEAD: `{head[:9]}`", f"- Common dir: `{common}`"]
 
-    setup = rec.setup_path(worktree)
+    setup = paths.setup_path(worktree)
     lines = open(setup, encoding="utf-8").read().strip().splitlines() if os.path.exists(setup) else []
     out.append(f"- Setup: {'; '.join(lines) if lines else 'none'}")
-    context = rec.repo_context_path(worktree)
+    context = paths.repo_context_path(worktree)
     out.append(f"- Repo context: `{context}`" if os.path.exists(context) else "- Repo context: none")
 
     main = remote_main(worktree)

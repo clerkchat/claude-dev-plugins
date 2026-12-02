@@ -42,6 +42,10 @@ def deferred(worktree): return os.path.join(ledger(worktree), "deferred.md")
 def workspace(worktree): return os.path.join(ledger(worktree), "workspace.md")
 def seen_backlog(worktree): return os.path.join(ledger(worktree), "status-seen-backlog")
 
+def repo_dir(worktree): return os.path.join(common_dir(worktree), "clerk-dev")
+def repo_context_path(worktree): return os.path.join(repo_dir(worktree), "repo-context.md")
+def setup_path(worktree): return os.path.join(repo_dir(worktree), "setup")
+
 def feature_dir(hub): return os.path.join(hub, FEATURE)
 def feature_meta(hub): return os.path.join(feature_dir(hub), "feature.md")
 def records_dir(hub): return os.path.join(feature_dir(hub), "records")

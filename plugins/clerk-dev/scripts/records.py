@@ -55,7 +55,7 @@ import argparse, datetime, importlib.util, json, os, re, sys, tempfile, time
 from typing import NamedTuple
 import ids, paths
 from gitutil import common_dir, git
-from markdown import LIST_RE, headings, table_rows
+from markdown import LIST_RE, body_section, headings, section, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
 STATUSES = ("active", "superseded", "discarded")
@@ -413,19 +413,6 @@ def rules(hub_dir, area=None):
     if area is not None: record_list = [record for record in record_list if not record.get("area") or record.get("area") == area]
     return [(record, gist(record, limit=400)) for record in sorted(record_list, key=lambda record: (bool(record.get("area")), record.get("area", ""), ids.number(record["id"])))]
 
-def heading_line(heading, level=2):
-    return rf"^{'#' * level} {re.escape(heading)}[ \t]*$"
-
-def has_section(text, heading, level=2):
-    return re.search(heading_line(heading, level), text, re.M) is not None
-
-def section(text, heading, level=2):
-    match = re.search(rf"{heading_line(heading, level)}\n(.*?)(?=^#{{2,{level}}} |\Z)", text, re.S | re.M)
-    return match.group(1) if match else ""
-
-def body_section(body, heading):
-    return section(body, heading).strip()
-
 def labeled(label, text):
     """A bold label and its text: inline for one paragraph, below it for lists
     or several paragraphs."""
@@ -436,12 +423,6 @@ def labeled(label, text):
 def rule_lines(heading, body, rule):
     return [f"### {heading}", "", body_section(body, "Rule") or rule, ""] + labeled("Why", body_section(body, "Why")) + labeled("Applies to", body_section(body, "Applies to"))
 
-
-def repo_dir(worktree): return os.path.join(common_dir(worktree), "clerk-dev")
-
-def repo_context_path(worktree): return os.path.join(repo_dir(worktree), "repo-context.md")
-
-def setup_path(worktree): return os.path.join(repo_dir(worktree), "setup")
 
 def branch_notes(worktree):
     path = paths.notes(worktree)
@@ -542,7 +523,7 @@ def plan_pieces(hub_dir):
     if not os.path.exists(path): return {}
     out = {}
     for line in section(open(path, encoding="utf-8").read(), "Plan").splitlines():
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")] if line.strip().startswith("|") else []
+        cells = table_cells(line) if line.strip().startswith("|") else []
         match = re.match(r"^([A-Z][A-Z0-9]{0,3})\s+(.+)$", cells[0]) if cells else None
         if match and match.group(1) != "Piece": out[match.group(1)] = re.sub(r"`", "", match.group(2)).strip()
     return out

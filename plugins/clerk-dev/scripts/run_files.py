@@ -1,8 +1,8 @@
 import json, os, re, subprocess, sys
 from collections import namedtuple
 import paths
-from records import load_script, section
-from markdown import table_rows
+from records import load_script
+from markdown import section, table_rows
 
 mf = load_script("merge-findings.py")
 

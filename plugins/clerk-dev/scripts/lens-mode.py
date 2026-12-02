@@ -11,7 +11,7 @@ not exist, its concerns do not parse, or they do not all carry the mode's line.
 """
 import os, re, sys
 from collections import namedtuple
-import records
+import markdown
 
 AGENTS = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "agents")
 OPENERS = {
@@ -47,7 +47,7 @@ def parse(lens, text):
 def concerns(lens):
     path = os.path.join(AGENTS, f"lens-{lens}.md")
     if not os.path.exists(path): raise ConcernError(f"no lens {lens}")
-    with open(path, encoding="utf-8") as f: return parse(lens, records.section(f.read(), "Concerns"))
+    with open(path, encoding="utf-8") as f: return parse(lens, markdown.section(f.read(), "Concerns"))
 
 def line(concern, label): return next((text for name, text in concern.lines if name == label), None)
 

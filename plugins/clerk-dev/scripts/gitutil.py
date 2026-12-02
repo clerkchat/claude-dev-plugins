@@ -18,7 +18,7 @@ def branch_name(worktree): return git(worktree, "rev-parse", "--abbrev-ref", "HE
 def origin_head(worktree): return git(worktree, "rev-parse", "--abbrev-ref", "origin/HEAD").removeprefix("origin/")
 
 def remote_main(worktree):
-    return git(worktree, "rev-parse", "--abbrev-ref", "origin/HEAD") or next((ref for ref in ("origin/main", "origin/master") if git(worktree, "rev-parse", "--verify", "-q", ref)), "")
+    return f"origin/{head}" if (head := origin_head(worktree)) else next((ref for ref in ("origin/main", "origin/master") if git(worktree, "rev-parse", "--verify", "-q", ref)), "")
 
 def is_ancestor(worktree, ancestor, descendant="HEAD"):
     return git_run(worktree, "merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
