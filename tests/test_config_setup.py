@@ -140,7 +140,7 @@ class DerivedNameTests(ScanCase):
 
     def test_a_derived_name_that_breaks_the_character_rule_is_noted(self):
         self.web.git("remote", "set-url", "origin", "git@example.com:org/web+app.git")
-        self.assertIn(f'Name "web+app" for {self.web.path} is not one or more ASCII letters, digits, _, . or -: give it a name that is', self.notes())
+        self.assertIn(f'Name "web+app" for {self.web.path} may use only ASCII letters, digits, _, . and -: give it a name that does', self.notes())
 
     def test_a_derived_name_that_breaks_the_character_rule_is_still_proposed(self):
         self.web.git("remote", "set-url", "origin", "git@example.com:org/web+app.git")
@@ -241,12 +241,12 @@ class WriteTests(ScanCase):
 
     def test_a_name_that_breaks_the_character_rule_is_refused(self):
         write_file(self.out, read(self.out).replace("| api ", "| a:i "))
-        self.assertEqual(self.write(), (1, f'Name "a:i" of the row for {self.api.path} in {self.out} is not one or more ASCII letters, digits, _, . or -'))
+        self.assertEqual(self.write(), (1, f'Name "a:i" of the row for {self.api.path} in {self.out} may use only ASCII letters, digits, _, . and -; fix the Name'))
         self.assertFalse(os.path.exists(self.config_path()))
 
     def test_a_blank_name_is_refused(self):
         write_file(self.out, read(self.out).replace("| api ", "|     "))
-        self.assertEqual(self.write(), (1, f'Name "" of the row for {self.api.path} in {self.out} is not one or more ASCII letters, digits, _, . or -'))
+        self.assertEqual(self.write(), (1, f'the row for {self.api.path} in {self.out} has no Name; give it one'))
 
     def test_a_file_without_the_sections_is_refused(self):
         write_file(self.out, "# notes\n")
@@ -284,7 +284,7 @@ class RescanTests(ScanCase):
     def test_a_config_with_a_name_that_breaks_the_character_rule_is_refused(self):
         write_file(self.config_path(), read(self.config_path()).replace("| web ", "| w:b "))
         code, out = run_script("config-setup", "scan", self.feat, "--out", self.out, env=self.env)
-        self.assertEqual((code, out), (1, f'Name "w:b" of the row for {self.web.path} in {self.config_path()} is not one or more ASCII letters, digits, _, . or -'))
+        self.assertEqual((code, out), (1, f'Name "w:b" of the row for {self.web.path} in {self.config_path()} may use only ASCII letters, digits, _, . and -; fix the Name'))
 
     def test_a_registered_checkout_that_is_gone_is_noted(self):
         os.rename(self.web.path, self.path("code/web/moved"))

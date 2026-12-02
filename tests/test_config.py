@@ -80,10 +80,10 @@ class NameRefusalTests(ConfigFileCase):
         return raised.exception.code
 
     def test_a_blank_name_is_refused(self):
-        self.assertEqual(self.refusal(("", "/x", "main")), f'Name "" of the row for /x in {self.file} is not one or more ASCII letters, digits, _, . or -')
+        self.assertEqual(self.refusal(("", "/x", "main")), f'the row for /x in {self.file} has no Name; give it one')
 
     def test_a_name_with_a_colon_is_refused(self):
-        self.assertEqual(self.refusal(("web:app", "/x", "main")), f'Name "web:app" of the row for /x in {self.file} is not one or more ASCII letters, digits, _, . or -')
+        self.assertEqual(self.refusal(("web:app", "/x", "main")), f'Name "web:app" of the row for /x in {self.file} may use only ASCII letters, digits, _, . and -; fix the Name')
 
     def test_a_name_with_a_space_is_refused(self):
         self.assertIn('Name "web app"', self.refusal(("web app", "/x", "main")))
@@ -99,7 +99,7 @@ class NameRefusalTests(ConfigFileCase):
 
     def test_show_refuses_in_one_line(self):
         write_config(self.file, [("web:app", "/x", "main")])
-        self.assertEqual(run_script("config", "show"), (1, f'Name "web:app" of the row for /x in {self.file} is not one or more ASCII letters, digits, _, . or -'))
+        self.assertEqual(run_script("config", "show"), (1, f'Name "web:app" of the row for /x in {self.file} may use only ASCII letters, digits, _, . and -; fix the Name'))
 
 
 class LookupTests(ConfigFileCase):
@@ -140,11 +140,11 @@ class RepoOfTests(ConfigFileCase):
 
     def test_without_a_config_file_it_exits_naming_the_path_and_the_setup_skill(self):
         os.environ[config.ENV] = self.path("absent.md")
-        self.assertEqual(self.stop(self.api.path), f"No clerk-dev config at {self.path('absent.md')}; run the clerk-dev:setup skill to create it.")
+        self.assertEqual(self.stop(self.api.path), f"No clerk-dev config at {self.path('absent.md')}; run the clerk-dev:setup skill to create it")
 
     def test_without_a_row_it_exits_naming_the_worktree_the_path_and_the_setup_skill(self):
         other = init_repo(self.path("other"), with_origin=False)
-        self.assertEqual(self.stop(other.path), f"{other.path} has no row in the clerk-dev config at {self.file}; run the clerk-dev:setup skill to add its repository.")
+        self.assertEqual(self.stop(other.path), f"{other.path} has no row in the clerk-dev config at {self.file}; run the clerk-dev:setup skill to add its repository")
 
     def test_outside_git_it_exits_saying_so(self):
         plain = self.path("plain")

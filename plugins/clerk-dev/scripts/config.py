@@ -10,12 +10,12 @@ NAME, CHECKOUT, MAIN = "Name", "Main checkout", "Main branch"
 PATTERN, AFTER_CREATE = "Pattern", "After create"
 DEFAULT_PATTERN = "<repo parent>/<branch>"
 TITLE = "# clerk-dev config"
-MISSING = "No clerk-dev config at {}; run the clerk-dev:setup skill to create it."
-UNLISTED = "{worktree} has no row in the clerk-dev config at {config}; run the clerk-dev:setup skill to add its repository."
+MISSING = "No clerk-dev config at {}; run the clerk-dev:setup skill to create it"
+UNLISTED = "{worktree} has no row in the clerk-dev config at {config}; run the clerk-dev:setup skill to add its repository"
 NOT_A_REPOSITORY = "{} is not in a git repository"
 DOES_NOT_EXIST = "{} does not exist"
 SHARED_CHECKOUT = "{first} ({first_checkout}) and {second} ({second_checkout}) share one git repository in {config}; list each repository once"
-NAME_RULE = "one or more ASCII letters, digits, _, . or -"
+NAME_RULE = "ASCII letters, digits, _, . and -"
 
 class Repo(NamedTuple):
     name: str
@@ -60,8 +60,12 @@ def expanded(cfg):
 
 def is_valid_name(name): return bool(re.fullmatch(ids.REPO_NAME, name))
 
+def invalid_name(repo, config_path):
+    if not repo.name: return f"the row for {repo.checkout} in {config_path} has no {NAME}; give it one"
+    return f'{NAME} "{repo.name}" of the row for {repo.checkout} in {config_path} may use only {NAME_RULE}; fix the {NAME}'
+
 def name_refusal(repos, config_path):
-    invalid = [f'{NAME} "{repo.name}" of the row for {repo.checkout} in {config_path} is not {NAME_RULE}' for repo in repos if not is_valid_name(repo.name)]
+    invalid = [invalid_name(repo, config_path) for repo in repos if not is_valid_name(repo.name)]
     shared = [f"{NAME} {name} is on more than one row ({', '.join(checkouts)}) in {config_path}; give each repository its own name" for name, checkouts in shared_names(repos).items()]
     return next(iter(invalid + shared), "")
 

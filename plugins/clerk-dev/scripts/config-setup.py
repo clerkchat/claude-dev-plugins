@@ -144,7 +144,7 @@ def scan(worktree, roots, paths, out):
     cfg = config.Config(merged_roots(scanner, existing, proposed, had), merged_repos(scanner, existing, had),
                         existing.pattern or scanner.pattern(), existing.after_create)
     scanner.notes += [f"{config.NAME} {name} is on {len(paths)} rows ({', '.join(paths)}): give each its own name" for name, paths in config.shared_names(cfg.repos).items()]
-    scanner.notes += [f'{config.NAME} "{repo.name}" for {repo.checkout} is not {config.NAME_RULE}: give it a name that is' for repo in cfg.repos if not config.is_valid_name(repo.name)]
+    scanner.notes += [f'{config.NAME} "{repo.name}" for {repo.checkout} may use only {config.NAME_RULE}: give it a name that does' for repo in cfg.repos if not config.is_valid_name(repo.name)]
     header = f"Proposed {datetime.date.today().isoformat()} from {worktree}. Edit freely."
     records.write_atomic(out, config.render(cfg, header))
     for line in [os.path.abspath(out), *unique(scanner.notes)]: print(line)

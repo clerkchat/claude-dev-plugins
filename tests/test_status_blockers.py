@@ -296,7 +296,7 @@ class WorkspaceRowNameTests(BacklogStatusCase):
         web = init_repo(self.path("web"), with_origin=False)
         self.write_workspace(("api", self.repo.path), ("web", web.path))
         manifest = os.path.relpath(paths.workspace(self.repo.path), self.repo.path)
-        problem = config.UNLISTED.format(worktree=web.path, config=self.config_file).rstrip(".")
+        problem = config.UNLISTED.format(worktree=web.path, config=self.config_file)
         self.assertIn(f"- workspace row web: {problem}; fix the row in the workspace manifest ({manifest}) or the config", self.setup_gaps())
 
     def test_a_row_whose_directory_is_not_a_git_repository_names_the_row(self):

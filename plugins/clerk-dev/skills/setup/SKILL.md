@@ -12,13 +12,13 @@ a row of its Repositories table, so a script that names a repository stops
 without one. A script says so with this line when the file is missing:
 
 ```
-No clerk-dev config at <path>; run the clerk-dev:setup skill to create it.
+No clerk-dev config at <path>; run the clerk-dev:setup skill to create it
 ```
 
 and with this line when the file has no row for the worktree's repository:
 
 ```
-<worktree> has no row in the clerk-dev config at <path>; run the clerk-dev:setup skill to add its repository.
+<worktree> has no row in the clerk-dev config at <path>; run the clerk-dev:setup skill to add its repository
 ```
 
 A caller that gets either line, or finds the file missing before it starts,
