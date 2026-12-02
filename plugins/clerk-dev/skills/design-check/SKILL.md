@@ -88,7 +88,7 @@ on; the run's own files go in `<checks>/<run>/`.
      same target (the kind says which files those are), by meaning, not
      wording. A match is not a new item: list it
      under the file's "Seen before" section with the earlier id and outcome
-     ("Do exports expire? BRIEF-9-1.Q-4: no change, deleted with the report"),
+     ("Do exports expire? BRIEF-9bz3e1w.CHECK-1.Q-4: no change, deleted with the report"),
      unless the target has changed in a way that reopens it; then keep it, and
      cite the earlier one in its Why.
    - Sort by the kind's weight order, then its location key.
@@ -164,7 +164,7 @@ the lenses", with these parts.
 - **Report.** The counts by weight, and the settle-first questions.
 
 Check files are not records: they have no record id and are not superseded. A
-question is cited as `BRIEF-13-1.Q-3`, or `Q-3` when the check in hand is clear.
+question is cited as `BRIEF-4tn8v2c.CHECK-1.Q-3`, or `Q-3` when the check in hand is clear.
 
 ## Running a survey
 
@@ -236,7 +236,7 @@ BRIEF-85").
   counted as no items.
 
 A survey file is a check file over code: cited as `SURVEY-2`, its items as
-`SURVEY-2.Q-3`.
+`SURVEY-x7qa4tn.Q-3`.
 
 ## Check file
 
