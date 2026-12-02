@@ -41,6 +41,7 @@ Entry format:
 """
 import argparse, datetime, json, os, re, subprocess, sys
 from records import PLUGIN_ROOT, load_script, plugin_version, write_atomic
+from gitutil import git, is_ancestor
 import ids, paths
 import run_files as rf
 
@@ -56,11 +57,6 @@ ENTRY_RE = re.compile(rf"^- \[( |x)\] ({ids.pattern(ids.PASS)})\. (.+)$")
 FIELD_RE = re.compile(r"^  - (" + "|".join(FIELDS) + r"): ?(.*)$")
 ITEMS_RE = re.compile(r"^  - Items:\s*$")
 ITEM_RE = re.compile(r"^    - \[( |x|-)\] (\d+)\. (.+)$")
-
-def git(worktree, *args, check=True):
-    result = subprocess.run(["git", "-C", worktree, *args], capture_output=True, text=True)
-    if check and result.returncode != 0: sys.exit(f"git {' '.join(args)} failed: {result.stderr.strip()}")
-    return result.stdout.strip()
 
 def read(path):
     if not os.path.exists(path): return []
@@ -169,7 +165,7 @@ def main():
         title = f"{args.focus} on {args.piece}" if args.piece else args.focus
         passes.append({"id": pid, "title": title, "items": [], "f": {
             "Mode": args.mode, "Lenses": lenses, "Piece": args.piece or "", "Status": "open",
-            "Start": git(args.wt, "rev-parse", "--short", "HEAD"), "Plugin": plugin_stamp(),
+            "Start": git(args.wt, "rev-parse", "--short", "HEAD", check=True), "Plugin": plugin_stamp(),
             "Left out": ", ".join(args.leave_out), "Started": today}})
         write(path, passes); print(f"{pid} started at {passes[-1]['f']['Start']}")
         return
@@ -194,7 +190,7 @@ def main():
         dirty_files = dirty(args.wt, [file.strip() for file in entry["f"].get("Left out", "").split(",") if file.strip()])
         if dirty_files: sys.exit("tracked changes are not committed: " + ", ".join(dirty_files))
         left = [item["n"] for item in entry["items"] if item["mark"] == " "]
-        entry["f"]["End"] = git(args.wt, "rev-parse", "--short", "HEAD"); entry["f"]["Status"] = "ended"
+        entry["f"]["End"] = git(args.wt, "rev-parse", "--short", "HEAD", check=True); entry["f"]["Status"] = "ended"
         if entry["f"]["End"] == entry["f"]["Start"]: entry["f"]["Note"] = "no commits"
         write(path, passes)
         print(f"{entry['id']} ended at {entry['f']['End']}" + (" with no commits" if entry["f"]["End"] == entry["f"]["Start"] else "")
@@ -204,7 +200,7 @@ def main():
         start, end = entry["f"]["Start"], entry["f"]["End"]
         if start == end: sys.exit(f"{entry['id']} has no commits; nothing to check")
         for ref in (start, end):
-            if subprocess.run(["git", "-C", args.wt, "merge-base", "--is-ancestor", ref, "HEAD"]).returncode != 0:
+            if not is_ancestor(args.wt, ref):
                 sys.exit(f"{ref} of {entry['id']} is not an ancestor of HEAD; the pass was rebased, squashed, or amended. Re-anchor it by hand or abandon it")
         print(f"{start}..{end}")
     elif args.cmd == "run":

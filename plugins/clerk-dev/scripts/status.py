@@ -80,10 +80,10 @@ here and no other worktrees. The default view shows the same map first.
 
 --no-mark does not record which follow-ups it showed.
 """
-import argparse, datetime, os, re, subprocess, sys
+import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, body_section, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, section, settle_refs, started, this_repo
-from gitutil import branch_name, git, worktrees
+from gitutil import branch_name, git, is_ancestor, worktrees
 from markdown import table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees, workspace_rows
 import ids, lifecycle, paths
@@ -855,7 +855,7 @@ class Review(NamedTuple):
 
 def since_review(worktree, run, reviewed, head, out, steps):
     unreviewed, counts_fix = [], 0
-    if reviewed and subprocess.run(["git", "-C", worktree, "merge-base", "--is-ancestor", reviewed, head]).returncode == 0:
+    if reviewed and is_ancestor(worktree, reviewed, head):
         counts = {"fix": 0, "follow-up": 0, "narrow": 0, "format": 0, "merge": 0}
         for sha, kind, subj in stale_findings_script.classify_since(worktree, run, reviewed, head):
             if kind == "unreviewed": unreviewed.append((sha, subj))
@@ -881,7 +881,7 @@ def unbuilt(worktree):
         if not load_script("build.py").branch_commits(worktree): return True
         main = backlog_script.main_of(backlog_script.Reader(worktree).own)
     except SystemExit: return False
-    return subprocess.run(["git", "-C", worktree, "merge-base", "--is-ancestor", "HEAD", main], capture_output=True).returncode == 0
+    return is_ancestor(worktree, "HEAD", main)
 
 def review_section(worktree, run, head, out):
     steps = []

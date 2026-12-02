@@ -213,6 +213,15 @@ class RepoHelpersTests(FeatureRepoCase):
         self.repo.git("remote", "set-head", "origin", "-d")
         self.assertEqual(gitutil.remote_main(self.repo.path), "origin/main")
 
+    def test_is_ancestor_of_a_later_commit(self):
+        first = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit("later")
+        self.assertTrue(gitutil.is_ancestor(self.repo.path, first))
+        self.assertFalse(gitutil.is_ancestor(self.repo.path, "HEAD", first))
+
+    def test_git_passes_input_to_stdin(self):
+        self.assertEqual(gitutil.git(self.repo.path, "hash-object", "--stdin", input="x\n"), "587be6b4c3f93f93c489c0111bba5596147a26cb")
+
     def test_last_fetch_reads_fetch_head(self):
         stamp, ago = records.last_fetch(gitutil.common_dir(self.repo.path))
         self.assertRegex(stamp, r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")

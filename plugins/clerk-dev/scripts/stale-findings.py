@@ -33,20 +33,15 @@ Usage:
 Open means a status other than fixed, wont-fix, or deferred, and an
 instruction other than defer or ignore.
 """
-import argparse, datetime, os, re, subprocess, sys
+import argparse, datetime, os, re, sys
 from records import load_script
+from gitutil import git, is_ancestor
 import paths
 import run_files as rf
 
 CLOSED_CHOICE = {"defer", "ignore"}
 QUEUED_CHOICE = {"fix", "noted", "discuss"}
 VERDICTS = {"still", "resolved", "changed"}
-
-def git(repo, *args, check=True):
-    result = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
-    if check and result.returncode != 0:
-        sys.exit(f"git {' '.join(args)}: {result.stderr.strip()}")
-    return result.stdout.strip() if result.returncode == 0 else ""
 
 def load_findings(run):
     return {rf.entry_id(entry): entry for entry in rf.raw_entries(rf.merged_path(run)) if rf.entry_id(entry) is not None and not rf.mf.is_credit(entry)}
@@ -103,7 +98,7 @@ def followup_labels(repo):
     for item in followups:
         match = re.search(r"\bin ([0-9a-f]{7,40})\b", item.get("outcome", ""))
         if not match: continue
-        full = git(repo, "rev-parse", "--verify", "-q", match.group(1) + "^{commit}", check=False)
+        full = git(repo, "rev-parse", "--verify", "-q", match.group(1) + "^{commit}")
         if full: labels[full] = item["qualified"]
     return labels
 
@@ -118,14 +113,14 @@ def narrow_covered(repo):
         if len(lines) < 3: continue
         base, head = lines[1].strip(), lines[2].split()[0].strip()
         if base == "HEAD" or not head: continue
-        covered.update(git(repo, "rev-list", f"{base}..{head}", check=False).splitlines())
+        covered.update(git(repo, "rev-list", f"{base}..{head}").splitlines())
     return covered
 
 def format_only(repo, sha):
     """True when a commit changes layout only: with whitespace and the
     trailing commas a formatter adds or drops removed, each file's removed
     lines read the same as its added lines."""
-    diff = git(repo, "show", "--format=", "--unified=0", "--no-color", sha, check=False)
+    diff = git(repo, "show", "--format=", "--unified=0", "--no-color", sha)
     if not diff: return False
     files, cur = {}, None
     for line in diff.splitlines():
@@ -146,7 +141,7 @@ def classify_since(repo, run, reviewed, head):
     fups = set(followup_labels(repo))
     narrow = narrow_covered(repo)
     out = []
-    log = git(repo, "log", "--first-parent", "--reverse", "--format=%H%x09%P%x09%s", f"{reviewed}..{head}", check=False)
+    log = git(repo, "log", "--first-parent", "--reverse", "--format=%H%x09%P%x09%s", f"{reviewed}..{head}")
     for line in log.splitlines():
         sha, parents, subj = (line.split("\t") + ["", ""])[:3]
         if sha in fups: kind = "follow-up"
@@ -160,8 +155,8 @@ def classify_since(repo, run, reviewed, head):
 
 def reviewed_since(run, repo, advice=""):
     reviewed = rf.reviewed_head(run) or sys.exit("target.txt has no HEAD line")
-    head = git(repo, "rev-parse", "HEAD")
-    if subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", reviewed, head]).returncode != 0:
+    head = git(repo, "rev-parse", "HEAD", check=True)
+    if not is_ancestor(repo, reviewed, head):
         sys.exit(f"the reviewed commit {reviewed[:9]} is not an ancestor of HEAD (rebased?){advice}")
     return reviewed, head
 
@@ -170,7 +165,7 @@ def cmd_delta(args, run, repo):
     rows = classify_since(repo, run, reviewed, head)
     print("sha\tkind\tfiles\tsubject")
     for sha, kind, subj in rows:
-        files = git(repo, "show", "--format=", "--name-only", "-m", "--first-parent", sha, check=False).split()
+        files = git(repo, "show", "--format=", "--name-only", "-m", "--first-parent", sha).split()
         print(f"{sha}\t{kind}\t{','.join(dict.fromkeys(files))}\t{subj}")
     kinds = [commit_kind for _, commit_kind, _ in rows]
     print(f"{len(rows)} commits since {reviewed[:9]}: " + ", ".join(f"{kinds.count(commit_kind)} {commit_kind}" for commit_kind in dict.fromkeys(kinds)), file=sys.stderr)
@@ -201,9 +196,9 @@ def candidates(run, repo, queued=False):
         file = str(findings[mid].get("file", "")).strip()
         if not file: continue
         start = reviewed
-        if mid in through and subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", reviewed, through[mid]]).returncode == 0:
+        if mid in through and is_ancestor(repo, reviewed, through[mid]):
             start = through[mid]
-        log = git(repo, "log", "--first-parent", "--reverse", "--format=%H", f"{start}..{head}", "--", file, check=False)
+        log = git(repo, "log", "--first-parent", "--reverse", "--format=%H", f"{start}..{head}", "--", file)
         commits = [commit for commit in log.splitlines() if commit and commit not in skip]
         if not commits: continue
         tags = sorted({labels[commit] for commit in commits if commit in labels})
@@ -231,7 +226,7 @@ def cmd_open_in(args, run, repo):
 def cmd_record(args, run, repo):
     if not args.through: sys.exit("--record needs --through <sha>")
     numbers = rf.read_numbers(run)
-    sha = git(repo, "rev-parse", args.through)
+    sha = git(repo, "rev-parse", args.through, check=True)
     path = stale_path(run)
     rows = rf.read_keyed(path, STALE_FIELDS)
     today = datetime.date.today().isoformat()

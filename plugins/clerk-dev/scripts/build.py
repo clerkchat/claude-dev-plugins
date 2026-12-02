@@ -63,7 +63,7 @@ Entry format:
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import load_script, plural, record_id, write_atomic
-from gitutil import git, git_failure, git_run, remote_main
+from gitutil import git, git_failure, git_run, is_ancestor, remote_main
 import ids, paths
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -108,9 +108,6 @@ def refind(worktree, entries):
             entry["f"].update(commit_fields(worktree, hits[0])); relinked.append(entry["id"])
         else: unlinked.append(entry)
     return relinked, unlinked
-
-def is_ancestor(worktree, sha, descendant="HEAD"):
-    return git_run(worktree, "merge-base", "--is-ancestor", sha, descendant).returncode == 0
 
 def unlinked_reason(entry):
     return f"\"{entry['f']['Subject']}\"" if entry["f"].get("Subject") else "no subject to re-find it by"

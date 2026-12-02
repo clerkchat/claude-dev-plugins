@@ -18,16 +18,16 @@ For each worktree (default: the current directory) prints a Markdown block:
 Never fetches, writes nothing, and always exits 0: a missing piece is
 printed as missing rather than failing the call.
 """
-import argparse, os, re, subprocess
+import argparse, os, re
 from records import load_script, plural
-from gitutil import branch_name, common_dir, git, remote_main
+from gitutil import branch_name, common_dir, git, git_run, remote_main
 from ledgers import workspace_rows
 import paths
 import run_files as rf
 
 def git_raw(repo, *args):
     """Like git(), but keeps leading whitespace, which aligns `--stat` and `status --short`."""
-    result = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    result = git_run(repo, *args)
     return result.stdout.rstrip() if result.returncode == 0 else ""
 
 def fence(text):

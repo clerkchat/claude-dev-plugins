@@ -2,14 +2,14 @@
 import os, subprocess, sys
 from typing import NamedTuple
 
-def git_run(worktree, *args):
-    return subprocess.run(["git", "-C", worktree, *args], capture_output=True, text=True)
+def git_run(worktree, *args, input=None):
+    return subprocess.run(["git", "-C", worktree, *args], capture_output=True, text=True, input=input)
 
 def git_failure(worktree, args, result):
-    return f"git {' '.join(args)} failed in {worktree}: {'; '.join(result.stderr.strip().splitlines())}"
+    return f"git {' '.join(args)} failed in {worktree}: {'; '.join((result.stderr or result.stdout).strip().splitlines())}"
 
-def git(worktree, *args, check=False):
-    result = git_run(worktree, *args)
+def git(worktree, *args, check=False, input=None):
+    result = git_run(worktree, *args, input=input)
     if check and result.returncode != 0: sys.exit(git_failure(worktree, args, result))
     return result.stdout.strip() if result.returncode == 0 else ""
 
@@ -19,6 +19,9 @@ def origin_head(worktree): return git(worktree, "rev-parse", "--abbrev-ref", "or
 
 def remote_main(worktree):
     return git(worktree, "rev-parse", "--abbrev-ref", "origin/HEAD") or next((ref for ref in ("origin/main", "origin/master") if git(worktree, "rev-parse", "--verify", "-q", ref)), "")
+
+def is_ancestor(worktree, ancestor, descendant="HEAD"):
+    return git_run(worktree, "merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
 
 def common_dir(worktree): return git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 

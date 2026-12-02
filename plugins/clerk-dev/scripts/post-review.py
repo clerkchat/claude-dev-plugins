@@ -2,6 +2,7 @@
 import argparse, datetime, json, os, re, shlex, subprocess, sys
 from typing import NamedTuple
 import gh_api, ids
+from gitutil import is_ancestor
 import run_files as rf
 from records import ROUTING, joined, load_script, phrase_of, phrases, plugin_version, plural, read_plain_names
 
@@ -405,9 +406,6 @@ def spelled(number):
 def commits_between(repo, base, head):
     result = subprocess.run(["git", "-C", repo, "rev-list", "--count", f"{base}..{head}"], capture_output=True, text=True)
     return int(result.stdout) if result.returncode == 0 and result.stdout.strip().isdigit() else None
-
-def is_ancestor(repo, base, head):
-    return subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", base, head], capture_output=True).returncode == 0
 
 def commits_since_last_review(run, repo, target):
     prev = rf.previous_run(run)
