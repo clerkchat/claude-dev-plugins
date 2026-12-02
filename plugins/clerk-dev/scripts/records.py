@@ -3,12 +3,15 @@
 
 A feature's records are point-in-time documents: brainstorms, designs,
 decisions, pieces, plans, and briefs. Each is one Markdown file under
-records/ with YAML-like frontmatter, numbered on one sequence (STORM-1,
-DESIGN-2, DEC-3, ...) so any record can be cited by id. A record is written
-once; afterwards only its status changes, and a revision is a new record that
-supersedes it. The ledger's feature.md (paths.py feature-meta) holds the
-feature's name and summary; after every change this script rewrites the
-top-level feature.md (paths.py feature-md), the current records in one file.
+records/ with YAML-like frontmatter, and its id is :<hub branch>:<KIND>-<number>
+with a random number (:feat/x:DEC-x7qa4tn), so any record can be cited by id.
+Records are ordered by their created time. A command takes an id as typed: any
+case, with or without the dash, and any prefix of the number that names one
+record (dec-x7qa). A record is written once; afterwards only its status
+changes, and a revision is a new record that supersedes it. The ledger's
+feature.md (paths.py feature-meta) holds the feature's name and summary; after
+every change this script rewrites the top-level feature.md (paths.py
+feature-md), the current records in one file.
 
 A record may carry an area, a short name for the part of the problem it is
 about (auth, delivery). There is no list of areas: they are whatever the records
@@ -21,47 +24,47 @@ The hub is the worktree that holds the records: the worktree named on the
 Usage:
   records.py hub WORKTREE
   records.py start WORKTREE "Feature name" [--summary "..."]
-  records.py new WORKTREE TYPE "title" [--area A] [--repo R] [--from DEC-2,BRIEF-4] [--supersedes DEC-3]
+  records.py new WORKTREE TYPE "title" [--area A] [--repo R] [--from DEC-x7qa,BRIEF-4tn8] [--supersedes DEC-7qm2]
   records.py list WORKTREE [--type T] [--active] [--repo R] [--area A | --area -]
   records.py areas WORKTREE
-  records.py tag WORKTREE DEC-7 [--area A]    (no --area: feature-wide)
+  records.py tag WORKTREE DEC-x7qa [--area A]    (no --area: feature-wide)
   records.py rename-area WORKTREE OLD NEW
-  records.py path WORKTREE DEC-7
-  records.py discard WORKTREE DEC-7 [--note "..."]
-  records.py reactivate WORKTREE DEC-7
+  records.py path WORKTREE DEC-x7qa
+  records.py discard WORKTREE DEC-x7qa [--note "..."]
+  records.py reactivate WORKTREE DEC-x7qa
   records.py index WORKTREE             rewrite feature.md
   records.py digest WORKTREE            what an overview is written from
   records.py stamp-overview WORKTREE    after writing overview.md
   records.py overview-status WORKTREE
   records.py suggest WORKTREE           roll-up designs, plans, stale overview
-  records.py names WORKTREE PLAN-31 S C BRIEF-52.19 BUILD-15 ...   a short name for each id or code
-  records.py guidance WORKTREE [--area A | --for BRIEF-33|BRIEF-33.4|BRIEF-18-1.Q-6] [--context REVIEW-CONTEXT.md] [--out FILE]
+  records.py names WORKTREE PLAN-k3f9 S C BRIEF-4tn8.19 BUILD-9bz3 ...   a short name for each id or code
+  records.py guidance WORKTREE [--area A | --for BRIEF-4tn8|BRIEF-4tn8.4|BRIEF-4tn8.CHECK-1.Q-6] [--context REVIEW-CONTEXT.md] [--out FILE]
                                         branch scope, branch guidance, the feature's active guidance, and the repository's Known noise
 
 Record frontmatter:
   ---
-  id: DEC-7
+  id: :feat/x:DEC-x7qa4tn
+  created: 2026-12-01T14:32:05.123Z
   type: decision
   title: Poll export status instead of pushing it over the websocket
-  date: 2026-10-16
+  date: 2026-12-01
   repo: api
   area: delivery
   status: active
-  from: DEC-2, BRIEF-5
-  supersedes: DEC-3
+  from: :feat/x:STORM-k3f9xa2, this session
+  supersedes: :feat/x:DEC-7qm2c0d
   ---
 """
 import argparse, datetime, importlib.util, json, os, re, sys, tempfile, time
 from typing import NamedTuple
-import old_ids as ids
-import config, paths
+import config, gitutil, ids, paths
 from markdown_text import LIST_RE, body_section, headings, section, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
+RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
 STATUSES = ("active", "superseded", "discarded")
-FIELDS = ("id", "type", "title", "date", "repo", "area", "status", "from", "supersedes", "superseded_by", "note")
-CITING = ("from", "supersedes", "superseded_by")
-NO_RECORDS = "none"
+FIELDS = ("id", "created", "type", "title", "date", "repo", "area", "status", "from", "supersedes", "superseded_by", "note")
+CREATED_FORM = "2026-12-01T14:32:05.123Z"
 
 def workspace(worktree):
     """(hub worktree or None, {repo: worktree}) from the workspace manifest."""
@@ -151,36 +154,75 @@ def record_file_metas(hub_dir):
 
 def record_problem(meta):
     """Why a record file is not read as a record, or None when it is."""
-    if ids.kind_of(meta.get("id", "")) != ids.RECORD:
-        return f"{os.path.basename(meta['path'])} has no record header with an id: the body replaced the header records.py new wrote; the body belongs below the header, and this record is left out of the index"
+    filename = os.path.basename(meta["path"])
+    if not meta.get("id"):
+        return f"{filename} has no record header with an id: the body replaced the header records.py new wrote; the body belongs below the header, and this record is left out of the index"
+    parsed, rtype = ids.parse(meta["id"]), meta.get("type")
+    if not parsed or parsed.parts or rtype not in TYPES or parsed.kind != ids.KIND_OF_TYPE[rtype]:
+        return f"{filename} has the id {meta['id']} and the type {rtype or 'none'}: not the id records.py new writes for a record of a type it knows, such as :<branch>:{ids.DEC}-<number> for a decision; this record is left out of the index"
+    if not ids.is_created(meta.get("created")):
+        return f"{filename} has no created time in the form {CREATED_FORM}, so it has no place among the records; this record is left out of the index"
     return None
 
 def records(hub_dir):
-    record_list = sorted((meta for meta in record_file_metas(hub_dir) if record_problem(meta) is None), key=order_key)
-    types = types_of(record_list)
-    return [cited_as(record, types) for record in record_list]
+    return sorted((meta for meta in record_file_metas(hub_dir) if record_problem(meta) is None), key=order_key)
+
+def order(created, canonical):
+    """An id's order: the time it was made, then the id for ids made in the same millisecond."""
+    return (created, canonical)
 
 def order_key(record):
     """The sort key of a record. records() is the one sort by it; every other
     view of the records keeps the order records() returns them in."""
-    return ids.sort_key(record["id"])
+    return order(record["created"], record["id"])
 
 def newer(record, than): return order_key(record) > order_key(than)
 
+def made_after(record, time): return order_key(record) > order(time, record["id"])
+
+def in_order(path, entries, created_of):
+    """A ledger's entries in order, whatever their place in the file at path. An
+    entry with no created time has no order, so the read stops there."""
+    for entry in entries:
+        if not ids.is_created(created_of(entry)):
+            sys.exit(f"{path}: {entry['id']} has no Created time in the form {CREATED_FORM}; fix it by hand, nothing was written")
+    return sorted(entries, key=lambda entry: order(created_of(entry), entry["id"]))
+
+def ids_of(entries): return [entry["id"] for entry in entries]
+
+def top_level(canonical):
+    """A canonical id without its parts, or None for any other text."""
+    parsed = ids.parse(canonical)
+    return ids.render(parsed._replace(parts=())) if parsed else None
+
+def part_kinds(parsed): return tuple(part.kind for part in parsed.parts)
+
+def last_number(parsed): return int(parsed.parts[-1].number)
+
+STEP_PARTS, CHECK_PARTS, CHECK_QUESTION_PARTS, SURVEY_QUESTION_PARTS = ("",), (ids.CHECK,), (ids.CHECK, ids.Q), (ids.Q,)
+
+def step_number(canonical):
+    """The number of an id that is one numbered part of a record (a plan step, a
+    requirement), or None for any other text."""
+    parsed = ids.parse(canonical)
+    return last_number(parsed) if parsed and part_kinds(parsed) == STEP_PARTS else None
+
 def ref_order(record_list):
-    """A sort key over the text of an id that names a record or one of its parts:
+    """A sort key over a canonical id that names a record or one of its parts:
     its record's place in record_list, a record before its parts, and an id whose
     record the list does not hold last, by its text."""
     position = {record["id"]: i for i, record in enumerate(record_list)}
-    def key(text):
-        record = record_for(record_list, text)
-        if record is None: return (1, text)
-        return (0, position[record["id"]], ids.read(text, ids.RECORD, ids.REF, ids.CHECK).sub or 0)
+    def key(canonical):
+        record = record_for(record_list, canonical)
+        if record is None: return (1, canonical)
+        return (0, position[record["id"]], [int(part.number) for part in ids.parse(canonical).parts])
     return key
 
 def record_file_problems(hub_dir):
-    """Why record files go unread: no header with a record id (the body replaced the
-    header `new` wrote), or an id another file also uses. One message per problem."""
+    """Why files go unread: a record file with no header, with an id or a created
+    time records.py does not write, or with an id another file also uses; and a
+    file of the checks directory that is neither a check nor a survey. One message
+    per problem."""
     problems, owners = [], []
     for meta in record_file_metas(hub_dir):
         problem = record_problem(meta)
@@ -191,42 +233,30 @@ def record_file_problems(hub_dir):
         if owner: owner["files"].append(filename)
         else: owners.append({"id": meta["id"], "files": [filename]})
     problems += [f"{owner['id']} is used by both {' and '.join(owner['files'])}; each record needs its own id" for owner in owners if len(owner["files"]) > 1]
-    return problems
+    strays = check_files(hub_dir, records(hub_dir)).strays
+    return problems + [f"{filename} in the checks directory is neither a check named <record>.{ids.CHECK}-<n>.md for a record of this feature nor a survey whose header holds its {ids.SURVEY} id and created time; it is left out of the checks" for filename in strays]
 
-def types_of(record_list): return {ids.number(record["id"]): ids.record_type(record["type"]) for record in record_list if ids.record_type(record.get("type")) in TYPES}
-
-def cited_as(record, types):
-    typed = {"type": ids.record_type(record["type"])} if record.get("type") else {}
-    return {**record, **typed, "file_id": record["id"], "id": ids.canonical(record["id"], types), **{k: ids.rewrite(record[k], types) for k in CITING if record.get(k)}}
-
-def resolver(record_list):
-    types = types_of(record_list)
-    return lambda text: ids.canonical(text, types)
-
-def record_id(record_list, text, rtype=None):
-    parsed = ids.read(text, ids.RECORD, ids.REF)
-    rtype = types_of(record_list).get(parsed.n, rtype) if parsed else None
-    return ids.render(parsed, rtype) if rtype else ids.normalize(text)
-
-def record_for(record_list, text):
-    """The record that text names, itself or through one of its parts, or None."""
-    parsed = ids.parse(record_id(record_list, text))
-    return entry_with_id(record_list, parsed.record) if parsed and parsed.record else None
+def record_for(record_list, canonical):
+    """The record a canonical id names, itself or through one of its parts, or None."""
+    return entry_with_id(record_list, top_level(canonical))
 
 def entry_with_id(entries, entry_id):
-    return next((entry for entry in entries if ids.same(entry["id"], entry_id)), None)
+    return next((entry for entry in entries if entry["id"] == entry_id), None)
 
-def find_entry(entries, entry_id):
+def find_entry(entries, text, *kinds):
+    """The entry typed text names, read as an id of one of the kinds; exits when
+    it names none of the entries or more than one."""
+    entry_id = ids.only(text, ids_of(entries), *kinds)
     entry = entry_with_id(entries, entry_id)
     if not entry: sys.exit(f"{entry_id} not found")
     return entry
 
-def next_id(entries, kind):
-    return ids.item(kind, ids.next_number([entry["id"] for entry in entries], kind))
+def next_id(worktree, kind):
+    """A new id for an entry of a worktree's ledger. It exits when the worktree
+    has no row in the config or no branch, so call it before anything is written."""
+    return ids.worktree_id(config.repo_of(worktree).name, gitutil.branch_of(worktree), kind, ids.new_number())
 
-def find(hub_dir, rid):
-    record_list = records(hub_dir)
-    return find_entry(record_list, record_id(record_list, rid))
+def find(hub_dir, text): return find_entry(records(hub_dir), text, *RECORD_KINDS)
 
 def set_fields(record, **fields):
     meta, body = parse(record["path"])
@@ -242,12 +272,13 @@ SENTENCE_END = rf"(?:\.\s|\.$|{BLANK_LINE}|\Z)"
 IN_PARAGRAPH = r"(?:.|\n(?![ \t\r]*\n))*?"
 HEADER_LINES = ((SURVEY, rf"^Surveyed [^:]*:{IN_PARAGRAPH}\bFor:\s*({IN_PARAGRAPH}){SENTENCE_END}"), (DESIGN_CHECK, rf"^Checked [^:]*:\s*({IN_PARAGRAPH}){SENTENCE_END}"))
 
-def check_header(text, name=""):
-    named_kind = SURVEY if ids.kind_of(name) == ids.SURVEY else None
+def check_header(text, check_id=""):
+    parsed = ids.parse(check_id)
+    named_kind = SURVEY if parsed and parsed.kind == ids.SURVEY else None
     for kind, line in HEADER_LINES:
         if named_kind and kind != named_kind: continue
         match = re.search(line, text, re.M)
-        if match: return kind, ids.records_in(match.group(1))
+        if match: return kind, ids.mentions(match.group(1), *RECORD_KINDS)
     return named_kind or DESIGN_CHECK, []
 
 def survey_target(text):
@@ -263,22 +294,64 @@ def check_gloss(hub_dir, check_id, question_number, whole, item):
 
 def records_cell(check): return ", ".join(check["records"]) or ("paths" if check["kind"] == SURVEY else "")
 
-def question_in(path, question_number):
-    return entry_with_id(items_mod().read(path), ids.item(ids.QUESTION, question_number))
+QUESTION = rf"{ids.Q}-\d+"
+
+def question_id(number): return f"{ids.Q}-{number}"
+
+def question_number(text):
+    """The number of a question typed as Q-3, q3, or 3, or None for any other text."""
+    match = re.fullmatch(rf"(?:{ids.Q}-?)?(\d+)", text, re.I)
+    return int(match.group(1)) if match else None
+
+def question_ref(check_id, question): return ids.part(check_id, question_number(question), ids.Q)
+
+def question_in(path, number):
+    return entry_with_id(items_mod().read(path), question_id(number))
+
+def check_of_file(filename, record_ids):
+    """The id of the check a file of the checks directory holds: the record of
+    record_ids with the local name the file starts with, and the check's number.
+    None for any other file."""
+    local_name = ids.check_from_file(filename)
+    found = ids.resolve(local_name, record_ids) if local_name else []
+    return found[0] if len(found) == 1 and part_kinds(ids.parse(found[0])) == CHECK_PARTS else None
+
+def is_survey(meta):
+    """Whether a file of the checks directory is a survey: its header holds a
+    SURVEY id and a created time, and the file is named after the id."""
+    parsed = ids.parse(meta.get("id", ""))
+    return (bool(parsed) and parsed.kind == ids.SURVEY and not parsed.parts and ids.is_created(meta.get("created"))
+            and os.path.basename(meta["path"]) == ids.check_file(ids.local(meta["id"])))
+
+class CheckFiles(NamedTuple):
+    ids: list
+    strays: list
+
+def check_files(hub_dir, record_list):
+    """The ids of the checks directory's files, the checks of records first by
+    ref_order and the surveys after them in their own order, and the names of
+    the .md files that are neither."""
+    checks_dir = paths.checks_dir(hub_dir)
+    if not os.path.isdir(checks_dir): return CheckFiles([], [])
+    of_records, surveys, strays = [], [], []
+    for filename in sorted(os.listdir(checks_dir)):
+        if not filename.endswith(".md"): continue
+        check_id = check_of_file(filename, ids_of(record_list))
+        meta = parse(os.path.join(checks_dir, filename))[0]
+        if check_id: of_records.append(check_id)
+        elif is_survey(meta): surveys.append(meta)
+        else: strays.append(filename)
+    return CheckFiles(sorted(of_records, key=ref_order(record_list)) + ids_of(sorted(surveys, key=order_key)), strays)
 
 def checks(hub_dir):
-    checks_dir = paths.checks_dir(hub_dir)
-    if not os.path.isdir(checks_dir): return []
     record_list = records(hub_dir)
-    canon = resolver(record_list)
     out = []
-    for filename in sorted(check_files(checks_dir), key=check_order(record_list)):
-        name = ids.check_from_file(filename)
-        text = open(os.path.join(checks_dir, filename), encoding="utf-8").read()
-        kind, named = check_header(text, name)
-        every = items_mod().read(os.path.join(checks_dir, filename))
+    for check_id in check_files(hub_dir, record_list).ids:
+        path = check_path(hub_dir, check_id)
+        kind, named = check_header(open(path, encoding="utf-8").read(), check_id)
+        every = items_mod().read(path)
         n_open = len(items_mod().not_done(every))
-        out.append({"name": canon(name), "kind": kind, "records": [canon(ref) for ref in named], "open": n_open, "closed": len(every) - n_open})
+        out.append({"name": check_id, "kind": kind, "records": named, "open": n_open, "closed": len(every) - n_open})
     return out
 
 
@@ -296,24 +369,9 @@ def open_checks(hub_dir, keep=None):
         if check["open"] and (keep is None or keep(check)):
             yield (check, *open_questions(hub_dir, check["name"]))
 
-def settle_refs(check, question_ids): return [ids.in_check(check["name"], question_id) for question_id in question_ids]
+def settle_refs(check, question_ids): return [question_ref(check["name"], question) for question in question_ids]
 
-def check_files(checks_dir): return [filename for filename in os.listdir(checks_dir) if ids.check_from_file(filename) is not None] if os.path.isdir(checks_dir) else []
-
-def check_order(record_list):
-    """A sort key over check file names: the checks of records by ref_order, then
-    the surveys in natural order."""
-    by_record = ref_order(record_list)
-    def key(filename):
-        name = ids.check_from_file(filename)
-        if ids.kind_of(name) == ids.CHECK: return (0, by_record(name))
-        return (1, [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", filename)])
-    return key
-
-def check_path(hub_dir, name):
-    checks_dir = paths.checks_dir(hub_dir)
-    found = next((filename for filename in check_files(checks_dir) if ids.check_from_file(filename) == name or ids.same(ids.check_from_file(filename), name)), None)
-    return os.path.join(checks_dir, found or ids.check_file(name))
+def check_path(hub_dir, check_id): return os.path.join(paths.checks_dir(hub_dir), ids.check_file(ids.local(check_id)))
 
 def slug(text): return re.sub(r"[^a-z0-9]+", "-", text.lower())[:50].strip("-") or "untitled"
 
@@ -373,33 +431,31 @@ def ordered(record_list):
     """By type, each type in the order record_list holds, as records() gives it."""
     return sorted(record_list, key=type_rank)
 
+STAMP = re.compile(r"^Generated (\S+) \(basis ([0-9a-f]+)\)\.", re.M)
+
 def overview_state(hub_dir):
-    """(through id or None, basis in the file or None, current basis, ids added since)."""
+    """(the time of the stamp or None, basis in the file or None, current basis, ids made since)."""
     record_list = records(hub_dir)
     basis = basis_of(record_list)
     path = paths.overview(hub_dir)
-    if not os.path.exists(path): return None, None, basis, [record["id"] for record in record_list]
-    head = open(path, encoding="utf-8").read(600)
-    match = re.search(rf"through ({ids.pattern(ids.RECORD)}|{NO_RECORDS}) \(basis ([0-9a-f]+)\)", head)
-    if not match: return None, None, basis, [record["id"] for record in record_list]
-    through = match.group(1)
-    by_order = ref_order(record_list)
-    added = [record["id"] for record in record_list if through == NO_RECORDS or by_order(record["id"]) > by_order(through)]
-    return resolver(record_list)(through), match.group(2), basis, added
+    match = STAMP.search(open(path, encoding="utf-8").read(600)) if os.path.exists(path) else None
+    if not match or not ids.is_created(match.group(1)): return None, None, basis, ids_of(record_list)
+    stamped = match.group(1)
+    return stamped, match.group(2), basis, [record["id"] for record in record_list if made_after(record, stamped)]
 
 def basis_of(record_list):
     import hashlib
-    key = "|".join(f"{record['file_id']}:{record.get('status', '')}:{record.get('area', '')}:{record.get('title', '')}" for record in record_list)
+    key = "|".join(f"{record['id']}:{record.get('status', '')}:{record.get('area', '')}:{record.get('title', '')}" for record in record_list)
     return hashlib.sha1(key.encode()).hexdigest()[:10]
 
 def overview_line(hub_dir):
-    through, old, basis, added = overview_state(hub_dir)
-    if through is None:
+    stamped, old, basis, added = overview_state(hub_dir)
+    if stamped is None:
         missing = not os.path.exists(paths.overview(hub_dir))
         return ("No overview yet" if missing else "The overview has no stamp") + "; say \"refresh the overview\"."
-    if old == basis: return f"Overview: [overview.md](overview.md), current (through {through})."
+    if old == basis: return f"Overview: [overview.md](overview.md), current (stamped {stamped})."
     since = f"; {', '.join(added)} came after" if added else "; statuses or areas changed since"
-    return f"Overview: [overview.md](overview.md), stale (through {through}{since}); say \"refresh the overview\"."
+    return f"Overview: [overview.md](overview.md), stale (stamped {stamped}{since}); say \"refresh the overview\"."
 
 GENERATED = "Generated by records.py from the feature's records after every change; never edit it, since edits are lost. A change of substance is a new record."
 PAST = ("superseded", "discarded")
@@ -556,11 +612,11 @@ def misplaced_steps(record):
     if not numbered(under_heading): return None
     return f"plan {record['id']} has numbered steps under a '## ' heading; steps are read only directly under the title, before the first '## ' heading"
 
-def plan_step(hub_dir, ref):
-    parsed = ids.read(ref, ids.REF)
-    record = record_for(records(hub_dir), ref) if parsed else None
+def plan_step(hub_dir, step):
+    """(the plan a canonical step id names, the step's text), each None when the hub has none."""
+    record = record_for(records(hub_dir), step) if step_number(step) is not None else None
     plan = record if record and record.get("type") == "plan" else None
-    return plan, plan_steps(plan).get(parsed.sub) if plan else None
+    return plan, plan_steps(plan).get(step_number(step)) if plan else None
 
 def plan_pieces(hub_dir):
     """{code: name} of the plan's pieces, from the overview's Plan table, whose
@@ -583,81 +639,97 @@ class Lookup(NamedTuple):
     hub_dir: str
     here: str
     record_list: list
+    known: frozenset
 
-    def record(self, parsed): return record_for(self.record_list, parsed.record)
-
-    def record_id(self, parsed):
-        record = self.record(parsed)
-        return record["id"] if record else parsed.record
-
-def gloss_record(lookup, parsed, normalized):
-    record = lookup.record(parsed)
+def gloss_record(lookup, canonical, parsed):
+    record = entry_with_id(lookup.record_list, canonical)
     if not record: return None
     return f"{record.get('type')}: {record.get('title')}" + ("" if record.get("status") in ("active", "") else f" ({record.get('status')})")
 
-def gloss_ref(lookup, parsed, normalized):
+def gloss_ref(lookup, canonical, parsed):
     build_script = load_script("build.py")
-    rid = lookup.record_id(parsed)
+    rid, number = top_level(canonical), last_number(parsed)
     _, items = build_script.spec_requirements(lookup.hub_dir, rid)
-    _, step = plan_step(lookup.hub_dir, normalized)
-    if items and parsed.sub in items: return f"requirement of {rid}: {build_script.label(items[parsed.sub])}"
-    if step is not None: return f"step {parsed.sub} of plan {rid}: {build_script.step_piece(step)}"
+    _, step = plan_step(lookup.hub_dir, canonical)
+    if items and number in items: return f"requirement of {rid}: {build_script.label(items[number])}"
+    if step is not None: return f"step {number} of plan {rid}: {build_script.step_piece(step)}"
 
-def gloss_check(lookup, parsed, normalized):
-    return check_gloss(lookup.hub_dir, ids.check(parsed.record, parsed.sub), parsed.q, lambda _: f"design check of {lookup.record_id(parsed)}", lambda _, text: f"design question: {text}")
+def gloss_check(lookup, canonical, parsed):
+    rid = top_level(canonical)
+    question = last_number(parsed) if part_kinds(parsed) == CHECK_QUESTION_PARTS else None
+    return check_gloss(lookup.hub_dir, ids.part(rid, parsed.parts[0].number, ids.CHECK), question, lambda _: f"design check of {rid}", lambda _, text: f"design question: {text}")
 
-def gloss_survey(lookup, parsed, normalized):
+GLOSS_BY_PARTS = {(): gloss_record, STEP_PARTS: gloss_ref, CHECK_PARTS: gloss_check, CHECK_QUESTION_PARTS: gloss_check}
+
+def gloss_of_record(lookup, canonical, parsed):
+    gloss_parts = GLOSS_BY_PARTS.get(part_kinds(parsed))
+    return gloss_parts(lookup, canonical, parsed) if gloss_parts else None
+
+def gloss_survey(lookup, canonical, parsed):
+    if part_kinds(parsed) not in ((), SURVEY_QUESTION_PARTS): return None
+    question = last_number(parsed) if parsed.parts else None
     survey_of = lambda file_path: f"survey of {survey_target(open(file_path, encoding='utf-8').read())}"
-    return check_gloss(lookup.hub_dir, ids.survey(parsed.n), parsed.q, survey_of, lambda file_path, text: f"item {parsed.q} of {survey_of(file_path)}: {text}")
+    return check_gloss(lookup.hub_dir, top_level(canonical), question, survey_of, lambda file_path, text: f"item {question} of {survey_of(file_path)}: {text}")
 
-def gloss_backlog(lookup, parsed, normalized):
-    backlog_script = backlog_mod(); item = backlog_script.lookup(lookup.here, normalized)
-    if item: return f"{backlog_script.kind_name(item)} ({item.get('status')})" + (f": {item['title']}" if item.get("title") else "")
-
-def gloss_build(lookup, parsed, normalized):
-    entry = entry_with_id(load_script("build.py").log_entries(lookup.here), normalized)
+def gloss_build(lookup, canonical, parsed):
+    entry = entry_with_id(load_script("build.py").log_entries(lookup.here), canonical)
     if not entry: return None
-    if parsed.kind == ids.MILESTONE: prefix = "milestone: "
+    if parsed.kind == ids.MILE: prefix = "milestone: "
     elif entry["f"].get("Record"): prefix = f"handoff for {entry['f']['Record']}: "
     else: prefix = "handoff: "
     return prefix + entry["title"]
 
-def gloss_pass(lookup, parsed, normalized):
-    entry = entry_with_id(load_script("passes.py").read(paths.passes(lookup.here)), normalized)
+def gloss_pass(lookup, canonical, parsed):
+    entry = entry_with_id(load_script("passes.py").read(paths.passes(lookup.here)), canonical)
     if entry: return f"pass: {entry['title']}"
 
-def gloss_deferred(lookup, parsed, normalized):
-    entry = entry_with_id(load_script("deferred.py").read(paths.deferred(lookup.here)), normalized)
+def gloss_deferred(lookup, canonical, parsed):
+    entry = entry_with_id(load_script("deferred.py").read(paths.deferred(lookup.here)), canonical)
     if entry: return f"deferred item: {entry['text']}"
 
-GLOSS_BY_KIND = {ids.RECORD: gloss_record, ids.REF: gloss_ref, ids.CHECK: gloss_check, ids.SURVEY: gloss_survey, ids.BACKLOG: gloss_backlog,
-                 ids.BUILD: gloss_build, ids.MILESTONE: gloss_build, ids.PASS: gloss_pass, ids.DEFERRED: gloss_deferred}
+GLOSS_BY_KIND = {**{kind: gloss_of_record for kind in RECORD_KINDS}, ids.SURVEY: gloss_survey,
+                 ids.BUILD: gloss_build, ids.MILE: gloss_build, ids.PASS: gloss_pass, ids.DEFER: gloss_deferred}
 
 def name_of(lookup, pieces, raw):
     token = raw.strip().rstrip(",.;:")
-    normalized = ids.normalize(token)
-    parsed = ids.parse(normalized)
+    found = [canonical for canonical in ids.resolve(token, lookup.known) if top_level(canonical) in lookup.known]
+    parsed = ids.parse(found[0]) if len(found) == 1 else None
     gloss_kind = GLOSS_BY_KIND.get(parsed.kind) if parsed else None
     name = None
     try:
-        if gloss_kind: name = gloss_kind(lookup, parsed, normalized)
+        if gloss_kind: name = gloss_kind(lookup, found[0], parsed)
     except SystemExit:
         pass
     if name is None and token in pieces: name = f"plan piece: {pieces[token]}"
     return f"{token}: {name or 'unknown'}"
 
+def held_ids(worktree):
+    """The canonical top-level ids typed text can name from a worktree: the hub's
+    records and surveys, and the worktree's build log, pass log, and deferred list."""
+    hub_dir = hub(worktree)
+    record_list = records(hub_dir)
+    surveys = [check_id for check_id in check_files(hub_dir, record_list).ids if not ids.parse(check_id).parts]
+    ledgers = (load_script("build.py").read(paths.build_log(worktree)), load_script("passes.py").read(paths.passes(worktree)),
+               load_script("deferred.py").read(paths.deferred(worktree)))
+    return ids_of(record_list) + surveys + [entry_id for ledger in ledgers for entry_id in ids_of(ledger)]
+
+def stored_id(text, known):
+    """Typed text as a field stores it: the one id of known it names, or the text
+    as typed when it names none. Text that names several exits listing them."""
+    return ids.only(text, known) if ids.resolve(text, known) else text
+
 def names(worktree, wanted):
     hub_dir = hub(worktree)
-    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir))
+    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir), frozenset(held_ids(worktree)))
     pieces = plan_pieces(hub_dir)
     return [name_of(lookup, pieces, raw) for raw in wanted]
 
-ID_RE = re.compile(rf"(?<!\w)({ids.pattern(ids.CHECK, ids.SURVEY, ids.REF, ids.RECORD, ids.BUILD, ids.MILESTONE, ids.PASS, ids.BACKLOG, ids.DEFERRED)})(?![\w.]?\d)('s)?")
+ID_RE = re.compile(rf"({ids.pattern()})('s)?")
 
 def gloss(worktree, text, limit=50):
     """The text with each id's first plain mention followed by its short name,
     so text shown to the user never leaves an id bare. An id already glossed
-    ("R31 (the chunk plan)", "the chunk plan (R31)") stays as it is, and so do
+    ("<id> (the chunk plan)", "the chunk plan (<id>)") stays as it is, and so do
     its later mentions and ids inside quotes, which are things to type."""
     found = list(ID_RE.finditer(text))
     mentioned = list(dict.fromkeys(match.group(1) for match in found))
@@ -713,8 +785,8 @@ def suggestions(hub_dir):
         if not planlike and (len({record.get('area', '') for record in live}) > 2 or len(live) >= 10):
             out.append("No plan or pieces record yet; write one for the order of work.")
     if len(record_list) >= 5:
-        through, old, basis, added = overview_state(hub_dir)
-        if through is None or old != basis: out.append("The overview is missing or stale; refresh it.")
+        stamped, old, basis, added = overview_state(hub_dir)
+        if stamped is None or old != basis: out.append("The overview is missing or stale; refresh it.")
     return out
 
 def built_specs(rows):
@@ -726,7 +798,7 @@ class Built(NamedTuple):
     unread: list
 
 def commits_by_record(build_script, entries, record_list):
-    found = build_script.built_records(entries, resolver(record_list))
+    found = build_script.built_records(entries)
     return {ref: [build_script.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=ref_order(record_list))}
 
 def cited(refs):
@@ -764,15 +836,14 @@ def successor(recs, rid):
     return rid
 
 def step_built(build_script, ref, text, built, recs):
-    canon = resolver(recs.values())
-    named = [successor(recs, canon(mention)) for mention in ids.records_in(build_script.step_piece(text), refs=False)]
+    named = [successor(recs, mention) for mention in ids.mentions(build_script.step_piece(text), *RECORD_KINDS) if mention == top_level(mention)]
     return ref in built.records or (bool(named) and all(named_ref in built.specs or named_ref in built.records for named_ref in named))
 
 def steps_built(hub_dir, record, built):
     build_script = load_script("build.py")
     recs = {record["id"]: record for record in records(hub_dir)}
     steps = plan_steps(record)
-    return [number for number, text in steps.items() if step_built(build_script, ids.ref(record["id"], number), text, built, recs)], len(steps)
+    return [number for number, text in steps.items() if step_built(build_script, ids.part(record["id"], number), text, built, recs)], len(steps)
 
 def plan_lines(hub_dir, built, repo):
     out = []
@@ -800,7 +871,7 @@ def idea_line(item):
     return f"- {item['qualified']} ({item.get('area') or 'feature-wide'}): {item.get('title', '')}. Status: {state}."
 
 def open_item_lines(hub_dir, check):
-    return [f"- {ids.in_check(check['name'], item['id'])} ({(item['fields'].get('Weight') or '?').split()[0]}): {item['text']}"
+    return [f"- {question_ref(check['name'], item['id'])} ({(item['fields'].get('Weight') or '?').split()[0]}): {item['text']}"
             for item in open_check_items(hub_dir, check["name"])]
 
 def brief_open_items(body):
@@ -834,35 +905,32 @@ def digest(hub_dir, worktree):
 def stamp_overview(hub_dir, worktree):
     path = paths.overview(hub_dir)
     if not os.path.exists(path): sys.exit(f"{path} does not exist; write it first")
-    record_list = records(hub_dir)
-    last = record_list[-1]["id"] if record_list else NO_RECORDS
+    stamped = ids.created()
     text = open(path, encoding="utf-8").read()
     text = re.sub(r"^Generated .* \(basis [0-9a-f]+\)\..*\n+", "", text, flags=re.M)
     lines = text.split("\n", 1)
-    stamp = (f"Generated {datetime.date.today().isoformat()} through {last} (basis {basis_of(record_list)}). Do not edit:"
+    stamp = (f"Generated {stamped} (basis {basis_of(records(hub_dir))}). Do not edit:"
              " regenerate it by saying \"refresh the overview\"; a change of substance is a new record.\n\n")
     text = lines[0] + "\n\n" + stamp + (lines[1].lstrip("\n") if len(lines) > 1 else "")
     open(path, "w", encoding="utf-8").write(text)
     concatenate(hub_dir, worktree)
-    return last
+    return stamped
 
 def items_mod(): return load_script("items.py")
 
 def backlog_mod(): return load_script("backlog.py")
 
-def area_for(worktree, ref):
-    normalized = ids.normalize(ref)
-    parsed = ids.parse(normalized)
-    if not parsed or parsed.kind not in ids.RECORD_KINDS or names(worktree, [normalized])[0].endswith(": unknown"): sys.exit(f"{ref} is not a record, requirement, or design question in this feature")
-    return find(hub(worktree), parsed.record).get("area", "")
+def area_for(worktree, text):
+    record_list = records(hub(worktree))
+    ref = ids.only(text, ids_of(record_list), *RECORD_KINDS)
+    if names(worktree, [ref])[0].endswith(": unknown"): sys.exit(f"{text} is not a record, requirement, or design question in this feature")
+    return record_for(record_list, ref).get("area", "")
 
-def stored_sources(text, record_list):
+def stored_sources(text, known, record_list):
     """(the parts of --from text as stored, the records they cite): one part per
-    comma, an id in its canonical form and any other text as typed."""
-    canon = resolver(record_list)
-    parts = [part.strip() for part in text.split(",") if part.strip()] if text else []
-    parts = [canon(ids.normalize(part)) if ids.parse(ids.normalize(part)) else part for part in parts]
-    cited = [entry_with_id(record_list, part) for part in parts if ids.kind_of(part) == ids.RECORD]
+    comma, each stored as stored_id gives it."""
+    parts = [stored_id(part.strip(), known) for part in text.split(",") if part.strip()] if text else []
+    cited = [entry_with_id(record_list, part) for part in parts]
     return parts, [record for record in cited if record]
 
 def inherited_area(old, cited):
@@ -886,16 +954,16 @@ def start_feature(worktree, name, summary=""):
 
 def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=None):
     hub_dir = hub(worktree)
-    record_list = records(hub_dir); num = ids.next_number([record["id"] for record in record_list], ids.RECORD)
+    record_id = ids.feature_id(gitutil.branch_of(hub_dir), ids.KIND_OF_TYPE[rtype], ids.new_number())
     old = find(hub_dir, supersedes) if supersedes else None
-    parts, cited = stored_sources(src, record_list)
+    parts, cited = stored_sources(src, held_ids(worktree) if src else (), records(hub_dir))
     area = area if area is not None else inherited_area(old, cited)
-    meta = {"id": ids.record(num, rtype), "type": rtype, "title": title.rstrip("."), "date": datetime.date.today().isoformat(),
+    meta = {"id": record_id, "created": ids.created(), "type": rtype, "title": title.rstrip("."), "date": datetime.date.today().isoformat(),
             "repo": repo or config.repo_of(worktree).name, "area": slug(area) if area else "",
             "status": "" if rtype == "brainstorm" else "active",
             "from": ", ".join(parts),
             "supersedes": old["id"] if old else ""}
-    path = os.path.join(paths.records_dir(hub_dir), ids.record_file(num, rtype, slug(title)))
+    path = os.path.join(paths.records_dir(hub_dir), ids.record_file(ids.local(record_id), rtype, slug(title)))
     open(path, "w", encoding="utf-8").write(render(meta, f"\n# {meta['id']}. {meta['title']}\n\n"))
     if old: set_fields(old, status="superseded", superseded_by=meta["id"])
     concatenate(hub_dir, worktree)
@@ -906,9 +974,9 @@ def main():
     subparsers = parser.add_subparsers(dest="cmd", required=True)
     subparsers.add_parser("hub").add_argument("wt")
     start_parser = subparsers.add_parser("start"); start_parser.add_argument("wt"); start_parser.add_argument("name"); start_parser.add_argument("--summary", default="")
-    new_parser = subparsers.add_parser("new"); new_parser.add_argument("wt"); new_parser.add_argument("type", type=ids.record_type, choices=TYPES); new_parser.add_argument("title")
+    new_parser = subparsers.add_parser("new"); new_parser.add_argument("wt"); new_parser.add_argument("type", choices=TYPES); new_parser.add_argument("title")
     new_parser.add_argument("--repo"); new_parser.add_argument("--from", dest="src"); new_parser.add_argument("--supersedes"); new_parser.add_argument("--area")
-    list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--type", type=ids.record_type, choices=TYPES); list_parser.add_argument("--active", action="store_true"); list_parser.add_argument("--repo"); list_parser.add_argument("--area")
+    list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--type", choices=TYPES); list_parser.add_argument("--active", action="store_true"); list_parser.add_argument("--repo"); list_parser.add_argument("--area")
     subparsers.add_parser("areas").add_argument("wt")
     tag_parser = subparsers.add_parser("tag"); tag_parser.add_argument("wt"); tag_parser.add_argument("rid"); tag_parser.add_argument("--area")
     rename_area_parser = subparsers.add_parser("rename-area"); rename_area_parser.add_argument("wt"); rename_area_parser.add_argument("old"); rename_area_parser.add_argument("new")
@@ -981,7 +1049,7 @@ def main():
     elif args.cmd == "digest":
         sys.stdout.write(digest(hub_dir, args.wt))
     elif args.cmd == "stamp-overview":
-        print(f"overview stamped through {stamp_overview(hub_dir, args.wt)}")
+        print(f"overview stamped {stamp_overview(hub_dir, args.wt)}")
     elif args.cmd == "overview-status":
         print(re.sub(r"\[overview.md\]\(overview.md\)", paths.overview(hub_dir), overview_line(hub_dir)))
     elif args.cmd == "suggest":

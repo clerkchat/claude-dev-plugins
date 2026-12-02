@@ -61,7 +61,7 @@ class GistTests(TempCase):
 
 class SpecRequirementsTests(TempCase):
     def requirements_of(self, body):
-        brief = write_record(self.tmp, 1, "spec", "Spec", body=body)
+        brief = write_record(self.tmp, 1, "brief", "Spec", body=body)
         return build.spec_requirements(self.tmp, brief)[1]
 
     def test_reads_the_numbered_items(self):

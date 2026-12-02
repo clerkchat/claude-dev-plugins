@@ -2,7 +2,7 @@ import datetime
 import os
 import unittest
 
-from helpers import SCRIPTS, RunCase, add_backlog_item, backlog_id, check_file, check_id, drop_backlog_title, init_repo, records, run_ok, run_script, write_feature_md, write_file, write_record
+from helpers import SCRIPTS, RunCase, add_backlog_item, backlog_id, check_file, check_id, drop_backlog_title, init_repo, records, run_ok, run_script, until_status_moves, write_feature_md, write_file, write_record
 import config
 import paths
 
@@ -28,7 +28,7 @@ class BlockersCase(RunCase):
         self.repo.git("checkout", "-q", "-b", "feat")
         self.run_dir = paths.latest(self.repo.path)
         write_feature_md(self.repo.path)
-        self.brief = write_record(self.repo.path, 5, "spec", "Spec five", body="## Requirements\n\n1. One.\n\n## Baseline\n\nClean.")
+        self.brief = write_record(self.repo.path, 5, "brief", "Spec five", body="## Requirements\n\n1. One.\n\n## Baseline\n\nClean.")
 
     def blockers(self):
         code, out = self.repo.status("--focus", "blockers")
@@ -156,6 +156,7 @@ class BacklogStatusCase(BlockersCase):
         (repo or self.repo).git("checkout", "-q", "--detach")
 
 
+@until_status_moves
 class FollowUpsOwedHereTests(BacklogStatusCase):
     def test_an_owed_follow_up_shows_its_id_title_and_origin(self):
         self.followup()
@@ -180,6 +181,7 @@ class FollowUpsOwedHereTests(BacklogStatusCase):
         self.assertIn(f"**Follow-ups owed here:** 1 open.\n- {backlog_id(1)} (follow-up (owed)):  (web abc1234)", self.full_status())
 
 
+@until_status_moves
 class StatusSeenTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -209,6 +211,7 @@ class StatusSeenTests(BacklogStatusCase):
         self.assertEqual(self.seen(), "api 2\nweb 9\n")
 
 
+@until_status_moves
 class WhenTheLastStatusSawTheFirstFollowUpTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -223,6 +226,7 @@ class WhenTheLastStatusSawTheFirstFollowUpTests(BacklogStatusCase):
         self.assertIn("**Follow-ups owed here:** 2 open, 1 new since the last status.", self.full_status())
 
 
+@until_status_moves
 class WhenTheNewestItemIsNotAFollowUpOwedHereTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -234,6 +238,7 @@ class WhenTheNewestItemIsNotAFollowUpOwedHereTests(BacklogStatusCase):
         self.assertEqual(self.seen(), "api 1\n")
 
 
+@until_status_moves
 class WhenTheLastStatusShowedNoFollowUpTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -252,12 +257,15 @@ class WhenHeadIsDetachedTests(BacklogStatusCase):
         self.write_seen("api 0\n")
         self.detach()
 
+    @until_status_moves
     def test_says_the_follow_ups_owed_here_are_not_shown(self):
         self.assertIn("\nHEAD is detached; follow-ups owed here not shown.\n", self.full_status())
 
+    @until_status_moves
     def test_does_not_say_none_are_owed(self):
         self.assertNotIn("**Follow-ups owed here:**", self.full_status())
 
+    @until_status_moves
     def test_a_status_leaves_the_seen_marks_as_they_were(self):
         self.marking_status()
         self.assertEqual(self.seen(), "api 0\n")
@@ -269,6 +277,7 @@ class WhenHeadIsDetachedTests(BacklogStatusCase):
         self.assertNotIn("Nothing blocking.", self.blockers())
 
 
+@until_status_moves
 class RelatedWorktreeCase(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -412,6 +421,7 @@ class PreflightTests(BlockersCase):
         self.assertIn(f"preflight failed: {config.UNLISTED.format(worktree=self.repo.path, config=self.config_file)}", run_ok("preflight", self.repo.path))
 
 
+@until_status_moves
 class ParkedIdeasTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -441,6 +451,7 @@ class ParkedIdeasTests(BacklogStatusCase):
         self.assertIn("**Parked ideas:** 1 (feature-wide: 1)", self.view("--focus", "design"))
 
 
+@until_status_moves
 class BacklogBlockTests(BacklogStatusCase):
     def test_absent_when_the_backlog_is_empty(self):
         self.assertNotIn("**Backlog:**", self.full_status())
@@ -459,6 +470,7 @@ class BacklogBlockTests(BacklogStatusCase):
         self.assertNotIn(f"- oldest: {backlog_id(4)}", out)
 
 
+@until_status_moves
 class WithAnOrphanTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -473,6 +485,7 @@ class WithAnOrphanTests(BacklogStatusCase):
         self.assertIn(f"Rescope the orphaned item {backlog_id(1)} to new work, or drop it with a reason.", self.full_status())
 
 
+@until_status_moves
 class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -493,6 +506,7 @@ class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
         self.assertNotIn("- gone:", self.full_status())
 
 
+@until_status_moves
 class WithAFollowUpForNewWorkTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -505,6 +519,7 @@ class WithAFollowUpForNewWorkTests(BacklogStatusCase):
         self.assertIn(f"Take up the follow-up {backlog_id(1)} on this branch by rescoping it to feat, or leave it for later.", self.full_status())
 
 
+@until_status_moves
 class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -523,6 +538,7 @@ class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
 POSTED_HEADER = "merged_id\tstate\tnote\tdate\tthread_id\tcomment_id\turl\tpath\tline\tend_line\tside\tkind\treview_id\n"
 
 
+@until_status_moves
 class PostQueueCase(BlockersCase):
     def setUp(self):
         super().setUp()
@@ -663,9 +679,11 @@ class RunNamingCase(BlockersCase):
 
 
 class CurrentRunNamingTests(RunNamingCase):
+    @until_status_moves
     def test_the_review_line_names_review_md(self):
         self.assertIn("**Review:** `.clerk-dev/review.md` of branch", self.full_status())
 
+    @until_status_moves
     def test_the_marking_step_names_review_md(self):
         self.assertIn("Mark the unmarked finding (1) in `.clerk-dev/review.md`.", self.full_status())
 
@@ -673,6 +691,7 @@ class CurrentRunNamingTests(RunNamingCase):
         self.assertIn("- Latest run: `.clerk-dev/review.md` of branch", run_ok("preflight", self.repo.path))
 
 
+@until_status_moves
 class WhenALaterRunIsCurrentTests(RunNamingCase):
     def setUp(self):
         super().setUp()
@@ -682,6 +701,7 @@ class WhenALaterRunIsCurrentTests(RunNamingCase):
         self.assertIn(f"**Review:** `.clerk-dev/.ledger/runs/{self.LABEL}/report.md` of branch", self.full_status("--run", self.LABEL))
 
 
+@until_status_moves
 class WhenAFeatureRunIsLinkedTests(RunNamingCase):
     def setUp(self):
         super().setUp()

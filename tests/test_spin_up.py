@@ -8,12 +8,13 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, backlog_id, drop_backlog_title, git, init_repo, plugin_text_files, record_id, run_ok, run_script, write_file
+from helpers import GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, backlog_id, drop_backlog_title, git, init_repo, plugin_text_files, run_ok, run_script, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)
 import backlog
 import config
+import ids
 import records
 
 spin_up = records.load_script("spin-up.py")
@@ -101,7 +102,8 @@ class SpinUpCase(TempCase):
         subprocess.run(self.undo(err), shell=True, check=True, env=self.env, capture_output=True)
 
     def brainstorm(self, wt):
-        return records.parse(os.path.join(paths.records_dir(wt), "001-brainstorm-phone-digits.md"))
+        [record] = records.records(wt)
+        return records.parse(record["path"])
 
     def refused_creating_nothing(self, *items):
         before = self.worktrees()
@@ -142,7 +144,7 @@ class WhenAnIdeaIsSpunUp(SpinUpCase):
 
     def test_writes_the_first_brainstorm_from_the_item(self):
         meta, _ = self.brainstorm(self.wt)
-        self.assertEqual((meta["id"], meta["from"]), (record_id("brainstorm", 1), backlog_id(1)))
+        self.assertEqual((ids.parse(meta["id"])[:3], meta["from"]), (("", "feat/phone-digits", ids.STORM), backlog_id(1)))
 
     def test_the_brainstorm_carries_the_item_and_its_provenance_as_context(self):
         self.assertIn("## Context\n\n### From the item (quoted)\n\n> ## Why\n>\n> faster lookups\n>\n> ## When\n>\n> after launch\n\nFiled", self.brainstorm(self.wt)[1])
@@ -373,7 +375,7 @@ class WhenTheItemHasNoTitle(SpinUpCase):
         self.assertEqual(self.purpose(self.wt).splitlines()[2], f"What this branch builds: {backlog_id(1)}.")
 
     def test_titles_the_brainstorm_by_its_id(self):
-        self.assertTrue(os.path.exists(os.path.join(paths.records_dir(self.wt), "001-brainstorm-bl-1.md")))
+        self.assertTrue(self.brainstorm(self.wt)[0]["path"].endswith("-brainstorm-bl-1.md"))
 
 
 class WhenGitWorktreeAddFails(SpinUpCase):

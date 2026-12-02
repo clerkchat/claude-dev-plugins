@@ -1,0 +1,547 @@
+import os
+import re
+import unittest
+
+from helpers import (
+    SCRIPTS,
+    TempCase,
+    build_id,
+    check_id,
+    check_path,
+    created,
+    deferred_id,
+    feature_md_link,
+    ledger_entry,
+    milestone_id,
+    pass_id,
+    question_id,
+    read_feature_md,
+    record_id,
+    ref_id,
+    run_ok,
+    run_script,
+    write_check,
+    write_file,
+    write_log,
+    write_record,
+    write_survey,
+)
+import build
+import ids
+import items
+import passes
+import paths
+import records
+
+BRIEF_BODY = "## Requirements\n\n1. One thing.\n2. Two things.\n"
+CHECK = "# Design check\n\nChecked 2026-12-01: {record}.\n\n- [ ] Q-1. Which store holds it?\n  - Weight: settle-first\n"
+SURVEY = "# Survey: src/export\n\nSurveyed 2026-12-01: src/export. For: none. Lenses: naming.\n"
+NO_ID = "names no id of this feature"
+
+
+class HubCase(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = self.registered_repo("api", with_origin=False)
+        self.repo.git("checkout", "-q", "-b", "feat/x")
+        self.root = self.repo.path
+        run_ok("records", "start", self.root, "Export")
+
+    def records(self, cmd, *args):
+        return run_ok("records", cmd, self.root, *args)
+
+    def refused(self, cmd, *args):
+        code, out = run_script("records", cmd, self.root, *args)
+        self.assertNotEqual(code, 0, out)
+        return out
+
+    def listed(self):
+        return [record["id"] for record in records.records(self.root)]
+
+    def field(self, record, name):
+        return records.find(self.root, record).get(name)
+
+
+class NewRecordTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.new_id, self.file = self.records("new", "decision", "Poll export status").split()[:2]
+        self.meta, self.body = records.parse(self.file)
+
+    def test_its_id_is_the_hubs_branch_the_kind_and_a_number(self):
+        self.assertRegex(self.new_id, rf"^:feat/x:DEC-[{ids.ALPHABET}]{{7}}$")
+
+    def test_the_header_holds_the_id(self):
+        self.assertEqual(self.meta["id"], self.new_id)
+
+    def test_the_header_holds_the_time_it_was_made(self):
+        self.assertTrue(ids.is_created(self.meta["created"]), self.meta)
+
+    def test_the_file_is_named_after_the_ids_local_name(self):
+        self.assertEqual(os.path.basename(self.file), f"{ids.local(self.new_id)}-decision-poll-export-status.md")
+
+    def test_the_heading_cites_the_id(self):
+        self.assertTrue(self.body.startswith(f"\n# {self.new_id}. Poll export status\n"), self.body)
+
+    def test_feature_md_lists_it_by_its_id(self):
+        self.assertIn(f"- {self.new_id}: Poll export status", read_feature_md(self.root))
+
+    def test_the_next_record_takes_another_number(self):
+        self.assertNotEqual(self.records("new", "decision", "Push").split()[0], self.new_id)
+
+
+class RecordTypeTests(HubCase):
+    def test_an_older_type_name_is_refused(self):
+        for older in ("spec", "capabilities"):
+            with self.subTest(older=older):
+                code, out = run_script("records", "new", self.root, older, "Older")
+                self.assertEqual((code, "invalid choice" in out), (2, True), out)
+
+    def test_listing_by_an_older_type_name_is_refused(self):
+        code, out = run_script("records", "list", self.root, "--type", "spec")
+        self.assertEqual((code, "invalid choice" in out), (2, True), out)
+
+
+class LaterRewritesTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.record = write_record(self.root, "x7qa4tn", "decision", "Poll", extra="area: delivery\n", at=1)
+
+    def created_after(self, cmd, *args):
+        self.records(cmd, *args)
+        return self.field(self.record, "created")
+
+    def test_discarding_keeps_the_created_time(self):
+        self.assertEqual(self.created_after("discard", self.record), created(1))
+
+    def test_reactivating_keeps_the_created_time(self):
+        self.records("discard", self.record)
+        self.assertEqual(self.created_after("reactivate", self.record), created(1))
+
+    def test_tagging_keeps_the_created_time(self):
+        self.assertEqual(self.created_after("tag", self.record, "--area", "export"), created(1))
+
+    def test_renaming_its_area_keeps_the_created_time(self):
+        self.assertEqual(self.created_after("rename-area", "delivery", "export"), created(1))
+
+    def test_being_superseded_keeps_the_created_time(self):
+        self.assertEqual(self.created_after("new", "decision", "Push", "--supersedes", self.record), created(1))
+
+
+class SupersedingTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.old = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
+        self.new = self.records("new", "decision", "Push", "--supersedes", "dec-x7qa").split()[0]
+
+    def test_the_new_record_cites_the_old_one_by_its_id(self):
+        self.assertEqual(self.field(self.new, "supersedes"), self.old)
+
+    def test_the_old_record_cites_the_new_one_by_its_id(self):
+        self.assertEqual(self.field(self.old, "superseded_by"), self.new)
+
+
+class FromAnotherWorktreeOfTheFeatureTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        other = self.path("other")
+        self.repo.git("worktree", "add", "-q", "-b", "feat/y", other)
+        write_file(paths.workspace(other), f"Hub: {self.root}\n")
+        self.new_id, self.file = run_ok("records", "new", other, "decision", "Poll").split()[:2]
+
+    def test_the_id_holds_the_hubs_branch(self):
+        self.assertTrue(self.new_id.startswith(":feat/x:DEC-"), self.new_id)
+
+    def test_the_record_is_written_in_the_hub(self):
+        self.assertEqual(os.path.dirname(self.file), paths.records_dir(self.root))
+
+
+class WhenTheHubsHeadIsDetachedTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.old = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
+        self.repo.git("checkout", "-q", "--detach")
+        self.refusal = self.refused("new", "decision", "Push", "--supersedes", self.old)
+
+    def test_a_new_record_is_refused_saying_head_is_detached(self):
+        self.assertEqual(self.refusal, ids.DETACHED.format(kind=ids.DEC))
+
+    def test_no_record_is_written(self):
+        self.assertEqual(self.listed(), [self.old])
+
+    def test_the_record_it_would_supersede_stays_active(self):
+        self.assertEqual(self.field(self.old, "status"), "active")
+
+    def test_a_record_is_still_found(self):
+        self.assertEqual(self.records("path", "dec-x7qa"), self.field(self.old, "path"))
+
+
+class TypedIdCase(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.poll = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
+        self.push = write_record(self.root, "x7qb111", "decision", "Push", at=2)
+        self.brief = write_record(self.root, "4tn8v2c", "brief", "The brief", extra="area: delivery\n", body=BRIEF_BODY, at=3)
+
+
+class FindingARecordTests(TypedIdCase):
+    def test_any_typed_form_of_its_id_finds_it(self):
+        for text in ("x7qa", "dec-x7qa", "DECx7qa4tn", "Dec-X7QA4TN", self.poll):
+            with self.subTest(text=text):
+                self.assertEqual(self.records("path", text), self.field(self.poll, "path"))
+
+    def test_another_kind_with_its_number_does_not_find_it(self):
+        self.assertIn(f"BRIEF-x7qa {NO_ID}", self.refused("path", "BRIEF-x7qa"))
+
+    def test_text_that_names_several_records_lists_their_ids(self):
+        self.assertIn(f"dec-x7q names more than one id; give one of them: {self.poll} or {self.push}", self.refused("path", "dec-x7q"))
+
+    def test_a_whole_id_the_hub_does_not_hold_is_not_found(self):
+        missing = record_id("decision", "zzzzzzz")
+        self.assertEqual(self.refused("path", missing), f"{missing} not found")
+
+
+class TypedIdsInCommandsTests(TypedIdCase):
+    def test_discard_takes_typed_text(self):
+        self.assertEqual(self.records("discard", "dec-x7qa"), f"{self.poll} discarded")
+
+    def test_reactivate_takes_typed_text(self):
+        self.records("discard", self.poll)
+        self.assertEqual(self.records("reactivate", "x7qa"), f"{self.poll} active")
+
+    def test_tag_takes_typed_text(self):
+        self.assertEqual(self.records("tag", "DECx7qa", "--area", "export"), f"{self.poll} area export")
+
+    def test_supersedes_takes_typed_text(self):
+        self.assertIn(f"(supersedes {self.poll})", self.records("new", "decision", "Pull", "--supersedes", "x7qa"))
+
+    def test_text_that_names_several_records_changes_none(self):
+        self.refused("discard", "dec-x7q")
+        self.assertEqual([self.field(record, "status") for record in (self.poll, self.push)], ["active", "active"])
+
+
+class GuidanceForTests(TypedIdCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.root, 11, "guidance", "Small", extra="area: delivery\n", body="## Rule\n\nKeep it small.")
+        write_record(self.root, 12, "guidance", "Big", extra="area: billing\n", body="## Rule\n\nKeep it big.")
+        write_check(self.root, check_id(self.brief, 1), CHECK.format(record=self.brief))
+
+    def rules_for(self, text):
+        feature_rules = self.records("guidance", "--for", text).split("## Feature guidance")[1]
+        return re.findall(r"^### \S+ (\w+)", feature_rules, re.M)
+
+    def test_takes_the_area_of_a_record(self):
+        self.assertEqual(self.rules_for("brief-4tn8"), ["Small"])
+
+    def test_takes_the_area_of_a_requirements_brief(self):
+        self.assertEqual(self.rules_for("BRIEF-4tn8.2"), ["Small"])
+
+    def test_takes_the_area_of_a_design_questions_brief(self):
+        self.assertEqual(self.rules_for("brief-4tn8.check1.q1"), ["Small"])
+
+    def test_refuses_a_requirement_the_brief_does_not_list(self):
+        self.assertIn("BRIEF-4tn8.9 is not a record, requirement, or design question", self.refused("guidance", "--for", "BRIEF-4tn8.9"))
+
+
+class FromTests(TypedIdCase):
+    def setUp(self):
+        super().setUp()
+        self.plan = write_record(self.root, "k3f9xa2", "plan", "The plan", body="1. One. Done: when built.\n2. Two. Done: when built.", at=4)
+
+    def stored_from(self, text):
+        return records.parse(self.records("new", "design", "Shape", "--from", text).split()[1])[0]["from"]
+
+    def test_text_that_names_one_id_is_stored_as_that_id(self):
+        self.assertEqual(self.stored_from("dec-x7qa"), self.poll)
+
+    def test_a_part_is_stored_as_its_parents_id_and_the_part(self):
+        self.assertEqual(self.stored_from("PLAN-k3f9.2"), ref_id(self.plan, 2))
+
+    def test_text_that_names_no_id_is_stored_as_typed(self):
+        self.assertEqual(self.stored_from("this session, run-12 finding 3"), "this session, run-12 finding 3")
+
+    def test_each_part_is_stored_on_its_own(self):
+        self.assertEqual(self.stored_from("brief-4tn8,this session"), f"{self.brief}, this session")
+
+    def test_an_entry_of_this_worktrees_build_log_is_stored_as_its_id(self):
+        handoff = build_id("9bz3e1w")
+        write_log(self.root, ledger_entry(handoff, "Wire it", 1, Brief=self.brief, Requirements="1", Status="handed-off"))
+        self.assertEqual(self.stored_from("BUILD-9bz3"), handoff)
+
+    def test_text_that_names_several_ids_is_refused_before_the_record_is_written(self):
+        before = self.listed()
+        self.assertIn(f"{self.poll} or {self.push}", self.refused("new", "design", "Shape", "--from", "dec-x7q"))
+        self.assertEqual(self.listed(), before)
+
+
+class RecordOrderTests(TempCase):
+    def titles(self, record_list):
+        return [record["title"] for record in record_list]
+
+    def test_records_come_in_the_order_they_were_made_whatever_their_numbers(self):
+        write_record(self.tmp, "zzzzzzz", "decision", "Made first", at=1)
+        write_record(self.tmp, "0000000", "decision", "Made second", at=2)
+        self.assertEqual(self.titles(records.records(self.tmp)), ["Made first", "Made second"])
+
+    def test_records_made_in_the_same_millisecond_come_by_id(self):
+        write_record(self.tmp, "bbbbbbb", "decision", "Later id", at=1)
+        write_record(self.tmp, "aaaaaaa", "decision", "Earlier id", at=1)
+        self.assertEqual(self.titles(records.records(self.tmp)), ["Earlier id", "Later id"])
+
+    def test_ordered_puts_the_type_first_then_the_order(self):
+        write_record(self.tmp, "zzzzzzz", "decision", "First decision", at=1)
+        write_record(self.tmp, "0000000", "decision", "Second decision", at=2)
+        write_record(self.tmp, "1111111", "design", "Design", at=3)
+        self.assertEqual(self.titles(records.ordered(records.records(self.tmp))), ["Design", "First decision", "Second decision"])
+
+    def test_rules_put_the_feature_wide_ones_first_then_the_area_then_the_order(self):
+        write_record(self.tmp, "0000000", "guidance", "Billing", extra="area: billing\n", at=1)
+        write_record(self.tmp, "1111111", "guidance", "Wide second", at=3)
+        write_record(self.tmp, "zzzzzzz", "guidance", "Wide first", at=2)
+        write_record(self.tmp, "2222222", "guidance", "Auth", extra="area: auth\n", at=4)
+        self.assertEqual(self.titles(record for record, _ in records.rules(self.tmp)), ["Wide first", "Wide second", "Auth", "Billing"])
+
+
+class DigestOrderTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.billing = write_record(self.root, "0000000", "decision", "Billing", extra="area: billing\n", at=1)
+        self.second = write_record(self.root, "1111111", "decision", "Auth second", extra="area: auth\n", at=3)
+        self.first = write_record(self.root, "zzzzzzz", "decision", "Auth first", extra="area: auth\n", at=2)
+        self.design = write_record(self.root, "2222222", "design", "Auth design", extra="area: auth\n", at=4)
+
+    def test_the_digest_puts_the_area_first_then_the_type_then_the_order(self):
+        cited = re.findall(r"^===== (\S+) ", self.records("digest"), re.M)
+        self.assertEqual(cited, [self.design, self.first, self.second, self.billing])
+
+
+class ChecksCase(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.made_later = write_record(self.root, "0000001", "brief", "Made later", at=2)
+        self.made_earlier = write_record(self.root, "zzzzzzz", "brief", "Made earlier", at=1)
+
+    def check(self, record, number):
+        check = check_id(record, number)
+        write_check(self.root, check, CHECK.format(record=record))
+        return check
+
+    def names(self):
+        return [check["name"] for check in records.checks(self.root)]
+
+
+class CheckOrderTests(ChecksCase):
+    def test_checks_come_by_their_records_order_then_their_number(self):
+        second, tenth, of_earlier = self.check(self.made_later, 2), self.check(self.made_later, 10), self.check(self.made_earlier, 1)
+        self.assertEqual(self.names(), [of_earlier, second, tenth])
+
+    def test_surveys_come_after_the_checks_in_the_order_they_were_made(self):
+        made_second = write_survey(self.root, "0000002", SURVEY, at=9)
+        made_first = write_survey(self.root, "zzzzzz2", SURVEY, at=8)
+        check = self.check(self.made_later, 1)
+        self.assertEqual(self.names(), [check, made_first, made_second])
+
+
+class CheckFileTests(ChecksCase):
+    def setUp(self):
+        super().setUp()
+        self.check_id = self.check(self.made_earlier, 1)
+
+    def test_a_check_is_named_by_its_records_id_and_its_number(self):
+        self.assertEqual(self.names(), [f"{self.made_earlier}.CHECK-1"])
+
+    def test_the_index_links_the_check_to_its_file(self):
+        self.records("index")
+        link = feature_md_link(self.root, check_path(self.root, self.check_id))
+        self.assertIn(f"| [{self.check_id}]({link}) | {self.made_earlier} | 1 | 0 |", read_feature_md(self.root))
+
+    def test_the_digest_cites_an_open_question_by_the_checks_id(self):
+        self.assertIn(f"- {question_id(self.check_id, 1)} (settle-first): Which store holds it?", self.records("digest"))
+
+    def test_names_glosses_the_check(self):
+        self.assertEqual(self.records("names", self.check_id), f"{self.check_id}: design check of {self.made_earlier}")
+
+    def test_names_glosses_a_question_typed_in_any_form(self):
+        for text in (question_id(self.check_id, 1), "brief-zzzz.check1.q1"):
+            with self.subTest(text=text):
+                self.assertEqual(self.records("names", text), f"{text}: design question: Which store holds it?")
+
+
+class WhenTheChecksDirectoryHoldsOtherFilesTests(ChecksCase):
+    def setUp(self):
+        super().setUp()
+        self.check_id = self.check(self.made_earlier, 1)
+        named_for_another = ids.feature_id("feat/x", ids.SURVEY, "h6w0r3m")
+        self.others = {
+            "notes.md": "my notes\n",
+            "DEC-9999999.CHECK-1.md": CHECK.format(record="a record the hub does not hold"),
+            "SURVEY-0000001.md": SURVEY,
+            "SURVEY-0000002.md": f"---\nid: {ids.feature_id('feat/x', ids.SURVEY, '0000002')}\n---\n{SURVEY}",
+            "SURVEY-0000003.md": f"---\nid: {named_for_another}\ncreated: {created(1)}\n---\n{SURVEY}",
+        }
+        for name, text in self.others.items():
+            write_file(os.path.join(paths.checks_dir(self.root), name), text)
+        self.out = self.records("index")
+
+    def test_indexing_warns_once_for_each_file(self):
+        self.assertEqual({name: self.out.count(f"warning: {name} in the checks directory is neither a check") for name in self.others}, dict.fromkeys(self.others, 1))
+
+    def test_they_are_left_out_of_the_checks(self):
+        self.assertEqual(self.names(), [self.check_id])
+
+
+class OverviewStampCase(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.before = write_record(self.root, 1, "decision", "Before")
+
+    def write_overview(self, stamp_line=""):
+        write_file(paths.overview(self.root), f"# Overview\n\n{stamp_line}\n\nBody.\n")
+
+    def stamp(self, at):
+        self.write_overview(f"Generated {created(at)} (basis {records.basis_of(records.records(self.root))}). Do not edit.")
+
+    def line(self):
+        return records.overview_line(self.root)
+
+
+class StampingTheOverviewTests(OverviewStampCase):
+    def setUp(self):
+        super().setUp()
+        self.write_overview()
+        self.stamped = self.records("stamp-overview").removeprefix("overview stamped ")
+
+    def test_it_prints_the_time_of_the_stamp(self):
+        self.assertTrue(ids.is_created(self.stamped), self.stamped)
+
+    def test_the_stamp_line_holds_the_time_and_the_basis(self):
+        with open(paths.overview(self.root)) as f:
+            self.assertRegex(f.read(), rf"(?m)^Generated {re.escape(self.stamped)} \(basis [0-9a-f]{{10}}\)\. Do not edit")
+
+    def test_the_overview_reads_current(self):
+        self.assertEqual(self.line(), f"Overview: [overview.md](overview.md), current (stamped {self.stamped}).")
+
+    def test_stamping_again_leaves_one_stamp(self):
+        self.records("stamp-overview")
+        with open(paths.overview(self.root)) as f:
+            self.assertEqual(len(re.findall(r"(?m)^Generated ", f.read())), 1)
+
+
+class WhenARecordWasMadeAfterTheStampTests(OverviewStampCase):
+    def test_the_overview_reads_stale_and_names_it(self):
+        self.stamp(at=5)
+        after = write_record(self.root, 9, "decision", "After")
+        self.assertEqual(self.line(), f"Overview: [overview.md](overview.md), stale (stamped {created(5)}; {after} came after); say \"refresh the overview\".")
+
+
+class WhenAStatusChangedSinceTheStampTests(OverviewStampCase):
+    def test_the_overview_reads_stale_and_says_so(self):
+        self.stamp(at=5)
+        self.records("discard", self.before)
+        self.assertEqual(self.line(), f"Overview: [overview.md](overview.md), stale (stamped {created(5)}; statuses or areas changed since); say \"refresh the overview\".")
+
+
+class WhenTheStampIsInAnotherFormTests(OverviewStampCase):
+    def test_it_reads_as_no_stamp(self):
+        for stamp_line in (f"Generated 2026-10-01 through {self.before} (basis 0123456789). Do not edit.", "Generated 2026-10-01 (basis 0123456789). Do not edit."):
+            with self.subTest(stamp_line=stamp_line):
+                self.write_overview(stamp_line)
+                self.assertEqual(self.line(), "The overview has no stamp; say \"refresh the overview\".")
+
+
+class NamesTests(TypedIdCase):
+    def setUp(self):
+        super().setUp()
+        self.handoff, self.milestone = build_id("9bz3e1w"), milestone_id("3hd8w2k")
+        write_log(self.root, ledger_entry(self.handoff, "Wire it", 1, Brief=self.brief, Requirements="1", Status="handed-off")
+                  + ledger_entry(self.milestone, "Piece one", 2, Brief=self.brief, Passes="prep"))
+        self.edge_cases = pass_id("7qm2c0d")
+        write_file(paths.passes(self.root), ledger_entry(self.edge_cases, "edge-cases", 3, Status="open"))
+        self.gap = deferred_id("5s2pd9y")
+        write_file(paths.deferred(self.root), ledger_entry(self.gap, "The retry has no backoff.", 4, From="this session", Path="none", Open="all", Status="open"))
+
+    def name_of(self, token):
+        return self.records("names", token).removeprefix(f"{token}: ")
+
+    def test_a_record_reads_as_its_type_and_title(self):
+        self.assertEqual(self.name_of(self.poll), "decision: Poll")
+
+    def test_typed_text_is_named_as_typed(self):
+        self.assertEqual(self.records("names", "dec-x7qa"), "dec-x7qa: decision: Poll")
+
+    def test_a_requirement_reads_as_a_requirement_of_its_brief(self):
+        self.assertEqual(self.name_of("brief-4tn8.2"), f"requirement of {self.brief}: Two things")
+
+    def test_a_handoff_reads_as_a_handoff(self):
+        self.assertEqual(self.name_of("BUILD-9bz3"), "handoff: Wire it")
+
+    def test_a_milestone_reads_as_a_milestone(self):
+        self.assertEqual(self.name_of(self.milestone), "milestone: Piece one")
+
+    def test_a_pass_reads_as_a_pass(self):
+        self.assertEqual(self.name_of(self.edge_cases), "pass: edge-cases")
+
+    def test_a_deferred_item_reads_as_a_deferred_item(self):
+        self.assertEqual(self.name_of(self.gap), "deferred item: The retry has no backoff.")
+
+    def test_text_that_names_several_ids_is_unknown(self):
+        self.assertEqual(self.name_of("dec-x7q"), "unknown")
+
+    def test_text_that_names_no_id_is_unknown(self):
+        self.assertEqual(self.name_of("DEC-9999"), "unknown")
+
+    def test_a_whole_id_this_feature_does_not_hold_is_unknown(self):
+        self.assertEqual(self.name_of(record_id("decision", "9999999")), "unknown")
+
+    def test_a_plan_pieces_code_reads_as_the_piece(self):
+        write_file(paths.overview(self.root), "# Overview\n\n## Plan\n\n| Piece | Brief | Built |\n|---|---|---|\n| C core harness | none | not started |\n")
+        self.assertEqual(self.name_of("C"), "plan piece: core harness")
+
+    def test_the_gloss_names_an_id_on_its_first_mention(self):
+        self.assertEqual(records.gloss(self.root, f"Take {self.poll}, then {self.poll} again."), f"Take {self.poll} (decision: Poll), then {self.poll} again.")
+
+
+class FindTests(HubCase):
+    def refusal(self, find, *args):
+        with self.assertRaises(SystemExit) as raised:
+            find(*args)
+        return raised.exception.code
+
+    def finds(self, typed):
+        return ((records.find, self.root, typed(record_id("decision", 9))), (build.find, [], typed(build_id(9))),
+                (passes.find, [], typed(pass_id(9))), (items.find, [], typed(deferred_id(9))))
+
+    def test_every_find_refuses_text_that_names_no_id_the_same_way(self):
+        refusals = {self.refusal(find, entries, text).replace(text, "<text>") for find, entries, text in self.finds(ids.local)}
+        self.assertEqual(refusals, {"<text> names no id of this feature; type an id outside it whole, with its repository and branch"})
+
+    def test_every_find_refuses_a_whole_id_it_does_not_hold_as_not_found(self):
+        for find, entries, missing in self.finds(str):
+            with self.subTest(missing=missing):
+                self.assertEqual(self.refusal(find, entries, missing), f"{missing} not found")
+
+
+class BoundaryTests(unittest.TestCase):
+    REACHED_BY_STATUS = ("DESIGN_CHECK", "OPEN_ITEMS", "ID_RE", "brief_open_items", "load_script", "open_checks", "open_questions",
+                         "plural", "plural_s", "settle_refs", "started", "workspace_rows")
+    READ_OLD_FORMS = ("resolver", "cited_as", "types_of", "record_id")
+
+    def test_records_keeps_every_name_status_reaches(self):
+        self.assertEqual([name for name in self.REACHED_BY_STATUS if not hasattr(records, name)], [])
+
+    def test_status_still_loads(self):
+        self.assertTrue(hasattr(records.load_script("status.py"), "main"))
+
+    def test_what_read_the_old_forms_is_gone(self):
+        self.assertEqual([name for name in self.READ_OLD_FORMS if hasattr(records, name)], [])
+
+    def test_only_the_scripts_that_have_not_moved_import_the_old_id_module(self):
+        def imports_it(name):
+            with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
+                return bool(re.search(r"^(?:import|from) .*\bold_ids\b", f.read(), re.M))
+        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and imports_it(name)), ["backlog.py", "post-review.py", "status.py"])
+
+
+if __name__ == "__main__":
+    unittest.main()

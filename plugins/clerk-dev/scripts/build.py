@@ -6,29 +6,33 @@ The build log records each handoff, one delegation of implementation work: the
 brief requirements it covers, the model and effort it ran at, where it stands,
 the commit it landed in, and the questions it stopped on. Requirement status
 lives here, not in the briefs: a brief states intent, and "done" is what the
-log's landed handoffs say. A requirement is cited as `BRIEF-52.7`: brief record
-BRIEF-52, item 7 of its Requirements list. The log is read strictly: a line it
-does not recognize stops the script rather than being dropped on the next write.
+log's landed handoffs say. A requirement is cited as `:feat/x:BRIEF-4tn8v2c.7`:
+that brief record, item 7 of its Requirements list. The log is read strictly: a
+line it does not recognize stops the script rather than being dropped on the
+next write. An entry's id is <repo>:<branch>:BUILD-<number> or MILE-<number>
+with a random number, and the entries are ordered by their Created time. A
+command takes an id as typed: any case, with or without the dash, and any
+prefix of the number that names one entry or record (BUILD-9bz3, brief-4tn8.7).
 
 Usage:
-  build.py add WORKTREE "title" --brief BRIEF-52 --reqs 4,5 [--model sonnet] [--effort medium]
-  build.py done WORKTREE BUILD-3 --commit SHA [--covered "4:done,5:partial: no retry yet"] [--deviation "..."]
-  build.py stop WORKTREE BUILD-3 --question "..."
-  build.py resend WORKTREE BUILD-3 [--note "..."] [--model opus] [--effort high]
-  build.py abandon WORKTREE BUILD-3 [--note "..."]
-  build.py built WORKTREE DEC-27 --commit SHA [--title "..."]     (a decision, a plan step as PLAN-32.4, or a whole brief built by a commit)
+  build.py add WORKTREE "title" --brief BRIEF-4tn8 --reqs 4,5 [--model sonnet] [--effort medium]
+  build.py done WORKTREE BUILD-9bz3 --commit SHA [--covered "4:done,5:partial: no retry yet"] [--deviation "..."]
+  build.py stop WORKTREE BUILD-9bz3 --question "..."
+  build.py resend WORKTREE BUILD-9bz3 [--note "..."] [--model opus] [--effort high]
+  build.py abandon WORKTREE BUILD-9bz3 [--note "..."]
+  build.py built WORKTREE DEC-x7qa --commit SHA [--title "..."]     (a decision, a plan step as PLAN-k3f9.4, or a whole brief built by a commit)
   build.py relink WORKTREE                           persist the commits re-found after a rebase, and list entries it could not follow
-  build.py relink WORKTREE BUILD-4 --commit SHA      point a done entry at a commit by hand
+  build.py relink WORKTREE BUILD-9bz3 --commit SHA   point a done entry at a commit by hand
   build.py records WORKTREE                          the records logged as built, with their commits
-  build.py note WORKTREE BUILD-3 "what to do next"  (a handed-off or stopped handoff only; "" clears it)
-  build.py drop WORKTREE --brief BRIEF-18 --reqs 17 --why "DEC-24 moved it to BRIEF-23.3"
+  build.py note WORKTREE BUILD-9bz3 "what to do next"  (a handed-off or stopped handoff only; "" clears it)
+  build.py drop WORKTREE --brief BRIEF-4tn8 --reqs 17 --why "DEC-x7qa moved it to another brief"
   build.py list WORKTREE [--open]
-  build.py progress WORKTREE [--brief BRIEF-52]
-  build.py milestone WORKTREE --step PLAN-8.2 --passes prep,happy-path,security,edge-cases,tests [--required security]
-  build.py milestone WORKTREE --brief BRIEF-52 --piece "C core harness" --passes ...     (a log with no plan)
-  build.py skip WORKTREE MILE-1 edge-cases --why "..."     (never a required pass)
+  build.py progress WORKTREE [--brief BRIEF-4tn8]
+  build.py milestone WORKTREE --step PLAN-k3f9.2 --passes prep,happy-path,security,edge-cases,tests [--required security]
+  build.py milestone WORKTREE --brief BRIEF-4tn8 --piece "C core harness" --passes ...     (a log with no plan)
+  build.py skip WORKTREE MILE-3hd8 edge-cases --why "..."     (never a required pass)
   build.py milestones WORKTREE
-  build.py checklist WORKTREE [--brief BRIEF-52]     progress as a checklist, one line per requirement
+  build.py checklist WORKTREE [--brief BRIEF-4tn8]     progress as a checklist, one line per requirement
 
 Without --covered, `done` marks every requirement of the handoff done. Statuses:
 handed-off (sent to a builder), stopped (it stopped on a question),
@@ -40,8 +44,8 @@ its Subject, the commit's subject line; `relink` persists that or sets it by han
 back to handed-off and counts the attempt.
 
 Entry format:
-  - [ ] BUILD-3. Executor and record
-    - Brief: BRIEF-52
+  - [ ] api:feat/x:BUILD-9bz3e1w. Executor and record
+    - Brief: :feat/x:BRIEF-4tn8v2c
     - Requirements: 4 done, 5 partial (no retry yet), 6
     - Model: sonnet medium
     - Status: done
@@ -50,31 +54,33 @@ Entry format:
     - Attempts: 2
     - Question: does TurnContext carry the clock?
     - Deviation: kept the reference's retry count
-    - Started: 2026-10-16
+    - Created: 2026-12-01T14:32:05.123Z
+    - Started: 2026-12-01
     - Note: log it with --covered 4:done once the retry test passes   (the next-step note of an open handoff; status shows it)
 
-  - [x] BUILD-4. Keep a feature's records in the hub worktree     (an entry from `built`: Record in place of Brief and Requirements)
-    - Record: DEC-27
+  - [x] api:feat/x:BUILD-2c5t0nr. Keep a feature's records in the hub worktree     (an entry from `built`: Record in place of Brief and Requirements)
+    - Record: :feat/x:DEC-x7qa4tn
     - Status: done
     - Commit: 1a2b3c4
     - Subject: feat: keep a feature's records in the hub worktree
-    - Started: 2026-10-16
+    - Created: 2026-12-01T14:40:11.004Z
+    - Started: 2026-12-01
 """
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-from records import entry_with_id, find_entry, next_id, plural, record_id, write_atomic
+from records import entry_with_id, find_entry, ids_of, in_order, next_id, plural, step_number, top_level, write_atomic
 from markdown_text import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
-import old_ids as ids
-import passes, paths, records
+import ids, passes, paths, records
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATES = ("handed-off", "stopped", "done", "abandoned", "dropped")
 OPEN = ("handed-off", "stopped")
 OLD_STATES = {"briefed": "handed-off"}
 OLD_FIELDS = {"Spec": "Brief"}
-FIELDS = ("Brief", "Record", "Piece", "Plan", "Requirements", "Passes", "Required", "Model", "Status", "Commit", "Subject", "Attempts", "Question", "Deviation", "Skipped", "Started", "Note")
+FIELDS = ("Brief", "Record", "Piece", "Plan", "Requirements", "Passes", "Required", "Model", "Status", "Commit", "Subject", "Attempts", "Question", "Deviation", "Skipped", "Created", "Started", "Note")
 REPEATABLE = ("Question", "Deviation", "Skipped")
+NEW_KIND = {"add": ids.BUILD, "built": ids.BUILD, "drop": ids.BUILD, "milestone": ids.MILE}
 HEADER = """# Build log
 
 Each handoff of implementation work on this branch: the brief requirements it
@@ -82,7 +88,7 @@ covers and where it stands. Kept by build.py; it reads this file strictly, so
 edit with care.
 
 """
-ENTRY_RE = re.compile(rf"^- \[( |x)\] ({ids.pattern(ids.BUILD, ids.MILESTONE)})\. (.+)$")
+ENTRY_RE = re.compile(rf"^- \[( |x)\] ({ids.pattern(ids.BUILD, ids.MILE)})\. (.+)$")
 FIELD_RE = re.compile(r"^  - (" + "|".join(FIELDS + tuple(OLD_FIELDS)) + r"): ?(.*)$")
 
 
@@ -141,7 +147,7 @@ def read(path):
         name, value = OLD_FIELDS.get(match.group(1), match.group(1)), match.group(2).strip()
         if name in REPEATABLE: cur["multi"][name].append(value)
         else: cur["f"][name] = OLD_STATES.get(value, value) if name == "Status" else value
-    return out
+    return in_order(path, out, lambda entry: entry["f"].get("Created"))
 
 def write(path, entries):
     out = [HEADER]
@@ -168,16 +174,35 @@ def fmt_reqs(requirements):
 def blank_entry(eid, title, **fields):
     return {"id": eid, "title": title, "f": fields, "multi": {field: [] for field in REPEATABLE}}
 
-def new_entry(entries, kind, title, **fields):
-    entry = blank_entry(next_id(entries, kind), title, **fields)
+def new_entry(entries, eid, title, **fields):
+    entry = blank_entry(eid, title, **fields, Created=ids.created(), Started=datetime.date.today().isoformat())
     entries.append(entry)
     return entry
 
+def requirement_number(spec, text):
+    """The requirement of the brief spec that text names: its number, or typed
+    text for its id. A number is read first, so it is never taken for the start
+    of an id's number."""
+    if text.isdigit(): return int(text)
+    named = {step_number(ref) for ref in ids.resolve(text, [spec] if spec else [], ids.BRIEF) if top_level(ref) == spec} - {None}
+    if len(named) != 1: sys.exit(f"{text!r} is not a requirement of {spec or 'this entry, which has no brief'}; give the requirement's number, such as 4")
+    return named.pop()
+
 def parse_reqs(spec, text):
-    own = re.sub(rf"\b{ids.pattern(ids.RECORD)}\.", lambda match: "" if ids.same(match.group(0)[:-1], spec) else match.group(0), text.upper())
-    nums = sorted({int(digits) for digits in re.findall(r"\d+", own)})
+    nums = sorted({requirement_number(spec, part) for part in re.split(r"[,\s]+", text) if part})
     if not nums: sys.exit("--reqs names no requirement numbers")
     return nums
+
+COVERED_RE = re.compile(r"(.+?)\s*:\s*(done|partial)\s*(?::\s*(.*))?")
+
+def parse_covered(spec, text):
+    """{requirement: (state, note)} from --covered text such as "4:done,5:partial: what is missing"."""
+    covered = {}
+    for part in re.split(r",(?=[^,]*:\s*(?:done|partial)\b)", text):
+        match = COVERED_RE.fullmatch(part.strip())
+        if not match: sys.exit(f"cannot read {part!r} in --covered; use \"4:done,5:partial: what is missing\"")
+        covered[requirement_number(spec, match.group(1).strip())] = (match.group(2), (match.group(3) or "").strip())
+    return covered
 
 def full_sha(worktree, sha):
     full = git(worktree, "rev-parse", "--verify", "-q", sha + "^{commit}")
@@ -188,7 +213,7 @@ def commit_fields(worktree, sha):
     full = full_sha(worktree, sha)
     return {"Commit": git(worktree, "rev-parse", "--short", full), "Subject": git(worktree, "log", "-1", "--format=%s", full)}
 
-def find(entries, bid): return find_entry(entries, ids.complete(bid, ids.BUILD, ids.MILESTONE))
+def find(entries, bid): return find_entry(entries, bid, ids.BUILD, ids.MILE)
 
 def spec_requirements(hub, spec_id):
     """{number: text} of a spec's top-level numbered Requirements, or None
@@ -251,19 +276,14 @@ def totals(rows):
 def hub_records(worktree):
     return records.records(records.hub(worktree))
 
-def resolver(worktree): return records.resolver(hub_records(worktree))
-
-def spec_id(worktree, text):
-    spec = record_id(hub_records(worktree), text, "brief")
-    if ids.kind_of(spec) != ids.RECORD: sys.exit(f"--brief takes a brief record such as BRIEF-52, not {text!r}")
-    return spec
+def spec_id(worktree, text): return find_entry(hub_records(worktree), text, ids.BRIEF)["id"]
 
 def progress(worktree, entries, spec=None):
     hub_dir = records.hub(worktree)
     entries = handoffs(entries)
     recs = records.records(hub_dir)
-    canon, kinds = records.resolver(recs), {record["id"]: record.get("type") for record in recs}
-    tagged = [(spec_of(entry, canon, kinds), entry) for entry in entries]
+    types = {record["id"]: record.get("type") for record in recs}
+    tagged = [(spec_of(entry, types), entry) for entry in entries]
     specs = [spec_id(worktree, spec)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=records.ref_order(recs))
     out = []
     for current_spec in specs:
@@ -275,10 +295,9 @@ def progress(worktree, entries, spec=None):
         out.append(SpecProgress(current_spec, record, items, requirement_states(mine, items), mine, {number: (entry, texts.get(number, "")) for number, entry in gone.items()}))
     return out
 
-def spec_of(entry, canon, kinds):
-    record = canon(entry["f"].get("Record", ""))
-    spec = entry["f"].get("Brief")
-    return canon(spec) if spec else (record if kinds.get(record) == "brief" else None)
+def spec_of(entry, types):
+    record = entry["f"].get("Record")
+    return entry["f"].get("Brief") or (record if types.get(record) == "brief" else None)
 
 def covered(entry, items):
     return [(number, "done", "") for number in items] if entry["f"].get("Record") else reqs_of(entry)
@@ -297,7 +316,7 @@ def progress_lines(rows):
     for row in rows:
         spec, total, partial, left = row.spec, len(row.items), row.partial, row.not_started
         head = f"{spec} {row.title}: {len(row.built)} of {total} requirements done" if total else f"{spec} {row.title}: {len(row.done)} requirements done (the brief lists none)"
-        if partial: head += f", {len(partial)} partial ({', '.join(ids.ref(spec, number) for number in partial)})"
+        if partial: head += f", {len(partial)} partial ({', '.join(ids.part(spec, number) for number in partial)})"
         if row.dropped: head += f", {len(row.dropped)} dropped"
         lines.append(head)
         in_progress = sorted(row.busy.keys() - row.state.keys())
@@ -347,60 +366,59 @@ def compress(spec, nums):
     for number in nums:
         if runs and number == runs[-1][1] + 1: runs[-1][1] = number
         else: runs.append([number, number])
-    return ", ".join(ids.ref(spec, first) if first == last else f"{ids.ref(spec, first)}, {ids.ref(spec, last)}" if last == first + 1 else f"{ids.ref(spec, first)} to {ids.ref(spec, last)}" for first, last in runs)
+    return ", ".join(ids.part(spec, first) if first == last else f"{ids.part(spec, first)}, {ids.part(spec, last)}" if last == first + 1 else f"{ids.part(spec, first)} to {ids.part(spec, last)}" for first, last in runs)
 
 def step_piece(text):
     text = re.sub(r"^\d+\.\s+", "", text)
     return re.sub(r"\s+", " ", re.split(r"\bDone:", text, maxsplit=1, flags=re.I)[0]).strip(" .;,:")
 
 def step_spec(text):
-    match = re.search(rf"\b(?:brief|spec)s? ({ids.pattern(ids.RECORD)})", text)
+    match = re.search(rf"\b(?:brief|spec)s? ({ids.pattern(ids.BRIEF)})", text)
     return match.group(1) if match else None
 
-def plan_step_of(worktree, ref):
-    parsed = ids.read(ref, ids.REF)
-    if not parsed: sys.exit(f"--step takes a plan step such as PLAN-8.2, not {ids.normalize(ref)!r}")
-    record, text = records.plan_step(records.hub(worktree), ref)
-    if not record: sys.exit(f"{parsed.record or parsed.n} is not a plan record in the hub")
+def plan_step_of(worktree, step):
+    """(step, its text) for a canonical id that names a step of an active plan in the hub; exits for any other."""
+    record, text = records.plan_step(records.hub(worktree), step)
+    if not record: sys.exit(f"{top_level(step)} is not a plan record in the hub" if step_number(step) is not None else f"{step} is not a plan step, which is a plan's id and the step's number, such as PLAN-k3f9.2")
     if record.get("status") != "active": sys.exit(f"plan {record['id']} is {record.get('status')}" + (f" (by {record['superseded_by']})" if record.get("superseded_by") else "") + "; use a step of the active plan")
-    if text is None: sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {parsed.sub}")
-    return ids.ref(record["id"], parsed.sub), text
+    if text is None: sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {step_number(step)}")
+    return step, text
+
+def typed_step(worktree, text):
+    """plan_step_of for --step text."""
+    return plan_step_of(worktree, ids.only(text, ids_of(hub_records(worktree)), ids.PLAN))
 
 BUILDABLE = ("decision", "plan", "brief")
+BUILDABLE_KINDS = tuple(ids.KIND_OF_TYPE[rtype] for rtype in BUILDABLE)
 
-def buildable(worktree, ref):
-    records = hub_records(worktree)
-    ref = record_id(records, ref)
-    if ids.kind_of(ref) == ids.REF:
-        step, text = plan_step_of(worktree, ref)
-        return step, None, step_piece(text)
-    record = entry_with_id(records, ref)
+def buildable(worktree, text):
+    record_list = hub_records(worktree)
+    ref = ids.only(text, ids_of(record_list), *BUILDABLE_KINDS)
+    if ref != top_level(ref):
+        step, step_text = plan_step_of(worktree, ref)
+        return step, None, step_piece(step_text)
+    record = entry_with_id(record_list, ref)
     if not record: sys.exit(f"{ref} is not a record in the hub")
-    ref = record["id"]
     if record.get("status") != "active": sys.exit(f"{ref} is {record.get('status')}" + (f" by {record['superseded_by']}; build that record instead" if record.get("superseded_by") else ""))
-    if record.get("type") == "plan": sys.exit(f"{ref} is a plan; log its steps instead, such as {ids.ref(ref, 1)}")
-    if record.get("type") not in BUILDABLE: sys.exit(f"{ref} is a {record.get('type')}; built takes a decision, a plan step, or a brief")
+    if record.get("type") == "plan": sys.exit(f"{ref} is a plan; log its steps instead, such as {ids.part(ref, 1)}")
     return ref, record, record.get("title", "")
 
-def built_records(entries, canon):
+def built_records(entries):
     out = {}
     for entry in handoffs(entries):
-        if entry["f"].get("Record") and entry["f"].get("Status") == "done": out.setdefault(canon(entry["f"]["Record"]), []).append(entry)
+        if entry["f"].get("Record") and entry["f"].get("Status") == "done": out.setdefault(entry["f"]["Record"], []).append(entry)
     return out
 
-def handoffs(entries): return [entry for entry in entries if ids.kind_of(entry["id"]) == ids.BUILD]
-def milestones(entries): return [entry for entry in entries if ids.kind_of(entry["id"]) == ids.MILESTONE]
+def kind_of(entry): return ids.parse(entry["id"]).kind
+
+def handoffs(entries): return [entry for entry in entries if kind_of(entry) == ids.BUILD]
+def milestones(entries): return [entry for entry in entries if kind_of(entry) == ids.MILE]
 
 def pass_states(worktree, spec):
     """{focus: latest pass entry} for passes on this spec in the pass log."""
     path = paths.passes(worktree)
     if not os.path.exists(path): return {}
-    out = {}
-    for entry in passes.read(path):
-        piece = entry["f"].get("Piece")
-        if piece != spec and not ids.same(piece, spec): continue
-        out[entry["title"].split(" on ")[0].strip()] = entry
-    return out
+    return {entry["title"].split(" on ")[0].strip(): entry for entry in passes.read(path) if entry["f"].get("Piece") == spec}
 
 class MilestoneView(NamedTuple):
     rows: list
@@ -475,24 +493,25 @@ def main():
     skip_parser = subparsers.add_parser("skip"); skip_parser.add_argument("wt"); skip_parser.add_argument("mid"); skip_parser.add_argument("focus"); skip_parser.add_argument("--why", required=True)
     milestones_parser = subparsers.add_parser("milestones"); milestones_parser.add_argument("wt")
     args = parser.parse_args()
-    paths.ensure(args.wt); path = paths.build_log(args.wt); found = log(args.wt); entries = found.entries; today = datetime.date.today().isoformat()
+    new_id = next_id(args.wt, NEW_KIND[args.cmd]) if args.cmd in NEW_KIND else None
+    paths.ensure(args.wt); path = paths.build_log(args.wt); found = log(args.wt); entries = found.entries
 
     if args.cmd == "add":
         spec = spec_id(args.wt, args.brief)
         nums = parse_reqs(spec, args.reqs)
-        entry = new_entry(entries, ids.BUILD, args.title.rstrip("."), Brief=spec, Requirements=", ".join(map(str, nums)),
-                      Model=f"{args.model} {args.effort}", Status="handed-off", Attempts="1", Started=today)
+        entry = new_entry(entries, new_id, args.title.rstrip("."), Brief=spec, Requirements=", ".join(map(str, nums)),
+                      Model=f"{args.model} {args.effort}", Status="handed-off", Attempts="1")
         write(path, entries); print(f"{entry['id']} handed off: {spec} requirements {', '.join(map(str, nums))}")
         return
     if args.cmd == "built":
         ref, record, title = buildable(args.wt, args.record)
         full = full_sha(args.wt, args.commit)
         if record and record.get("type") == "brief":
-            has = [entry["id"] for entry in handoffs(entries) if ids.same(entry["f"].get("Brief"), ref) and entry["f"].get("Status") != "abandoned"]
+            has = [entry["id"] for entry in handoffs(entries) if entry["f"].get("Brief") == ref and entry["f"].get("Status") != "abandoned"]
             if has: sys.exit(f"{ref} already has handoffs in the build log ({', '.join(has)}); log its remaining requirements as handoffs instead")
-        first = next((entry for entry in built_records(entries, resolver(args.wt)).get(ref, []) if names_commit(entry, full)), None)
+        first = next((entry for entry in built_records(entries).get(ref, []) if names_commit(entry, full)), None)
         if first: sys.exit(f"{first['id']} already logs {ref} as built in {first['f']['Commit']}")
-        entry = new_entry(entries, ids.BUILD, (args.title or title).rstrip("."), Record=ref, Status="done", Started=today, **commit_fields(args.wt, full))
+        entry = new_entry(entries, new_id, (args.title or title).rstrip("."), Record=ref, Status="done", **commit_fields(args.wt, full))
         why = off_branch(args.wt, full)
         write(path, entries); print(f"{entry['id']} built: {ref} in {entry['f']['Commit']}")
         if why: print(f"note: {entry['f']['Commit']} is not on this branch: {why}; logged anyway", file=sys.stderr)
@@ -510,7 +529,7 @@ def main():
         if not found.relinked and not found.unlinked: print("nothing to re-point")
         return
     if args.cmd == "records":
-        built = [(ref, entry) for ref, built_entries in built_records(entries, resolver(args.wt)).items() for entry in built_entries]
+        built = [(ref, entry) for ref, built_entries in built_records(entries).items() for entry in built_entries]
         print("\n".join(f"{ref} built in {commit_of(entry)} ({entry['id']})" for ref, entry in built) or "no records built directly")
         return
     if args.cmd == "drop":
@@ -520,12 +539,12 @@ def main():
         if items is None: sys.exit(f"{spec} not found in the hub")
         unknown = [number for number in nums if number not in items]
         if unknown: sys.exit(f"{spec} has no requirement {', '.join(map(str, unknown))}")
-        entry = new_entry(entries, ids.BUILD, f"Drop {compress(spec, nums)}", Brief=spec, Requirements=", ".join(map(str, nums)),
-                      Status="dropped", Started=today, Note=args.why)
+        entry = new_entry(entries, new_id, f"Drop {compress(spec, nums)}", Brief=spec, Requirements=", ".join(map(str, nums)),
+                      Status="dropped", Note=args.why)
         write(path, entries); print(f"{entry['id']} dropped: {compress(spec, nums)}")
         return
     if args.cmd == "milestone":
-        step, text = plan_step_of(args.wt, args.step) if args.step else (None, "")
+        step, text = typed_step(args.wt, args.step) if args.step else (None, "")
         spec, piece = args.brief or step_spec(text), args.piece or step_piece(text)
         if not spec or not piece: sys.exit(f"step {step} names no brief; add --brief" if step else "give --step, or --brief and --piece")
         spec = spec_id(args.wt, spec)
@@ -534,7 +553,7 @@ def main():
         bad = [name for name in plan if known and name not in known]
         if bad: sys.exit(f"not in the pass catalogue: {', '.join(bad)}; known: {', '.join(known)}")
         req = [name.strip() for name in args.required.split(",")] if args.required else [name for name in plan if name == "security"]
-        milestone = new_entry(entries, ids.MILESTONE, piece.rstrip("."), Brief=spec, Plan=step, Passes=", ".join(plan), Required=", ".join(req), Started=today)
+        milestone = new_entry(entries, new_id, piece.rstrip("."), Brief=spec, Plan=step, Passes=", ".join(plan), Required=", ".join(req))
         write(path, entries); print(f"{milestone['id']} planned" + (f" from {step}" if step else "") + f": {', '.join(plan)}" + (f"; required: {', '.join(req)}" if req else ""))
         return
     if args.cmd == "skip":
@@ -564,12 +583,7 @@ def main():
         if entry["f"].get("Status") in ("abandoned", "dropped"): sys.exit(f"{entry['id']} is {entry['f']['Status']}")
         commit = commit_fields(args.wt, args.commit)
         planned = {number for number, _, _ in reqs_of(entry)}
-        cov = {}
-        if args.covered:
-            for part in re.split(rf",(?=\s*(?:{ids.pattern(ids.RECORD)}\.)?\d+\s*:)", args.covered):
-                match = re.match(rf"\s*(?:{ids.pattern(ids.RECORD)}\.)?(\d+)\s*:\s*(done|partial)\s*(?::\s*(.*))?$", part.strip())
-                if not match: sys.exit(f"cannot read {part!r} in --covered; use \"4:done,5:partial: what is missing\"")
-                cov[int(match.group(1))] = (match.group(2), (match.group(3) or "").strip())
+        cov = parse_covered(entry["f"].get("Brief"), args.covered) if args.covered else {}
         requirement_rows = [(number, *cov.get(number, ("done", ""))) for number in sorted(planned | set(cov))]
         entry["f"]["Requirements"] = fmt_reqs(requirement_rows)
         entry["f"].update(commit, Status="done")

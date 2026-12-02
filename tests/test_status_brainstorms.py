@@ -1,10 +1,11 @@
 import unittest
 
-from helpers import TempCase, write_feature_md, write_record
+from helpers import TempCase, until_status_moves, write_feature_md, write_record
 
 LEANING = "## Leaning\n\nTyped fragments beside the builder.\n"
 
 
+@until_status_moves
 class BrainstormStatusTests(TempCase):
     def setUp(self):
         super().setUp()

@@ -26,8 +26,7 @@ import argparse, os
 from records import DESIGN_CHECK, checks, feature_name, hub, load_script, open_checks, plural, records, started, workspace_rows
 from gitutil import git
 from ledgers import builder_logs, read_build, read_passes
-import old_ids as ids
-import build as build_script, passes as passes_script, paths
+import build as build_script, ids, passes as passes_script, paths
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -60,8 +59,8 @@ def feature_logs(worktree, hub_dir):
 def same_path(left, right): return os.path.realpath(left) == os.path.realpath(right)
 
 def milestone_name(milestone):
-    step = ids.read(milestone["f"].get("Plan") or "", ids.REF)
-    return str(step.sub) if step else milestone["title"]
+    step = ids.parse(milestone["f"].get("Plan"))
+    return step.parts[-1].number if step and step.parts else milestone["title"]
 
 def under_way(log):
     """The milestones not yet through; all of them when the pass log cannot be read, which "passes ?" reports."""
@@ -85,8 +84,8 @@ def build_segment(logs):
 def changed_nothing(entry): return entry["f"].get("Status") == "ended" and entry["f"].get("Note") == "no commits"
 
 def outside_milestones(passes, entries):
-    briefs = [milestone["f"].get("Brief") or "" for milestone in build_script.milestones(entries)]
-    return [entry for entry in passes if entry["f"].get("Status") != "abandoned" and not changed_nothing(entry) and not any(ids.same(entry["f"].get("Piece") or "", brief) for brief in briefs)]
+    briefs = {milestone["f"]["Brief"] for milestone in build_script.milestones(entries) if milestone["f"].get("Brief")}
+    return [entry for entry in passes if entry["f"].get("Status") != "abandoned" and not changed_nothing(entry) and entry["f"].get("Piece") not in briefs]
 
 def passes_segment(logs):
     counted, unreadable = [], False

@@ -109,6 +109,10 @@ def created(at=None):
     if at is not None and at.utcoffset() is None: raise ValueError(f"{at} has no time zone, so its UTC time is unknown")
     return (at or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
+CREATED = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
+
+def is_created(text): return bool(CREATED.fullmatch(text or ""))
+
 def pattern(*kinds): return rf"(?:(?<![:{REPO_CHARS}]){_shape(kinds)}(?!\w))"
 
 def mentions(text, *kinds): return re.findall(pattern(*kinds), text)

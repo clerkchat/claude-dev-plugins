@@ -36,6 +36,35 @@ class ReviewSkillTest(unittest.TestCase):
         self.assertIn("`review.md` the review body (the drafted sentence, then the range line and the how-reviewed block `--render-body` writes)", self.text)
 
 
+class DesignCheckFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "design-check", "SKILL.md")
+
+    def test_names_a_check_after_its_record_and_the_checks_number(self):
+        self.assertIn("the first check is `<checks>/BRIEF-4tn8v2c.CHECK-1.md`, with its own files in `<checks>/BRIEF-4tn8v2c.CHECK-1/`", self.text)
+
+    def test_numbers_a_check_one_past_the_highest_check_of_its_record(self):
+        self.assertIn("`<k>` is one more than the highest existing check of that record", self.text)
+
+    def test_takes_a_surveys_number_and_created_line_from_the_id_script(self):
+        self.assertIn("scripts/ids.py new SURVEY`: its first line is `<survey>`, as in `SURVEY-h6w0r3m`, and its second is the `created: <time>` line", self.text)
+
+    def test_stops_a_survey_when_the_hubs_head_is_detached(self):
+        self.assertIn("`git -C <hub> rev-parse --abbrev-ref HEAD`. When it prints `HEAD`, the hub is on a detached HEAD", self.text)
+
+    def test_writes_a_surveys_id_and_created_time_in_its_header(self):
+        self.assertIn("--- id: :feat/x:SURVEY-h6w0r3m created: 2026-10-30T16:05:00.250Z --- # Survey: src/export", self.text)
+
+    def test_writes_whole_ids_on_the_checked_line_and_after_for(self):
+        self.assertIn("Checked 2026-10-16: :feat/x:BRIEF-4tn8v2c. Supporting:", self.text)
+        self.assertIn("For: :feat/x:BRIEF-4tn8v2c.", self.text)
+
+    def test_describes_no_older_file_name_or_counted_survey_number(self):
+        for older in ("<subject>-<k>", "SURVEY-<k>", "highest existing survey", "old id", "R13-1.md"):
+            with self.subTest(older=older):
+                self.assertNotIn(older, self.text)
+
+
 class BuildingCommitStepTest(unittest.TestCase):
     def setUp(self):
         self.text = text_of(PLUGIN, "skills", "building", "SKILL.md")

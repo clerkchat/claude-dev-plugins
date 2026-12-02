@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import RunCase, TempCase, check_file, check_id, pass_id, ref_id, record_path, records, run_files, run_ok, run_script, write_feature_md, write_file, write_record
+from helpers import RunCase, TempCase, check_id, check_path, created, ledger_entry, milestone_id, pass_id, ref_id, record_path, records, run_files, run_ok, run_script, until_status_moves, write_feature_md, write_file, write_record
 import lifecycle
 import paths
 
@@ -49,10 +49,10 @@ class LifecycleCase(RunCase):
         return entry
 
     def write_check(self, text=CHECK):
-        write_file(os.path.join(paths.checks_dir(self.repo.path), check_file(check_id(self.brief, 1))), text.format(brief=self.brief))
+        write_file(check_path(self.repo.path, check_id(self.brief, 1)), text.format(brief=self.brief))
 
     def pass_entry(self, n, status, check=""):
-        return f"- [ ] {pass_id(n)}. tests on {self.brief}\n  - Piece: {self.brief}\n  - Status: {status}\n" + (f"  - Check: {check}\n" if check else "")
+        return f"- [ ] {pass_id(n)}. tests on {self.brief}\n  - Piece: {self.brief}\n  - Status: {status}\n  - Created: {created(n)}\n" + (f"  - Check: {check}\n" if check else "")
 
     def write_passes(self, *entries):
         write_file(paths.passes(self.repo.path), "".join(entries))
@@ -172,6 +172,11 @@ class MilestoneTests(LifecycleCase):
     def test_a_milestone_without_a_plan_is_named_by_its_piece(self):
         self.milestone("--brief", self.brief, "--piece", "Export job")
         self.assertEqual(self.strip(), "test · design ✓ · build (milestone Export job)")
+
+    def test_of_two_milestones_under_way_the_one_made_last_is_named(self):
+        fields = {"Brief": self.brief, "Passes": "prep"}
+        write_file(paths.build_log(self.repo.path), ledger_entry(milestone_id("0000000"), "Made last", 2, **fields) + ledger_entry(milestone_id("zzzzzzz"), "Made first", 1, **fields))
+        self.assertEqual(self.strip(), "test · design ✓ · build (milestone Made last)")
 
     def test_a_milestone_whose_passes_are_through_is_not_named(self):
         milestone = self.milestone("--brief", self.brief, "--piece", "Export job")
@@ -362,6 +367,7 @@ class PullRequestTests(LifecycleCase):
         self.assertEqual(self.strip(), "test · design ✓ · PR posted")
 
 
+@until_status_moves
 class StatusFirstLineTests(LifecycleCase):
     def setUp(self):
         super().setUp()

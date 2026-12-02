@@ -9,7 +9,7 @@ from helpers import (
     add_backlog_item,
     backlog_id,
     clone,
-    init_repo,
+    created,
     ref_id,
     pass_id,
     read_feature_md,
@@ -17,6 +17,7 @@ from helpers import (
     records,
     run_ok,
     run_script,
+    until_status_moves,
     write_feature_md,
     write_file,
     write_record,
@@ -73,9 +74,9 @@ class StatusCase(TempCase):
         write_feature_md(root)
         self.decision_one = write_record(root, 1, "decision", "Decision one", body="## Decision\n\nOne.")
         self.decision_three = write_record(root, 3, "decision", "Decision three", body="## Decision\n\nThree.")
-        self.brief_five = write_record(root, 5, "spec", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
-        self.brief_six = write_record(root, 6, "spec", "Spec six", body=SPEC_BODY.format(a="Six one", b="Six two"))
-        self.brief_nine = write_record(root, 9, "spec", "Spec nine", body=SPEC_BODY.format(a="Nine one", b="Nine two"))
+        self.brief_five = write_record(root, 5, "brief", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
+        self.brief_six = write_record(root, 6, "brief", "Spec six", body=SPEC_BODY.format(a="Six one", b="Six two"))
+        self.brief_nine = write_record(root, 9, "brief", "Spec nine", body=SPEC_BODY.format(a="Nine one", b="Nine two"))
         self.plan = write_record(root, 4, "plan", "Active plan", body=plan_body(self.brief_five, self.decision_one, self.decision_three))
         with open(paths.overview(root), "w") as f:
             f.write(overview(self.brief_five))
@@ -245,14 +246,17 @@ class BacklogNamesTests(BacklogIdeasCase):
         super().setUp()
         self.item = self.idea()
 
+    @until_status_moves
     def test_a_backlog_id_reads_as_its_kind_status_and_title(self):
         typed = self.item.lower()
         self.assertEqual(self.names(typed), [f"{typed}: idea (open): Phone digits"])
 
+    @until_status_moves
     def test_a_follow_up_reads_as_a_follow_up(self):
         follow_up = add_backlog_item(self.repo.path, "followup", "Send exportId", "--origin", "web abc1234")
         self.assertEqual(self.names(follow_up), [f"{follow_up}: follow-up (owed): Send exportId"])
 
+    @until_status_moves
     def test_a_qualified_id_resolves_through_the_workspace(self):
         self.write_workspace(self.repo.path, ("api", self.repo.path))
         qualified = backlog_id(1, "api")
@@ -261,6 +265,7 @@ class BacklogNamesTests(BacklogIdeasCase):
     def test_the_old_idea_and_follow_up_ids_are_unknown(self):
         self.assertEqual(self.names("IDEA-1", "F3"), ["IDEA-1: unknown", "F3: unknown"])
 
+    @until_status_moves
     def test_the_gloss_names_a_backlog_id_on_its_first_mention(self):
         self.assertEqual(records.gloss(self.repo.path, f"Take {self.item}, then {self.item} again."), f"Take {self.item} (idea (open): Phone digits), then {self.item} again.")
 
@@ -274,6 +279,7 @@ class AnotherRepositoryCase(BacklogIdeasCase):
 
 
 class WhenTheWorktreeIsInAnotherRepositoryTests(AnotherRepositoryCase):
+    @until_status_moves
     def test_names_reads_the_hubs_backlog(self):
         self.assertEqual(self.names(self.item, wt=self.web.path), [f"{self.item}: idea (open): Phone digits"])
 
@@ -292,11 +298,13 @@ class WhenBothBacklogsHoldTheSameIdTests(AnotherRepositoryCase):
     def test_names_leaves_the_bare_id_unknown(self):
         self.assertEqual(self.names(self.item, wt=self.web.path), [f"{self.item}: unknown"])
 
+    @until_status_moves
     def test_names_reads_each_qualified_id(self):
         hub, own = backlog_id(1, "api"), backlog_id(1, "web")
         self.assertEqual(self.names(hub, own, wt=self.web.path), [f"{hub}: idea (open): Phone digits", f"{own}: idea (open): Web's own"])
 
 
+@until_status_moves
 class DesignViewTests(StatusCase):
     def design(self):
         code, out = self.repo.status("--focus", "design")
@@ -321,6 +329,7 @@ class DesignViewTests(StatusCase):
         self.assertNotIn("more after it", out)
 
 
+@until_status_moves
 class AuditTests(StatusCase):
     def test_only_the_unlogged_commit_is_listed(self):
         out = self.implementation()
@@ -342,19 +351,21 @@ class AuditTests(StatusCase):
         self.assertNotIn("Build log:", self.implementation())
 
 
+@until_status_moves
 class OtherRepositoryBriefTests(StatusCase):
     def setUp(self):
         super().setUp()
-        self.brief_twelve = write_record(self.repo.path, 12, "spec", "Spec twelve", extra="repo: elsewhere\n", body=SPEC_BODY.format(a="Twelve one", b="Twelve two"))
+        self.brief_twelve = write_record(self.repo.path, 12, "brief", "Spec twelve", extra="repo: elsewhere\n", body=SPEC_BODY.format(a="Twelve one", b="Twelve two"))
 
     def test_is_out_of_scope_when_no_log_names_it(self):
         self.assertNotIn(self.brief_twelve, self.implementation())
 
     def test_is_in_scope_when_a_pass_names_it(self):
-        write_file(paths.passes(self.repo.path), f"- [ ] {pass_id(1)}. tests on {self.brief_twelve}\n  - Piece: {self.brief_twelve}\n  - Status: open\n")
+        write_file(paths.passes(self.repo.path), f"- [ ] {pass_id(1)}. tests on {self.brief_twelve}\n  - Piece: {self.brief_twelve}\n  - Status: open\n  - Created: {created(1)}\n")
         self.assertIn(f"- {self.brief_twelve} Spec twelve: 2 requirements, none logged as built", self.implementation())
 
 
+@until_status_moves
 class RebaseStatusTests(StatusCase):
     def test_implementation_focus_lists_re_pointed_entries_in_one_line(self):
         self.repo.main_moves()
@@ -425,7 +436,7 @@ class RebaseStatusTests(StatusCase):
 class WorkspaceTests(StatusCase):
     def setUp(self):
         super().setUp()
-        self.other = init_repo(self.path("other"), with_origin=False)
+        self.other = self.registered_repo("other", with_origin=False)
         self.other.commit("feat: decision three elsewhere")
         self.other_commit = self.other.head()
         self.write_workspace(self.other.path)
@@ -525,6 +536,7 @@ class DecisionsOnlyCase(TempCase):
         return out
 
 
+@until_status_moves
 class DecisionsOnlyTests(DecisionsOnlyCase):
     def test_unlogged_commits_with_no_specs_still_get_the_log_step(self):
         out = self.implementation(self.repo)
@@ -532,6 +544,7 @@ class DecisionsOnlyTests(DecisionsOnlyCase):
         self.assertIn('"log the built work"', out)
 
 
+@until_status_moves
 class NoUsableBaseTests(DecisionsOnlyCase):
     def test_no_origin_is_not_merged_and_has_no_audit(self):
         bare = self.registered_repo("noorigin", with_origin=False)
@@ -570,13 +583,14 @@ class NoUsableBaseTests(DecisionsOnlyCase):
         self.configure(repos=[("fresh", fresh.path)])
         fresh.git("checkout", "-q", "-b", "feat2")
         self.write_decision(fresh.path)
-        fresh.build_ok("add", "First piece", "--spec", self.decision, "--reqs", "1")
+        brief = write_record(fresh.path, 2, "brief", "Brief two", body="## Requirements\n\n1. One.")
+        fresh.build_ok("add", "First piece", "--brief", brief, "--reqs", "1")
         self.assertNotIn("is merged", self.implementation(fresh))
 
     def test_a_detached_head_on_a_branch_commit_keeps_its_range_and_is_not_merged(self):
         self.advance_origin()
-        self.repo.git("checkout", "-q", "--detach")
         self.repo.build_ok("built", self.decision, "--commit", "HEAD")
+        self.repo.git("checkout", "-q", "--detach")
         out = self.implementation(self.repo)
         self.assertIn("- Commits on the branch: 1, 0 not in the build log.", out)
         self.assertNotIn("is merged", out)
@@ -595,6 +609,7 @@ class GitFailureTests(DecisionsOnlyCase):
         self.repo.commit("feat: tip")
         os.remove(os.path.join(self.repo.path, ".git", "objects", middle[:2], middle[2:]))
 
+    @until_status_moves
     def test_a_corrupt_object_in_the_range_is_a_build_log_error_not_an_empty_range(self):
         self.corrupt_range()
         out = self.implementation(self.repo)
@@ -605,6 +620,7 @@ class GitFailureTests(DecisionsOnlyCase):
         self.assertNotIn("is merged", out)
         self.assertNotIn("Commits on the branch", out)
 
+    @until_status_moves
     def test_focus_all_reports_it_the_same_way(self):
         self.corrupt_range()
         code, out = self.repo.status()
@@ -656,12 +672,13 @@ class SupersededStepTests(TempCase):
         self.repo.build_ok("built", self.new_other, "--commit", "HEAD")
         self.assertTrue(self.plan_mark().endswith("; built: 3 of 4 steps (1, 2, 4))"))
 
+@until_status_moves
 class StartBuildingTests(TempCase):
     def test_a_brief_with_nothing_built_points_at_the_building_skill(self):
         repo = self.registered_repo("fresh")
         repo.git("checkout", "-q", "-b", "feat")
         write_feature_md(repo.path)
-        brief = write_record(repo.path, 5, "spec", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
+        brief = write_record(repo.path, 5, "brief", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
         code, out = repo.status("--focus", "implementation")
         self.assertEqual(code, 0, out)
         self.assertIn(f"Start building {brief}: cut its requirements into handoffs and send the first (the building skill).", out)

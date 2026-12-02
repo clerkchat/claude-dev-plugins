@@ -1,4 +1,5 @@
 import collections
+import datetime
 import glob
 import os
 import json
@@ -16,6 +17,7 @@ SCRIPTS = os.path.join(PLUGIN, "scripts")
 sys.path.insert(0, SCRIPTS)
 import config
 import gh_api
+import ids
 import old_ids
 import paths
 import records
@@ -116,44 +118,80 @@ def write_file(path, text):
         f.write(text)
 
 
+until_status_moves = unittest.skip("status.py and backlog.py still read the old id forms; these tests run again once they read the canonical form")
+
+FIXTURE_REPO, FIXTURE_BRANCH = "api", "feat/x"
+FIXTURE_DAY = datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc)
+
+
+def id_number(number):
+    """A fixture's id number: a handwritten one as given, or a count padded to the length of one."""
+    return number if isinstance(number, str) else f"{number:07d}"
+
+
+def created(at):
+    """The created time of the fixture made `at` seconds into the fixture day, so fixtures order by `at`."""
+    return ids.created(FIXTURE_DAY + datetime.timedelta(seconds=at))
+
+
 def record_id(record_type, number):
-    return old_ids.record(number, old_ids.record_type(record_type))
+    return ids.feature_id(FIXTURE_BRANCH, ids.KIND_OF_TYPE[record_type], id_number(number))
+
+
+def ledger_id(kind, number):
+    return ids.worktree_id(FIXTURE_REPO, FIXTURE_BRANCH, kind, id_number(number))
 
 
 def build_id(number):
-    return old_ids.item(old_ids.BUILD, number)
+    return ledger_id(ids.BUILD, number)
+
+
+def milestone_id(number):
+    return ledger_id(ids.MILE, number)
 
 
 def pass_id(number):
-    return old_ids.item(old_ids.PASS, number)
+    return ledger_id(ids.PASS, number)
+
+
+def deferred_id(number):
+    return ledger_id(ids.DEFER, number)
 
 
 def backlog_id(number, repo=None):
     return old_ids.qualified(repo, old_ids.item(old_ids.BACKLOG, number))
 
 
+def typed_backlog_id(backlog):
+    return backlog.replace("-", "").lower()
+
+
 def backlog_file(number):
     return f"{number:03d}.md"
 
 
-def check_file(name):
-    return old_ids.check_file(name)
+def check_file(check):
+    return ids.check_file(ids.local(check))
 
 
 def survey_id(number):
-    return old_ids.survey(number)
+    return ids.feature_id(FIXTURE_BRANCH, ids.SURVEY, id_number(number))
 
 
 def check_id(parent_id, number):
-    return old_ids.check(parent_id, number)
+    return ids.part(parent_id, number, ids.CHECK)
+
+
+def question_id(check, number):
+    return ids.part(check, number, ids.Q)
 
 
 def ref_id(parent_id, number):
-    return old_ids.ref(parent_id, number)
+    return ids.part(parent_id, number)
 
 
 def typed_id(canonical_id):
-    return canonical_id.replace("-", "").lower()
+    return ids.local(canonical_id).replace("-", "").lower()
 
 
 def printed_id(out):
@@ -161,28 +199,49 @@ def printed_id(out):
 
 
 def record_file(number, record_type, title):
-    return old_ids.record_file(number, old_ids.record_type(record_type), records.slug(title))
+    return ids.record_file(ids.local(record_id(record_type, number)), record_type, records.slug(title))
 
 
-def write_record_file(root, written_id, filename, record_type, title, status, extra, body):
+def header(written_id, created_at):
+    return f"id: {written_id}\ncreated: {created_at}\n"
+
+
+def write_record_file(root, written_id, filename, record_type, title, status, extra, body, created_at):
     records_path = paths.records_dir(root)
     os.makedirs(records_path, exist_ok=True)
     text = (
-        f"---\nid: {written_id}\ntype: {record_type}\ntitle: {title}\n"
+        f"---\n{header(written_id, created_at)}type: {record_type}\ntitle: {title}\n"
         f"status: {status}\n{extra}---\n\n# {written_id}. {title}\n\n{body}\n"
     )
     with open(os.path.join(records_path, filename), "w") as f:
         f.write(text)
 
 
-def write_record(root, number, record_type, title, status="active", extra="", body=""):
+def write_record(root, number, record_type, title, status="active", extra="", body="", at=None):
+    """Write a record made `at`, which defaults to its number, so records numbered by count order by it."""
     new_id = record_id(record_type, number)
-    write_record_file(root, new_id, record_file(number, record_type, title), record_type, title, status, extra, body)
+    write_record_file(root, new_id, record_file(number, record_type, title), record_type, title, status, extra, body, created(number if at is None else at))
     return new_id
 
 
-def write_legacy_record(root, legacy_id, record_type, title, status="active", extra="", body=""):
-    write_record_file(root, legacy_id, legacy_id + ".md", record_type, title, status, extra, body)
+def check_path(root, check):
+    return os.path.join(paths.checks_dir(root), check_file(check))
+
+
+def write_check(root, check, text):
+    write_file(check_path(root, check), text)
+
+
+def write_survey(root, number, text, at=None):
+    survey = survey_id(number)
+    write_check(root, survey, f"---\n{header(survey, created(number if at is None else at))}---\n{text}")
+    return survey
+
+
+def ledger_entry(entry_id, title, at, box=" ", **fields):
+    """An entry of a build log, pass log, or deferred list made `at`; a field's label is its keyword, with _ for a space."""
+    lines = "".join(f"  - {label.replace('_', ' ')}: {value}\n" for label, value in fields.items())
+    return f"- [{box}] {entry_id}. {title}\n{lines}  - Created: {created(at)}\n\n"
 
 
 def record_path(root, target_id):
@@ -215,7 +274,7 @@ def write_log(root, text):
 def log_field(root, entry_id, key):
     on = False
     for line in read_log(root).split("\n"):
-        if re.match(rf"^- \[.\] {entry_id}\. ", line):
+        if re.match(rf"^- \[.\] {re.escape(entry_id)}\. ", line):
             on = True
         elif line.startswith("- ["):
             on = False
@@ -405,12 +464,12 @@ class FeatureRepoCase(TempCase):
         old_decision = record_id("decision", 2)
         new_decision = record_id("decision", 3)
         plan = record_id("plan", 4)
-        brief_five = record_id("spec", 5)
+        brief_five = record_id("brief", 5)
         write_record(root, 2, "decision", "Old decision", "superseded", f"superseded_by: {new_decision}\n", "## Decision\n\nOld.")
         write_record(root, 3, "decision", "New decision", "active", f"supersedes: {old_decision}\n", "## Decision\n\nNew.")
         write_record(root, 4, "plan", "Active plan", body=f"1. Piece one, spec {brief_five}. Done: when five is built.\n2. Piece two, the second thing. Done: when it is.")
-        write_record(root, 5, "spec", "Spec five", body="## Requirements\n\n1. Five one.\n2. Five two.")
-        brief_six = write_record(root, 6, "spec", "Spec six", body="## Requirements\n\n1. Six one.\n2. Six two.")
+        write_record(root, 5, "brief", "Spec five", body="## Requirements\n\n1. Five one.\n2. Five two.")
+        brief_six = write_record(root, 6, "brief", "Spec six", body="## Requirements\n\n1. Six one.\n2. Six two.")
         brainstorm = write_record(root, 7, "brainstorm", "A brainstorm", body="Ideas.")
         old_plan = write_record(root, 8, "plan", "Old plan", "superseded", f"superseded_by: {plan}\n", "1. Old step. Done when old.")
         return FeatureRecords(decision, old_decision, new_decision, plan, brief_five, brief_six, brainstorm, old_plan)

@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempCase, init_repo, pass_id, run_script, write_file
+from helpers import TempCase, created, init_repo, pass_id, run_script, write_file
 import paths
 import records
 
@@ -77,6 +77,7 @@ PASS_LOG = """# Passes
   - Status: {status}
   - Start: 1a2b3c4
   - End: {end}
+  - Created: {created}
   - Started: 2026-11-30
 """
 
@@ -89,7 +90,7 @@ class RunCommandTests(TempCase):
         self.pass_id = pass_id(3)
 
     def log(self, status="ended", end="5d6e7f8"):
-        write_file(paths.passes(self.wt), PASS_LOG.format(pass_id=self.pass_id, status=status, end=end))
+        write_file(paths.passes(self.wt), PASS_LOG.format(pass_id=self.pass_id, status=status, end=end, created=created(3)))
 
     def run_command(self):
         return run_script("passes", "run", self.wt, self.pass_id)

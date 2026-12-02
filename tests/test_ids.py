@@ -275,6 +275,19 @@ class CreatedTests(unittest.TestCase):
         self.assertTrue(before <= written <= ids.created(datetime.now(timezone.utc)), written)
 
 
+class IsCreatedTests(unittest.TestCase):
+    def test_a_time_created_writes_is_one(self):
+        self.assertTrue(ids.is_created(ids.created()))
+
+    def test_text_in_any_other_form_is_not(self):
+        others = ("", None, "2026-12-01", "2026-12-01T14:32:05Z", "2026-12-01T14:32:05.12Z", "2026-12-01T14:32:05.1234Z",
+                  "2026-12-01T14:32:05.123", "2026-12-01T14:32:05.123+00:00", "2026-12-01 14:32:05.123Z", " 2026-12-01T14:32:05.123Z",
+                  "2026-12-01T14:32:05.123Z\n")
+        for text in others:
+            with self.subTest(text=text):
+                self.assertFalse(ids.is_created(text))
+
+
 class NewCommandTests(unittest.TestCase):
     def test_it_prints_the_kind_with_a_number_then_the_created_time(self):
         printed = run_ok("ids", "new", "SURVEY")

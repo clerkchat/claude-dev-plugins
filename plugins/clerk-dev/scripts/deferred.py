@@ -8,24 +8,35 @@ it. The file is a Markdown checkbox list in the items format.
 Usage:
   deferred.py add WORKTREE "what" --from SRC --path "what was done for now" --open "what is left" [--revisit "when to look again"]
   deferred.py list WORKTREE [--open]
-  deferred.py close WORKTREE DEFER-3 [--ref <sha or reason>] [--status fixed|wont-fix]
-  deferred.py reopen WORKTREE DEFER-3
-  deferred.py set WORKTREE DEFER-3 "Refine" [--note "..."]
+  deferred.py close WORKTREE DEFER-5s2p [--ref <sha or reason>] [--status fixed|wont-fix]
+  deferred.py reopen WORKTREE DEFER-5s2p
+  deferred.py set WORKTREE DEFER-5s2p "Refine" [--note "..."]
 
-SRC is a finding "<run> N", a question "BRIEF-18-1.Q-6", a pass item "PASS-3.4",
-a handoff "BUILD-9", or "this session".
+An item's id is <repo>:<branch>:DEFER-<number>, and a command takes it as typed:
+any case, with or without the dash, and any prefix of the number that names one
+item. SRC is a finding "<run> N", a question "BRIEF-4tn8.CHECK-1.Q-6", a pass item
+"PASS-7qm2.4", a handoff "BUILD-9bz3", or "this session"; text that names one id
+is stored as that id.
+
+Item format:
+  - [ ] api:feat/x:DEFER-5s2pd9y. The retry has no backoff.
+    - From: api:feat/x:PASS-7qm2c0d.1
+    - Path: retries at once
+    - Open: a backoff
+    - Created: 2026-12-01T15:20:09.871Z
+    - Added: 2026-12-01
+    - Status: open
 """
 import argparse, datetime, os
-from records import load_script, next_id
-import old_ids as ids
-import paths
+from records import held_ids, in_order, load_script, next_id, stored_id
+import ids, paths
 
 items = load_script("items.py")
 
 EXTRAS = ("Path", "Open", "Revisit")
 REQUIRED = ("Path", "Open")
 CLOSING_STATUSES = ("fixed", "wont-fix")
-FIELDS = ("From", *EXTRAS, "Added", "Instruction", "Status", "Outcome")
+FIELDS = ("From", *EXTRAS, "Created", "Added", "Instruction", "Status", "Outcome")
 
 HEADER = """# Deferred
 
@@ -37,7 +48,7 @@ commit, or wont-fix with a reason.
 """
 
 def read(path):
-    deferred_items = items.read(path, list(FIELDS))
+    deferred_items = in_order(path, items.read(path, list(FIELDS)), lambda item: item["fields"].get("Created"))
     for item in deferred_items:
         fields = item["fields"]
         item["meta"] = [f"{field}: {fields[field]}" for field in FIELDS if fields.get(field)]
@@ -45,12 +56,10 @@ def read(path):
 
 def write(path, deferred_items): items.write(path, deferred_items, HEADER, order=FIELDS)
 
-def add(deferred_items, text, source, instruction_value=None, **extra):
-    iid = next_id(deferred_items, ids.DEFERRED)
-    fields = {"From": source, **{k: extra.get(k) or "" for k in EXTRAS}, "Added": datetime.date.today().isoformat(),
+def add(deferred_items, iid, text, source, instruction_value=None, **extra):
+    fields = {"From": source, **{k: extra.get(k) or "" for k in EXTRAS}, "Created": ids.created(), "Added": datetime.date.today().isoformat(),
          "Instruction": items.instruction(instruction_value) if instruction_value else "", "Status": "open"}
     deferred_items.append({"done": False, "id": iid, "text": text.rstrip(".") + ".", "fields": {k: v for k, v in fields.items() if v}, "order": []})
-    return iid
 
 def main():
     parser = argparse.ArgumentParser(prog="deferred.py", description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -67,9 +76,10 @@ def main():
     if args.cmd == "add":
         for field in REQUIRED:
             if not getattr(args, field).strip(): add_parser.error(f"--{field.lower()} must not be blank")
+        iid = next_id(args.wt, ids.DEFER)
     paths.ensure(args.wt); path = paths.deferred(args.wt); deferred_items = read(path)
     if args.cmd == "add":
-        iid = add(deferred_items, args.text, args.src, args.instruction, **{field: getattr(args, field) for field in EXTRAS})
+        add(deferred_items, iid, args.text, stored_id(args.src, held_ids(args.wt)), args.instruction, **{field: getattr(args, field) for field in EXTRAS})
         write(path, deferred_items); print(f"{iid} added to {path}")
     elif args.cmd == "list":
         for item in deferred_items:
@@ -83,6 +93,6 @@ def main():
         else:
             if args.cmd == "close": items.close(item, args.status, args.ref)
             else: items.reopen(item)
-            write(path, deferred_items); print(f"{args.iid} {'closed (' + args.status + ')' if args.cmd == 'close' else 'reopened'}")
+            write(path, deferred_items); print(f"{item['id']} {'closed (' + args.status + ')' if args.cmd == 'close' else 'reopened'}")
 
 if __name__ == "__main__": main()

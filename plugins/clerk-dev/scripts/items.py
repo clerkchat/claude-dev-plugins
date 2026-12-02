@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read and write item files: deferred items (DEFER-3) and design-check questions (Q-3).
+"""Read and write item files: deferred items (api:feat/x:DEFER-5s2pd9y) and the questions of a check or survey (Q-3).
 
 An item file is a Markdown checkbox list, one item per top-level checkbox with
 its fields as a nested bullet list, so a Markdown formatter keeps the layout.
@@ -14,11 +14,14 @@ Usage:
   items.py status FILE ID STATUS [--ref "commit, record, or reason"]
   items.py validate FILE
 
+ID is a question typed as Q-3, q3, or 3, or a deferred item typed as its id or
+any prefix of its number that names one item (DEFER-5s2p, 5s2p).
+
 Other scripts import read(), write(), and the constants.
 """
 import argparse, datetime, os, re, sys
-from records import SURVEY, check_header, find_entry, write_atomic
-import old_ids as ids
+from records import QUESTION, SURVEY, check_header, entry_with_id, find_entry, parse, question_id, question_number, write_atomic
+import ids
 
 INSTRUCTIONS = ("Fix as recommended", "Fix as noted", "Discuss", "Defer", "Ignore", "Refine")
 STATUSES = ("open", "in-progress", "fixed", "wont-fix", "deferred")
@@ -31,7 +34,7 @@ ABSOLUTE_WHERE = re.compile(r"^/\S*:\d+$")
 
 def not_done(items): return [item for item in items if not item["done"]]
 
-ITEM_ID = ids.pattern(*ids.ITEMS)
+ITEM_ID = rf"(?:{ids.pattern()}|{QUESTION})"
 ITEM_RE = re.compile(rf"^[-*+] \[( |x|X)\] ({ITEM_ID})\.\s+(.*)$")
 
 def labels_in(path):
@@ -107,12 +110,21 @@ def set_status(item, status, ref=None):
     if ref: item["fields"]["Outcome"] = f"{datetime.date.today().isoformat()} {ref}"
     elif status == "open": item["fields"].pop("Outcome", None)
 
-def find(items, iid): return find_entry(items, ids.normalize(iid))
+def is_question(item): return bool(re.fullmatch(QUESTION, item["id"]))
+
+def find(items, text):
+    """The item typed text names: a question by its number when the items are
+    questions, else a deferred item by its id."""
+    if not any(map(is_question, items)): return find_entry(items, text, ids.DEFER)
+    number = question_number(text)
+    item = entry_with_id(items, question_id(number)) if number is not None else None
+    if not item: sys.exit(f"{text} not found")
+    return item
 
 def first_token(value): return (value.split() or [""])[0]
 
 def check_problems(path, items):
-    kind, _ = check_header(open(path, encoding="utf-8").read(), ids.check_from_file(os.path.basename(path)) or "")
+    kind, _ = check_header(open(path, encoding="utf-8").read(), parse(path)[0].get("id", ""))
     survey = kind == SURVEY
     weights = SURVEY_WEIGHTS if survey else DESIGN_WEIGHTS
     bad = []

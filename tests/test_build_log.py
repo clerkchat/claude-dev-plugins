@@ -6,6 +6,7 @@ from helpers import (
     FeatureRepoCase,
     TempCase,
     build_id,
+    created,
     init_repo,
     log_error,
     log_unlinked_commit,
@@ -72,7 +73,7 @@ class BuiltTests(FeatureRepoCase):
         entry = self.repo.logged("built", self.feature.decision, "--commit", self.c1)
         self.assertEqual(
             block_keys(self.repo, entry),
-            ["Record", "Status", "Commit", "Subject", "Started"],
+            ["Record", "Status", "Commit", "Subject", "Created", "Started"],
         )
 
     def test_one_entry_per_commit_for_a_record(self):
@@ -133,7 +134,7 @@ class BuiltRefusalTests(FeatureRepoCase):
         self.refuses(f"{self.feature.brief_five} is not a plan record", ref_id(self.feature.brief_five, 1), "--commit", self.c1)
 
     def test_a_type_that_is_not_decision_plan_or_spec(self):
-        self.refuses(f"{self.feature.brainstorm} is a brainstorm", self.feature.brainstorm, "--commit", self.c1)
+        self.refuses(f"{self.feature.brainstorm} names no id of this feature", self.feature.brainstorm, "--commit", self.c1)
 
     def test_a_commit_that_does_not_exist(self):
         self.refuses("is not a commit here", self.feature.new_decision, "--commit", "deadbeef")
@@ -354,7 +355,7 @@ class RelinkTests(LoggedSampleCase):
         write_log(
             old.path,
             f"- [x] {entry}. Old\n  - Spec: {self.feature.brief_five}\n  - Requirements: 1 done\n  - Status: done\n"
-            "  - Commit: abc1234\n  - Started: 2026-10-21\n",
+            f"  - Commit: abc1234\n  - Created: {created(1)}\n  - Started: 2026-10-21\n",
         )
         self.assertEqual(old.build_ok("list"), f"{entry} Old  [{self.feature.brief_five}: 1 done; done; None; abc1234]")
 
@@ -362,7 +363,7 @@ class RelinkTests(LoggedSampleCase):
 class EdgeTests(FeatureRepoCase):
     def setUp(self):
         TempCase.setUp(self)
-        self.repo = init_repo(self.path("edge"))
+        self.repo = self.registered_repo("edge")
         self.base = self.repo.base
         self.repo.git("checkout", "-q", "-b", "other")
         self.other = self.repo.commit("feat: on another branch")
@@ -421,8 +422,8 @@ class EdgeTests(FeatureRepoCase):
         write_log(
             self.repo.path,
             f"\n- [x] {self.legacy_piece}. Legacy piece\n  - Spec: {self.feature.brief_five}\n  - Requirements: 1 done\n  - Status: done\n"
-            "  - Commit: 1234567\n  - Started: 2026-10-01\n\n"
-            f"- [x] {self.legacy_record}. Legacy record\n  - Record: {self.feature.decision}\n  - Status: done\n  - Started: 2026-10-01\n",
+            f"  - Commit: 1234567\n  - Created: {created(1)}\n  - Started: 2026-10-01\n\n"
+            f"- [x] {self.legacy_record}. Legacy record\n  - Record: {self.feature.decision}\n  - Status: done\n  - Created: {created(2)}\n  - Started: 2026-10-01\n",
         )
 
     def test_a_legacy_entry_with_no_subject_and_a_missing_commit_is_unlinked(self):
@@ -470,7 +471,7 @@ class EdgeTests(FeatureRepoCase):
 
 class NoteWordingTests(TempCase):
     def test_with_no_remote_an_unreachable_commit_is_not_promised_a_warning(self):
-        repo = init_repo(self.path("nomain"), with_origin=False)
+        repo = self.registered_repo("nomain", with_origin=False)
         repo.git("checkout", "-q", "-b", "side")
         side = repo.commit("side")
         repo.git("checkout", "-q", "main")
@@ -480,7 +481,7 @@ class NoteWordingTests(TempCase):
         self.assertNotIn("status lists", out)
 
     def test_a_merge_commit_on_the_branch_is_not_called_a_main_commit(self):
-        repo = init_repo(self.path("merge"))
+        repo = self.registered_repo("merge")
         base = repo.base
         decision = self.write_hub(repo)
         repo.git("checkout", "-q", "-b", "feat")

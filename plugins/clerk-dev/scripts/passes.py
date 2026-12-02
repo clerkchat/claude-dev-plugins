@@ -5,33 +5,37 @@ A pass is a bounded stretch of writing with one focus on one piece of work,
 ending in commits and a pass review with only the pass's lenses over only the
 pass's commits. The log holds each pass's focus, lenses, piece, mode, commit
 range, checklist, and check result. It is read strictly: a line it does not
-recognize stops the script rather than being dropped on the next write.
+recognize stops the script rather than being dropped on the next write. A
+pass's id is <repo>:<branch>:PASS-<number> with a random number, the passes are
+ordered by their Created time, and a command takes a pass as typed: any case,
+with or without the dash, and any prefix of the number that names one pass.
 
 Usage:
-  passes.py start WORKTREE FOCUS --lenses a,b [--mode claude|guide] [--piece BRIEF-9] [--leave-out FILE ...]
-  passes.py item WORKTREE PASS-3 "what to do, with path:line"
-  passes.py done WORKTREE PASS-3 N [--na "why not applicable"]
-  passes.py end WORKTREE PASS-3
-  passes.py note WORKTREE PASS-3 "what to do next"      (an open pass only; "" clears it)
-  passes.py range WORKTREE PASS-3
-  passes.py run WORKTREE PASS-3                          (the newest run whose target.txt covers the pass's range)
-  passes.py check WORKTREE PASS-3 --run LABEL --ran a,b (--findings a=2,b=0 | --result empty|error) [--note "..."]
-  passes.py abandon WORKTREE PASS-3 [--note "..."]
-  passes.py show WORKTREE PASS-3
+  passes.py start WORKTREE FOCUS --lenses a,b [--mode claude|guide] [--piece BRIEF-4tn8] [--leave-out FILE ...]
+  passes.py item WORKTREE PASS-7qm2 "what to do, with path:line"
+  passes.py done WORKTREE PASS-7qm2 N [--na "why not applicable"]
+  passes.py end WORKTREE PASS-7qm2
+  passes.py note WORKTREE PASS-7qm2 "what to do next"      (an open pass only; "" clears it)
+  passes.py range WORKTREE PASS-7qm2
+  passes.py run WORKTREE PASS-7qm2                          (the newest run whose target.txt covers the pass's range)
+  passes.py check WORKTREE PASS-7qm2 --run LABEL --ran a,b (--findings a=2,b=0 | --result empty|error) [--note "..."]
+  passes.py abandon WORKTREE PASS-7qm2 [--note "..."]
+  passes.py show WORKTREE PASS-7qm2
   passes.py list WORKTREE [--open]
   passes.py stats WORKTREE
 
 Entry format:
-  - [ ] PASS-3. edge-cases on BRIEF-9
+  - [ ] api:feat/x:PASS-7qm2c0d. edge-cases on :feat/x:BRIEF-4tn8v2c
     - Mode: claude
     - Lenses: edge-cases, error-handling
-    - Piece: BRIEF-9
+    - Piece: :feat/x:BRIEF-4tn8v2c
     - Status: ended
     - Start: 1a2b3c4
     - End: 5d6e7f8
     - Plugin: 9a8b7c6
     - Left out: src/scratch.ts
-    - Started: 2026-10-16
+    - Created: 2026-12-01T15:02:40.310Z
+    - Started: 2026-12-01
     - Items:
       - [x] 1. Empty contact list returns early (src/import.ts:40)
       - [-] 2. Unicode names: not applicable, names are opaque here
@@ -40,14 +44,13 @@ Entry format:
     - Note: log item 3 once the timeout test passes   (the next-step note of an open pass; status shows it)
 """
 import argparse, datetime, json, os, re, subprocess, sys
-from records import PLUGIN_ROOT, find_entry, load_script, next_id, plugin_version, write_atomic
+from records import PLUGIN_ROOT, find_entry, held_ids, in_order, load_script, next_id, plugin_version, stored_id, write_atomic
 from gitutil import git, is_ancestor
-import old_ids as ids
-import paths
+import ids, paths
 import run_files as rf
 
 STATES = ("open", "ended", "checked", "abandoned")
-FIELDS = ("Mode", "Lenses", "Piece", "Status", "Start", "End", "Plugin", "Left out", "Started", "Check", "Note")
+FIELDS = ("Mode", "Lenses", "Piece", "Status", "Start", "End", "Plugin", "Left out", "Created", "Started", "Check", "Note")
 HEADER = """# Passes
 
 Each pass is one focus on one piece of work, checked with only its own lenses.
@@ -78,7 +81,7 @@ def read(path):
         match = FIELD_RE.match(line)
         if match: cur["f"][match.group(1)] = match.group(2).strip(); in_items = False; continue
         sys.exit(f"{path}:{number}: unrecognized line in {cur['id']}: {line!r}; fix it by hand, nothing was written")
-    return passes
+    return in_order(path, passes, lambda entry: entry["f"].get("Created"))
 
 def write(path, passes):
     out = [HEADER]
@@ -92,7 +95,7 @@ def write(path, passes):
         out.append("\n")
     write_atomic(path, "".join(out).rstrip("\n") + "\n")
 
-def find(passes, pid): return find_entry(passes, ids.complete(pid, ids.PASS))
+def find(passes, pid): return find_entry(passes, pid, ids.PASS)
 
 def dirty(worktree, leave_out=()):
     lines = subprocess.run(["git", "-C", worktree, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.splitlines()
@@ -150,6 +153,7 @@ def main():
     list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--open", action="store_true")
     subparsers.add_parser("stats").add_argument("wt")
     args = parser.parse_args()
+    pid = next_id(args.wt, ids.PASS) if args.cmd == "start" else None
     paths.ensure(args.wt); path = paths.passes(args.wt); passes = read(path); today = datetime.date.today().isoformat()
 
     if args.cmd == "start":
@@ -157,13 +161,13 @@ def main():
         if open_ids: sys.exit(f"{', '.join(open_ids)} still open; end or abandon it first")
         dirty_files = dirty(args.wt, args.leave_out)
         if dirty_files: sys.exit("tracked files have uncommitted changes: " + ", ".join(dirty_files) + "\ncommit them, or name them with --leave-out to keep them out of this pass")
-        pid = next_id(passes, ids.PASS)
+        piece = stored_id(args.piece, held_ids(args.wt)) if args.piece else ""
         lenses = ", ".join(lens.strip() for lens in args.lenses.split(",") if lens.strip())
-        title = f"{args.focus} on {args.piece}" if args.piece else args.focus
+        title = f"{args.focus} on {piece}" if piece else args.focus
         passes.append({"id": pid, "title": title, "items": [], "f": {
-            "Mode": args.mode, "Lenses": lenses, "Piece": args.piece or "", "Status": "open",
+            "Mode": args.mode, "Lenses": lenses, "Piece": piece, "Status": "open",
             "Start": git(args.wt, "rev-parse", "--short", "HEAD", check=True), "Plugin": plugin_stamp(),
-            "Left out": ", ".join(args.leave_out), "Started": today}})
+            "Left out": ", ".join(args.leave_out), "Created": ids.created(), "Started": today}})
         write(path, passes); print(f"{pid} started at {passes[-1]['f']['Start']}")
         return
     entry = find(passes, args.pid) if args.cmd not in ("list", "stats") else {"f": {}, "items": []}

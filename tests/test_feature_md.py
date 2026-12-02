@@ -2,7 +2,7 @@ import os
 import re
 import unittest
 
-from helpers import TempCase, check_id, feature_md_link, ref_id, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, write_file, write_record
+from helpers import TempCase, check_id, created, feature_md_link, header, ref_id, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, until_status_moves, write_file, write_record
 import config
 import paths
 
@@ -55,6 +55,7 @@ class WhenTheFeatureStartsTests(FeatureCase):
     def test_the_summary_reads_from_the_ledger_file(self):
         self.assertEqual(records.feature_summary(self.root), "Faster lookups.")
 
+    @until_status_moves
     def test_status_names_the_feature(self):
         self.assertIn("**Feature:** Phone digits: 0 records", run_ok("status", self.root, "--no-mark"))
 
@@ -134,13 +135,33 @@ class WhenARecordFileIsBrokenTests(FeatureCase):
     def test_indexing_names_two_files_sharing_an_id(self):
         plan = write_record(self.root, 1, "plan", "First", body="1. A. Done: when it is.")
         copy = record_file(1, "plan", "Copy")
-        self.write_raw(copy, f"---\nid: {plan}\ntype: plan\ntitle: Copy\n---\n\n1. B. Done: when it is.\n")
+        self.write_raw(copy, f"---\n{header(plan, created(2))}type: plan\ntitle: Copy\n---\n\n1. B. Done: when it is.\n")
         self.assertIn(f"warning: {plan} is used by both {copy} and {record_file(1, 'plan', 'First')}", self.records("index"))
 
     def test_indexing_stays_quiet_for_whole_distinct_records(self):
         write_record(self.root, 1, "plan", "First", body="1. A. Done: when it is.")
         write_record(self.root, 2, "design", "Second", body="## Shape\n\nX.")
         self.assertNotIn("warning", self.records("index"))
+
+    def test_indexing_names_a_file_whose_id_is_not_the_id_of_a_record_of_its_type(self):
+        decision = record_id("decision", 2)
+        headers = (("DEC-7", "decision"), (decision, "brief"), (decision, "spec"), (ref_id(decision, 1), "decision"))
+        for written_id, record_type in headers:
+            with self.subTest(id=written_id, type=record_type):
+                self.write_raw("other.md", f"---\n{header(written_id, created(2))}type: {record_type}\ntitle: Other\n---\n")
+                self.assertIn(f"warning: other.md has the id {written_id} and the type {record_type}: not the id records.py new writes", self.records("index"))
+
+    def test_indexing_names_a_file_whose_created_time_is_missing_or_in_another_form(self):
+        decision = record_id("decision", 2)
+        for created_line in ("", "created: 2026-12-01\n", "created: 2026-12-01T00:00:03Z\n"):
+            with self.subTest(created_line=created_line):
+                self.write_raw("other.md", f"---\nid: {decision}\n{created_line}type: decision\ntitle: Other\n---\n")
+                self.assertIn("warning: other.md has no created time in the form", self.records("index"))
+
+    def test_a_file_indexing_names_is_left_out_of_the_records(self):
+        plan = write_record(self.root, 1, "plan", "Plain", body="1. Piece one. Done: when it is.")
+        self.write_raw("other.md", f"---\nid: {record_id('decision', 2)}\ntype: decision\ntitle: Other\n---\n")
+        self.assertEqual([record["id"] for record in records.records(self.root)], [plan])
 
 
 class ConcatenationTests(WithRecordsCase):
@@ -286,6 +307,22 @@ class AreaDesignsTests(AreaDesignsCase):
 
     def test_lists_the_decisions_newer_than_the_design(self):
         self.assertEqual([record["id"] for record in self.later], [self.after])
+
+
+class WhenNumbersRunAgainstTheOrderTests(AreaDesignsCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.tmp, "zzzzzzz", "design", "Made first", at=1)
+        write_record(self.tmp, "yyyyyyy", "decision", "Made before the design", at=2)
+        self.made_last = write_record(self.tmp, "0000000", "design", "Made last", at=3)
+        self.made_after = write_record(self.tmp, "1111111", "decision", "Made after the design", at=4)
+        [(_, _, self.design, self.later)] = self.area_designs()
+
+    def test_takes_the_design_made_last(self):
+        self.assertEqual(self.design["id"], self.made_last)
+
+    def test_lists_the_decisions_made_after_it(self):
+        self.assertEqual([record["id"] for record in self.later], [self.made_after])
 
 
 class WhenAnAreaHasNoActiveDesignTests(AreaDesignsCase):

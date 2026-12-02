@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempCase, add_followup, add_idea, ref_id, write_feature_md, write_file, write_record
+from helpers import TempCase, add_followup, add_idea, ref_id, until_status_moves, write_feature_md, write_file, write_record
 import paths
 
 def plan_body(brief):
@@ -14,6 +14,7 @@ BRIEF_BODY = "## Requirements\n\n1. One.\n2. Two.\n"
 PIECES_BODY = "1. **Export job**: create the export.\n2. **Status endpoint**: read it back.\n"
 
 
+@until_status_moves
 class MapCase(TempCase):
     def setUp(self):
         super().setUp()
