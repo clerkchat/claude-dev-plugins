@@ -1,7 +1,6 @@
 import os
 import sys
 import unittest
-from unittest import mock
 
 from helpers import SCRIPTS, TempCase, git, init_repo, run_ok, run_script, write_file
 
@@ -36,7 +35,7 @@ class ConfigFileCase(TempCase):
         super().setUp()
         self.api = init_repo(self.path("api/api-main"), with_origin=False)
         self.web = self.path("web/web-main")
-        self.file = self.path("local.md")
+        self.file = self.config_file
         write_file(self.file, SAMPLE.format(root=self.tmp, api=self.api.path, web="~/web/web-main"))
         self.cfg = config.load(self.file)
 
@@ -96,29 +95,39 @@ class LookupTests(ConfigFileCase):
 
 
 class RegisteredOrExitTests(ConfigFileCase):
-    def setUp(self):
-        super().setUp()
-        patcher = mock.patch.dict(os.environ, {config.ENV: self.file})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def test_returns_the_row(self):
-        self.assertEqual(config.registered_or_exit(self.cfg, "web").name, "web")
+        self.assertEqual(config.registered_or_exit("api").name, "api")
 
     def test_exits_when_the_repository_has_no_row(self):
         with self.assertRaises(SystemExit) as raised:
-            config.registered_or_exit(self.cfg, "worker")
+            config.registered_or_exit("worker")
         self.assertEqual(raised.exception.code, f"repository worker is not in {self.file}")
 
     def test_names_where_else_it_looked(self):
         with self.assertRaises(SystemExit) as raised:
-            config.registered_or_exit(self.cfg, "worker", "the manifest or the config")
+            config.registered_or_exit("worker", "the manifest or the config")
         self.assertEqual(raised.exception.code, "repository worker is not in the manifest or the config")
+
+    def test_exits_when_the_main_checkout_is_not_a_git_checkout(self):
+        with self.assertRaises(SystemExit) as raised:
+            config.registered_or_exit("web")
+        self.assertEqual(raised.exception.code, f"{os.path.expanduser('~/web/web-main')}, the main checkout of web in {self.file}, is not a git checkout")
 
     def test_exits_when_there_is_no_config_file(self):
         os.environ[config.ENV] = self.path("absent.md")
         with self.assertRaises(SystemExit) as raised:
-            config.registered_or_exit(self.cfg, "web")
+            config.registered_or_exit("api")
+        self.assertEqual(raised.exception.code, config.MISSING.format(self.path("absent.md")))
+
+
+class RequiredTests(ConfigFileCase):
+    def test_returns_the_loaded_config(self):
+        self.assertEqual(config.required(), self.cfg)
+
+    def test_exits_when_there_is_no_config_file(self):
+        os.environ[config.ENV] = self.path("absent.md")
+        with self.assertRaises(SystemExit) as raised:
+            config.required()
         self.assertEqual(raised.exception.code, config.MISSING.format(self.path("absent.md")))
 
 
@@ -143,14 +152,14 @@ class RenderTests(ConfigFileCase):
 
 class CommandTests(ConfigFileCase):
     def test_path_is_the_environment_variable(self):
-        self.assertEqual(run_ok("config", "path", env=self.env(self.file)), self.file)
+        self.assertEqual(run_ok("config", "path"), self.file)
 
     def test_path_defaults_under_the_claude_directory(self):
         env = {k: v for k, v in os.environ.items() if k != config.ENV}
         self.assertEqual(run_ok("config", "path", env=env), os.path.expanduser("~/.claude/clerk-dev/local.md"))
 
     def test_show_prints_one_line_per_part(self):
-        lines = run_ok("config", "show", env=self.env(self.file)).splitlines()
+        lines = run_ok("config", "show").splitlines()
         self.assertEqual(lines, [
             f"search root: {os.path.expanduser('~/code/work')}",
             f"search root: {self.path('elsewhere')}",

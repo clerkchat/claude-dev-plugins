@@ -19,9 +19,8 @@ Never fetches, writes nothing, and always exits 0: a missing piece is
 printed as missing rather than failing the call.
 """
 import argparse, os, re
-from records import last_fetch, plural, this_repo
+from records import last_fetch, plural, this_repo, workspace_rows
 from gitutil import branch_name, common_dir, git, git_run, remote_main
-from ledgers import workspace_rows
 from markdown_text import body_section, has_section
 import backlog, paths
 import run_files as rf

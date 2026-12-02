@@ -71,10 +71,14 @@ def render(cfg, header):
 
 def by_name(cfg, name): return next((repo for repo in cfg.repos if repo.name == name), None)
 
-def registered_or_exit(cfg, name, where=None):
+def required():
     if not os.path.exists(path()): sys.exit(MISSING.format(path()))
-    repo = by_name(cfg, name)
+    return load()
+
+def registered_or_exit(name, where=None):
+    repo = by_name(required(), name)
     if not repo: sys.exit(f"repository {name} is not in {where or path()}")
+    if not gitutil.common_dir(repo.checkout): sys.exit(f"{repo.checkout}, the main checkout of {name} in {path()}, is not a git checkout")
     return repo
 
 def shared_names(repos):

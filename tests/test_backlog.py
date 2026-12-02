@@ -2,7 +2,6 @@ import datetime
 import os
 import sys
 import unittest
-from unittest import mock
 
 from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, git, init_repo, run_ok, run_script, write_file
 import paths
@@ -19,7 +18,6 @@ def workspace_md(hub, rows):
 class BacklogCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.env = dict(os.environ)
         self.api = init_repo(self.path("api/api-main"), with_origin=False)
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.feat = self.worktree(self.api, "api/feat", "feat/x")
@@ -38,10 +36,10 @@ class BacklogCase(TempCase):
                 os.symlink(paths.workspace(hub_wt), paths.workspace(wt))
 
     def attempt(self, *args):
-        return run_script("backlog", *args, env=self.env)
+        return run_script("backlog", *args)
 
     def ok(self, *args):
-        return run_ok("backlog", *args, env=self.env)
+        return run_ok("backlog", *args)
 
     def refused(self, *args):
         code, out = self.attempt(*args)
@@ -50,16 +48,16 @@ class BacklogCase(TempCase):
         return out
 
     def add(self, kind, title="An item", wt=None, *extra):
-        return add_backlog_item(wt or self.feat, kind, title, *extra, env=self.env)
+        return add_backlog_item(wt or self.feat, kind, title, *extra)
 
     def idea(self, title="An idea", *extra, wt=None):
-        return add_idea(wt or self.feat, title, *extra, env=self.env)
+        return add_idea(wt or self.feat, title, *extra)
 
     def cleanup(self, title="Remove EXPORT_V2_FLAG", *extra, wt=None):
-        return add_cleanup(wt or self.feat, title, *extra, env=self.env)
+        return add_cleanup(wt or self.feat, title, *extra)
 
     def followup(self, title="Handle exportId", *extra, wt=None):
-        return add_followup(wt or self.feat, title, *extra, env=self.env)
+        return add_followup(wt or self.feat, title, *extra)
 
     def meta(self, iid, wt=None):
         return backlog.read_item(self.ok("path", wt or self.feat, iid))
@@ -308,8 +306,7 @@ class ListTests(BacklogCase):
         self.assertEqual(self.listed("--kind", "cleanup"), ["BL-4 cleanup owed new: Remove flag  [from this session]"])
 
     def test_the_in_process_reader_returns_the_frontmatter_with_path_owner_and_body(self):
-        with mock.patch.dict(os.environ, self.env):
-            found = backlog.read(self.feat, kind="followup", include_closed=True)
+        found = backlog.read(self.feat, kind="followup", include_closed=True)
         self.assertEqual([(it["id"], it["owner"], it["qualified"], it["orphaned"]) for it in found], [("BL-5", "api-main", "BL-5", False), ("BL-6", "api-main", "BL-6", False)])
         self.assertIn("# BL-5. Owed here", found[0]["body"])
         self.assertTrue(found[0]["path"].endswith("005.md"))
@@ -527,7 +524,7 @@ class RegistryTests(TwoRepositoryCase):
         os.makedirs(self.path("plain"))
         self.configure(repos=[("worker", self.path("plain"))])
         out = self.refused("add", self.feat, "x", "--kind", "followup", "--origin", "a b", "--repo", "worker")
-        self.assertEqual(out, f"repository worker is not in the workspace manifest ({paths.workspace(self.feat)}) or {self.config_file}, and {self.path('plain')} is not a git checkout")
+        self.assertEqual(out, f"{self.path('plain')}, the main checkout of worker in {self.config_file}, is not a git checkout")
 
 
 class HubWithRegistryTests(TwoRepositoryCase):
@@ -544,16 +541,15 @@ class HubWithRegistryTests(TwoRepositoryCase):
 class CheckCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.env = dict(os.environ)
         self.api = init_repo(self.path("api/api-main"))
         self.feat = self.path("api/feat")
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.api.git("push", "-q", "origin", "main")
         git(self.api.path, "worktree", "add", "-q", "-b", "feat/x", self.feat)
-        self.iid = run_ok("backlog", "add", self.feat, "Remove EXPORT_V2_FLAG", "--kind", "cleanup", "--scope", "new", "--removes", "EXPORT_V2_FLAG", env=self.env)
+        self.iid = run_ok("backlog", "add", self.feat, "Remove EXPORT_V2_FLAG", "--kind", "cleanup", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
 
     def check(self, *args):
-        return run_ok("backlog", "check", self.feat, *args, env=self.env).splitlines()
+        return run_ok("backlog", "check", self.feat, *args).splitlines()
 
     def remove_the_flag(self):
         write_file(os.path.join(self.api.path, "flags.txt"), "nothing here\n")
@@ -575,15 +571,15 @@ class CheckTests(CheckCase):
         self.assertIn("still present", self.check()[0])
 
     def test_an_in_progress_cleanup_shows_its_ref(self):
-        run_ok("backlog", "set", self.feat, "BL-1", "in-progress", "--ref", "BRIEF-3", env=self.env)
+        run_ok("backlog", "set", self.feat, "BL-1", "in-progress", "--ref", "BRIEF-3")
         self.assertTrue(self.check()[0].endswith("(in progress: BRIEF-3)"))
 
     def test_a_done_cleanup_is_not_checked(self):
-        run_ok("backlog", "set", self.feat, "BL-1", "done", "--ref", "1a2b3c4", env=self.env)
+        run_ok("backlog", "set", self.feat, "BL-1", "done", "--ref", "1a2b3c4")
         self.assertEqual(len(self.check()), 1)
 
     def test_an_unmatched_removes_is_not_checkable_and_never_gone(self):
-        path = run_ok("backlog", "path", self.feat, "BL-1", env=self.env)
+        path = run_ok("backlog", "path", self.feat, "BL-1")
         write_file(path, open(path).read().replace("matched:", "unused:"))
         self.remove_the_flag()
         self.assertEqual(self.check()[0], "BL-1 Remove EXPORT_V2_FLAG: trigger: none, 0 days old, EXPORT_V2_FLAG not checkable")
@@ -594,7 +590,7 @@ class CheckTests(CheckCase):
         self.assertEqual([it["id"] for it in backlog.gone_cleanups(backlog.Reader(self.feat))[1]], ["BL-1"])
 
     def test_a_trigger_only_cleanup_shows_its_trigger_and_age(self):
-        run_ok("backlog", "add", self.feat, "Drop v1", "--kind", "cleanup", "--scope", "new", "--trigger", "all clients on v2", env=self.env)
+        run_ok("backlog", "add", self.feat, "Drop v1", "--kind", "cleanup", "--scope", "new", "--trigger", "all clients on v2")
         self.assertEqual(self.check()[1], "BL-2 Drop v1: trigger: all clients on v2, 0 days old")
 
     def test_the_last_line_is_the_fetch_time(self):
@@ -605,19 +601,19 @@ class CheckTests(CheckCase):
 
     def test_the_registrys_main_branch_wins(self):
         self.configure(repos=[("api", self.api.path)], main="master")
-        code, out = run_script("backlog", "check", self.feat, env=self.env)
+        code, out = run_script("backlog", "check", self.feat)
         self.assertEqual(code, 1)
         self.assertIn("origin/master", out)
 
     def test_without_a_remote_main_it_refuses_in_one_line(self):
         self.api.git("remote", "remove", "origin")
-        code, out = run_script("backlog", "check", self.feat, env=self.env)
+        code, out = run_script("backlog", "check", self.feat)
         self.assertEqual((code, len(out.splitlines())), (1, 1))
         self.assertIn("no remote main", out)
 
     def test_a_non_cleanup_is_refused(self):
-        run_ok("backlog", "add", self.feat, "An idea", "--kind", "idea", env=self.env)
-        code, out = run_script("backlog", "check", self.feat, "BL-2", env=self.env)
+        run_ok("backlog", "add", self.feat, "An idea", "--kind", "idea")
+        code, out = run_script("backlog", "check", self.feat, "BL-2")
         self.assertEqual((code, out), (1, "BL-2 is an idea; check looks at cleanups"))
 
 

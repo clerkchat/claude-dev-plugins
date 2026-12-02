@@ -74,6 +74,9 @@ def workspace(worktree):
     if match: hub = repos.get(match.group(1), match.group(1))
     return hub, repos
 
+def workspace_rows(worktree):
+    return {name: os.path.realpath(os.path.expanduser(path)) for name, path in workspace(worktree)[1].items()}
+
 def count_of(amount): return amount if isinstance(amount, int) else len(amount)
 
 def plural_s(amount):
@@ -653,7 +656,7 @@ def cited(refs):
 
 def build_log(hub_dir):
     build_script = load_script("build.py")
-    _, repos = workspace(hub_dir)
+    repos = workspace_rows(hub_dir)
     lines, direct, built = [], [], Built(set(), {}, [])
     canon = resolver(records(hub_dir))
     hub_repo = this_repo(hub_dir, repos)

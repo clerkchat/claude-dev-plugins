@@ -33,9 +33,8 @@ class Taken(NamedTuple):
 
 def label(taken): return f"{taken.id} {taken.title}"
 
-def registered(cfg, name):
-    repo = config.registered_or_exit(cfg, name)
-    if not gitutil.common_dir(repo.checkout): sys.exit(f"{repo.checkout}, the main checkout of {name} in {config.path()}, is not a git checkout")
+def registered(name):
+    repo = config.registered_or_exit(name)
     return Target(name, repo.checkout, os.path.dirname(repo.checkout))
 
 def own(cfg, worktree):
@@ -70,7 +69,7 @@ def base_of(target):
 
 def plan(worktree, branch, repo=None):
     cfg = config.load()
-    target = registered(cfg, repo) if repo else own(cfg, worktree)
+    target = registered(repo) if repo else own(cfg, worktree)
     base, line = base_of(target)
     return Plan(target, branch, worktree_path(target, cfg.pattern, branch), base, line, cfg.after_create)
 

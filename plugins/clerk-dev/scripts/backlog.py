@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-import gitutil, ids, markdown_text, paths, records
+import gitutil, ids, items, markdown_text, paths, records
 import config
-
-items = records.load_script("items.py")
 
 IDEA, CLEANUP, FOLLOWUP = "idea", "cleanup", "followup"
 KINDS = (IDEA, CLEANUP, FOLLOWUP)
@@ -58,10 +56,7 @@ def locate(worktree, name):
     row = store_of(repos[name], name) if repos.get(name) else None
     if row and row.dir: return row
     known_in = f"the workspace manifest ({paths.workspace(worktree)}) or {config.path()}"
-    repo = config.registered_or_exit(config.load(), name, known_in)
-    store = registry_store(repo)
-    if not store: sys.exit(f"repository {name} is not in {known_in}, and {repo.checkout} is not a git checkout")
-    return store
+    return registry_store(config.registered_or_exit(name, known_in))
 
 def same_store(left, right): return os.path.realpath(left.dir) == os.path.realpath(right.dir)
 

@@ -2,6 +2,7 @@ import os
 import shutil
 import stat
 import unittest
+from unittest import mock
 
 from helpers import (
     TempCase,
@@ -465,6 +466,12 @@ class WorkspaceTests(StatusCase):
         self.assertIn(f"other: (worktree {gone} does not exist; its build log is not counted)", section)
         self.assertIn("; built: yes (", digest_head(self.repo, "DEC-1"))
         self.assertTrue(digest_head(self.repo, "BRIEF-9").endswith("; built: unknown)"))
+
+    def test_a_worktree_row_under_the_home_directory_is_counted(self):
+        self.write_workspace("~/other")
+        with mock.patch.dict(os.environ, {"HOME": self.tmp}):
+            section = progress_section(self.repo)
+        self.assertIn(f"other: records built directly: DEC-3 ({self.other_commit})", section)
 
     @unittest.skipIf(os.geteuid() == 0, "root can read a mode 0 directory")
     def test_an_unreadable_worktree_is_reported_and_other_marks_stay(self):

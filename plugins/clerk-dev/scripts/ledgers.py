@@ -1,11 +1,8 @@
 import os
 from typing import NamedTuple
-from records import hub, this_repo, workspace
+from records import hub, this_repo, workspace, workspace_rows
 from gitutil import worktrees
 import build, passes, paths
-
-def workspace_rows(worktree):
-    return {name: os.path.realpath(os.path.expanduser(path)) for name, path in workspace(worktree)[1].items()}
 
 def related_worktrees(worktree, rows):
     real = os.path.realpath(worktree)

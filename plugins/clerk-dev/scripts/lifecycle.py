@@ -21,14 +21,12 @@ Prints nothing when the worktree has no hub with a started feature. It reads
 files and git only, starts nothing, writes nothing, and exits 0.
 """
 import argparse, os
-from records import DESIGN_CHECK, checks, feature_name, hub, load_script, open_checks, plural, records, started
+from records import DESIGN_CHECK, checks, feature_name, hub, load_script, open_checks, plural, records, started, workspace_rows
 from gitutil import git
-from ledgers import builder_logs, read_build, read_passes, workspace_rows
-import ids, paths
+from ledgers import builder_logs, read_build, read_passes
+import build as build_script, ids, passes as passes_script, paths
 import run_files as rf
 
-build_script = load_script("build.py")
-passes_script = load_script("passes.py")
 stale_findings_script = load_script("stale-findings.py")
 pr_posted = load_script("pr-posted.py")
 
