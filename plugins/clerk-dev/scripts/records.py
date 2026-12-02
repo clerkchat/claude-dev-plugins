@@ -536,50 +536,75 @@ def load_script(name):
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     return module
 
+class Lookup(NamedTuple):
+    hub_dir: str
+    here: str
+    recs: dict
+
+    def record_id(self, parsed):
+        return self.recs[parsed.n]["id"] if parsed.n in self.recs else parsed.record
+
+def gloss_record(lookup, parsed, normalized):
+    if parsed.n not in lookup.recs: return None
+    record = lookup.recs[parsed.n]
+    return f"{record.get('type')}: {record.get('title')}" + ("" if record.get("status") in ("active", "") else f" ({record.get('status')})")
+
+def gloss_ref(lookup, parsed, normalized):
+    build_script = load_script("build.py")
+    rid = lookup.record_id(parsed)
+    _, items = build_script.spec_requirements(lookup.hub_dir, rid)
+    _, step = plan_step(lookup.hub_dir, normalized)
+    if items and parsed.sub in items: return f"requirement of {rid}: {build_script.label(items[parsed.sub])}"
+    if step is not None: return f"step {parsed.sub} of plan {rid}: {build_script.step_piece(step)}"
+
+def gloss_check(lookup, parsed, normalized):
+    return check_gloss(lookup.hub_dir, ids.check(parsed.record, parsed.sub), parsed.q, lambda _: f"design check of {lookup.record_id(parsed)}", lambda _, text: f"design question: {text}")
+
+def gloss_survey(lookup, parsed, normalized):
+    survey_of = lambda file_path: f"survey of {survey_target(open(file_path, encoding='utf-8').read())}"
+    return check_gloss(lookup.hub_dir, ids.survey(parsed.n), parsed.q, survey_of, lambda file_path, text: f"item {parsed.q} of {survey_of(file_path)}: {text}")
+
+def gloss_backlog(lookup, parsed, normalized):
+    backlog_script = backlog_mod(); item = backlog_script.lookup(lookup.here, normalized)
+    if item: return f"{backlog_script.kind_name(item)} ({item.get('status')})" + (f": {item['title']}" if item.get("title") else "")
+
+def gloss_build(lookup, parsed, normalized):
+    entry = entry_with_id(load_script("build.py").log_entries(lookup.here), normalized)
+    if not entry: return None
+    if parsed.kind == ids.MILESTONE: prefix = "milestone: "
+    elif entry["f"].get("Record"): prefix = f"handoff for {entry['f']['Record']}: "
+    else: prefix = "handoff: "
+    return prefix + entry["title"]
+
+def gloss_pass(lookup, parsed, normalized):
+    entry = entry_with_id(load_script("passes.py").read(paths.passes(lookup.here)), normalized)
+    if entry: return f"pass: {entry['title']}"
+
+def gloss_deferred(lookup, parsed, normalized):
+    entry = entry_with_id(load_script("deferred.py").read(paths.deferred(lookup.here)), normalized)
+    if entry: return f"deferred item: {entry['text']}"
+
+GLOSS_BY_KIND = {ids.RECORD: gloss_record, ids.REF: gloss_ref, ids.CHECK: gloss_check, ids.SURVEY: gloss_survey, ids.BACKLOG: gloss_backlog,
+                 ids.BUILD: gloss_build, ids.MILESTONE: gloss_build, ids.PASS: gloss_pass, ids.DEFERRED: gloss_deferred}
+
+def name_of(lookup, pieces, raw):
+    token = raw.strip().rstrip(",.;:")
+    normalized = ids.normalize(token)
+    parsed = ids.parse(normalized)
+    gloss_kind = GLOSS_BY_KIND.get(parsed.kind) if parsed else None
+    name = None
+    try:
+        if gloss_kind: name = gloss_kind(lookup, parsed, normalized)
+    except SystemExit:
+        pass
+    if name is None and token in pieces: name = f"plan piece: {pieces[token]}"
+    return f"{token}: {name or 'unknown'}"
+
 def names(worktree, wanted):
-    hub_dir = hub(worktree); recs = {ids.number(record["id"]): record for record in records(hub_dir)}
+    hub_dir = hub(worktree)
+    lookup = Lookup(hub_dir, os.path.abspath(worktree), {ids.number(record["id"]): record for record in records(hub_dir)})
     pieces = plan_pieces(hub_dir)
-    here = os.path.abspath(worktree)
-    load = load_script
-    out = []
-    for raw in wanted:
-        token = raw.strip().rstrip(",.;:")
-        normalized = ids.normalize(token)
-        parsed = ids.parse(normalized)
-        kind = parsed.kind if parsed else None
-        name = None
-        try:
-            if kind == ids.RECORD and parsed.n in recs:
-                record = recs[parsed.n]; name = f"{record.get('type')}: {record.get('title')}" + ("" if record.get("status") in ("active", "") else f" ({record.get('status')})")
-            elif kind == ids.REF:
-                build_script = load("build.py")
-                rid = recs[parsed.n]["id"] if parsed.n in recs else parsed.record
-                _, items = build_script.spec_requirements(hub_dir, rid)
-                _, step = plan_step(hub_dir, normalized)
-                if items and parsed.sub in items: name = f"requirement of {rid}: {build_script.label(items[parsed.sub])}"
-                elif step is not None: name = f"step {parsed.sub} of plan {rid}: {build_script.step_piece(step)}"
-            elif kind == ids.CHECK:
-                name = check_gloss(hub_dir, ids.check(parsed.record, parsed.sub), parsed.q, lambda _: f"design check of {recs[parsed.n]['id'] if parsed.n in recs else parsed.record}", lambda _, text: f"design question: {text}")
-            elif kind == ids.SURVEY:
-                survey_of = lambda file_path: f"survey of {survey_target(open(file_path, encoding='utf-8').read())}"
-                name = check_gloss(hub_dir, ids.survey(parsed.n), parsed.q, survey_of, lambda file_path, text: f"item {parsed.q} of {survey_of(file_path)}: {text}")
-            elif kind == ids.BACKLOG:
-                backlog_script = backlog_mod(); item = backlog_script.lookup(here, normalized)
-                if item: name = f"{backlog_script.kind_name(item)} ({item.get('status')})" + (f": {item['title']}" if item.get("title") else "")
-            elif kind in (ids.BUILD, ids.MILESTONE):
-                entry = entry_with_id(load("build.py").log_entries(here), normalized)
-                if entry: name = ("milestone: " if kind == ids.MILESTONE else f"handoff for {entry['f']['Record']}: " if entry["f"].get("Record") else "handoff: ") + entry["title"]
-            elif kind == ids.PASS:
-                entry = entry_with_id(load("passes.py").read(paths.passes(here)), normalized)
-                if entry: name = f"pass: {entry['title']}"
-            elif kind == ids.DEFERRED:
-                entry = entry_with_id(load("deferred.py").read(paths.deferred(here)), normalized)
-                if entry: name = f"deferred item: {entry['text']}"
-            if name is None and token in pieces: name = f"plan piece: {pieces[token]}"
-        except SystemExit:
-            pass
-        out.append(f"{token}: {name or 'unknown'}")
-    return out
+    return [name_of(lookup, pieces, raw) for raw in wanted]
 
 ID_RE = re.compile(rf"(?<!\w)({ids.pattern(ids.CHECK, ids.SURVEY, ids.REF, ids.RECORD, ids.BUILD, ids.MILESTONE, ids.PASS, ids.BACKLOG, ids.DEFERRED)})(?![\w.]?\d)('s)?")
 
