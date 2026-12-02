@@ -13,7 +13,11 @@ from helpers import (
     write_log,
     write_record,
 )
+import build
+import items
+import passes
 import paths
+import records
 
 SPEC_BODY = "## Requirements\n\n1. {a}.\n2. {b}.\n\n## Baseline\n\nClean."
 
@@ -95,6 +99,22 @@ class RecordsTests(OldRecordsCase):
                 "R9: unknown",
             ],
         )
+
+
+class NotFoundTests(OldRecordsCase):
+    def refusal(self, find, *args):
+        with self.assertRaises(SystemExit) as raised:
+            find(*args)
+        return raised.exception.code
+
+    def test_every_find_refuses_a_missing_id_with_one_message(self):
+        refusals = [
+            self.refusal(records.find, records.hub(self.root), "dec9"),
+            self.refusal(build.find, [], "build9"),
+            self.refusal(passes.find, [], "pass9"),
+            self.refusal(items.find, [], "defer9"),
+        ]
+        self.assertEqual(refusals, ["DEC-9 not found", "BUILD-9 not found", "PASS-9 not found", "DEFER-9 not found"])
 
 
 class CheckTests(OldRecordsCase):

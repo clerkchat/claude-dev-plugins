@@ -62,7 +62,7 @@ Entry format:
 """
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-from records import plural, record_id, write_atomic
+from records import entry_with_id, find_entry, plural, record_id, write_atomic
 from markdown_text import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
 import old_ids as ids
@@ -191,16 +191,12 @@ def commit_fields(worktree, sha):
     full = full_sha(worktree, sha)
     return {"Commit": git(worktree, "rev-parse", "--short", full), "Subject": git(worktree, "log", "-1", "--format=%s", full)}
 
-def find(entries, bid):
-    bid = ids.complete(bid, ids.BUILD, ids.MILESTONE)
-    entry = next((entry for entry in entries if ids.same(entry["id"], bid)), None)
-    if not entry: sys.exit(f"{bid} not found")
-    return entry
+def find(entries, bid): return find_entry(entries, ids.complete(bid, ids.BUILD, ids.MILESTONE))
 
 def spec_requirements(hub, spec_id):
     """{number: text} of a spec's top-level numbered Requirements, or None
     when the spec is not found."""
-    record = next((record for record in records.records(hub) if ids.same(record["id"], spec_id)), None)
+    record = entry_with_id(records.records(hub), spec_id)
     if not record: return None, None
     _, body = records.parse(record["path"])
     items, cur = {}, None
@@ -381,7 +377,7 @@ def buildable(worktree, ref):
     if ids.kind_of(ref) == ids.REF:
         step, text = plan_step_of(worktree, ref)
         return step, None, step_piece(text)
-    record = next((record for record in records if ids.same(record["id"], ref)), None)
+    record = entry_with_id(records, ref)
     if not record: sys.exit(f"{ref} is not a record in the hub")
     ref = record["id"]
     if record.get("status") != "active": sys.exit(f"{ref} is {record.get('status')}" + (f" by {record['superseded_by']}; build that record instead" if record.get("superseded_by") else ""))

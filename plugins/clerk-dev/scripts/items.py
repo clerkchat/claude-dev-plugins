@@ -17,7 +17,7 @@ Usage:
 Other scripts import read(), write(), and the constants.
 """
 import argparse, datetime, os, re, sys
-from records import SURVEY, check_header, write_atomic
+from records import SURVEY, check_header, find_entry, write_atomic
 import old_ids as ids
 
 INSTRUCTIONS = ("Fix as recommended", "Fix as noted", "Discuss", "Defer", "Ignore", "Refine")
@@ -107,10 +107,7 @@ def set_status(item, status, ref=None):
     if ref: item["fields"]["Outcome"] = f"{datetime.date.today().isoformat()} {ref}"
     elif status == "open": item["fields"].pop("Outcome", None)
 
-def find(items, iid):
-    item = next((candidate for candidate in items if ids.same(candidate["id"], ids.normalize(iid))), None)
-    if not item: sys.exit(f"{iid} not found")
-    return item
+def find(items, iid): return find_entry(items, ids.normalize(iid))
 
 def first_token(value): return (value.split() or [""])[0]
 

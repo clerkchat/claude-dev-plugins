@@ -185,12 +185,17 @@ def record_id(record_list, text, rtype=None):
     rtype = types_of(record_list).get(parsed.n, rtype) if parsed else None
     return ids.render(parsed, rtype) if rtype else ids.normalize(text)
 
+def entry_with_id(entries, entry_id):
+    return next((entry for entry in entries if ids.same(entry["id"], entry_id)), None)
+
+def find_entry(entries, entry_id):
+    entry = entry_with_id(entries, entry_id)
+    if not entry: sys.exit(f"{entry_id} not found")
+    return entry
+
 def find(hub_dir, rid):
     record_list = records(hub_dir)
-    rid = record_id(record_list, rid)
-    record = next((record for record in record_list if ids.same(record["id"], rid)), None)
-    if not record: sys.exit(f"{rid} not found in {paths.records_dir(hub_dir)}")
-    return record
+    return find_entry(record_list, record_id(record_list, rid))
 
 def set_fields(record, **fields):
     meta, body = parse(record["path"])
@@ -228,7 +233,7 @@ def check_gloss(hub_dir, check_id, question_number, whole, item):
 def records_cell(check): return ", ".join(check["records"]) or ("paths" if check["kind"] == SURVEY else "")
 
 def question_in(path, question_number):
-    return next((item for item in items_mod().read(path) if ids.same(item["id"], ids.item(ids.QUESTION, question_number))), None)
+    return entry_with_id(items_mod().read(path), ids.item(ids.QUESTION, question_number))
 
 def checks(hub_dir):
     checks_dir = paths.checks_dir(hub_dir)
@@ -562,13 +567,13 @@ def names(worktree, wanted):
                 backlog_script = backlog_mod(); item = backlog_script.lookup(here, normalized)
                 if item: name = f"{backlog_script.kind_name(item)} ({item.get('status')})" + (f": {item['title']}" if item.get("title") else "")
             elif kind in (ids.BUILD, ids.MILESTONE):
-                entry = next((entry for entry in load("build.py").log_entries(here) if ids.same(entry["id"], normalized)), None)
+                entry = entry_with_id(load("build.py").log_entries(here), normalized)
                 if entry: name = ("milestone: " if kind == ids.MILESTONE else f"handoff for {entry['f']['Record']}: " if entry["f"].get("Record") else "handoff: ") + entry["title"]
             elif kind == ids.PASS:
-                entry = next((entry for entry in load("passes.py").read(paths.passes(here)) if ids.same(entry["id"], normalized)), None)
+                entry = entry_with_id(load("passes.py").read(paths.passes(here)), normalized)
                 if entry: name = f"pass: {entry['title']}"
             elif kind == ids.DEFERRED:
-                entry = next((candidate for candidate in load("deferred.py").read(paths.deferred(here)) if ids.same(candidate["id"], normalized)), None)
+                entry = entry_with_id(load("deferred.py").read(paths.deferred(here)), normalized)
                 if entry: name = f"deferred item: {entry['text']}"
             if name is None and token in pieces: name = f"plan piece: {pieces[token]}"
         except SystemExit:

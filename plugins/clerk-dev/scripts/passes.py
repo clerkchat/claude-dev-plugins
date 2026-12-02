@@ -40,7 +40,7 @@ Entry format:
     - Note: log item 3 once the timeout test passes   (the next-step note of an open pass; status shows it)
 """
 import argparse, datetime, json, os, re, subprocess, sys
-from records import PLUGIN_ROOT, load_script, plugin_version, write_atomic
+from records import PLUGIN_ROOT, find_entry, load_script, plugin_version, write_atomic
 from gitutil import git, is_ancestor
 import old_ids as ids
 import paths
@@ -92,11 +92,7 @@ def write(path, passes):
         out.append("\n")
     write_atomic(path, "".join(out).rstrip("\n") + "\n")
 
-def find(passes, pid):
-    pid = ids.complete(pid, ids.PASS)
-    entry = next((entry for entry in passes if ids.same(entry["id"], pid)), None)
-    if not entry: sys.exit(f"{pid} not found")
-    return entry
+def find(passes, pid): return find_entry(passes, ids.complete(pid, ids.PASS))
 
 def dirty(worktree, leave_out=()):
     lines = subprocess.run(["git", "-C", worktree, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.splitlines()

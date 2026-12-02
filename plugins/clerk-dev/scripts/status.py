@@ -756,7 +756,7 @@ def area_view(here, out, name, logs):
     hub_dir = here.hub_dir; recs = records.records(hub_dir); canon = records.resolver(recs)
     spec = None
     if ids.kind_of(ids.normalize(name)) == ids.RECORD:
-        spec = next((record for record in recs if ids.same(record["id"], ids.normalize(name))), None)
+        spec = records.entry_with_id(recs, ids.normalize(name))
         if not spec: sys.exit(f"{ids.normalize(name)} is not a record of this feature")
         area = spec.get("area", "")
     else:
