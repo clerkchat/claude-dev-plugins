@@ -388,6 +388,14 @@ class WhenThereIsNoConfigTests(BlockersCase):
         self.assertEqual(self.repo.status(), (1, self.problem))
 
 
+
+class WhenThereIsNoConfigWithWorkspaceRowsTests(BacklogStatusCase):
+    def test_setup_lists_the_missing_config_once(self):
+        web = init_repo(self.path("web"), with_origin=False)
+        self.write_workspace(("api", self.repo.path), ("web", web.path))
+        self.unconfigure()
+        self.assertEqual(self.setup_gaps().count("No clerk-dev config"), 1)
+
 class PreflightTests(BlockersCase):
     def test_counts_the_follow_ups_owed_on_this_branch(self):
         add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")

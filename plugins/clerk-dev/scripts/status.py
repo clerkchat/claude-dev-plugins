@@ -182,6 +182,7 @@ def manifest_name(worktree): return f"the workspace manifest ({os.path.relpath(p
 
 def row_gap(name, path, manifest):
     if not os.path.isdir(path): return f"workspace row {name}: {path} does not exist; fix the row in {manifest} or create the worktree"
+    if config.absent(): return None
     repo, problem = config.repo_or_problem(path)
     if problem: return f"workspace row {name}: {problem.rstrip('.')}; fix the row in {manifest} or the config"
     if repo.name != name: return f"workspace row {name}: {path} is {repo.name} in {config.path()}; change the Repo cell to {repo.name} in {manifest}"
