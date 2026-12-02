@@ -656,8 +656,10 @@ def build_log(hub_dir):
     _, repos = workspace(hub_dir)
     lines, direct, built = [], [], Built(set(), {}, [])
     canon = resolver(records(hub_dir))
-    for worktree in dict.fromkeys([hub_dir] + list(repos.values())):
-        repo = this_repo(worktree, repos)
+    hub_repo = this_repo(hub_dir, repos)
+    repo_at = {}
+    for repo, worktree in [(hub_repo, hub_dir), *repos.items()]: repo_at.setdefault(worktree, repo)
+    for worktree, repo in repo_at.items():
         if not os.path.isdir(worktree) or not os.access(worktree, os.R_OK | os.X_OK):
             built.unread.append(repo); lines.append(f"{repo}: (worktree {worktree} {'cannot be read' if os.path.isdir(worktree) else 'does not exist'}; its build log is not counted)"); continue
         if not os.path.exists(paths.build_log(worktree)): continue
@@ -671,7 +673,7 @@ def build_log(hub_dir):
         mine = commits_by_record(build_script, entries, canon)
         if mine: direct.append(f"{repo}: records built directly: {cited(mine)}")
         for ref, commits in mine.items(): built.records.setdefault(ref, []).extend(commits)
-    lines += direct + plan_lines(hub_dir, built, this_repo(hub_dir, repos))
+    lines += direct + plan_lines(hub_dir, built, hub_repo)
     return lines or ["nothing built yet"], built
 
 def successor(recs, rid):

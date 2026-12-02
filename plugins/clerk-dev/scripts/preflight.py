@@ -19,11 +19,11 @@ Never fetches, writes nothing, and always exits 0: a missing piece is
 printed as missing rather than failing the call.
 """
 import argparse, os, re
-from records import load_script, plural
+from records import last_fetch, plural, this_repo
 from gitutil import branch_name, common_dir, git, git_run, remote_main
 from ledgers import workspace_rows
 from markdown_text import body_section, has_section
-import paths
+import backlog, paths
 import run_files as rf
 
 def git_raw(repo, *args):
@@ -63,9 +63,8 @@ def block(path, log_n):
     rows = workspace_rows(worktree)
     branch = branch_name(worktree)
     head = git(worktree, "rev-parse", "HEAD")
-    rec = load_script("records.py")
     common = common_dir(worktree)
-    out += [f"## {rec.this_repo(worktree, rows)} ({branch})", "",
+    out += [f"## {this_repo(worktree, rows)} ({branch})", "",
             f"- Worktree: `{worktree}`", f"- HEAD: `{head[:9]}`", f"- Common dir: `{common}`"]
 
     setup = paths.setup_path(worktree)
@@ -76,7 +75,7 @@ def block(path, log_n):
 
     main = remote_main(worktree)
     out.append(f"- Remote main: `{main}`" if main else "- Remote main: missing (no origin/HEAD, origin/main, or origin/master)")
-    fetched = rec.last_fetch(common)
+    fetched = last_fetch(common)
     out.append(f"- Last fetch: {fetched[0]} ({fetched[1]})" if fetched else "- Last fetch: never (no FETCH_HEAD)")
 
     base = git(worktree, "merge-base", "HEAD", main) if main else ""
@@ -91,7 +90,7 @@ def block(path, log_n):
         out.append("- Workspace: " + ", ".join(f"{name} `{workspace_path}`" + ("" if os.path.isdir(workspace_path) else " (missing)") for name, workspace_path in rows.items()))
     else:
         out.append("- Workspace: none")
-    out.append(f"- Open follow-ups: {len(load_script("backlog.py").owed_followups(worktree))}")
+    out.append(f"- Open follow-ups: {len(backlog.owed_followups(worktree))}")
     out.append(f"- Latest run: {latest_run(worktree, head)}")
 
     if base:

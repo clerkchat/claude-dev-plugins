@@ -62,10 +62,10 @@ Entry format:
 """
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-from records import load_script, plural, record_id, write_atomic
+from records import plural, record_id, write_atomic
 from markdown_text import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
-import ids, paths
+import ids, passes, paths, records
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATES = ("handed-off", "stopped", "done", "abandoned", "dropped")
@@ -199,10 +199,9 @@ def find(entries, bid):
 def spec_requirements(hub, spec_id):
     """{number: text} of a spec's top-level numbered Requirements, or None
     when the spec is not found."""
-    records_script = load_script("records.py")
-    record = next((record for record in records_script.records(hub) if ids.same(record["id"], spec_id)), None)
+    record = next((record for record in records.records(hub) if ids.same(record["id"], spec_id)), None)
     if not record: return None, None
-    _, body = records_script.parse(record["path"])
+    _, body = records.parse(record["path"])
     items, cur = {}, None
     for line in section(body, "Requirements").splitlines():
         match = re.match(r"^(\d+)\.\s+(.*)", line)
@@ -256,10 +255,9 @@ def totals(rows):
     return sum(map(len, built.values())), sum(map(len, items.values()))
 
 def hub_records(worktree):
-    records_script = load_script("records.py")
-    return records_script.records(records_script.hub(worktree))
+    return records.records(records.hub(worktree))
 
-def resolver(worktree): return load_script("records.py").resolver(hub_records(worktree))
+def resolver(worktree): return records.resolver(hub_records(worktree))
 
 def spec_id(worktree, text):
     spec = record_id(hub_records(worktree), text, "brief")
@@ -267,11 +265,10 @@ def spec_id(worktree, text):
     return spec
 
 def progress(worktree, entries, spec=None):
-    records_script = load_script("records.py")
-    hub_dir = records_script.hub(worktree)
+    hub_dir = records.hub(worktree)
     entries = handoffs(entries)
-    records = records_script.records(hub_dir)
-    canon, kinds = records_script.resolver(records), {record["id"]: record.get("type") for record in records}
+    recs = records.records(hub_dir)
+    canon, kinds = records.resolver(recs), {record["id"]: record.get("type") for record in recs}
     tagged = [(spec_of(entry, canon, kinds), entry) for entry in entries]
     specs = [spec_id(worktree, spec)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=ids.number)
     out = []
@@ -369,11 +366,10 @@ def step_spec(text):
 def plan_step_of(worktree, ref):
     parsed = ids.read(ref, ids.REF)
     if not parsed: sys.exit(f"--step takes a plan step such as PLAN-8.2, not {ids.normalize(ref)!r}")
-    records_script = load_script("records.py")
-    record, text = records_script.plan_step(records_script.hub(worktree), ref)
+    record, text = records.plan_step(records.hub(worktree), ref)
     if not record: sys.exit(f"{parsed.record or parsed.n} is not a plan record in the hub")
     if record.get("status") != "active": sys.exit(f"plan {record['id']} is {record.get('status')}" + (f" (by {record['superseded_by']})" if record.get("superseded_by") else "") + "; use a step of the active plan")
-    if text is None: sys.exit(records_script.misplaced_steps(record) or f"plan {record['id']} has no step {parsed.sub}")
+    if text is None: sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {parsed.sub}")
     return ids.ref(record["id"], parsed.sub), text
 
 BUILDABLE = ("decision", "plan", "brief")
@@ -406,7 +402,7 @@ def pass_states(worktree, spec):
     path = paths.passes(worktree)
     if not os.path.exists(path): return {}
     out = {}
-    for entry in load_script("passes.py").read(path):
+    for entry in passes.read(path):
         piece = entry["f"].get("Piece")
         if piece != spec and not ids.same(piece, spec): continue
         out[entry["title"].split(" on ")[0].strip()] = entry
@@ -443,7 +439,7 @@ def milestone_view(worktree, milestone):
             waiting.append((focus, f"check pass {entry['id']} ({focus})"))
         else:
             word = f"{entry['id']} " + ("no changes" if entry["f"].get("Note") == "no commits" and status == "ended" else "checked")
-            label, open_count = (load_script("passes.py").check_findings(worktree, entry) or ("", 0)) if status == "checked" else ("", 0)
+            label, open_count = (passes.check_findings(worktree, entry) or ("", 0)) if status == "checked" else ("", 0)
             if open_count: word += f", {plural(open_count, 'open finding')}"
             if open_count and focus in req:
                 waiting.append((focus, f"triage the {focus} pass's {plural(open_count, 'open finding')} (required): \"work the queue {label}\""))
@@ -526,7 +522,7 @@ def main():
     if args.cmd == "drop":
         spec = spec_id(args.wt, args.brief)
         nums = parse_reqs(spec, args.reqs)
-        _, items = spec_requirements(load_script("records.py").hub(args.wt), spec)
+        _, items = spec_requirements(records.hub(args.wt), spec)
         if items is None: sys.exit(f"{spec} not found in the hub")
         unknown = [number for number in nums if number not in items]
         if unknown: sys.exit(f"{spec} has no requirement {', '.join(map(str, unknown))}")

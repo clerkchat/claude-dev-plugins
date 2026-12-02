@@ -17,7 +17,7 @@ Usage:
 Other scripts import read(), write(), and the constants.
 """
 import argparse, datetime, os, re, sys
-from records import load_script, write_atomic
+from records import SURVEY, check_header, write_atomic
 import ids
 
 INSTRUCTIONS = ("Fix as recommended", "Fix as noted", "Discuss", "Defer", "Ignore", "Refine")
@@ -115,9 +115,8 @@ def find(items, iid):
 def first_token(value): return (value.split() or [""])[0]
 
 def check_problems(path, items):
-    records = load_script("records.py")
-    kind, _ = records.check_header(open(path, encoding="utf-8").read(), ids.check_from_file(os.path.basename(path)) or "")
-    survey = kind == records.SURVEY
+    kind, _ = check_header(open(path, encoding="utf-8").read(), ids.check_from_file(os.path.basename(path)) or "")
+    survey = kind == SURVEY
     weights = SURVEY_WEIGHTS if survey else DESIGN_WEIGHTS
     bad = []
     for item in items:

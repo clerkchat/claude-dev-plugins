@@ -86,12 +86,10 @@ from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, ope
 from gitutil import branch_name, git, is_ancestor, worktrees
 from markdown_text import body_section, section, table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees, workspace_rows
-import ids, lifecycle, paths
+import backlog, build, ids, items, lifecycle, passes, paths, records
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
-backlog_script = load_script("backlog.py")
-not_done = load_script("items.py").not_done
 
 SECTION_NAMES = dict(zip(rf.TRIAGE_SECTIONS, ("Fix before merging", "Worth a look", "Already on main", "Cleanup and refactoring"), strict=True))
 DRAFT_PR_STEP = "Draft the pull request description: \"draft the PR description\" writes one per repository for you to post."
@@ -99,7 +97,7 @@ DRAFT_PR_STEP = "Draft the pull request description: \"draft the PR description\
 def emit(worktree, text, strip=""):
     text = "\n".join(part for part in (strip, text) if part)
     if not text: return
-    try: text = load_script("records.py").gloss(worktree, text)
+    try: text = records.gloss(worktree, text)
     except SystemExit: pass
     print(text)
 
@@ -108,6 +106,22 @@ def short(text, limit=90):
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 def origin_repo(item): return re.split(r"[ @]", item.get("origin", ""))[0]
+
+class Here(NamedTuple):
+    worktree: str
+    rows: dict
+    own_repo: str
+    hub_dir: str | None
+    hub_error: str | None
+
+    @property
+    def featured(self): return bool(self.hub_dir) and started(self.hub_dir)
+
+def here_of(worktree):
+    rows = workspace_rows(worktree)
+    try: hub_dir, hub_error = records.hub(worktree), None
+    except SystemExit as e: hub_dir, hub_error = None, str(e)
+    return Here(worktree, rows, this_repo(worktree, rows), hub_dir, hub_error)
 
 def hub_feature_elsewhere(worktree, rows):
     """A worktree holding feature records that names this one in its review
@@ -118,35 +132,33 @@ def hub_feature_elsewhere(worktree, rows):
     for path in dict.fromkeys([*rows.values(), *near]):
         if path != real and os.path.isdir(path) and started(path) and (path in mine or real in workspace_rows(path).values()): return path
 
-def other_repos(worktree, own_repo, hub_dir, featured):
+def other_repos(here):
     """Repositories other than this one that its active records and open
     follow-ups name."""
-    records_script = load_script("records.py")
-    named = {record.get("repo") for record in (records_script.records(hub_dir) if featured else []) if record.get("type") != "brainstorm" and record.get("status") == "active"}
-    named |= {origin_repo(followup) for followup in backlog_script.owed_followups(worktree)}
-    return sorted(name for name in named if name and name != own_repo)
+    named = {record.get("repo") for record in (records.records(here.hub_dir) if here.featured else []) if record.get("type") != "brainstorm" and record.get("status") == "active"}
+    named |= {origin_repo(followup) for followup in backlog.owed_followups(here.worktree)}
+    return sorted(name for name in named if name and name != here.own_repo)
 
 def plan_gaps(hub_dir):
-    records_script = load_script("records.py"); recs = records_script.records(hub_dir)
+    recs = records.records(hub_dir)
     if not any(record.get("type") == "brief" and record.get("status") == "active" for record in recs): return []
     plans = [record for record in recs if record.get("type") == "plan" and record.get("status") == "active"]
     if not plans: return ["no active plan: propose the milestones to the user and record them as a plan (the feature skill)"]
     out = []
     for record in plans:
-        steps = records_script.plan_steps(record)
+        steps = records.plan_steps(record)
         if not steps: out.append(f"plan {record['id']} has no numbered steps: add the milestones in a new plan superseding it (the feature skill)"); continue
         bare = [str(number) for number, text in steps.items() if not re.search(r"\bdone\b", text, re.I)]
         if bare: out.append(f"plan {record['id']} has no done line on step{plural_s(bare)} {', '.join(bare)}: supersede it with a plan that gives each step one (the feature skill)")
     return out
 
 def milestone_drift(worktree, hub_dir, entries):
-    records_script, build_script = load_script("records.py"), load_script("build.py")
     out = []
     try:
-        for milestone in build_script.milestones(entries):
+        for milestone in build.milestones(entries):
             ref = milestone["f"].get("Plan")
-            if not ref or milestone["f"].get("Status") == "abandoned" or build_script.milestone_view(worktree, milestone).ready: continue
-            record, text = records_script.plan_step(hub_dir, ref)
+            if not ref or milestone["f"].get("Status") == "abandoned" or build.milestone_view(worktree, milestone).ready: continue
+            record, text = records.plan_step(hub_dir, ref)
             who, fix = f"{milestone['id']} points at plan step {ref}", "; point its Plan line in the build log at the current plan's step, or abandon it (build.py abandon)"
             if not record: out.append(f"{who}, but no plan has that id{fix}")
             elif record.get("status") != "active": out.append(f"{who}, but {record['id']} is {record.get('status')}" + (f" by {record['superseded_by']}" if record.get("superseded_by") else "") + fix)
@@ -154,56 +166,65 @@ def milestone_drift(worktree, hub_dir, entries):
     except SystemExit: pass
     return out
 
-def setup_gaps(worktree, rows, own_repo, built):
+def layout_gaps(worktree):
+    migrate_script = load_script("migrate-layout.py")
+    return [f"old file layout in .clerk-dev/: move it with python3 {os.path.abspath(migrate_script.__file__)} {worktree} (--dry-run first)"] if migrate_script.old_names(worktree) else []
+
+def purpose_gaps(worktree):
+    purpose, _ = records.branch_notes(worktree)
+    return [] if purpose else ["Purpose: " + ("the branch notes have no Purpose" if purpose is not None else "no .clerk-dev/branch-notes.md") + "; draft it as tracking.md's Branch notes describes and show it to the user"]
+
+def manifest_name(worktree): return f"the workspace manifest ({os.path.relpath(paths.workspace(worktree), worktree)})"
+
+def workspace_gaps(here):
+    manifest = manifest_name(here.worktree)
+    gaps = [f"workspace row {name}: {path} does not exist; fix the row in {manifest} or create the worktree" for name, path in here.rows.items() if not os.path.isdir(path)]
+    declared, _ = records.workspace(here.worktree)
+    if declared and os.path.realpath(os.path.expanduser(declared)) not in here.rows.values() and not os.path.isdir(os.path.expanduser(declared)):
+        gaps.append(f"hub {declared} (the Hub line of {manifest}) does not exist; fix the line")
+    return gaps
+
+def feature_gaps(here, built):
+    if not here.hub_dir or here.featured: return []
+    elsewhere = hub_feature_elsewhere(here.worktree, here.rows)
+    if elsewhere: return [f"feature records are in {elsewhere} but this worktree has no hub; add a `Hub:` line to {manifest_name(here.worktree)} (skills/review/workspace-manifest.md)"]
+    pass_entries, _ = read_passes(here.worktree)
+    return ["this worktree has a " + ("build log" if built else "pass log") + " but no feature; start one: records.py start <worktree> \"<name>\" (the feature skill)"] if built or pass_entries else []
+
+def coverage_gaps(here):
+    named = other_repos(here)
+    if not named: return []
+    if not here.rows: return [f"records or follow-ups name {', '.join(named)} but there is no review workspace; set one up as skills/review/workspace-manifest.md describes"]
+    missing = sorted(set(named) - set(here.rows))
+    return [f"records or follow-ups name {', '.join(missing)} but the review workspace has no row for {them(missing)}; add {'one' if len(missing) == 1 else 'rows'}"] if missing else []
+
+def plan_progress_gaps(here, built):
+    return plan_gaps(here.hub_dir) + milestone_drift(here.worktree, here.hub_dir, built) if here.featured else []
+
+def setup_gaps(here, built):
     """What a feature work session in this worktree is missing, one line each
     with what to do. Reads only; never writes."""
-    records_script = load_script("records.py"); gaps = []
-    migrate_script = load_script("migrate-layout.py")
-    if migrate_script.old_names(worktree): gaps.append(f"old file layout in .clerk-dev/: move it with python3 {os.path.abspath(migrate_script.__file__)} {worktree} (--dry-run first)")
-    purpose, _ = records_script.branch_notes(worktree)
-    if not purpose: gaps.append("Purpose: " + ("the branch notes have no Purpose" if purpose is not None else "no .clerk-dev/branch-notes.md") + "; draft it as tracking.md's Branch notes describes and show it to the user")
-    manifest = f"the workspace manifest ({os.path.relpath(paths.workspace(worktree), worktree)})"
-    missing = [(name, path) for name, path in rows.items() if not os.path.isdir(path)]
-    gaps += [f"workspace row {name}: {path} does not exist; fix the row in {manifest} or create the worktree" for name, path in missing]
-    declared, _ = records_script.workspace(worktree)
-    if declared and os.path.realpath(os.path.expanduser(declared)) not in rows.values() and not os.path.isdir(os.path.expanduser(declared)):
-        gaps.append(f"hub {declared} (the Hub line of {manifest}) does not exist; fix the line")
-    try: hub_dir = records_script.hub(worktree)
-    except SystemExit: hub_dir = None
-    featured = bool(hub_dir) and records_script.started(hub_dir)
-    if hub_dir and not featured:
-        elsewhere = hub_feature_elsewhere(worktree, rows)
-        passes, _ = read_passes(worktree)
-        if elsewhere: gaps.append(f"feature records are in {elsewhere} but this worktree has no hub; add a `Hub:` line to {manifest} (skills/review/workspace-manifest.md)")
-        elif built or passes: gaps.append("this worktree has a " + ("build log" if built else "pass log") + " but no feature; start one: records.py start <worktree> \"<name>\" (the feature skill)")
-    named = other_repos(worktree, own_repo, hub_dir, featured)
-    if named:
-        have = set(rows)
-        if not rows: gaps.append(f"records or follow-ups name {', '.join(named)} but there is no review workspace; set one up as skills/review/workspace-manifest.md describes")
-        elif missing := sorted(set(named) - have): gaps.append(f"records or follow-ups name {', '.join(missing)} but the review workspace has no row for {them(missing)}; add {'one' if len(missing) == 1 else 'rows'}")
-    if featured: gaps += plan_gaps(hub_dir) + milestone_drift(worktree, hub_dir, built)
-    return gaps
+    return (layout_gaps(here.worktree) + purpose_gaps(here.worktree) + workspace_gaps(here)
+            + feature_gaps(here, built) + coverage_gaps(here) + plan_progress_gaps(here, built))
 
 def setup_lines(gaps):
     return ["**Setup:**"] + [f"- {gap}" for gap in gaps] + [""] if gaps else []
 
 def next_step_lines(passes, entries):
-    live = [entry for entry in passes if entry["f"].get("Status") == "open"] + [entry for entry in entries if entry["f"].get("Status") in load_script("build.py").OPEN]
+    live = [entry for entry in passes if entry["f"].get("Status") == "open"] + [entry for entry in entries if entry["f"].get("Status") in build.OPEN]
     notes = [f"- {entry['id']} {entry['title']}: {entry['f']['Note']}" for entry in live if entry["f"].get("Note")]
     return ["", "**Next-step notes:**"] + notes if notes else []
 
 def deferred_lines(worktree):
-    items = not_done(load_script("items.py").read(paths.deferred(worktree)))
-    return [f"**Deferred items:** {len(items)} open."] + [f"- {item['id']}: {short(item['text'])}" + (f" (revisit: {item['fields']['Revisit']})" if item["fields"].get("Revisit") else "") for item in items] if items else []
+    deferred = items.not_done(items.read(paths.deferred(worktree)))
+    return [f"**Deferred items:** {len(deferred)} open."] + [f"- {item['id']}: {short(item['text'])}" + (f" (revisit: {item['fields']['Revisit']})" if item["fields"].get("Revisit") else "") for item in deferred] if deferred else []
 
 REROUTED_RE = re.compile(r"^\s*(?:[-*]\s+)?(?:\d{4}-\d{2}-\d{2}\.?\s+)?rerouted:", re.I)
 
-def rerouted_lines(worktree):
-    records_script = load_script("records.py")
-    try: recs = records_script.records(records_script.hub(worktree))
-    except SystemExit: recs = []
-    rerouted = [record["id"] for record in recs if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in records_script.parse(record["path"])[1].splitlines())]
-    in_notes = sum(1 for line in rf.read_text(paths.notes(worktree)).splitlines() if REROUTED_RE.match(line))
+def rerouted_lines(here):
+    recs = records.records(here.hub_dir) if here.hub_dir else []
+    rerouted = [record["id"] for record in recs if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in records.parse(record["path"])[1].splitlines())]
+    in_notes = sum(1 for line in rf.read_text(paths.notes(here.worktree)).splitlines() if REROUTED_RE.match(line))
     where = rerouted + ([f"{in_notes} in the branch notes"] if in_notes else [])
     return ["", f"**Rerouted:** {len(rerouted) + in_notes}: {', '.join(where)}."] if where else []
 
@@ -213,10 +234,10 @@ def pass_word(entry):
     if status == "ended": return "ended, not checked" + (" (no commits)" if fields.get("Note") == "no commits" else "")
     if status != "checked": return status
     check = fields.get("Check") or ""
-    check_counts = load_script("passes.py").counts(check)
+    check_counts = passes.counts(check)
     if check_counts is None: return "checked, " + check.split(";")[-1].strip()
     total = sum(check_counts.values())
-    return "checked, clean" if total == 0 else f"checked, {plural(total, 'finding')} in `{load_script('passes.py').check_label(entry)}`"
+    return "checked, clean" if total == 0 else f"checked, {plural(total, 'finding')} in `{passes.check_label(entry)}`"
 
 def pass_line(entry):
     return f"{entry['id']} {entry['title']} {pass_word(entry)}"
@@ -239,7 +260,7 @@ def is_new(item, seen): return item["owner"] in seen and ids.number(item["id"]) 
 
 DETACHED_NOTE = "HEAD is detached; follow-ups owed here not shown."
 
-def detached(worktree): return not backlog_script.branch_of(worktree)
+def detached(worktree): return not backlog.branch_of(worktree)
 
 def followups_step(open_items): return f"Work the open follow-up{plural_s(open_items)} ({len(open_items)}): \"go through the follow-ups\"."
 
@@ -252,33 +273,33 @@ def followup_lines(open_items, seen):
     return lines
 
 
-def item_line(item, *notes): return f"{item['qualified']}: {short(item.get('title', ''), 80)} ({', '.join([backlog_script.kind_name(item), *notes])})"
+def item_line(item, *notes): return f"{item['qualified']}: {short(item.get('title', ''), 80)} ({', '.join([backlog.kind_name(item), *notes])})"
 
 def them(items): return "it" if len(items) == 1 else "them"
 
 def listed(items): return ", ".join(item["qualified"] for item in items)
 
 def kind_counts(items):
-    counts = [(backlog_script.NAMES[kind], sum(1 for item in items if item.get("kind") == kind)) for kind in backlog_script.KINDS]
+    counts = [(backlog.NAMES[kind], sum(1 for item in items if item.get("kind") == kind)) for kind in backlog.KINDS]
     return ", ".join(plural(count, name) for name, count in counts if count)
 
 def gone_line(item, main): return f"- gone: {item_line(item, item['removes'] + ' is gone from ' + main)}"
 
 def cleanup_lines(reader):
-    try: main, gone = backlog_script.gone_cleanups(reader)
+    try: main, gone = backlog.gone_cleanups(reader)
     except SystemExit as e: return [f"- cleanups not checked: {e}"], []
     if not gone: return [], []
-    main = backlog_script.remote_ref(main)
-    lines = [gone_line(item, main) for item in gone] + [f"- {backlog_script.fetch_line(reader.own)}"]
+    main = backlog.remote_ref(main)
+    lines = [gone_line(item, main) for item in gone] + [f"- {backlog.fetch_line(reader.own)}"]
     return lines, [f"Mark the cleanup{plural_s(gone)} {listed(gone)} done: {'its' if len(gone) == 1 else 'their'} code is gone from {main}."]
 
 def oldest(items): return sorted(items, key=lambda item: (item.get("date", ""), ids.number(item["id"])))[:3]
 
 def takeable(items):
-    return [item for item in items if item.get("kind") == backlog_script.FOLLOWUP and (item.get("scope") == backlog_script.NEW or item["orphaned"])]
+    return [item for item in items if item.get("kind") == backlog.FOLLOWUP and (item.get("scope") == backlog.NEW or item["orphaned"])]
 
 def backlog_section(worktree, reader, own, out):
-    items = list(filter(backlog_script.is_open, own))
+    items = list(filter(backlog.is_open, own))
     if not items: return []
     lines = [f"**Backlog:** {len(items)} open ({kind_counts(items)})."]
     lines += [f"- oldest: {item_line(item, 'since ' + (item.get('date') or 'an unknown date'))}" for item in oldest(items)]
@@ -287,9 +308,9 @@ def backlog_section(worktree, reader, own, out):
     steps = [f"Rescope the orphaned item{plural_s(orphans)} {listed(orphans)} to new work, or drop {them(orphans)} with a reason."] if orphans else []
     clines, csteps = cleanup_lines(reader)
     lines += clines; steps += csteps
-    branch = backlog_script.branch_of(worktree)
+    branch = backlog.branch_of(worktree)
     takeable_items = takeable(items) if branch else []
-    lines += [f"- could take up here: {item_line(item, 'new work' if item.get('scope') == backlog_script.NEW else 'orphaned', item.get('origin') or 'source unknown')}" for item in takeable_items]
+    lines += [f"- could take up here: {item_line(item, 'new work' if item.get('scope') == backlog.NEW else 'orphaned', item.get('origin') or 'source unknown')}" for item in takeable_items]
     if takeable_items: steps.append(f"Take up the follow-up{plural_s(takeable_items)} {listed(takeable_items)} on this branch by rescoping {them(takeable_items)} to {branch}, or leave {them(takeable_items)} for later.")
     out += [""] + lines
     return steps
@@ -301,17 +322,16 @@ def as_bullets(lines, suffix=""):
     return [f"- {line.strip()}{suffix}" if not line.startswith(" ") else f"  - {line.strip()}" for line in lines]
 
 def progress_list(rows):
-    return as_bullets(load_script("build.py").progress_lines(rows))
+    return as_bullets(build.progress_lines(rows))
 
 def relink_lines(worktree, log):
-    build_script = load_script("build.py")
     lines, steps = [], []
     count = len(log.relinked)
     if count: lines.append(f"- Build log: {plural(count, 'entry', form='entries')} re-pointed after a rebase ({', '.join(log.relinked)})")
     for entry in log.unlinked:
-        lines.append(f"- Build log: {entry['id']} unlinked, its commit {entry['f']['Commit']} is not on the branch: {build_script.unlinked_reason(entry)}")
+        lines.append(f"- Build log: {entry['id']} unlinked, its commit {entry['f']['Commit']} is not on the branch: {build.unlinked_reason(entry)}")
         steps.append(f"Re-link {entry['id']} ({entry['title']}) by hand to the commit that built it: \"re-link {entry['id']} to <sha>\".")
-    if build_script.landed(worktree, log.entries): lines.append("- Build log: the branch is merged; its log is history and is no longer re-pointed.")
+    if build.landed(worktree, log.entries): lines.append("- Build log: the branch is merged; its log is history and is no longer re-pointed.")
     return lines, steps
 
 def is_design_check(check): return check["kind"] == DESIGN_CHECK
@@ -319,22 +339,21 @@ def is_design_check(check): return check["kind"] == DESIGN_CHECK
 def stopped_question(entry, default=""): return entry["multi"]["Question"][-1] if entry["multi"]["Question"] else default
 
 def build_block(worktree, out, unreviewed, mine, theirs, render=progress_list):
-    build_script = load_script("build.py")
     first, later, elsewhere = [], [], {}
     others = []
     for log in theirs:
         rows, err = [], log.err
         if log.entries and not err:
-            try: rows = build_script.progress(log.path, log.entries)
+            try: rows = build.progress(log.path, log.entries)
             except SystemExit as e: err = str(e)
         if err:
             others.append(f"{log.name}: build log unreadable"); continue
         if log.entries: elsewhere[log.path] = {row.spec for row in rows}
-        others += [f"{log.name}: {line.strip()}" for line in build_script.progress_lines(rows) if not line.startswith(" ")]
+        others += [f"{log.name}: {line.strip()}" for line in build.progress_lines(rows) if not line.startswith(" ")]
     entries, err = mine.entries, mine.err
     rows, lines = [], []
     if entries and not err:
-        try: rows = build_script.progress(worktree, entries); lines = render(rows)
+        try: rows = build.progress(worktree, entries); lines = render(rows)
         except SystemExit as e: err = str(e)
     if err:
         out.append(""); out.append(f"**Implementation:** the build log could not be read: {err}"); return first, later, elsewhere
@@ -345,7 +364,7 @@ def build_block(worktree, out, unreviewed, mine, theirs, render=progress_list):
     rlines, rsteps = relink_lines(worktree, mine) if entries else ([], [])
     out += rlines
     out += [f"- {other}" for other in others]
-    mlines, msteps = build_script.milestone_lines(worktree, entries) if entries else ([], [])
+    mlines, msteps = build.milestone_lines(worktree, entries) if entries else ([], [])
     if mlines:
         out += ["", "**Milestones:**"] + as_bullets(mlines)
         first += msteps
@@ -357,12 +376,12 @@ def build_block(worktree, out, unreviewed, mine, theirs, render=progress_list):
         elif status == "handed-off":
             first.append(f"Land {entry['id']} ({entry['title']}): handed off and not committed; finish it, resend it, or abandon it.")
     first += rsteps
-    built = [entry for entry in entries if entry["f"].get("Status") == "done" and any(build_script.names_commit(entry, sha) for sha, _ in unreviewed)]
+    built = [entry for entry in entries if entry["f"].get("Status") == "done" and any(build.names_commit(entry, sha) for sha, _ in unreviewed)]
     if built:
         later.insert(0, f"Check the {plural(built, 'handoff')} built since the last review ({', '.join(entry['id'] for entry in built)}): a pass review, or \"re-review the branch\".")
     for row in rows:
         spec, partial, left = row.spec, row.partial, row.not_started
-        if partial: later.append(f"Finish the partial requirement{plural_s(partial)} of {spec}: {build_script.compress(spec, partial)}.")
+        if partial: later.append(f"Finish the partial requirement{plural_s(partial)} of {spec}: {build.compress(spec, partial)}.")
         if left and not row.busy:
             next_step = "; ".join(f"{ids.ref(spec, number)} {short(row.items[number], 70).rstrip('.')}" for number in left[:3])
             later.append(f"Next handoff for {spec}, from what is not started ({plural(left, 'requirement')}; the plan and the brief's order decide): {next_step}.")
@@ -372,15 +391,14 @@ def unsettled_brainstorms(recs):
     cited = {cited_id for record in recs for cited_id in ids.records_in(record.get("from", ""))}
     return [record for record in recs if record.get("type") == "brainstorm" and not any(ids.same(record["id"], cited_id) for cited_id in cited)]
 
-def feature_block(worktree, rows, out):
+def feature_block(here, out):
     first, later = [], []
-    records_script = load_script("records.py")
-    try: hub_dir = records_script.hub(worktree)
-    except SystemExit as e:
-        out.append(f"**Feature:** {e}"); return first, later
-    if not records_script.started(hub_dir): return first, later
-    name = records_script.feature_name(hub_dir) or "feature"
-    recs = records_script.records(hub_dir)
+    if here.hub_error:
+        out.append(f"**Feature:** {here.hub_error}"); return first, later
+    if not here.featured: return first, later
+    worktree, hub_dir = here.worktree, here.hub_dir
+    name = records.feature_name(hub_dir) or "feature"
+    recs = records.records(hub_dir)
     active = {}
     for record in recs:
         if record.get("type") != "brainstorm" and record.get("status") == "active": active[record["type"]] = active.get(record["type"], 0) + 1
@@ -403,22 +421,22 @@ def feature_block(worktree, rows, out):
             open_count = len(brief_open_items(body))
             if open_count: out.append(f"- {record['id']} {short(record.get('title', ''), 50)}{' (' + record['area'] + ')' if record.get('area') else ''}: {plural(open_count, 'open item')}")
     for record in open_storms:
-        out.append(f"- brainstorm {record['id']} {record.get('title', '')}{' (' + record['area'] + ')' if record.get('area') else ''}, nothing settled from it yet: {records_script.gist(record)}")
+        out.append(f"- brainstorm {record['id']} {record.get('title', '')}{' (' + record['area'] + ')' if record.get('area') else ''}, nothing settled from it yet: {records.gist(record)}")
     if open_storms:
         (later if active else first).append(f"Pick up the brainstorm{plural_s(open_storms)} {', '.join(record['id'] + ' ' + record.get('title', '') for record in open_storms)}: work through the open questions and settle a design or decisions from it (\"let's work on the brainstorm\").")
     if settle: first.append(f"Settle the design questions marked settle-first before building on them: {'; '.join(settle)} (\"walk the design questions\").")
     elif open_q: later.append(f"Decide or defer the {plural(open_q, 'open design question')} when convenient (\"walk the design questions\").")
     others = []
-    for rname, other in related_worktrees(worktree, rows):
+    for rname, other in related_worktrees(worktree, here.rows):
         pass_entries, err = read_passes(other)
         if err: others.append(f"{rname}: pass log unreadable"); continue
         live = [entry for entry in pass_entries if entry["f"].get("Status") in ("open", "ended")]
         if live: others.append(", ".join(f"{rname} {entry['id']} {entry['title']} ({pass_word(entry)})" for entry in live))
     if others: out.append(f"- passes in progress elsewhere: {'; '.join(others)}")
-    if len(recs) >= 5: out.append("- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records_script.overview_line(hub_dir)))
-    for suggestion in [suggestion for suggestion in records_script.suggestions(hub_dir) if not suggestion.startswith("The overview")][:2]:
+    if len(recs) >= 5: out.append("- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir)))
+    for suggestion in [suggestion for suggestion in records.suggestions(hub_dir) if not suggestion.startswith("The overview")][:2]:
         later.append(f"Records: {suggestion}")
-    if any(suggestion.startswith("The overview") for suggestion in records_script.suggestions(hub_dir)):
+    if any(suggestion.startswith("The overview") for suggestion in records.suggestions(hub_dir)):
         later.append("Refresh the feature overview: \"refresh the overview\".")
     return first, later
 
@@ -431,11 +449,11 @@ PIECE_RE = re.compile(r"\*\*(.+?)\*\*(?:\s*\(([\w.-]+)\))?")
 
 def plain_words(text):
     """The text's first clause without the record ids it cites or the words naming them."""
-    rid = load_script("records.py").ID_RE.pattern
+    rid = records.ID_RE.pattern
     text = re.sub(r"\s*\([^()]*\)", lambda match: "" if re.search(rid, match.group(0)) else match.group(0), text)
     text = re.sub(rf"(?i:\b(?:briefs?|specs?|decisions?|plans?|pieces|designs?)\s+)?{rid}(?:(?:,\s*|\s+and\s+){rid})*", "", text)
     text = re.sub(r"\s+([,.;:)])", r"\1", re.sub(r"\s+", " ", text)).strip()
-    return load_script("build.py").label(re.sub(r"[,;:]+(?=[.,;:]|$)", "", text).strip(" ,.;:"))
+    return build.label(re.sub(r"[,;:]+(?=[.,;:]|$)", "", text).strip(" ,.;:"))
 
 def owned(text, repos, default):
     match = re.match(r"([\w.-]+):\s+", text)
@@ -451,67 +469,60 @@ def work_items(hub_dir, repos, home):
     """("step", the active plans' steps) or ("piece", the active pieces records'
     pieces), each with its repository: a leading `repo:` or a `(repo)` after a
     piece's name, else the record's."""
-    records_script, build_script = load_script("records.py"), load_script("build.py")
-    live = [record for record in records_script.records(hub_dir) if record.get("status") == "active"]
+    live = [record for record in records.records(hub_dir) if record.get("status") == "active"]
     plans = [record for record in live if record.get("type") == "plan"]
     if plans:
-        return "step", [WorkItem(plain_words(text), repo, ids.ref(record["id"], number)) for record in plans for number, step in records_script.plan_steps(record).items()
-                        for repo, text in [owned(build_script.step_piece(step), repos, record.get("repo") or home)]]
+        return "step", [WorkItem(plain_words(text), repo, ids.ref(record["id"], number)) for record in plans for number, step in records.plan_steps(record).items()
+                        for repo, text in [owned(build.step_piece(step), repos, record.get("repo") or home)]]
     return "piece", [piece_item(re.sub(r"^\d+\.\s+", "", step), repos, record.get("repo") or home)
-                     for record in live if ids.record_type(record.get("type")) == "pieces" for step in records_script.plan_steps(record).values()]
+                     for record in live if ids.record_type(record.get("type")) == "pieces" for step in records.plan_steps(record).values()]
 
 def doing(entries, milestone, stage):
-    build_script = load_script("build.py")
-    busy = [entry["title"] for entry in build_script.handoffs(entries) if entry["f"].get("Status") in build_script.OPEN and ids.same(entry["f"].get("Brief") or "", milestone["f"].get("Brief") or "")]
+    busy = [entry["title"] for entry in build.handoffs(entries) if entry["f"].get("Status") in build.OPEN and ids.same(entry["f"].get("Brief") or "", milestone["f"].get("Brief") or "")]
     return ("the draft" if stage == "happy-path" else f"the {stage} pass") + (f": {', '.join(busy)}" if busy else "")
 
 def item_mark(log, item, built):
     """("[x]" | "[>]" | "[ ]", what is happening on it) from the log's milestone
     for the item, or a record entry that built the plan step."""
-    build_script = load_script("build.py")
     if item.step and any(ids.same(item.step, ref) for ref in built): return "[x]", ""
-    milestones = [milestone for milestone in build_script.milestones(log.entries) if milestone["f"].get("Status") != "abandoned"
+    milestones = [milestone for milestone in build.milestones(log.entries) if milestone["f"].get("Status") != "abandoned"
           and (ids.same(milestone["f"].get("Plan") or "", item.step) if item.step else milestone["title"].lower() == item.words.lower())]
     if not milestones: return "[ ]", ""
-    view = build_script.milestone_view(log.path, milestones[-1])
+    view = build.milestone_view(log.path, milestones[-1])
     return ("[x]", "") if view.ready else ("[>]", doing(log.entries, milestones[-1], view.stage))
 
 def marks(log, items, repo, canon):
-    built = list(load_script("build.py").built_records(log.entries, canon))
+    built = list(build.built_records(log.entries, canon))
     return [(work_item.words, *item_mark(log, work_item, built)) for work_item in items if work_item.repo == repo]
 
 def worktree_progress(log, kind, marked):
     if log.err: return "build log unreadable"
     if marked: return f"{sum(1 for _, mark, _ in marked if mark == '[x]')} of {plural(marked, kind)} done"
-    build_script = load_script("build.py")
-    try: rows = build_script.progress(log.path, log.entries) if log.entries else []
+    try: rows = build.progress(log.path, log.entries) if log.entries else []
     except SystemExit: return "build log unreadable"
-    done, total = build_script.totals(rows)
+    done, total = build.totals(rows)
     return f"{done} of {total} requirements done" if total else "nothing built yet"
 
 def counts_line(worktree):
-    owed, parked = len(backlog_script.owed_followups(worktree)), len(backlog_script.feature_ideas(worktree))
+    owed, parked = len(backlog.owed_followups(worktree)), len(backlog.feature_ideas(worktree))
     parts = ([f"owed here: {plural(owed, 'follow-up')}"] if owed else []) + ([f"parked: {plural(parked, 'idea')}"] if parked else [])
     return [f"  {' · '.join(parts)}"] if parts else []
 
-def map_lines(worktree, rows, own_repo, mine, theirs):
+def map_lines(here, mine, theirs):
     """Where the work sits across the feature, or [] with nothing to map: no
     steps or pieces for this worktree and no other worktrees."""
-    records_script = load_script("records.py")
-    try: hub_dir = records_script.hub(worktree)
-    except SystemExit: return []
-    if not records_script.started(hub_dir): return []
-    home = this_repo(hub_dir, rows)
-    kind, items = work_items(hub_dir, set(rows) | {own_repo, home}, home)
-    canon = records_script.resolver(records_script.records(hub_dir))
-    here = marks(mine, items, own_repo, canon)
-    if not here and not theirs: return []
-    lines = [f"{records_script.feature_name(hub_dir) or 'feature'} · {own_repo} ({branch_name(worktree)})"]
-    lines += [f"  {marker} {words}" + (f"  <- {note}" if note else "") for words, marker, note in here]
+    if not here.featured: return []
+    hub_dir = here.hub_dir
+    home = this_repo(hub_dir, here.rows)
+    kind, items = work_items(hub_dir, set(here.rows) | {here.own_repo, home}, home)
+    canon = records.resolver(records.records(hub_dir))
+    marked = marks(mine, items, here.own_repo, canon)
+    if not marked and not theirs: return []
+    lines = [f"{records.feature_name(hub_dir) or 'feature'} · {here.own_repo} ({branch_name(here.worktree)})"]
+    lines += [f"  {marker} {words}" + (f"  <- {note}" if note else "") for words, marker, note in marked]
     for log in theirs:
-        repo = this_repo(log.path, rows)
-        lines.append(f"  {repo} ({branch_name(log.path)}): {worktree_progress(log, kind, marks(log, items, repo, canon))}")
-    return lines + counts_line(worktree)
+        lines.append(f"  {log.repo} ({branch_name(log.path)}): {worktree_progress(log, kind, marks(log, items, log.repo, canon))}")
+    return lines + counts_line(here.worktree)
 
 def map_block(lines): return ["```", *lines, "```", ""] if lines else []
 
@@ -519,31 +530,29 @@ def logged_briefs(canon, entries, passes=()):
     return {canon(brief) for brief in [*(entry["f"].get("Brief") or entry["f"].get("Record") for entry in entries), *(entry["f"].get("Piece") for entry in passes)] if brief}
 
 def briefs_in_scope(recs, own_repo, entries, passes):
-    named = logged_briefs(load_script("records.py").resolver(recs), entries, passes)
+    named = logged_briefs(records.resolver(recs), entries, passes)
     return [record for record in recs if record.get("type") == "brief" and record.get("status") == "active" and (record.get("repo") in ("", None, own_repo) or record["id"] in named)]
 
-def implementation_view(worktree, own_repo, out, unreviewed, pass_steps, passes, mine, theirs):
-    build_script = load_script("build.py"); records_script = load_script("records.py")
-    first, later, elsewhere = build_block(worktree, out, unreviewed, mine, theirs, render=build_script.checklist_lines)
+def implementation_view(here, out, unreviewed, pass_steps, passes, mine, theirs):
+    worktree, hub_dir = here.worktree, here.hub_dir
+    first, later, elsewhere = build_block(worktree, out, unreviewed, mine, theirs, render=build.checklist_lines)
     entries = mine.entries
-    try: hub_dir = records_script.hub(worktree)
-    except SystemExit: hub_dir = None
-    recs = records_script.records(hub_dir) if hub_dir and records_script.started(hub_dir) else []
-    canon = records_script.resolver(recs)
+    recs = records.records(hub_dir) if here.featured else []
+    canon = records.resolver(recs)
     logged = logged_briefs(canon, entries)
-    specs = briefs_in_scope(recs, own_repo, entries, passes)
+    specs = briefs_in_scope(recs, here.own_repo, entries, passes)
     accounted = logged.union(*elsewhere.values())
     unlogged_specs = [record for record in specs if record["id"] not in accounted]
     if unlogged_specs:
         if not entries and not any(line.startswith("**Implementation:**") for line in out): out += ["", "**Implementation:** no handoffs logged in this worktree."]
         for record in unlogged_specs:
-            _, items = build_script.spec_requirements(hub_dir, record["id"])
+            _, items = build.spec_requirements(hub_dir, record["id"])
             out.append(f"- {record['id']} {short(record.get('title', ''), 60)}: {len(items or {})} requirements, none logged as built")
     builds_elsewhere = not entries and bool(elsewhere)
-    try: commits = build_script.branch_commits(worktree) if not builds_elsewhere and not mine.err else []
+    try: commits = build.branch_commits(worktree) if not builds_elsewhere and not mine.err else []
     except SystemExit as e:
         commits = []; out.append(f"- Commits on the branch: could not be read: {e}")
-    unlogged = [(step, subj) for step, subj in commits if not any(build_script.names_commit(entry, step) for entry in entries)]
+    unlogged = [(step, subj) for step, subj in commits if not any(build.names_commit(entry, step) for entry in entries)]
     if commits:
         out.append(f"- Commits on the branch: {len(commits)}, {len(unlogged)} not in the build log" + (":" if unlogged else "."))
         for sha, subj in unlogged[:5]: out.append(f"  - `{sha[:9]}` {short(subj, 80)}")
@@ -563,11 +572,11 @@ def implementation_view(worktree, own_repo, out, unreviewed, pass_steps, passes,
         body = open(record["path"], encoding="utf-8").read()
         open_count = len(brief_open_items(body))
         if open_count: out.append(f"- {record['id']} open items: {open_count}")
-    mspecs = {canon(brief) for brief in (milestone["f"].get("Brief") for milestone in build_script.milestones(entries)) if brief}
+    mspecs = {canon(brief) for brief in (milestone["f"].get("Brief") for milestone in build.milestones(entries)) if brief}
     pass_steps = [step for step in pass_steps if not any(names_pass(step, entry) and canon(entry["f"].get("Piece") or "") in mspecs for entry in (passes or []))]
     steps = first + pass_steps
     if settle: steps.append(f"Settle the design questions marked settle-first that bear on what is being built: {'; '.join(settle)} (\"walk the design questions\").")
-    if unlogged and any(record.get("type") in build_script.BUILDABLE and record.get("status") == "active" for record in recs):
+    if unlogged and any(record.get("type") in build.BUILDABLE and record.get("status") == "active" for record in recs):
         steps.append(f"Log the {plural(unlogged, 'commit')} already built, each against the requirements it covers or the record it built, so progress is counted: \"log the built work\".")
         later = [step for step in later if not step.startswith("Next handoff")]
     steps += later
@@ -613,7 +622,6 @@ def overview_parts(hub_dir):
     return parts
 
 def spec_facts(hub_dir, record, check_list):
-    records_script = load_script("records.py")
     body = open(record["path"], encoding="utf-8").read()
     mine = [check for check in check_list if is_design_check(check) and record["id"] in check["records"]]
     settle = [ref for check in mine for ref in settle_refs(check, open_questions(hub_dir, check["name"])[1])]
@@ -641,20 +649,20 @@ def built_without_spec(row):
     match = re.match(r"built\b[\s,:;]*(.*)", row.get("built", ""), re.I)
     return match.group(1).strip(" ()") if match else None
 
-def design_view(worktree, out, logs):
+def design_view(here, out, logs):
     """Whether the feature is ready to build: readiness per piece, each area's
     decisions and design, open questions by area, and the overview's gaps and
     disagreements. Returns the next steps, design only."""
-    records_script = load_script("records.py"); build_script = load_script("build.py")
-    hub_dir = records_script.hub(worktree)
-    if not records_script.started(hub_dir):
+    if here.hub_error: sys.exit(here.hub_error)
+    hub_dir = here.hub_dir
+    if not here.featured:
         out += ["", "**Design:** no feature records here or in a hub."]; return ["Start a feature: \"start a feature for <name>\"."]
-    recs = records_script.records(hub_dir); check_list = records_script.checks(hub_dir); overview = overview_parts(hub_dir); canon = records_script.resolver(recs)
+    recs = records.records(hub_dir); check_list = records.checks(hub_dir); overview = overview_parts(hub_dir); canon = records.resolver(recs)
     specs = {record["id"]: record for record in recs if record.get("type") == "brief" and record.get("status") == "active"}
     built = {}
     for log in logs:
         try:
-            for row in build_script.progress(log.path, log.entries):
+            for row in build.progress(log.path, log.entries):
                 built[row.spec] = f"{len(row.built)} of {len(row.items)} built"
         except SystemExit: pass
     steps, settle_all, nospec = [], [], []
@@ -699,17 +707,17 @@ def design_view(worktree, out, logs):
     if qlines: out += ["", "**Open questions:**"] + qlines
     mixed = overview.get("mixed", [])
     if overview["gaps"] or overview["disagreements"] or mixed:
-        state = re.sub(r"^Overview: \[overview.md\]\(overview.md\), ", "", records_script.overview_line(hub_dir)).rstrip(".")
+        state = re.sub(r"^Overview: \[overview.md\]\(overview.md\), ", "", records.overview_line(hub_dir)).rstrip(".")
         out += ["", f"**From the overview** ({state}):"]
         for label, texts in (("gaps", overview["gaps"]), ("disagreements", overview["disagreements"]), ("gaps and disagreements", mixed)):
             if not texts: continue
             out.append(f"- {label}: {len(texts)}")
             if label != "gaps": out += [f"  - {short(text, 110)}" for text in texts[:6]] + ([f"  - and {len(texts) - 6} more"] if len(texts) > 6 else [])
     else:
-        out += ["", "- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records_script.overview_line(hub_dir))]
-    guidance_rules = records_script.rules(hub_dir)
+        out += ["", "- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir))]
+    guidance_rules = records.rules(hub_dir)
     if guidance_rules: out += ["", f"**Guidance:** {plural(guidance_rules, 'active rule')}; say \"what guidance have I given\" to list them."]
-    parked = backlog_script.feature_ideas(worktree)
+    parked = backlog.feature_ideas(here.worktree)
     if parked:
         ideas_by_area = {}
         for idea in parked: ideas_by_area.setdefault(idea.get("area") or "feature-wide", []).append(idea["id"])
@@ -719,21 +727,21 @@ def design_view(worktree, out, logs):
     if overview["disagreements"] or mixed:
         count = len(overview["disagreements"]) + len(mixed)
         first.append(f"Resolve the {count} {'disagreements' if not mixed else 'gaps and disagreements'} the overview lists, each with a new or superseding record, then refresh it.")
-    rolls = [suggestion for suggestion in records_script.suggestions(hub_dir) if not suggestion.startswith("The overview")]
+    rolls = [suggestion for suggestion in records.suggestions(hub_dir) if not suggestion.startswith("The overview")]
     tail = rolls + ([f"Decide or defer the {plural(other, 'other open design question')}."] if other else [])
-    if any(suggestion.startswith("The overview") for suggestion in records_script.suggestions(hub_dir)): tail.append("Refresh the overview: \"refresh the overview\".")
+    if any(suggestion.startswith("The overview") for suggestion in records.suggestions(hub_dir)): tail.append("Refresh the overview: \"refresh the overview\".")
     return first + list(dict.fromkeys(steps)) + tail
 
-def area_view(worktree, out, name, logs):
-    records_script = load_script("records.py"); build_script = load_script("build.py")
-    hub_dir = records_script.hub(worktree); recs = records_script.records(hub_dir); canon = records_script.resolver(recs)
+def area_view(here, out, name, logs):
+    if here.hub_error: sys.exit(here.hub_error)
+    hub_dir = here.hub_dir; recs = records.records(hub_dir); canon = records.resolver(recs)
     spec = None
     if ids.kind_of(ids.normalize(name)) == ids.RECORD:
         spec = next((record for record in recs if ids.same(record["id"], ids.normalize(name))), None)
         if not spec: sys.exit(f"{ids.normalize(name)} is not a record of this feature")
         area = spec.get("area", "")
     else:
-        area = records_script.slug(name)
+        area = records.slug(name)
         known = sorted({record.get("area") for record in recs if record.get("area")})
         if area not in known and area != "feature-wide": sys.exit(f"no area {name}; the areas are: {', '.join(known) or 'none'}")
         if area == "feature-wide": area = ""
@@ -748,7 +756,7 @@ def area_view(worktree, out, name, logs):
     counts_by_type = {record_type: sum(1 for record in live if record.get("type") == record_type) for record_type in ("design", "brief", "plan", "decision")}
     type_counts = ", ".join(plural(counts_by_type[record_type], record_type) for record_type in ("design", "brief", "plan", "decision") if any(record.get("type") == record_type for record in live))
     out.append(f"**Records:** {len(live)} active ({type_counts}), {len(mine) - len(live)} history.")
-    for record in records_script.ordered([record for record in live if record.get("type") != "decision"]):
+    for record in records.ordered([record for record in live if record.get("type") != "decision"]):
         out.append(f"- {record['id']} {record['type']}: {short(record.get('title', ''), 70)}")
     decs = [record for record in live if record.get("type") == "decision"]
     if decs: out.append(f"- decisions: {', '.join(record['id'] for record in decs)}")
@@ -760,17 +768,17 @@ def area_view(worktree, out, name, logs):
     if qs_lines: out += ["", "**Open questions:**"] + qs_lines
     disagreements = [text for text in overview["disagreements"] + overview.get("mixed", []) if set(map(canon, ids.records_in(text))) & mine_ids]
     if disagreements: out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
-    guidance_rules = [(record, rule) for record, rule in records_script.rules(hub_dir, area or None) if (record.get("area") or "") == area]
+    guidance_rules = [(record, rule) for record, rule in records.rules(hub_dir, area or None) if (record.get("area") or "") == area]
     if guidance_rules: out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {record['id']}: {short(rule, 110)}" for record, rule in guidance_rules]
-    parked = [item for item in backlog_script.feature_ideas(worktree) if (item.get("area") or "") == area]
-    if parked: out += ["", f"**Parked ideas:** {len(parked)}"] + [f"- {item['qualified']}: {short(item.get('title', ''), 90)}" + (f" When: {backlog_script.prose(item, 'when')}." if backlog_script.prose(item, "when") else "") for item in parked]
+    parked = [item for item in backlog.feature_ideas(here.worktree) if (item.get("area") or "") == area]
+    if parked: out += ["", f"**Parked ideas:** {len(parked)}"] + [f"- {item['qualified']}: {short(item.get('title', ''), 90)}" + (f" When: {backlog.prose(item, 'when')}." if backlog.prose(item, "when") else "") for item in parked]
     specs = [spec] if spec else [record for record in live if record.get("type") == "brief"]
     prog, pass_lines = [], []
     for log in logs:
         where = f" ({log.name})" if log.name else ""
-        try: rows = [progress_row for progress_row in build_script.progress(log.path, log.entries) if progress_row.spec in {spec_record["id"] for spec_record in specs}]
+        try: rows = [progress_row for progress_row in build.progress(log.path, log.entries) if progress_row.spec in {spec_record["id"] for spec_record in specs}]
         except SystemExit: rows = []
-        prog += as_bullets(build_script.progress_lines(rows), where)
+        prog += as_bullets(build.progress_lines(rows), where)
         for entry in (entry for progress_row in rows for entry in progress_row.handoffs):
             if entry["f"].get("Status") == "stopped": steps.insert(0, f"Answer {entry['id']}'s question{where}: {stopped_question(entry)}")
         pass_entries, _ = read_passes(log.path)
@@ -781,7 +789,7 @@ def area_view(worktree, out, name, logs):
     if settle: steps.insert(0, f"Settle {', '.join(settle)} (\"walk the design questions\").")
     if disagreements: steps.append(f"Resolve the {plural(disagreements, 'disagreement')} touching it, each with a new or superseding record.")
     for spec_record in specs:
-        facts = spec_facts(hub_dir, spec_record, records_script.checks(hub_dir))
+        facts = spec_facts(hub_dir, spec_record, records.checks(hub_dir))
         if "no design check" in facts["missing"]: steps.append(f"Design-check {spec_record['id']}.")
         if not facts["baseline"]: steps.append(f"Fill {spec_record['id']}'s Baseline.")
     if not specs and not spec: steps.append(f"No brief in {area or 'feature-wide'} yet; write one for its first piece when it is ready to build.")
@@ -815,14 +823,12 @@ def finding_groups(run, status, instr, numbers):
         if not choice and finding_status == "open" and mid in appended: new.append(numbers[mid])
     return unmarked, queue, discuss, post, inprog, new, by_section
 
-def blockers_view(worktree, out, logs, run):
-    records_script = load_script("records.py")
+def blockers_view(here, out, logs, run):
+    worktree, hub_dir = here.worktree, here.hub_dir
     stopped = [f"- {entry['id']} ({entry['title']}){f' ({log.name})' if log.name else ''}: {stopped_question(entry, 'its question')}"
                for log in logs for entry in log.entries if entry["f"].get("Status") == "stopped"]
-    try: hub_dir = records_script.hub(worktree)
-    except SystemExit: hub_dir = None
     settle = [(check["name"], settle_refs(check, settle_first_questions)) for check, _, settle_first_questions in (open_checks(hub_dir) if hub_dir else []) if settle_first_questions]
-    open_items = backlog_script.owed_followups(worktree)
+    open_items = backlog.owed_followups(worktree)
     hidden = detached(worktree)
     fix = []
     if run:
@@ -878,8 +884,8 @@ def unbuilt(worktree):
     """True when the branch adds nothing to main: no commits past the remote
     main, or a HEAD the local main already holds, as when origin is unfetched."""
     try:
-        if not load_script("build.py").branch_commits(worktree): return True
-        main = backlog_script.main_of(backlog_script.Reader(worktree).own)
+        if not build.branch_commits(worktree): return True
+        main = backlog.main_of(backlog.Reader(worktree).own)
     except SystemExit: return False
     return is_ancestor(worktree, "HEAD", main)
 
@@ -910,8 +916,8 @@ def review_section(worktree, run, head, out):
 def followups_here(worktree, reader, own, mark, out):
     if detached(worktree):
         out.append(DETACHED_NOTE); return []
-    items = backlog_script.owed_followups(worktree, include_closed=True)
-    open_items = list(filter(backlog_script.is_open, items))
+    items = backlog.owed_followups(worktree, include_closed=True)
+    open_items = list(filter(backlog.is_open, items))
     if open_items:
         out += followup_lines(open_items, read_seen(worktree))
     else:
@@ -919,21 +925,22 @@ def followups_here(worktree, reader, own, mark, out):
     if own and mark: write_seen(worktree, {reader.own.name: 0, **read_seen(worktree), **highest(open_items)})
     return open_items
 
-def related_followups(worktree, rows, own_repo):
+def related_followups(here):
+    own_repo = here.own_repo
     rel = []
-    for name, other in related_worktrees(worktree, rows):
+    for name, other in related_worktrees(here.worktree, here.rows):
         if detached(other):
             rel.append(f"{name} not shown (HEAD is detached)"); continue
-        items = backlog_script.owed_followups(other)
+        items = backlog.owed_followups(other)
         from_me = [followup for followup in items if origin_repo(followup) == own_repo]
         rel.append(f"{name} {len(items)} open" + (f" ({len(from_me)} from {own_repo})" if items else ""))
     return rel
 
-def followups_section(worktree, rows, own_repo, reader, own, mark, out):
+def followups_section(here, reader, own, mark, out):
     out.append("")
-    open_items = followups_here(worktree, reader, own, mark, out)
-    out += deferred_lines(worktree)
-    rel = related_followups(worktree, rows, own_repo)
+    open_items = followups_here(here.worktree, reader, own, mark, out)
+    out += deferred_lines(here.worktree)
+    rel = related_followups(here)
     if rel: out.append(f"**Follow-ups owed by related worktrees:** {'; '.join(rel)}.")
     return open_items
 
@@ -942,7 +949,7 @@ def pass_step(worktree, entry):
     if status == "open": return f"Finish pass {entry['id']} ({entry['title']}), then \"end the pass\"."
     if status == "ended" and entry["f"].get("Note") != "no commits": return f"Check pass {entry['id']}: \"check the pass\"."
     if status != "checked": return None
-    label, left = load_script("passes.py").check_findings(worktree, entry) or ("", 0)
+    label, left = passes.check_findings(worktree, entry) or ("", 0)
     return f"Triage pass {entry['id']}'s {plural(left, 'open finding')}: \"work the queue {label}\", or `fix N {label}`." if left else None
 
 def passes_section(worktree, out):
@@ -1006,7 +1013,7 @@ def findings_section(worktree, run, review, open_items, head, out):
     return first, steps
 
 def purpose_lead(worktree):
-    purpose, _ = load_script("records.py").branch_notes(worktree)
+    purpose, _ = records.branch_notes(worktree)
     lines = [line.strip() for line in (purpose or "").splitlines() if line.strip()]
     builds = [line.split(":", 1)[1].strip() for line in lines if line.startswith("What this branch builds:")]
     lead = builds[0] if builds else next((line for line in lines if not line.startswith("Drafted ")), "")
@@ -1034,49 +1041,48 @@ def main():
     head = git(worktree, "rev-parse", "HEAD")
     out = []
     fresh = not run and unbuilt(worktree)
-    rows = workspace_rows(worktree)
-    own_repo = this_repo(worktree, rows)
+    here = here_of(worktree)
     mine = read_build(worktree)
     strip = "" if args.setup else lifecycle.strip(worktree, args.run)
     if args.map:
-        emit(worktree, "\n".join(map_lines(worktree, rows, own_repo, mine, builder_logs(worktree, rows))), strip)
+        emit(worktree, "\n".join(map_lines(here, mine, builder_logs(worktree, here.rows))), strip)
         return
-    gaps = setup_gaps(worktree, rows, own_repo, mine.entries)
+    gaps = setup_gaps(here, mine.entries)
     if args.setup:
         emit(worktree, "\n".join(f"- {gap}" for gap in gaps) if gaps else "Setup: complete."); return
-    theirs = builder_logs(worktree, rows)
+    theirs = builder_logs(worktree, here.rows)
     lead = {"implementation": "the implementation in ", "design": "the design of "}.get(args.focus, "")
-    out.append(f"## What blocks {own_repo} ({branch})\n" if args.focus == "blockers" else f"## Where {lead}{own_repo} stands ({branch})\n")
-    if args.focus == "all" and not args.area: out += map_block(map_lines(worktree, rows, own_repo, mine, theirs))
+    out.append(f"## What blocks {here.own_repo} ({branch})\n" if args.focus == "blockers" else f"## Where {lead}{here.own_repo} stands ({branch})\n")
+    if args.focus == "all" and not args.area: out += map_block(map_lines(here, mine, theirs))
     out += setup_lines(gaps)
     if fresh and args.focus == "all": out += purpose_lead(worktree)
     if args.focus == "blockers":
-        out += next_lines(blockers_view(worktree, out, [mine] + theirs, run))
+        out += next_lines(blockers_view(here, out, [mine] + theirs, run))
         emit_view(worktree, out, strip); return
     if args.focus == "design" or args.area:
         logs = [mine] + theirs
-        steps = area_view(worktree, out, args.area, logs) if args.area else design_view(worktree, out, logs)
+        steps = area_view(here, out, args.area, logs) if args.area else design_view(here, out, logs)
         out += next_lines(list(dict.fromkeys(steps)), "nothing pending.")
         emit_view(worktree, out, strip); return
 
     review, steps = review_section(worktree, run, head, out)
-    reader = backlog_script.Reader(worktree)
+    reader = backlog.Reader(worktree)
     own = reader.items(reader.own)
-    open_items = followups_section(worktree, rows, own_repo, reader, own, not args.no_mark, out)
+    open_items = followups_section(here, reader, own, not args.no_mark, out)
     steps += backlog_section(worktree, reader, own, out)
     passes, pass_steps = passes_section(worktree, out)
     notes = next_step_lines(passes, mine.entries)
     if args.focus == "implementation":
         out[:] = [out[0]] + setup_lines(gaps) + [line for line in out[1:] if line.startswith("**Working tree")]
-        steps = implementation_view(worktree, own_repo, out, review.unreviewed, pass_steps, passes, mine, theirs)
+        steps = implementation_view(here, out, review.unreviewed, pass_steps, passes, mine, theirs)
         out += notes
         out += next_lines(steps, "nothing pending in the building.")
         emit_view(worktree, out, strip); return
     out += notes
     if args.focus == "all":
         bfirst, blater, _ = build_block(worktree, out, review.unreviewed, mine, theirs)
-        first, later = feature_block(worktree, rows, out)
-        out += rerouted_lines(worktree)
+        first, later = feature_block(here, out)
+        out += rerouted_lines(here)
         steps = bfirst + pass_steps + first + steps + blater + later
     first, later = findings_section(worktree, run, review, open_items, head, out) if run else ([], [])
     out += next_lines(first + steps + later, "start the work the Purpose describes; ask for it, and it goes through building." if fresh else "nothing pending.")
