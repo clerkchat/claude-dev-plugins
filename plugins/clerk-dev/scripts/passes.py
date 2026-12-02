@@ -43,7 +43,7 @@ Entry format:
     - Check: pass-p3-1016; ran edge-cases, error-handling; edge-cases 2, error-handling 0
     - Note: log item 3 once the timeout test passes   (the next-step note of an open pass; status shows it)
 """
-import argparse, datetime, json, os, re, subprocess, sys
+import argparse, datetime, os, re, subprocess, sys
 from records import PLUGIN_ROOT, find_entry, held_ids, in_order, load_script, next_id, plugin_version, stored_id, write_atomic
 from gitutil import git, is_ancestor
 import ids, paths

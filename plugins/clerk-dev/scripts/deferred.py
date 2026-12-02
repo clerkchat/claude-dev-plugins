@@ -27,7 +27,7 @@ Item format:
     - Added: 2026-12-01
     - Status: open
 """
-import argparse, datetime, os
+import argparse, datetime
 from records import held_ids, in_order, load_script, next_id, stored_id
 import ids, paths
 
