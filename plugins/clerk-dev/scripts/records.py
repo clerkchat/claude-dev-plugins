@@ -148,9 +148,16 @@ def records(hub_dir):
     records_dir = paths.records_dir(hub_dir)
     if not os.path.isdir(records_dir): return []
     out = [parse(os.path.join(records_dir, filename))[0] for filename in os.listdir(records_dir) if filename.endswith(".md")]
-    record_list = sorted((record for record in out if ids.kind_of(record.get("id", "")) == ids.RECORD), key=lambda record: ids.number(record["id"]))
+    record_list = sorted((record for record in out if ids.kind_of(record.get("id", "")) == ids.RECORD), key=order)
     types = types_of(record_list)
     return [cited_as(record, types) for record in record_list]
+
+def order(record):
+    """The sort key of a record, or of a ref or check given as {"id": ...}: a
+    record's parts come right after it."""
+    return ids.sort_key(record["id"])
+
+def newer(record, than): return order(record) > order(than)
 
 def record_file_problems(hub_dir):
     """Why record files go unread: no header with a record id (the body replaced the
@@ -271,7 +278,7 @@ def check_files(checks_dir): return [filename for filename in os.listdir(checks_
 def check_order(filename):
     name = ids.check_from_file(filename)
     natural = [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", filename)]
-    return (0, ids.sort_key(name)) if ids.kind_of(name) == ids.CHECK else (1, natural)
+    return (0, order({"id": name})) if ids.kind_of(name) == ids.CHECK else (1, natural)
 
 def check_path(hub_dir, name):
     checks_dir = paths.checks_dir(hub_dir)
@@ -331,7 +338,7 @@ def gist(record, limit=220):
     return para
 
 def ordered(record_list):
-    return sorted(record_list, key=lambda record: (TYPE_ORDER.index(record.get("type")) if record.get("type") in TYPE_ORDER else 9, ids.number(record["id"])))
+    return sorted(record_list, key=lambda record: (TYPE_ORDER.index(record.get("type")) if record.get("type") in TYPE_ORDER else 9, order(record)))
 
 def overview_state(hub_dir):
     """(through id or None, basis in the file or None, current basis, ids added since)."""
@@ -342,8 +349,9 @@ def overview_state(hub_dir):
     head = open(path, encoding="utf-8").read(600)
     match = re.search(rf"through ({ids.pattern(ids.RECORD)}|{NO_RECORDS}) \(basis ([0-9a-f]+)\)", head)
     if not match: return None, None, basis, [record["id"] for record in record_list]
-    through = 0 if match.group(1) == NO_RECORDS else ids.number(match.group(1))
-    return resolver(record_list)(match.group(1)), match.group(2), basis, [record["id"] for record in record_list if ids.number(record["id"]) > through]
+    through = match.group(1)
+    added = [record["id"] for record in record_list if through == NO_RECORDS or newer(record, {"id": through})]
+    return resolver(record_list)(through), match.group(2), basis, added
 
 def basis_of(record_list):
     import hashlib
@@ -414,7 +422,7 @@ def rules(hub_dir, area=None):
     to an area plus the feature-wide ones when one is given."""
     record_list = [record for record in records(hub_dir) if record.get("type") == "guidance" and record.get("status") == "active"]
     if area is not None: record_list = [record for record in record_list if not record.get("area") or record.get("area") == area]
-    return [(record, gist(record, limit=400)) for record in sorted(record_list, key=lambda record: (bool(record.get("area")), record.get("area", ""), ids.number(record["id"])))]
+    return [(record, gist(record, limit=400)) for record in sorted(record_list, key=lambda record: (bool(record.get("area")), record.get("area", ""), order(record)))]
 
 def labeled(label, text):
     """A bold label and its text: inline for one paragraph, below it for lists
@@ -647,9 +655,9 @@ def suggestions(hub_dir):
         if len(decs) >= 3 and not designs:
             out.append(f"{name}: {len(decs)} active decisions and no design; roll them up into a design that cites them.")
         elif designs:
-            newest = max(designs, key=lambda record: ids.number(record["id"]))
+            newest = max(designs, key=order)
             cited = {match.group(1) for match in ID_RE.finditer(parse(newest["path"])[1])}
-            later = [record["id"] for record in decs if ids.number(record["id"]) > ids.number(newest["id"]) and record["id"] not in cited]
+            later = [record["id"] for record in decs if newer(record, newest) and record["id"] not in cited]
             if len(later) >= 3: out.append(f"{name}: design {newest['id']} predates {len(later)} active decisions ({', '.join(later)}); supersede it with one that includes them.")
     plans = [record for record in live if record.get("type") in ("plan", "pieces")]
     planlike = [record for record in live if record.get("type") == "decision" and re.search(r"\b(chunks|ordering|order of|sequenc\w*|dependencies|phases|milestones|pieces|plan|roadmap|breakdown)\b", record.get("title", ""), re.I)]
@@ -674,7 +682,7 @@ class Built(NamedTuple):
 
 def commits_by_record(build_script, entries, canon):
     found = build_script.built_records(entries, canon)
-    return {ref: [build_script.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=ids.sort_key)}
+    return {ref: [build_script.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=lambda ref: order({"id": ref}))}
 
 def cited(refs):
     return ", ".join(f"{ref} ({', '.join(commits)})" for ref, commits in refs.items())
@@ -759,7 +767,7 @@ def digest(hub_dir, worktree):
     out += ["# Summary", "", feature_summary(hub_dir) or "(none)", ""]
     live = [record for record in record_list if record.get("status") == "active" and record.get("type") != "brainstorm"]
     lines, built = build_log(hub_dir)
-    for record in sorted(live, key=lambda record: (record.get("area", ""), TYPE_ORDER.index(record["type"]) if record["type"] in TYPE_ORDER else 9, ids.number(record["id"]))):
+    for record in sorted(live, key=lambda record: (record.get("area", ""), TYPE_ORDER.index(record["type"]) if record["type"] in TYPE_ORDER else 9, order(record))):
         _, body = parse(record["path"])
         out += [f"===== {record['id']} {record['type']} (area: {record.get('area') or 'feature-wide'}; from: {record.get('from') or '-'}; supersedes: {record.get('supersedes') or '-'}{built_mark(hub_dir, record, built)})", body.strip(), ""]
     out += ["# Brainstorms (history; one line each)", ""]

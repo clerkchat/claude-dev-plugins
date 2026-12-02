@@ -267,7 +267,7 @@ def progress(worktree, entries, spec=None):
     recs = records.records(hub_dir)
     canon, kinds = records.resolver(recs), {record["id"]: record.get("type") for record in recs}
     tagged = [(spec_of(entry, canon, kinds), entry) for entry in entries]
-    specs = [spec_id(worktree, spec)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=ids.number)
+    specs = [spec_id(worktree, spec)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=lambda brief: records.order({"id": brief}))
     out = []
     for current_spec in specs:
         record, texts = spec_requirements(hub_dir, current_spec)
