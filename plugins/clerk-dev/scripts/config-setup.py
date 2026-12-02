@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, datetime, os, sys
+import argparse, datetime, os, re, sys
 import config, gitutil, paths, records
 
 DEPTH = 3
@@ -29,6 +29,11 @@ def walk(root, depth=DEPTH):
     except OSError: return
     for entry in entries:
         if not entry.name.startswith(".") and entry.is_dir(follow_symlinks=False): yield from walk(entry.path, depth - 1)
+
+def derived_name(checkout, common):
+    url = gitutil.git(checkout, "remote", "get-url", "origin")
+    if url: return re.sub(r"\.git$", "", url.rstrip("/").split("/")[-1].split(":")[-1])
+    return os.path.basename(os.path.dirname(common))
 
 def follows_default(checkout, worktree): return worktree.path == os.path.join(os.path.dirname(checkout), worktree.branch)
 
@@ -71,7 +76,7 @@ class Scan:
 
     def repo(self, common):
         checkout = config.checkout_of(common)
-        from_git = records.this_repo(checkout, {})
+        from_git = derived_name(checkout, common)
         given = unique(self.workspace_names.get(common, []))
         name = given[0] if given else from_git
         others = [candidate for candidate in unique(given + [from_git]) if candidate != name]
@@ -121,7 +126,7 @@ def merged_repos(scan, existing, had):
 def scan(worktree, roots, paths, out):
     worktree = os.path.abspath(worktree)
     own = common_of(worktree)
-    if not own: sys.exit(f"{worktree} is not in a git repository")
+    if not own: sys.exit(config.NOT_A_REPOSITORY.format(worktree))
     extra = [real(root_path) for root_path in roots]
     refused = next((root_path for root_path in extra if holds_home(root_path)), None)
     if refused: sys.exit(home_refusal(refused))
@@ -139,6 +144,7 @@ def scan(worktree, roots, paths, out):
     cfg = config.Config(merged_roots(scanner, existing, proposed, had), merged_repos(scanner, existing, had),
                         existing.pattern or scanner.pattern(), existing.after_create)
     scanner.notes += [f"{config.NAME} {name} is on {len(paths)} rows ({', '.join(paths)}): give each its own name" for name, paths in config.shared_names(cfg.repos).items()]
+    scanner.notes += [f'{config.NAME} "{repo.name}" for {repo.checkout} is not {config.NAME_RULE}: give it a name that is' for repo in cfg.repos if not config.is_valid_name(repo.name)]
     header = f"Proposed {datetime.date.today().isoformat()} from {worktree}. Edit freely."
     records.write_atomic(out, config.render(cfg, header))
     for line in [os.path.abspath(out), *unique(scanner.notes)]: print(line)
@@ -153,8 +159,6 @@ def write(config_path):
     missing = config.missing_sections(text)
     if missing: sys.exit(f"{config_path} does not parse: no " + ", ".join(f"## {section}" for section in missing) + " section")
     repos = config.load(config_path).repos
-    shared = config.shared_names(repos)
-    if shared: sys.exit(f"{config.NAME} {', '.join(shared)} is on more than one row in {config_path}; give each repository its own name")
     bad = [f"main checkout {repo.checkout} {problem}" for repo in repos if (problem := checkout_problem(repo.checkout))]
     if bad: sys.exit("; ".join(bad) + f"; fix or remove its row in {config_path}")
     dest = config.path()

@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 
-from helpers import SCRIPTS, TempCase, git, init_repo, run_ok, run_script, write_file
+from helpers import SCRIPTS, TempCase, git, init_repo, run_ok, run_script, write_config, write_file
 
 sys.path.insert(0, SCRIPTS)
 import config
@@ -21,7 +21,6 @@ a line that is not a root
 | ---- | ------------- | ----------- |
 | api  | {api}         | master      |
 | web  | {web}         |             |
-| | /nameless | main |
 
 ## Worktrees
 
@@ -53,8 +52,9 @@ class LoadTests(ConfigFileCase):
     def test_a_checkout_is_expanded_and_a_missing_main_is_empty(self):
         self.assertEqual(self.cfg.repos[1], config.Repo("web", os.path.expanduser("~/web/web-main"), ""))
 
-    def test_a_row_without_a_name_is_ignored(self):
-        self.assertEqual([r.name for r in self.cfg.repos], ["api", "web"])
+    def test_a_name_may_hold_letters_digits_and_underscore_dot_dash(self):
+        write_config(self.file, [("Web_app.v2-prs", "/w", "main")])
+        self.assertEqual(config.load(self.file).repos[0].name, "Web_app.v2-prs")
 
     def test_the_worktree_lines_are_raw(self):
         self.assertEqual(self.cfg.pattern, "<repo parent>/<branch>")
@@ -70,6 +70,36 @@ class MissingPartsTests(ConfigFileCase):
         cfg = config.load(self.file)
         self.assertEqual((cfg.search_roots, cfg.pattern, cfg.after_create), ([], "", ""))
         self.assertEqual([r.name for r in cfg.repos], ["api"])
+
+
+class NameRefusalTests(ConfigFileCase):
+    def refusal(self, *repos):
+        write_config(self.file, repos)
+        with self.assertRaises(SystemExit) as raised:
+            config.load(self.file)
+        return raised.exception.code
+
+    def test_a_blank_name_is_refused(self):
+        self.assertEqual(self.refusal(("", "/x", "main")), f'Name "" of the row for /x in {self.file} is not one or more ASCII letters, digits, _, . or -')
+
+    def test_a_name_with_a_colon_is_refused(self):
+        self.assertEqual(self.refusal(("web:app", "/x", "main")), f'Name "web:app" of the row for /x in {self.file} is not one or more ASCII letters, digits, _, . or -')
+
+    def test_a_name_with_a_space_is_refused(self):
+        self.assertIn('Name "web app"', self.refusal(("web app", "/x", "main")))
+
+    def test_a_name_on_two_rows_is_refused(self):
+        self.assertEqual(self.refusal(("api", "/a", "main"), ("api", "/b", "main")),
+                         f"Name api is on more than one row (/a, /b) in {self.file}; give each repository its own name")
+
+    def test_the_raw_read_refuses_too(self):
+        write_config(self.file, [("", "/x", "main")])
+        with self.assertRaises(SystemExit):
+            config.read_raw(self.file)
+
+    def test_show_refuses_in_one_line(self):
+        write_config(self.file, [("web:app", "/x", "main")])
+        self.assertEqual(run_script("config", "show"), (1, f'Name "web:app" of the row for /x in {self.file} is not one or more ASCII letters, digits, _, . or -'))
 
 
 class LookupTests(ConfigFileCase):
@@ -92,6 +122,70 @@ class LookupTests(ConfigFileCase):
     def test_a_checkout_that_does_not_exist_never_matches(self):
         cwd_common = os.path.realpath(os.getcwd())
         self.assertIsNone(config.by_common_dir(self.cfg, cwd_common))
+
+
+class RepoOfTests(ConfigFileCase):
+    def stop(self, worktree):
+        with self.assertRaises(SystemExit) as raised:
+            config.repo_of(worktree)
+        return raised.exception.code
+
+    def test_the_main_checkout_is_named_by_its_row(self):
+        self.assertEqual(config.repo_of(self.api.path), config.Repo("api", self.api.path, "master"))
+
+    def test_a_worktree_is_named_by_its_main_checkouts_row(self):
+        wt = self.path("api/feat")
+        git(self.api.path, "worktree", "add", "-q", wt, "-b", "feat")
+        self.assertEqual(config.repo_of(wt).name, "api")
+
+    def test_without_a_config_file_it_exits_naming_the_path_and_the_setup_skill(self):
+        os.environ[config.ENV] = self.path("absent.md")
+        self.assertEqual(self.stop(self.api.path), f"No clerk-dev config at {self.path('absent.md')}; run the clerk-dev:setup skill to create it.")
+
+    def test_without_a_row_it_exits_naming_the_worktree_the_path_and_the_setup_skill(self):
+        other = init_repo(self.path("other"), with_origin=False)
+        self.assertEqual(self.stop(other.path), f"{other.path} has no row in the clerk-dev config at {self.file}; run the clerk-dev:setup skill to add its repository.")
+
+    def test_outside_git_it_exits_saying_so(self):
+        plain = self.path("plain")
+        os.makedirs(plain)
+        self.assertEqual(self.stop(plain), f"{plain} is not in a git repository")
+
+    def test_a_path_that_does_not_exist_is_not_in_a_git_repository(self):
+        self.assertEqual(self.stop(self.path("nowhere")), f"{self.path('nowhere')} is not in a git repository")
+
+
+class TwoClonesOfOneRemoteTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.clones = {name: self.clone(name) for name in ("web-app", "web-app-prs")}
+        self.configure(self.clones.items())
+
+    def clone(self, name):
+        repo = init_repo(self.path(f"{name}/main"), with_origin=False)
+        repo.git("remote", "add", "origin", "git@example.com:org/web-app.git")
+        return repo.path
+
+    def worktree_of(self, name):
+        wt = self.path(f"{name}/feat")
+        git(self.clones[name], "worktree", "add", "-q", wt, "-b", "feat")
+        return wt
+
+    def test_each_clones_worktree_is_named_by_its_own_row(self):
+        self.assertEqual([config.repo_of(self.worktree_of(name)).name for name in self.clones], ["web-app", "web-app-prs"])
+
+
+class RepoOrProblemTests(ConfigFileCase):
+    def test_returns_the_row_and_no_problem(self):
+        self.assertEqual(config.repo_or_problem(self.api.path), (config.Repo("api", self.api.path, "master"), ""))
+
+    def test_returns_the_line_instead_of_exiting_without_a_config_file(self):
+        os.environ[config.ENV] = self.path("absent.md")
+        self.assertEqual(config.repo_or_problem(self.api.path), (None, config.MISSING.format(self.path("absent.md"))))
+
+    def test_returns_the_line_instead_of_exiting_without_a_row(self):
+        other = init_repo(self.path("other"), with_origin=False)
+        self.assertEqual(config.repo_or_problem(other.path), (None, config.UNLISTED.format(worktree=other.path, config=self.file)))
 
 
 class RegisteredOrExitTests(ConfigFileCase):
@@ -168,6 +262,16 @@ class CommandTests(ConfigFileCase):
             "pattern: <repo parent>/<branch>",
             "after create: make setup",
         ])
+
+    def test_name_prints_the_worktrees_name(self):
+        self.assertEqual(run_ok("config", "name", self.api.path), "api")
+
+    def test_name_of_an_unregistered_worktree_fails_in_one_line(self):
+        other = init_repo(self.path("other"), with_origin=False)
+        self.assertEqual(run_script("config", "name", other.path), (1, config.UNLISTED.format(worktree=other.path, config=self.file)))
+
+    def test_name_outside_git_fails_in_one_line(self):
+        self.assertEqual(run_script("config", "name", self.tmp), (1, f"{self.tmp} is not in a git repository"))
 
     def test_show_of_a_missing_file_prints_nothing_and_succeeds(self):
         code, out = run_script("config", "show", env=self.env(self.path("absent.md")))
