@@ -86,7 +86,7 @@ here and no other worktrees. The default view shows the same map first.
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
-from gitutil import branch_name, git, is_ancestor, worktrees
+from gitutil import branch_name, branch_of, git, is_ancestor, worktrees
 from markdown_text import body_section, section, table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees
 import old_ids as ids
@@ -279,7 +279,7 @@ def is_new(item, seen): return item["owner"] in seen and ids.number(item["id"]) 
 
 DETACHED_NOTE = "HEAD is detached; follow-ups owed here not shown."
 
-def detached(worktree): return not backlog.branch_of(worktree)
+def detached(worktree): return not branch_of(worktree)
 
 def followups_step(open_items): return f"Work the open follow-up{plural_s(open_items)} ({len(open_items)}): \"go through the follow-ups\"."
 
@@ -327,7 +327,7 @@ def backlog_section(worktree, reader, own, out):
     steps = [f"Rescope the orphaned item{plural_s(orphans)} {listed(orphans)} to new work, or drop {them(orphans)} with a reason."] if orphans else []
     clines, csteps = cleanup_lines(reader)
     lines += clines; steps += csteps
-    branch = backlog.branch_of(worktree)
+    branch = branch_of(worktree)
     takeable_items = takeable(items) if branch else []
     lines += [f"- could take up here: {item_line(item, 'new work' if item.get('scope') == backlog.NEW else 'orphaned', item.get('origin') or 'source unknown')}" for item in takeable_items]
     if takeable_items: steps.append(f"Take up the follow-up{plural_s(takeable_items)} {listed(takeable_items)} on this branch by rescoping {them(takeable_items)} to {branch}, or leave {them(takeable_items)} for later.")

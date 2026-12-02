@@ -161,7 +161,7 @@ def seed_idea(worktree, group, undo):
     return [f"seeded: {feature}", f"seeded: {meta['id']} {path}", *adopt(worktree, taken, meta["id"], undo)]
 
 def seed_owed(worktree, taken, undo):
-    branch, item, lines = backlog.branch_of(worktree), taken.item, []
+    branch, item, lines = gitutil.branch_of(worktree), taken.item, []
     if item.get("status") == backlog.IN_PROGRESS:
         lines.append(f"backlog: {backlog.set_status(worktree, taken.id, backlog.OWED)[0]} owed again")
         undo.append(("set", taken.qualified, backlog.IN_PROGRESS, "--ref", item.get("ref", "")))

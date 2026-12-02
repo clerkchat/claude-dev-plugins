@@ -13,7 +13,13 @@ def git(worktree, *args, check=False, input=None):
     if check and result.returncode != 0: sys.exit(git_failure(worktree, args, result))
     return result.stdout.strip() if result.returncode == 0 else ""
 
+DETACHED = "HEAD"
+
 def branch_name(worktree): return git(worktree, "rev-parse", "--abbrev-ref", "HEAD")
+
+def branch_of(worktree):
+    branch = branch_name(worktree)
+    return "" if branch == DETACHED else branch
 
 def origin_head(worktree): return git(worktree, "rev-parse", "--abbrev-ref", "origin/HEAD").removeprefix("origin/")
 

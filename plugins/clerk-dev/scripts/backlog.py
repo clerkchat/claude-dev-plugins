@@ -22,7 +22,6 @@ SECTIONS = (("why", "Why"), ("when", "When"))
 DETAILS = {**OWN_ARGS, FOLLOWUP: ("contract", "finding", "instruction")}
 DEFAULT_FROM = "this session"
 FILE_RE = re.compile(r"^(\d+)\.md$")
-DETACHED = "HEAD"
 REMOTE = "origin/"
 
 class Store(NamedTuple):
@@ -31,10 +30,6 @@ class Store(NamedTuple):
     dir: str
 
 def backlog_dir(worktree): return os.path.join(paths.repo_dir(worktree), "backlog") if gitutil.common_dir(worktree) else ""
-
-def branch_of(worktree):
-    branch = gitutil.branch_name(worktree)
-    return "" if branch == DETACHED else branch
 
 def store_of(worktree, name): return Store(name, os.path.abspath(worktree), backlog_dir(worktree))
 
@@ -93,7 +88,7 @@ class Reader:
     def __init__(self, worktree):
         self.wt = worktree
         self.own = own_store(worktree)
-        self.own_branch = branch_of(worktree)
+        self.own_branch = gitutil.branch_of(worktree)
         self.branches = {}
 
     def exists(self, store, branch):
@@ -131,7 +126,7 @@ def scoped(reader, store, kind, branch):
 def feature_ideas(worktree, include_closed=False):
     reader = Reader(worktree)
     hub = hub_store(worktree, reader.own)
-    return [item for item in scoped(reader, hub, IDEA, branch_of(hub.wt)) if include_closed or is_open(item)]
+    return [item for item in scoped(reader, hub, IDEA, gitutil.branch_of(hub.wt)) if include_closed or is_open(item)]
 
 def owed_followups(worktree, include_closed=False):
     reader = Reader(worktree)
@@ -148,7 +143,7 @@ def repo_items(worktree, name): return Reader(worktree).items(locate(worktree, n
 def read(worktree, kind=None, scope=None, include_closed=False):
     reader = Reader(worktree)
     hub = hub_store(worktree, reader.own)
-    branch = branch_of(hub.wt)
+    branch = gitutil.branch_of(hub.wt)
     views = (scope,) if scope else (NEW, branch, reader.own_branch)
     in_view = lambda item: include_closed or item["orphaned"] or item.get("scope") in views
     found = [item for item in reader.items(reader.own) if in_view(item)]
@@ -225,7 +220,7 @@ def matched_ref(store, key):
 def add(worktree, args):
     check_add(args)
     own = own_store(worktree)
-    scope = args.scope or branch_of(records.hub(worktree))
+    scope = args.scope or gitutil.branch_of(records.hub(worktree))
     if not scope: sys.exit("the hub's HEAD is detached; give --scope <branch>|new")
     store = target_store(worktree, args, own, scope)
     meta = {"kind": args.kind, "title": title_of(args), "status": OPEN_STATUS if args.kind == IDEA else OWED, "scope": scope,
