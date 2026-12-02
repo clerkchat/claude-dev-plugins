@@ -132,6 +132,20 @@ class BuilderTests(unittest.TestCase):
             with self.subTest(why=why):
                 self.assertRaises(ValueError, ids.worktree_id, *fields)
 
+    def test_a_repository_id_with_fields_that_make_no_canonical_id_is_an_error(self):
+        wrong = {"a lowercase kind": ("web-app", "bl", "k3f9xa2"), "a number of four characters": ("web-app", ids.BL, "k3f9"),
+                 "a slash in the repo": ("web/app", ids.BL, "k3f9xa2")}
+        for why, fields in wrong.items():
+            with self.subTest(why=why):
+                self.assertRaises(ValueError, ids.repository_id, *fields)
+
+    def test_a_feature_id_with_fields_that_make_no_canonical_id_is_an_error(self):
+        wrong = {"a lowercase kind": ("feat/x", "dec", "x7qa4tn"), "a number of four characters": ("feat/x", ids.DEC, "x7qa"),
+                 "a space in the branch": ("feat x", ids.DEC, "x7qa4tn"), "a colon in the branch": ("feat:x", ids.DEC, "x7qa4tn")}
+        for why, fields in wrong.items():
+            with self.subTest(why=why):
+                self.assertRaises(ValueError, ids.feature_id, *fields)
+
 
 class DetachedHeadTests(unittest.TestCase):
     def setUp(self):
@@ -302,6 +316,8 @@ class PatternTests(unittest.TestCase):
             "a longer number, :feat/x:DEC-x7qa4tnz": [],
             "a lowercase kind, :feat/x:dec-x7qa4tn": [],
             "the file BRIEF-x7qa4tn.CHECK-1.md": [],
+            "after a longer colon chain, a:b:c:DEC-x7qa4tn": [],
+            "an underscore after, :feat/x:DEC-x7qa4tn_": [],
             "a part that is not one, :feat/x:BRIEF-x7qa4tn.md": [BRIEF],
             "a list: :feat/x:DEC-x7qa4tn, web-app::BL-k3f9xa2; and no more": [DECISION, BACKLOG_ITEM],
         }
@@ -311,6 +327,9 @@ class PatternTests(unittest.TestCase):
 
 
 class ShortTests(unittest.TestCase):
+    def test_text_that_is_not_an_id_is_an_error(self):
+        self.assertRaises(ValueError, ids.short, "BUILD-9bz3e1w", [BUILD])
+
     def test_an_id_alone_in_its_kind_shows_four_characters(self):
         self.assertEqual(ids.short(BUILD, [BUILD, "web-app:feat/x:MILE-9bz3e1w", DECISION]), "BUILD-9bz3")
 
@@ -386,7 +405,10 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(ids.resolve("PASS-7qm2c0d", KNOWN), [])
 
     def test_known_holds_only_canonical_top_level_ids(self):
-        self.assertRaises(ValueError, ids.resolve, "DEC-x7qa", [DECISION, "DEC-x7qb9mz"])
+        wrong = {"a local name": "DEC-x7qb9mz", "an id with a part": ":feat/x:DEC-x7qb9mz.4"}
+        for why, text in wrong.items():
+            with self.subTest(why=why):
+                self.assertRaises(ValueError, ids.resolve, "DEC-x7qa", [DECISION, text])
 
 
 class ResolveLeniencyTests(unittest.TestCase):
