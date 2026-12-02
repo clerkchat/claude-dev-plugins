@@ -183,7 +183,7 @@ def requirement_number(spec, text):
     """The requirement of the brief spec that text names: its number, or typed
     text for its id. A number is read first, so it is never taken for the start
     of an id's number."""
-    if text.isdigit(): return int(text)
+    if text.isdecimal(): return int(text)
     named = {step_number(ref) for ref in ids.resolve(text, [spec] if spec else [], ids.BRIEF) if top_level(ref) == spec} - {None}
     if len(named) != 1: sys.exit(f"{text!r} is not a requirement of {spec or 'this entry, which has no brief'}; give the requirement's number, such as 4")
     return named.pop()

@@ -35,6 +35,7 @@ ABSOLUTE_WHERE = re.compile(r"^/\S*:\d+$")
 def not_done(items): return [item for item in items if not item["done"]]
 
 ITEM_ID = rf"(?:{ids.pattern()}|{QUESTION})"
+CHECKBOX_RE = re.compile(r"^[-*+] \[[ xX]\] ")
 ITEM_RE = re.compile(rf"^[-*+] \[( |x|X)\] ({ITEM_ID})\.\s+(.*)$")
 
 def labels_in(path):
@@ -75,6 +76,12 @@ def read(path, labels=None):
         if not status: item["fields"]["Status"] = "fixed" if item["done"] else "open"
         item["done"] = item["fields"]["Status"] in DONE
     return items
+
+def unread_checkbox(path):
+    """(line number, line) of the first top-level checkbox whose id is not an item id, or None."""
+    if not os.path.exists(path): return None
+    with open(path, encoding="utf-8") as f:
+        return next(((number, line.rstrip("\n")) for number, line in enumerate(f, 1) if CHECKBOX_RE.match(line) and not ITEM_RE.match(line.rstrip("\n"))), None)
 
 def write(path, items, header, order=()):
     """Write items under `header`, fields in `order` first, then as read."""

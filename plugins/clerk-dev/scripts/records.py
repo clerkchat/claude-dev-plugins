@@ -186,6 +186,8 @@ def in_order(path, entries, created_of):
     for entry in entries:
         if not ids.is_created(created_of(entry)):
             sys.exit(f"{path}: {entry['id']} has no Created time in the form {CREATED_FORM}; fix it by hand, nothing was written")
+    repeated = next((entry["id"] for i, entry in enumerate(entries) if entry["id"] in ids_of(entries[:i])), None)
+    if repeated: sys.exit(f"{path}: {repeated} is the id of more than one entry; give each entry its own id by hand, nothing was written")
     return sorted(entries, key=lambda entry: order(created_of(entry), entry["id"]))
 
 def ids_of(entries): return [entry["id"] for entry in entries]
@@ -249,6 +251,7 @@ def find_entry(entries, text, *kinds):
     entry_id = ids.only(text, ids_of(entries), *kinds)
     entry = entry_with_id(entries, entry_id)
     if not entry: sys.exit(f"{entry_id} not found")
+    if ids_of(entries).count(entry_id) > 1: sys.exit(f"{entry_id} is the id of more than one file; records.py index names them, so give each its own id by hand")
     return entry
 
 def next_id(worktree, kind):

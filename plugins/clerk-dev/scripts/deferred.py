@@ -27,7 +27,7 @@ Item format:
     - Added: 2026-12-01
     - Status: open
 """
-import argparse, datetime
+import argparse, datetime, sys
 from records import held_ids, in_order, load_script, next_id, stored_id
 import ids, paths
 
@@ -48,6 +48,8 @@ commit, or wont-fix with a reason.
 """
 
 def read(path):
+    unread = items.unread_checkbox(path)
+    if unread: sys.exit(f"{path}:{unread[0]}: {unread[1]!r} has no item id of the form <repo>:<branch>:DEFER-<number>; fix it by hand, nothing was written")
     deferred_items = in_order(path, items.read(path, list(FIELDS)), lambda item: item["fields"].get("Created"))
     for item in deferred_items:
         fields = item["fields"]

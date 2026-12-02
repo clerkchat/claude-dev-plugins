@@ -276,6 +276,9 @@ class RequirementNumbersTests(LedgerCase):
     def test_refuses_any_other_text(self):
         self.assertIn("'four' is not a requirement", self.refused("four"))
 
+    def test_refuses_a_digit_that_is_not_a_decimal_number(self):
+        self.assertIn("'\u00b2' is not a requirement", self.refused("\u00b2"))
+
 
 class CoveredRequirementsTests(LedgerCase):
     def setUp(self):
@@ -337,6 +340,31 @@ class WhenAnEntryHasNoOrderTests(LedgerCase):
         for written in ("2026-12-01", "2026-12-01T00:00:03Z"):
             with self.subTest(written=written):
                 self.assertIn(f"{self.entry} has no Created time", self.refusal("Status: handed-off", f"Created: {written}"))
+
+
+class WhenTwoEntriesShareAnIdTests(LedgerCase):
+    def assertStopsOnTheRepeatedId(self, path, entry_id, *command):
+        code, out = command[0](*command[1:])
+        self.assertEqual((code, out.startswith(f"{path}: {entry_id} is the id of more than one entry")), (1, True), out)
+
+    def test_the_build_log_stops_the_read_and_writes_nothing(self):
+        entry = build_id(1)
+        text = ledger_entry(entry, "One", 1, Status="handed-off") + ledger_entry(entry, "Two", 2, Status="handed-off")
+        write_log(self.root, text)
+        self.assertStopsOnTheRepeatedId(paths.build_log(self.root), entry, self.repo.build, "note", entry, "next")
+        self.assertEqual(self.repo.log_text(), text)
+
+    def test_the_deferred_list_stops_the_read(self):
+        item = deferred_id(1)
+        write_file(paths.deferred(self.root), ledger_entry(item, "One.", 1, Status="open") + ledger_entry(item, "Two.", 2, Status="open"))
+        self.assertStopsOnTheRepeatedId(paths.deferred(self.root), item, run_script, "deferred", "list", self.root)
+
+
+class WhenTwoRecordFilesShareAnIdTests(LedgerCase):
+    def test_a_command_that_finds_the_record_refuses_and_names_the_id(self):
+        write_record(self.root, "x7qa4tn", "decision", "Poll again", at=9)
+        code, out = run_script("records", "path", self.root, "dec-x7qa")
+        self.assertEqual((code, f"{self.decision} is the id of more than one file" in out), (1, True), out)
 
 
 class WhenAnEntrysIdIsNotCanonicalTests(LedgerCase):
@@ -556,6 +584,22 @@ class WhenADeferredItemHasNoCreatedTimeTests(DeferredCase):
         write_file(paths.deferred(self.root), f"- [ ] {item_id}. A gap.\n  - From: this session\n  - Status: open\n")
         code, out = run_script("deferred", "list", self.root)
         self.assertEqual((code, out.startswith(f"{paths.deferred(self.root)}: {item_id} has no Created time")), (1, True), out)
+
+
+class WhenADeferredItemHasAnOlderIdTests(DeferredCase):
+    def setUp(self):
+        super().setUp()
+        self.text = "- [ ] DEFER-3. A gap.\n  - Status: open\n"
+        write_file(paths.deferred(self.root), self.text)
+
+    def test_the_read_stops_with_the_line_instead_of_dropping_the_item(self):
+        code, out = run_script("deferred", "list", self.root)
+        self.assertEqual((code, out.startswith(f"{paths.deferred(self.root)}:1: '- [ ] DEFER-3. A gap.' has no item id")), (1, True), out)
+
+    def test_a_command_that_writes_leaves_the_file_as_it_was(self):
+        self.assertEqual(run_script("deferred", "close", self.root, "3")[0], 1)
+        with open(paths.deferred(self.root)) as f:
+            self.assertEqual(f.read(), self.text)
 
 
 class DeferredOnADetachedHeadTests(TypedDeferredItemCase):
