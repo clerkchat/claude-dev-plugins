@@ -875,7 +875,7 @@ def refuse_split_bodies(held, picked):
 def picked_published(run, spec, held):
     nums, by_id = rf.read_numbers(run), {item["id"]: item for item in held}
     picked = picked_ids(spec, nums, "--update-published")
-    refused = [rf.numbered(mid, nums) for mid in sorted(picked) if mid not in by_id]
+    refused = [rf.numbered(mid, nums) for mid in picked if mid not in by_id]
     if refused: sys.exit("nothing sent; not a published comment changed since posting: " + ", ".join(refused))
     return [item for item in held if item["id"] in picked]
 
@@ -1017,18 +1017,18 @@ def settled_threads(run, mids):
     return {mid: SETTLED[threads[mid]["state"]] for mid in mids if threads.get(mid, {}).get("state") in SETTLED}
 
 def picked_ids(spec, nums, flag):
-    picked = {rf.finding_id(token.strip(), nums) for token in spec.split(",") if token.strip()}
+    picked = dict.fromkeys(rf.finding_id(token.strip(), nums) for token in spec.split(",") if token.strip())
     if not picked: sys.exit(f"bad {flag} {spec!r}; use {flag} N[,M]")
-    return picked
+    return rf.in_number_order(picked, nums)
 
 def chosen(run, spec, items):
     nums, by_id = rf.read_numbers(run), {item["id"]: item for item in items}
     picked = picked_ids(spec, nums, "--close")
-    settled = settled_threads(run, picked - by_id.keys())
-    refused = [rf.numbered(mid, nums) for mid in sorted(picked) if mid not in by_id and mid not in settled]
+    settled = settled_threads(run, [mid for mid in picked if mid not in by_id])
+    refused = [rf.numbered(mid, nums) for mid in picked if mid not in by_id and mid not in settled]
     if refused: sys.exit("nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): " + ", ".join(refused))
-    refuse_blocked([by_id[mid] for mid in sorted(picked) if mid in by_id])
-    for mid in sorted(settled): print(f"{rf.numbered(mid, nums)}: {settled[mid]}; skipped", file=sys.stderr)
+    refuse_blocked([by_id[mid] for mid in picked if mid in by_id])
+    for mid in settled: print(f"{rf.numbered(mid, nums)}: {settled[mid]}; skipped", file=sys.stderr)
     return [item for item in items if item["id"] in picked]
 
 def close_calls(item):
@@ -1163,7 +1163,7 @@ def group(run, spec):
     match = GROUP_SPEC.match(spec.strip())
     if not match: sys.exit(f"bad --group {spec!r}; use LEAD:M[,N]")
     grouped = grouping(run)
-    lead, members = rf.finding_id(match.group(1), grouped.nums), rf.in_number_order(picked_ids(match.group(2), grouped.nums, "--group"), grouped.nums)
+    lead, members = rf.finding_id(match.group(1), grouped.nums), picked_ids(match.group(2), grouped.nums, "--group")
     refuse_problems("nothing recorded", [(rf.numbered(lead, grouped.nums), group_problem(grouped, lead, lead)),
                                          *((rf.numbered(mid, grouped.nums), member_problem(grouped, lead, mid)) for mid in members)])
     rf.write_groups(run, {**grouped.groups, **{mid: {"lead": str(lead), "date": today()} for mid in members}})
@@ -1173,7 +1173,7 @@ def group(run, spec):
 def ungroup(run, spec):
     nums, groups = rf.read_numbers(run), rf.read_groups(run)
     picked, leads = picked_ids(spec, nums, "--ungroup"), rf.members_of(groups)
-    loose = [rf.numbered(mid, nums) for mid in sorted(picked) if mid not in groups and mid not in leads]
+    loose = [rf.numbered(mid, nums) for mid in picked if mid not in groups and mid not in leads]
     if loose: sys.exit("nothing removed; not in a group: " + ", ".join(loose))
     freed = {member: rf.lead_of(groups, member) for mid in picked for member in leads.get(mid, [mid])}
     rf.write_groups(run, {mid: row for mid, row in groups.items() if mid not in freed})

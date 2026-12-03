@@ -827,6 +827,10 @@ class UngroupTest(GroupCase):
     def test_refuses_a_finding_in_no_group(self):
         self.assertIn(f"nothing removed; not in a group: {self.finding_name(4)}", self.refusal("--ungroup", self.flag_ids(2, 4)))
 
+    def test_lists_the_findings_in_no_group_in_report_order(self):
+        self.write_numbers_backwards(dict.fromkeys(FINDINGS, "fix"))
+        self.assertIn(f"not in a group: {self.finding_name(5)}, {self.finding_name(4)}", self.refusal("--ungroup", self.flag_ids(4, 5)))
+
 
 class WhenTheLeadHasADraftedTextTest(GroupCase):
     def setUp(self):
@@ -1048,6 +1052,11 @@ class WhenAPublishedCommentChangedTest(PublishedCase):
     def test_update_published_refuses_a_finding_whose_comment_is_not_published_and_changed(self):
         self.assertIn(f"nothing sent; not a published comment changed since posting: {self.finding_name(3)}",
                       self.refusal("--update-published", self.flag_ids(1, 3), "--dry-run"))
+
+    def test_update_published_lists_the_refused_findings_in_report_order(self):
+        self.write_numbers_backwards(dict.fromkeys(FINDINGS, "fix"))
+        self.assertIn(f"not a published comment changed since posting: {self.finding_name(4)}, {self.finding_name(3)}",
+                      self.refusal("--update-published", self.flag_ids(3, 4), "--dry-run"))
 
 
 class SubmittedBodyCommentCase(PublishedCase):
@@ -2752,6 +2761,10 @@ class CloseRefusalTest(CloseCase):
         self.posted_row(2)
         self.assertIn(f"nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): {self.finding_name(2)}",
                       self.refusal("--close", self.flag_ids(1, 2), "--dry-run"))
+
+    def test_lists_the_findings_that_are_not_closable_in_report_order(self):
+        self.write_numbers_backwards(dict.fromkeys(FINDINGS, "fix"))
+        self.assertIn(f"not kept open): {self.finding_name(3)}, {self.finding_name(2)}", self.refusal("--close", self.flag_ids(2, 3), "--dry-run"))
 
     def test_sends_nothing_when_one_is_not_closable(self):
         self.refusal("--close", self.flag_ids(1, 2), "--dry-run")

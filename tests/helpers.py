@@ -537,7 +537,13 @@ class RunCase(TempCase):
         self.write("merged.md", merged_md(*entries))
 
     def write_numbers(self, sections):
-        self.write("numbers.tsv", "number\tmerged_id\tsection\n" + "".join(f"{m}\t{m}\t{s}\n" for m, s in sections.items()))
+        self.write_number_rows((mid, mid, section) for mid, section in sections.items())
+
+    def write_numbers_backwards(self, sections):
+        self.write_number_rows((number, mid, sections[mid]) for number, mid in enumerate(reversed(sections), 1))
+
+    def write_number_rows(self, rows):
+        self.write("numbers.tsv", "number\tmerged_id\tsection\n" + "".join(f"{number}\t{mid}\t{section}\n" for number, mid, section in rows))
 
     def flag_id(self, mid):
         return str(run_files.read_numbers(self.run_dir)[mid])
