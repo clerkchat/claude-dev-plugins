@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import RunCase, TempCase, check_id, check_path, created, ledger_entry, milestone_id, pass_id, ref_id, record_path, records, run_files, run_ok, run_script, until_status_moves, write_feature_md, write_file, write_record
+from helpers import RunCase, TempCase, check_id, check_path, created, ledger_entry, milestone_id, pass_id, ref_id, record_path, records, run_files, run_ok, run_script, write_feature_md, write_file, write_record
 import lifecycle
 import paths
 
@@ -367,7 +367,6 @@ class PullRequestTests(LifecycleCase):
         self.assertEqual(self.strip(), "test · design ✓ · PR posted")
 
 
-@until_status_moves
 class StatusFirstLineTests(LifecycleCase):
     def setUp(self):
         super().setUp()

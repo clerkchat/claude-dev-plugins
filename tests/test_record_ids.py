@@ -589,6 +589,22 @@ class FindTests(HubCase):
                 self.assertEqual(self.refusal(find, entries, missing), f"{missing} not found")
 
 
+class ShortenTests(unittest.TestCase):
+    def setUp(self):
+        self.handoff, self.brief = build_id("9bz3e1w"), record_id("brief", "4tn8v2c")
+        self.known = [self.handoff, self.brief]
+
+    def test_an_id_of_the_feature_prints_short(self):
+        self.assertEqual(records.shorten(f"Land {self.handoff}.", self.known), "Land BUILD-9bz3.")
+
+    def test_a_part_keeps_its_parts_after_its_records_short_number(self):
+        self.assertEqual(records.shorten(ids.part(ids.part(self.brief, 1, ids.CHECK), 6, ids.Q), self.known), "BRIEF-4tn8.CHECK-1.Q-6")
+
+    def test_an_id_outside_the_feature_prints_whole(self):
+        outside = ids.worktree_id("web", "feat/y", ids.BUILD, "k3f9xa2")
+        self.assertEqual(records.shorten(outside, self.known), outside)
+
+
 class BoundaryTests(unittest.TestCase):
     REACHED_BY_STATUS = ("DESIGN_CHECK", "OPEN_ITEMS", "ID_RE", "brief_open_items", "load_script", "open_checks", "open_questions",
                          "plural", "plural_s", "settle_refs", "started", "workspace_rows")
@@ -612,7 +628,7 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual([name for name in moved if not self.imports_it(name, r"^import .*\bids\b")], [])
 
     def test_only_the_scripts_that_have_not_moved_import_the_old_id_module(self):
-        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and self.imports_it(name, r"^(?:import|from) .*\bold_ids\b")), ["post-review.py", "status.py"])
+        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and self.imports_it(name, r"^(?:import|from) .*\bold_ids\b")), ["post-review.py"])
 
 
 if __name__ == "__main__":

@@ -1,11 +1,10 @@
 import unittest
 
-from helpers import TempCase, until_status_moves, write_feature_md, write_record
+from helpers import TempCase, short_id, write_feature_md, write_record
 
 LEANING = "## Leaning\n\nTyped fragments beside the builder.\n"
 
 
-@until_status_moves
 class BrainstormStatusTests(TempCase):
     def setUp(self):
         super().setUp()
@@ -21,9 +20,10 @@ class BrainstormStatusTests(TempCase):
 
     def test_an_open_brainstorm_is_shown_with_its_leaning_and_picking_it_up_comes_first(self):
         out = self.status()
+        brainstorm = short_id(self.repo.path, self.brainstorm)
         self.assertIn("1 open brainstorm", out)
-        self.assertIn(f"brainstorm {self.brainstorm} Typed fragments, nothing settled from it yet: Typed fragments beside the builder.", out)
-        self.assertIn(f"1. Pick up the brainstorm {self.brainstorm} Typed fragments", out)
+        self.assertIn(f"brainstorm {brainstorm} Typed fragments, nothing settled from it yet: Typed fragments beside the builder.", out)
+        self.assertIn(f"1. Pick up the brainstorm {brainstorm} Typed fragments", out)
 
     def test_a_brainstorm_a_record_settles_from_is_not_open(self):
         write_record(self.repo.path, 2, "decision", "Fragments", extra=f"from: {self.brainstorm}\n")

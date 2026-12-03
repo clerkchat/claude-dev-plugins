@@ -2,7 +2,7 @@ import os
 import re
 import unittest
 
-from helpers import TempCase, check_id, created, feature_md_link, header, ref_id, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, until_status_moves, write_file, write_record
+from helpers import TempCase, check_id, created, feature_md_link, header, ref_id, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, write_file, write_record
 import config
 import paths
 
@@ -55,7 +55,6 @@ class WhenTheFeatureStartsTests(FeatureCase):
     def test_the_summary_reads_from_the_ledger_file(self):
         self.assertEqual(records.feature_summary(self.root), "Faster lookups.")
 
-    @until_status_moves
     def test_status_names_the_feature(self):
         self.assertIn("**Feature:** Phone digits: 0 records", run_ok("status", self.root, "--no-mark"))
 

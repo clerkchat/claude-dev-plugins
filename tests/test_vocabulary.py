@@ -8,7 +8,7 @@ from helpers import (
     ref_id,
     printed_id,
     run_ok,
-    until_status_moves,
+    short_id,
     write_feature_md,
     write_log,
     write_record,
@@ -51,6 +51,9 @@ class BuildWordsCase(TempCase):
         self.assertEqual(code, 0, out)
         return out
 
+    def short(self, canonical):
+        return short_id(self.repo.path, canonical)
+
 
 class OldLogTests(BuildWordsCase):
     def test_a_briefed_entry_reads_as_handed_off(self):
@@ -65,9 +68,8 @@ class OldLogTests(BuildWordsCase):
         self.assertEqual(self.repo.field(self.open_entry, "Brief"), self.old_brief)
         self.assertNotIn("Spec:", self.repo.log_text())
 
-    @until_status_moves
     def test_status_asks_to_land_an_old_briefed_entry(self):
-        self.assertIn(f"Land {self.open_entry} (Old open entry): handed off and not committed", self.implementation())
+        self.assertIn(f"Land {self.short(self.open_entry)} (Old open entry): handed off and not committed", self.implementation())
 
     def test_the_old_flag_still_names_the_brief(self):
         out = self.repo.build_ok("add", "Two two", "--spec", self.old_brief, "--reqs", "2")
@@ -93,20 +95,18 @@ class NewWordsTests(BuildWordsCase):
         self.assertEqual(out, f"{milestone} planned from {step}: edge-cases")
         self.assertEqual(self.repo.field(milestone, "Brief"), self.new_brief)
 
-    @until_status_moves
     def test_status_shows_next_step_notes(self):
         self.repo.build_ok("note", self.open_entry, "finish the parser")
         out = self.implementation()
-        self.assertIn(f"**Next-step notes:**\n- {self.open_entry} Old open entry: finish the parser", out)
+        self.assertIn(f"**Next-step notes:**\n- {self.short(self.open_entry)} Old open entry: finish the parser", out)
         self.assertNotIn("Handoff notes", out)
 
-    @until_status_moves
     def test_the_overview_plan_reads_a_brief_column(self):
         with open(paths.overview(self.repo.path), "w") as f:
             f.write(f"# Overview\n\n## Plan\n\n| Piece | Brief | Built |\n|---|---|---|\n| 1 Piece one | {self.new_brief} | not started |\n| 2 Piece two | none | not started |\n")
         code, out = self.repo.status("--focus", "design")
         self.assertEqual(code, 0, out)
-        self.assertIn(f"- 1 Piece one ({self.new_brief}): not ready: no design check", out)
+        self.assertIn(f"- 1 Piece one ({self.short(self.new_brief)}): not ready: no design check", out)
         self.assertIn("- 2 Piece two: no brief", out)
 
 

@@ -16,8 +16,8 @@ from helpers import (
     records,
     run_ok,
     run_script,
+    short_id,
     typed_id,
-    until_status_moves,
     write_feature_md,
     write_backlog_item,
     write_file,
@@ -102,6 +102,9 @@ class StatusCase(TempCase):
         code, out = (repo or self.repo).status()
         self.assertEqual(code, 0, out)
         return out
+
+    def short(self, canonical):
+        return short_id(self.repo.path, canonical)
 
 
 class DigestBuiltMarkTests(StatusCase):
@@ -295,7 +298,6 @@ class WhenBothStoresHoldTheSameNumberTests(AnotherRepositoryCase):
         self.assertEqual(self.names(self.hub_item, self.web_item, wt=self.web.path), [f"{self.hub_item}: idea (open): Hub's own", f"{self.web_item}: idea (open): Web's own"])
 
 
-@until_status_moves
 class DesignViewTests(StatusCase):
     def design(self):
         code, out = self.repo.status("--focus", "design")
@@ -310,6 +312,11 @@ class DesignViewTests(StatusCase):
         self.assertIn("- 4 Piece four: built without a brief", out)
         self.assertNotIn("4 Piece four: built without a brief (", out)
 
+    def test_a_design_is_older_than_a_decision_made_after_it_whatever_their_numbers(self):
+        design = write_record(self.repo.path, "z000001", "design", "Delivery shape", extra="area: delivery\n", at=20)
+        write_record(self.repo.path, "0000aaa", "decision", "Poll instead", extra="area: delivery\n", at=21)
+        self.assertIn(f"- delivery: 1 active decision, design {self.short(design)} (design: Delivery shape), older than 1 decision", self.design())
+
     def test_a_row_with_no_brief_and_not_built_still_needs_one(self):
         self.assertIn("- 3 Piece three: no brief", self.design())
 
@@ -320,7 +327,6 @@ class DesignViewTests(StatusCase):
         self.assertNotIn("more after it", out)
 
 
-@until_status_moves
 class AuditTests(StatusCase):
     def test_only_the_unlogged_commit_is_listed(self):
         out = self.implementation()
@@ -329,8 +335,8 @@ class AuditTests(StatusCase):
 
     def test_a_whole_spec_entry_is_not_reported_as_none_logged(self):
         out = self.implementation()
-        self.assertNotIn(f"{self.brief_six} Spec six: 2 requirements, none logged", out)
-        self.assertIn(f"{self.brief_nine} Spec nine: 2 requirements, none logged as built", out)
+        self.assertNotIn(f"{self.short(self.brief_six)} Spec six: 2 requirements, none logged", out)
+        self.assertIn(f"{self.short(self.brief_nine)} Spec nine: 2 requirements, none logged as built", out)
 
     def test_the_log_the_built_work_step_names_requirements_or_records(self):
         self.assertIn(
@@ -342,27 +348,25 @@ class AuditTests(StatusCase):
         self.assertNotIn("Build log:", self.implementation())
 
 
-@until_status_moves
 class OtherRepositoryBriefTests(StatusCase):
     def setUp(self):
         super().setUp()
         self.brief_twelve = write_record(self.repo.path, 12, "brief", "Spec twelve", extra="repo: elsewhere\n", body=SPEC_BODY.format(a="Twelve one", b="Twelve two"))
 
     def test_is_out_of_scope_when_no_log_names_it(self):
-        self.assertNotIn(self.brief_twelve, self.implementation())
+        self.assertNotIn(self.short(self.brief_twelve), self.implementation())
 
     def test_is_in_scope_when_a_pass_names_it(self):
         write_file(paths.passes(self.repo.path), f"- [ ] {pass_id(1)}. tests on {self.brief_twelve}\n  - Piece: {self.brief_twelve}\n  - Status: open\n  - Created: {created(1)}\n")
-        self.assertIn(f"- {self.brief_twelve} Spec twelve: 2 requirements, none logged as built", self.implementation())
+        self.assertIn(f"- {self.short(self.brief_twelve)} Spec twelve: 2 requirements, none logged as built", self.implementation())
 
 
-@until_status_moves
 class RebaseStatusTests(StatusCase):
     def test_implementation_focus_lists_re_pointed_entries_in_one_line(self):
         self.repo.main_moves()
         self.assertRegex(
             self.implementation(),
-            rf"(?m)^- Build log: 4 entries re-pointed after a rebase \({self.decision_entry} .*, {self.step_entry} .*, {self.brief_entry}, {self.piece_entry}\)$",
+            rf"(?m)^- Build log: 4 entries re-pointed after a rebase \({self.short(self.decision_entry)} .*, {self.short(self.step_entry)} .*, {self.short(self.brief_entry)}, {self.short(self.piece_entry)}\)$",
         )
 
     def test_re_pointed_commits_count_as_named_in_the_audit(self):
@@ -375,7 +379,7 @@ class RebaseStatusTests(StatusCase):
 
     def reword_logged_decision(self):
         sha = self.repo.commit("feat: decision three")
-        self.reworded_entry = self.repo.logged("built", self.decision_three, "--commit", sha)
+        self.reworded_entry = self.short(self.repo.logged("built", self.decision_three, "--commit", sha))
         self.repo.git("commit", "-q", "--amend", "-m", "feat: decision three, reworded")
         return sha
 
@@ -527,7 +531,6 @@ class DecisionsOnlyCase(TempCase):
         return out
 
 
-@until_status_moves
 class DecisionsOnlyTests(DecisionsOnlyCase):
     def test_unlogged_commits_with_no_specs_still_get_the_log_step(self):
         out = self.implementation(self.repo)
@@ -535,7 +538,6 @@ class DecisionsOnlyTests(DecisionsOnlyCase):
         self.assertIn('"log the built work"', out)
 
 
-@until_status_moves
 class NoUsableBaseTests(DecisionsOnlyCase):
     def test_no_origin_is_not_merged_and_has_no_audit(self):
         bare = self.registered_repo("noorigin", with_origin=False)
@@ -600,7 +602,6 @@ class GitFailureTests(DecisionsOnlyCase):
         self.repo.commit("feat: tip")
         os.remove(os.path.join(self.repo.path, ".git", "objects", middle[:2], middle[2:]))
 
-    @until_status_moves
     def test_a_corrupt_object_in_the_range_is_a_build_log_error_not_an_empty_range(self):
         self.corrupt_range()
         out = self.implementation(self.repo)
@@ -611,7 +612,6 @@ class GitFailureTests(DecisionsOnlyCase):
         self.assertNotIn("is merged", out)
         self.assertNotIn("Commits on the branch", out)
 
-    @until_status_moves
     def test_focus_all_reports_it_the_same_way(self):
         self.corrupt_range()
         code, out = self.repo.status()
@@ -663,7 +663,6 @@ class SupersededStepTests(TempCase):
         self.repo.build_ok("built", self.new_other, "--commit", "HEAD")
         self.assertTrue(self.plan_mark().endswith("; built: 3 of 4 steps (1, 2, 4))"))
 
-@until_status_moves
 class StartBuildingTests(TempCase):
     def test_a_brief_with_nothing_built_points_at_the_building_skill(self):
         repo = self.registered_repo("fresh")
@@ -672,7 +671,7 @@ class StartBuildingTests(TempCase):
         brief = write_record(repo.path, 5, "brief", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
         code, out = repo.status("--focus", "implementation")
         self.assertEqual(code, 0, out)
-        self.assertIn(f"Start building {brief}: cut its requirements into handoffs and send the first (the building skill).", out)
+        self.assertIn(f"Start building {short_id(repo.path, brief)}: cut its requirements into handoffs and send the first (the building skill).", out)
 
 
 if __name__ == "__main__":

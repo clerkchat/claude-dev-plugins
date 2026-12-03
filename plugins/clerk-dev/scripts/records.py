@@ -775,6 +775,11 @@ def gloss(worktree, text, limit=50):
         done.add(cited); return f"{match.group(0)} ({known[cited]})"
     return ID_RE.sub(sub, text)
 
+def shorten(text, known):
+    """The text with every canonical id in it in its short form among known,
+    the feature ids. Gloss first: gloss finds canonical ids only."""
+    return re.sub(ids.pattern(), lambda match: ids.short(match.group(0), known), text)
+
 def area_designs(record_list):
     """(area, active decisions, newest active design or None, the decisions newer
     than it) for each area of the active records, feature-wide first. record_list

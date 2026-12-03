@@ -117,8 +117,6 @@ def write_file(path, text):
         f.write(text)
 
 
-until_status_moves = unittest.skip("status.py and backlog.py still read the old id forms; these tests run again once they read the canonical form")
-
 FIXTURE_REPO, FIXTURE_BRANCH = "api", "feat/x"
 FIXTURE_DAY = datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc)
 
@@ -202,6 +200,11 @@ def typed_id(canonical_id):
 
 def printed_id(out):
     return out.split()[0]
+
+
+def short_id(worktree, canonical):
+    """The form status prints a canonical id in: short among the ids of worktree's feature as the fixture holds them now."""
+    return ids.short(canonical, records.feature_ids(worktree))
 
 
 def record_file(number, record_type, title):

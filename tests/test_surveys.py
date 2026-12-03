@@ -2,7 +2,7 @@ import re
 import sys
 import unittest
 
-from helpers import SCRIPTS, TempCase, check_id, check_path, feature_md_link, question_id, read_feature_md, record_id, run_ok, run_script, survey_id, until_status_moves, write_feature_md, write_file, write_record, write_survey
+from helpers import SCRIPTS, TempCase, check_id, check_path, feature_md_link, question_id, read_feature_md, record_id, run_ok, run_script, short_id, survey_id, write_feature_md, write_file, write_record, write_survey
 
 sys.path.insert(0, SCRIPTS)
 import records
@@ -49,6 +49,9 @@ class SurveyFileCase(TempCase):
         self.assertEqual(code, 0, out)
         return out
 
+    def short(self, canonical):
+        return short_id(self.root, canonical)
+
     def index(self):
         run_ok("records", "index", self.root)
         return read_feature_md(self.root)
@@ -85,9 +88,8 @@ class SurveyForNoRecordTests(SurveyFileCase):
     def test_the_index_lists_paths_as_its_records(self):
         self.assertIn(self.survey_row("paths | 2 | 0"), self.index())
 
-    @until_status_moves
     def test_no_brief_counts_it_as_its_design_check(self):
-        self.assertIn(f"- {self.brief} Spec five: not ready: no design check", self.status("--focus", "design"))
+        self.assertIn(f"- {self.short(self.brief)} Spec five: not ready: no design check", self.status("--focus", "design"))
 
 
 class SurveyNamesUnknownTests(SurveyFileCase):
@@ -136,13 +138,12 @@ class SurveyWithoutSurveyedLineTests(SurveyFileCase):
         self.assertEqual(records.check_header("# Check\n", self.design_check), (records.DESIGN_CHECK, []))
 
 
-@until_status_moves
 class SurveyStatusTests(SurveyFileCase):
     def test_a_survey_for_a_brief_is_not_its_design_check(self):
-        self.assertIn(f"- {self.brief} Spec five: not ready: no design check", self.status("--focus", "design"))
+        self.assertIn(f"- {self.short(self.brief)} Spec five: not ready: no design check", self.status("--focus", "design"))
 
     def test_the_feature_lists_the_survey_items_open(self):
-        self.assertIn(f"- survey items open in {self.survey_id} (survey of src/export): 2", self.status())
+        self.assertIn(f"- survey items open in {self.short(self.survey_id)} (survey of src/export): 2", self.status())
 
     def test_the_feature_counts_no_design_questions(self):
         out = self.status()
@@ -175,9 +176,8 @@ class SurveyBoxCheckedButStatusOpenTests(SurveyFileCase):
     def test_the_index_counts_the_item_open(self):
         self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.index())
 
-    @until_status_moves
     def test_the_feature_counts_the_item_open(self):
-        self.assertIn(f"- survey items open in {self.survey_id} (survey of src/export): 2", self.status())
+        self.assertIn(f"- survey items open in {self.short(self.survey_id)} (survey of src/export): 2", self.status())
 
     def test_the_digest_lists_the_item_open(self):
         digest = run_ok("records", "digest", self.root)
