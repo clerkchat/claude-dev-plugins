@@ -169,6 +169,18 @@ class CreditInstructTest(CreditCase):
         self.assertIn("is a credit, which has no status", self.render_fails("--set", f"{self.flag_id(9)}=fixed:abc1234"))
 
 
+class CreditNamedByItsMergedIdTest(CreditCase):
+    def setUp(self):
+        super().setUp()
+        self.render()
+
+    def test_refuses_a_status_naming_the_credit_by_its_number(self):
+        self.assertIn(f"{self.finding_name(9)} is a credit, which has no status", self.render_fails("--set", "#9=fixed:abc1234"))
+
+    def test_refuses_another_choice_naming_the_credit_by_its_number(self):
+        self.assertIn(f"{self.finding_name(9)} is a credit: use", self.render_fails("--instruct", "#9=fix"))
+
+
 class CreditIgnoreTest(CreditCase):
     def setUp(self):
         super().setUp()

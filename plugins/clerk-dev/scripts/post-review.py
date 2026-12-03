@@ -1213,27 +1213,28 @@ def answer_parts(text):
         parts.append((number, said, draft))
     return parts
 
-def checked_drafts(run, parts):
-    nums, instructions, groups, seen = rf.read_numbers(run), rf.read_instructions(run), rf.read_groups(run), set()
+def checked_drafts(run, nums, parts):
+    instructions, groups, seen = rf.read_instructions(run), rf.read_groups(run), set()
     out = []
     for number, form, text in parts:
         mid = rf.finding_id(number, nums)
-        if instructions.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; {rf.finding_word(number)} is not marked Post")
+        if instructions.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; {rf.numbered(mid, nums)} is not marked Post")
         if covered := rf.covered_refusal(groups, mid, nums): sys.exit(f"nothing saved; {covered}")
-        if mid in seen: sys.exit(f"nothing saved; {rf.finding_word(number)} is answered twice")
+        if mid in seen: sys.exit(f"nothing saved; {rf.numbered(mid, nums)} is answered twice")
         seen.add(mid)
-        out.append((number, mid, form, text))
+        out.append((mid, form, text))
     return out
 
 def save_drafts(run, answer):
     text = rf.read_text(answer)
     if not text: sys.exit(f"nothing saved; no answer in {answer}")
-    drafts = checked_drafts(run, answer_parts(text))
-    for number, mid, form, said in drafts:
-        if form is None: print(f"{rf.finding_word(number)}: not drafted: {said}", file=sys.stderr); continue
+    parts = answer_parts(text)
+    nums = rf.read_numbers(run)
+    for mid, form, said in checked_drafts(run, nums, parts):
+        if form is None: print(f"{rf.numbered(mid, nums)}: not drafted: {said}", file=sys.stderr); continue
         rf.write_text(rf.draft_path(run, mid), said.strip("\n") + "\n")
-        print(f"{number}={rf.draft_path(run, mid)}")
-        print(f"{rf.finding_word(number)}: {form}", file=sys.stderr)
+        print(f"{rf.number_of(mid, nums)}={rf.draft_path(run, mid)}")
+        print(f"{rf.numbered(mid, nums)}: {form}", file=sys.stderr)
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Preview, post, and submit a run's Post-marked findings as a pending GitHub review.")

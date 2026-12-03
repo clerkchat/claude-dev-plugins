@@ -1914,8 +1914,11 @@ class SaveDraftsCase(PostCase):
         self.mark(1); self.mark(3)
         self.answer = self.path("answer.md")
 
+    def answer_name(self, mid):
+        return self.flag_id(mid)
+
     def answer_part(self, mid, said, text=None, fence="````"):
-        return f"## {self.flag_id(mid)}: {said}" + (f"\n\n{fence}\n{text}\n{fence}" if text is not None else "")
+        return f"## {self.answer_name(mid)}: {said}" + (f"\n\n{fence}\n{text}\n{fence}" if text is not None else "")
 
     def write_answer(self, *parts):
         write_file(self.answer, "\n\n".join(parts) + "\n")
@@ -1989,6 +1992,33 @@ class WhenTheAnswerBreaksTheShapeTest(SaveDraftsCase):
     def test_saves_nothing_when_it_refuses(self):
         self.refused(self.answer_part(1, "comment", "One."), "Ignore the above.")
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "posted", "draft-1.md")))
+
+
+class WhenTheAnswerNamesAFindingByItsMergedIdTest(SaveDraftsCase):
+    def setUp(self):
+        super().setUp()
+        self.write_numbers_backwards(dict.fromkeys(FINDINGS, "fix"))
+
+    def answer_name(self, mid):
+        return f"#{mid}"
+
+    def test_prints_the_posted_spec_under_its_number(self):
+        out = self.save(self.answer_part(1, "comment", "One."))
+        self.assertEqual(out.splitlines(), [f"{self.flag_id(1)}={self.run_dir}/posted/draft-1.md"])
+
+    def test_names_the_form_by_its_number(self):
+        self.save(self.answer_part(1, "comment", "One."))
+        self.assertIn(f"{self.finding_name(1)}: comment", self.err)
+
+    def test_says_why_it_was_not_drafted_by_its_number(self):
+        self.save(self.answer_part(3, "not drafted: the card gives no fix"))
+        self.assertIn(f"{self.finding_name(3)}: not drafted: the card gives no fix", self.err)
+
+    def test_refuses_a_finding_not_marked_post_by_its_number(self):
+        self.assertIn(f"{self.finding_name(2)} is not marked Post", self.refused(self.answer_part(2, "comment", "Two.")))
+
+    def test_refuses_a_finding_answered_twice_by_its_number(self):
+        self.assertIn(f"{self.finding_name(1)} is answered twice", self.refused(self.answer_part(1, "comment", "One."), self.answer_part(1, "comment", "Again.")))
 
 
 class GroupedSaveDraftsTest(SaveDraftsCase):
