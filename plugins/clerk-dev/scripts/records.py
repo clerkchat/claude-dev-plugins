@@ -740,15 +740,15 @@ def stored_id(text, known):
     as typed when it names none. Text that names several exits listing them."""
     return ids.only(text, known) if ids.resolve(text, known) else text
 
-def names(worktree, wanted, known=None):
+def names(worktree, wanted, known):
     hub_dir = hub(worktree)
-    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir), frozenset(feature_ids(worktree) if known is None else known))
+    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir), frozenset(known))
     pieces = plan_pieces(hub_dir)
     return [name_of(lookup, pieces, raw) for raw in wanted]
 
 ID_RE = re.compile(rf"({ids.pattern()})('s)?")
 
-def gloss(worktree, text, limit=50, known=None):
+def gloss(worktree, text, known, limit=50):
     """The text with each id's first plain mention followed by its short name,
     so text shown to the user never leaves an id bare. An id already glossed
     ("<id> (the chunk plan)", "the chunk plan (<id>)") stays as it is, and so do
@@ -777,8 +777,14 @@ def gloss(worktree, text, limit=50, known=None):
 
 def shorten(text, known):
     """The text with every canonical id in it in its short form among known,
-    the feature ids. Gloss first: gloss finds canonical ids only."""
+    the feature ids."""
     return re.sub(ids.pattern(), lambda match: ids.short(match.group(0), known), text)
+
+def displayed(worktree, text):
+    """The text as shown to the user: glossed, then shortened. In that order,
+    because gloss finds canonical ids only."""
+    known = feature_ids(worktree)
+    return shorten(gloss(worktree, text, known), known)
 
 def area_designs(record_list):
     """(area, active decisions, newest active design or None, the decisions newer
@@ -950,7 +956,7 @@ def backlog_mod(): return load_script("backlog.py")
 def area_for(worktree, text):
     record_list = records(hub(worktree))
     ref = ids.only(text, ids_of(record_list), *RECORD_KINDS)
-    if names(worktree, [ref])[0].endswith(": unknown"): sys.exit(f"{text} is not a record, requirement, or design question in this feature")
+    if names(worktree, [ref], feature_ids(worktree))[0].endswith(": unknown"): sys.exit(f"{text} is not a record, requirement, or design question in this feature")
     return record_for(record_list, ref).get("area", "")
 
 def stored_sources(text, known, record_list):
@@ -1082,6 +1088,6 @@ def main():
     elif args.cmd == "suggest":
         print("\n".join(suggestions(hub_dir)) or "nothing to suggest")
     elif args.cmd == "names":
-        print("\n".join(names(args.wt, args.ids)))
+        print("\n".join(names(args.wt, args.ids, feature_ids(args.wt))))
 
 if __name__ == "__main__": main()

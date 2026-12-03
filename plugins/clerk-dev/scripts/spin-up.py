@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, collections, datetime, os, re, shlex, subprocess, sys
 from typing import NamedTuple
-import backlog, config, gitutil, ids, paths, records
+import backlog, config, gitutil, paths, records
 
 BRAINSTORM = "brainstorm"
 NONE = "none"
@@ -199,8 +199,9 @@ def take(worktree, texts):
     named = [taken.id for taken in items]
     twice = [canonical for canonical, count in collections.Counter(named).items() if count > 1]
     if twice: sys.exit(f"{', '.join(twice)} given more than once")
-    apart = [taken.id for taken in items if backlog.owner(taken.item) != backlog.owner(items[0].item)]
-    if apart: sys.exit(f"{', '.join(apart)} not in the same repository's backlog as {named[0]}")
+    first = items[0]
+    apart = [taken.id for taken in items if backlog.owner(taken.item) != backlog.owner(first.item)]
+    if apart: sys.exit(f"{', '.join(apart)} not in the same repository's backlog as {first.id}")
     ideas = [taken for taken in items if is_idea(taken.item)]
     if len(ideas) > 1: sys.exit(f"{', '.join(taken.id for taken in ideas)} are ideas; a worktree takes at most one idea")
     idea = ideas[0] if ideas else None

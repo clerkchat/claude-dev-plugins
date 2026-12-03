@@ -263,7 +263,7 @@ class BacklogNamesTests(BacklogIdeasCase):
         self.assertEqual(self.names("IDEA-1", "F3"), ["IDEA-1: unknown", "F3: unknown"])
 
     def test_the_gloss_names_a_backlog_id_on_its_first_mention(self):
-        self.assertEqual(records.gloss(self.repo.path, f"Take {self.item}, then {self.item} again."), f"Take {self.item} (idea (open): Phone digits), then {self.item} again.")
+        self.assertEqual(records.gloss(self.repo.path, f"Take {self.item}, then {self.item} again.", records.feature_ids(self.repo.path)), f"Take {self.item} (idea (open): Phone digits), then {self.item} again.")
 
 
 class AnotherRepositoryCase(BacklogIdeasCase):

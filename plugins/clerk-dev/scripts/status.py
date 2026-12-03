@@ -108,11 +108,9 @@ def emit(worktree, text, strip=""):
     if text: print(shown(worktree, text))
 
 def shown(worktree, text):
-    """The text glossed, then with every id in its short form among the
-    feature ids; as it is when the feature ids cannot be gathered."""
-    try:
-        known = records.feature_ids(worktree)
-        return records.shorten(records.gloss(worktree, text, known=known), known)
+    """The text as records.displayed gives it; as it is when the feature ids
+    cannot be gathered."""
+    try: return records.displayed(worktree, text)
     except SystemExit: return text
 
 def short(text, limit=90):

@@ -587,7 +587,7 @@ class NamesTests(TypedIdCase):
         self.assertEqual(self.name_of("C"), "plan piece: core harness")
 
     def test_the_gloss_names_an_id_on_its_first_mention(self):
-        self.assertEqual(records.gloss(self.root, f"Take {self.poll}, then {self.poll} again."), f"Take {self.poll} (decision: Poll), then {self.poll} again.")
+        self.assertEqual(records.gloss(self.root, f"Take {self.poll}, then {self.poll} again.", records.feature_ids(self.root)), f"Take {self.poll} (decision: Poll), then {self.poll} again.")
 
 
 class FindTests(HubCase):
