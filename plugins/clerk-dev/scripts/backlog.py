@@ -64,13 +64,15 @@ def store_ids(store):
     return [item_id(store, match["number"]) for match in map(ITEM_FILE.fullmatch, store_files(store)) if match]
 
 def read_item(path):
-    meta, body = records.parse(path)
+    try: meta, body = records.parse(path)
+    except (OSError, UnicodeDecodeError) as e: return {"path": path, "unreadable": type(e).__name__}
     return {**meta, "body": body}
 
 def item_problem(store, item):
     """Why a file of a store is not read as an item, or None when it is."""
     filename = os.path.basename(item["path"])
     match = ITEM_FILE.fullmatch(filename)
+    if item.get("unreadable"): return f"{filename} in {store.dir} cannot be read ({item['unreadable']}); it is left out of the backlog"
     if not match: return f"{filename} in {store.dir} is not named {ids.BL}-<number>.md, so it is not an item; it is left out of the backlog"
     named = item_id(store, match["number"])
     if item.get("id") != named: return f"{filename} in {store.dir} has the id {item.get('id') or 'none'}, not {named}, the id its name gives; it is left out of the backlog"

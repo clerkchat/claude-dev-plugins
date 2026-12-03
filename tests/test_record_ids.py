@@ -290,7 +290,7 @@ class FromTests(TypedIdCase):
         self.assertEqual(self.listed(), before)
 
 
-class FeatureIdsTests(HubCase):
+class FeatureIdsCase(HubCase):
     def setUp(self):
         super().setUp()
         self.decision = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
@@ -300,6 +300,8 @@ class FeatureIdsTests(HubCase):
         for worktree in (self.root, self.web.path):
             write_file(paths.workspace(worktree), workspace)
 
+
+class FeatureIdsTests(FeatureIdsCase):
     def web_build_id(self, number):
         return ids.worktree_id("web", "feat/x", ids.BUILD, number)
 
@@ -328,6 +330,25 @@ class FeatureIdsTests(HubCase):
     def test_another_worktrees_unreadable_ledger_adds_nothing_and_stops_nothing(self):
         undated = self.web_build_id("m3f9xa2")
         write_log(self.web.path, ledger_entry(undated, "Wire it", 1).replace("  - Created:", "  - Made:"))
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
+
+
+class WhenAWorkspaceRowCannotBeReadTests(FeatureIdsCase):
+    def write_rows(self, worktree):
+        text = f"Hub: api\n\n| Repo | Worktree |\n| --- | --- |\n| api | {self.root} |\n| web | {worktree} |\n"
+        write_file(paths.workspace(self.root), text)
+
+    def test_a_worktree_that_is_gone_adds_no_ids(self):
+        self.write_rows(self.path("removed"))
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
+
+    def test_a_row_that_is_not_a_checkout_adds_no_ids(self):
+        os.makedirs(self.path("plain"))
+        self.write_rows(self.path("plain"))
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
+
+    def test_a_hub_with_no_backlog_directory_adds_no_backlog_ids(self):
+        self.assertFalse(os.path.isdir(os.path.join(paths.repo_dir(self.root), "backlog")))
         self.assertEqual(records.feature_ids(self.root), [self.decision])
 
 

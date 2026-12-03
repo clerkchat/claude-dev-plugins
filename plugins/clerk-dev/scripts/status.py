@@ -761,6 +761,7 @@ def design_view(here, out, logs):
 def area_or_record(recs, name):
     """(the area, the record or None) --area text names: an area's name first,
     since a name can read as an id (plans as PLAN-s), else one of the records."""
+    if not name.strip(): sys.exit("--area needs the name of an area or the id of a record")
     area = records.slug(name)
     known = sorted({record.get("area") for record in recs if record.get("area")})
     if area == "feature-wide": return "", None
@@ -1082,15 +1083,15 @@ def main():
     theirs = builder_logs(worktree, here.rows)
     lead = {"implementation": "the implementation in ", "design": "the design of "}.get(args.focus, "")
     out.append(f"## What blocks {here.own_repo} ({branch})\n" if args.focus == "blockers" else f"## Where {lead}{here.own_repo} stands ({branch})\n")
-    if args.focus == "all" and not args.area: out += map_block(map_lines(here, mine, theirs))
+    if args.focus == "all" and args.area is None: out += map_block(map_lines(here, mine, theirs))
     out += setup_lines(gaps)
     if fresh and args.focus == "all": out += purpose_lead(worktree)
     if args.focus == "blockers":
         out += next_lines(blockers_view(here, out, [mine] + theirs, run))
         emit_view(worktree, out, strip); return
-    if args.focus == "design" or args.area:
+    if args.focus == "design" or args.area is not None:
         logs = [mine] + theirs
-        steps = area_view(here, out, args.area, logs) if args.area else design_view(here, out, logs)
+        steps = area_view(here, out, args.area, logs) if args.area is not None else design_view(here, out, logs)
         out += next_lines(list(dict.fromkeys(steps)), "nothing pending.")
         emit_view(worktree, out, strip); return
 

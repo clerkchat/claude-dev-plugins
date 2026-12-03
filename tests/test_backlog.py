@@ -308,6 +308,28 @@ class StaleWorkspaceRowTests(BacklogCase):
         out = self.refused("add", self.path("plain"), "x", "--kind", "idea", "--scope", "new")
         self.assertEqual(out, config.NOT_A_REPOSITORY.format(self.path("plain")))
 
+    def test_feature_stores_leaves_out_a_row_whose_worktree_is_gone(self):
+        self.assertEqual([store.name for store in backlog.feature_stores(self.feat)], ["api"])
+
+    def test_feature_stores_leaves_out_a_row_that_is_not_a_checkout(self):
+        os.makedirs(self.path("plain"))
+        write_file(paths.workspace(self.feat), workspace_md("api", [("api", self.feat), ("web", self.path("plain"))]))
+        self.assertEqual([store.name for store in backlog.feature_stores(self.feat)], ["api"])
+
+    def test_a_lookup_goes_on_past_a_row_whose_worktree_is_gone(self):
+        item = self.idea()
+        self.assertEqual(self.ok("path", self.feat, item), backlog_path(self.feat, item))
+
+
+class WhenTheHubHasNoBacklogDirectoryTests(TwoRepositoryCase):
+    def setUp(self):
+        super().setUp()
+        self.link_workspace(self.feat, "api", [("api", self.feat), ("web", self.web_feat)])
+
+    def test_feature_stores_holds_the_stores_that_have_a_directory(self):
+        self.assertFalse(os.path.exists(self.backlog_dir(self.api)))
+        self.assertEqual(backlog.known_ids(backlog.feature_stores(self.web_feat)), [])
+
 
 class NonHubFollowUpTests(TwoRepositoryCase):
     def setUp(self):
@@ -402,6 +424,38 @@ class UnreadFileTests(BacklogCase):
     def test_a_lookup_that_reaches_it_exits_with_that_line(self):
         self.write_without_created("m3f9xa2")
         self.assertEqual(self.refused("show", self.feat, "bl-m3f9"), f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog")
+
+    def write_item_file(self, text):
+        item_id = backlog_id("m3f9xa2")
+        write_file(backlog_path(self.feat, item_id), text)
+        return item_id
+
+    def test_a_file_with_no_front_matter_is_named_on_stderr_and_left_out(self):
+        self.write_item_file("just prose\n")
+        self.assertEqual(self.stderr_of("list", self.feat), [f"BL-m3f9xa2.md in {self.store} has the id none, not {backlog_id('m3f9xa2')}, the id its name gives; it is left out of the backlog"])
+
+    def test_a_file_with_malformed_header_lines_is_left_out_without_a_traceback(self):
+        self.write_item_file("---\nno colon here\n: no key\n---\n")
+        result = self.streams("list", self.feat)
+        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
+
+    def test_a_lookup_of_a_file_with_no_front_matter_exits_with_that_line(self):
+        self.write_item_file("just prose\n")
+        self.assertIn("has the id none", self.refused("show", self.feat, "bl-m3f9"))
+
+    def test_a_file_that_is_not_text_is_named_on_stderr_and_left_out(self):
+        with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f: f.write(b"---\nid: \xff\xfe\n---\n")
+        result = self.streams("list", self.feat)
+        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
+
+    def test_a_lookup_of_a_file_that_is_not_text_exits_with_one_line(self):
+        with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f: f.write(b"---\nid: \xff\xfe\n---\n")
+        self.refused("show", self.feat, "bl-m3f9")
+
+    def test_a_directory_named_like_an_item_is_left_out_without_a_traceback(self):
+        os.makedirs(backlog_path(self.feat, backlog_id("m3f9xa2")))
+        result = self.streams("list", self.feat)
+        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
 
 
 class TypedIdTests(BacklogCase):

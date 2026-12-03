@@ -8,6 +8,8 @@ import paths
 
 link = records.load_script("link-latest.py")
 
+AREA_NEEDS_TEXT = "--area needs the name of an area or the id of a record"
+
 CHECK = """# Design check: {brief} Spec five
 
 Checked 2026-10-21: {brief}.
@@ -301,6 +303,35 @@ class WhenOnlyAnotherStoreHasAMarkTests(TwoFollowUpsCase):
         self.assertNotIn("(new)", self.full_status())
 
 
+class WhenSeenLinesAreMalformedTests(TwoFollowUpsCase):
+    def test_a_line_with_one_token_is_no_mark_and_is_kept(self):
+        self.write_seen("web\n")
+        self.assertNotIn("(new)", self.full_status())
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\Aweb\n{MARK}\Z")
+
+    def test_a_line_with_extra_tokens_is_no_mark_and_is_kept(self):
+        self.write_seen(f"web {created(0)} extra\n")
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\Aweb {created(0)} extra\n{MARK}\Z")
+
+    def test_this_stores_line_with_extra_tokens_tags_nothing_new_and_is_replaced(self):
+        self.write_seen(f"api {created(0)} extra\n")
+        self.assertNotIn("(new)", self.full_status())
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\A{MARK}\Z")
+
+    def test_this_stores_line_with_one_token_is_replaced(self):
+        self.write_seen("api\n")
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\A{MARK}\Z")
+
+    def test_blank_lines_are_dropped_when_the_mark_is_written(self):
+        self.write_seen(f"\n  \nweb {created(0)}\n\n")
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\Aweb {created(0)}\n{MARK}\Z")
+
+
 class WhenThisStoresLineHoldsNoTimeTests(TwoFollowUpsCase):
     def setUp(self):
         super().setUp()
@@ -525,6 +556,31 @@ class ParkedIdeasTests(BacklogStatusCase):
     def test_an_adopted_idea_is_no_longer_parked(self):
         self.backlog("set", self.phone_digits, "adopted", "--ref", self.decision)
         self.assertIn("**Parked ideas:** 1 (feature-wide: 1)", self.view("--focus", "design"))
+
+
+class WhenAreaTextIsBlankTests(BacklogStatusCase):
+    def test_empty_area_text_exits_with_one_clear_line(self):
+        code, out = self.repo.status("--area", "")
+        self.assertEqual((code, out.splitlines()), (1, [AREA_NEEDS_TEXT]))
+
+    def test_whitespace_only_area_text_exits_with_one_clear_line(self):
+        code, out = self.repo.status("--area", "   ")
+        self.assertEqual((code, out.splitlines()), (1, [AREA_NEEDS_TEXT]))
+
+
+class WhenAnAreasNameAlsoResolvesAsAnIdTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.plan = write_record(self.repo.path, "s3f9xa2", "plan", "Order", at=1)
+        self.decision = write_record(self.repo.path, 6, "decision", "Plan s", extra="area: plan-s\n", body="## Decision\n\nPoll.")
+
+    def test_the_area_is_shown_not_the_record(self):
+        code, out = self.repo.status("--area", "plan-s")
+        self.assertEqual(code, 0, out)
+        self.assertIn("## Where plan-s stands", out)
+
+    def test_the_same_text_alone_would_read_as_the_plan(self):
+        self.assertTrue(ids.resolve("plan-s", [self.plan], "PLAN"))
 
 
 class BacklogBlockTests(BacklogStatusCase):
