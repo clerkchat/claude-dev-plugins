@@ -186,8 +186,8 @@ def live_branch(store, item):
     return next((branch for branch in named if branch in live), "")
 
 def open_item(worktree, text):
-    store, _, item, qualified = backlog.load(worktree, text)
-    status, live = item.get("status"), live_branch(store, item)
+    store, _, item = backlog.load(worktree, text)
+    qualified, status, live = item["qualified"], item.get("status"), live_branch(store, item)
     if status in TAKES or (status == backlog.IN_PROGRESS and not live): return Taken(item, qualified, live, store)
     sys.exit(f"{qualified} is {status}" + (f" on {live}" if status == backlog.IN_PROGRESS else "") + "; spin-up takes up open and owed items, and in-progress ones whose branch is gone")
 

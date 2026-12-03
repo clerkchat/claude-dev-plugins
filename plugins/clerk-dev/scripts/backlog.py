@@ -72,6 +72,11 @@ def read_item(path):
     meta, body = records.parse(path)
     return {**meta, "body": body}
 
+def item_in(store, own, number):
+    item = read_item(item_path(store, number))
+    item.update(owner=store.name, qualified=qualify(store, own, item.get("id", ids.item(ids.BACKLOG, number))))
+    return item
+
 def prose(item, arg): return re.sub(r"\s+", " ", markdown_text.body_section(item.get("body", ""), dict(SECTIONS)[arg])).rstrip(".")
 
 def kind_name(item): return NAMES.get(item.get("kind"), item.get("kind", ""))
@@ -99,10 +104,9 @@ class Reader:
     def items(self, store):
         out = []
         for number in numbers(store):
-            item = read_item(item_path(store, number))
+            item = item_in(store, self.own, number)
             scope = item.get("scope", "")
-            item.update(owner=store.name, qualified=qualify(store, self.own, item.get("id", ids.item(ids.BACKLOG, number))),
-                      orphaned=bool(scope) and scope != NEW and not self.exists(store, scope))
+            item["orphaned"] = bool(scope) and scope != NEW and not self.exists(store, scope)
             out.append(item)
         return out
 
@@ -160,21 +164,16 @@ def stores_for(worktree, repo, own):
     hub = hub_store(worktree, own)
     return [own] if same_store(hub, own) else [own, hub]
 
-def find_in(worktree, text):
+def load(worktree, text):
     repo, iid = split_id(text)
     own = own_store(worktree)
     stores = stores_for(worktree, repo, own)
-    held = [store for store in stores if holds(store, ids.number(iid))]
+    number = ids.number(iid)
+    held = [store for store in stores if holds(store, number)]
     if not held: sys.exit(f"{qualify(stores[0], own, iid)} not found in {' or '.join(store.dir or store.wt for store in stores)}")
     if len(held) > 1: sys.exit(f"{iid} is in more than one backlog; name one: {' or '.join(ids.qualified(store.name, iid) for store in held)}")
-    return held[0], own, item_path(held[0], ids.number(iid))
-
-def lookup(worktree, text): return read_item(find_in(worktree, text)[2])
-
-def load(worktree, text):
-    store, own, path = find_in(worktree, text)
-    item = read_item(path)
-    return store, path, item, qualify(store, own, item["id"])
+    item = item_in(held[0], own, number)
+    return held[0], item["path"], item
 
 def body_text(args):
     parts = [open(args.body, encoding="utf-8").read().strip()] if args.body else []
@@ -231,7 +230,8 @@ def add(worktree, args):
     return qualify(store, own, iid)
 
 def set_status(worktree, text, status, ref=None):
-    store, path, item, qualified = load(worktree, text)
+    _, path, item = load(worktree, text)
+    qualified = item["qualified"]
     allowed = STATUSES[item["kind"]]
     if status not in allowed: sys.exit(f"{qualified} is {WORDS[item['kind']]}; its statuses are {', '.join(allowed)}")
     if status in OUTCOMES or status == IN_PROGRESS:
@@ -243,17 +243,18 @@ def set_status(worktree, text, status, ref=None):
     return qualified, item
 
 def instruct(worktree, text, value, note=None):
-    _, path, item, qualified = load(worktree, text)
+    _, path, item = load(worktree, text)
+    qualified = item["qualified"]
     if item["kind"] != FOLLOWUP: sys.exit(f"{qualified} is {WORDS[item['kind']]}; only a follow-up takes an instruction")
     item["instruction"] = items.instruction(value) + (f": {note}" if note else "")
     write_item(path, item)
     return qualified, item["instruction"]
 
 def rescope(worktree, text, scope):
-    _, path, item, qualified = load(worktree, text)
+    _, path, item = load(worktree, text)
     item["scope"] = scope
     write_item(path, item)
-    return qualified
+    return item["qualified"]
 
 def days_old(item):
     try: return (datetime.date.today() - datetime.date.fromisoformat(item.get("date", ""))).days
@@ -304,12 +305,12 @@ def gone_cleanups(reader):
     return main, [item for item in greppable if removed(reader.own, main, item)]
 
 def check(worktree, text=None):
-    reader = Reader(worktree)
     if text:
-        store, path, item, qualified = load(worktree, text)
-        if item["kind"] != CLEANUP: sys.exit(f"{qualified} is {WORDS[item['kind']]}; check looks at cleanups")
-        cleanups = [item for item in reader.items(store) if item["path"] == path]
+        store, _, item = load(worktree, text)
+        if item["kind"] != CLEANUP: sys.exit(f"{item['qualified']} is {WORDS[item['kind']]}; check looks at cleanups")
+        cleanups = [item]
     else:
+        reader = Reader(worktree)
         store = reader.own
         cleanups = owed_cleanups(reader, store)
     main = main_of(store) if any(map(checkable, cleanups)) else ""
@@ -362,8 +363,8 @@ def main():
     elif args.cmd == "list":
         if (args.owed or args.parked) and (args.kind or args.scope or args.repo): sys.exit("--owed and --parked take no --kind, --scope, or --repo")
         for item in listing(args): print("\n".join([line(item)] + (details(item) if args.full else [])))
-    elif args.cmd == "show": sys.stdout.write(open(find_in(args.wt, args.iid)[2], encoding="utf-8").read())
-    elif args.cmd == "path": print(find_in(args.wt, args.iid)[2])
+    elif args.cmd == "show": sys.stdout.write(open(load(args.wt, args.iid)[1], encoding="utf-8").read())
+    elif args.cmd == "path": print(load(args.wt, args.iid)[1])
     elif args.cmd == "set":
         qualified, item = set_status(args.wt, args.iid, args.status, args.ref)
         print(f"{qualified} {item['status']}" + (f" ({item['outcome']})" if item.get("outcome") else f" ({item['ref']})" if item.get("ref") else ""))
