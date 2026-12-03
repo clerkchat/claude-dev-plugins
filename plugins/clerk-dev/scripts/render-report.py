@@ -85,6 +85,8 @@ NAMES = {}
 STATUS = {}
 INSTR = {}
 POSTED = {}
+HELD_TEXTS = {}
+HELD_COMMITS = []
 GROUPS = {}
 THREADS = {}
 APPROVALS = {}
@@ -601,8 +603,8 @@ def still_open(status):
 def drafted_here(mid):
     return drafted_for(FOUND.get(mid, {}), INSTR.get(mid, {}).get("note", ""), REVIEWED)
 
-def record_posted(run, mid, text, state, today):
-    write_text(posted_path(run, mid), text.strip() + "\n")
+def record_posted(mid, text, state, today):
+    HELD_TEXTS[mid] = text.strip()
     POSTED[mid] = {**POSTED.get(mid, {}), "state": state, "note": INSTR.get(mid, {}).get("note", ""), "date": today, **drafted_here(mid)}
 
 def note_changed(mid):
@@ -649,12 +651,15 @@ def covered_block(mid):
     return (["##### Posted", "", f"Covered by {finding_named(lead, IDNUM)}.", ""]
             + posted_link(POSTED.get(lead, {})) + posted_thread_lines(THREADS.get(lead)))
 
+def current_posted_text(run, mid):
+    return HELD_TEXTS[mid] if mid in HELD_TEXTS else posted_text(run, mid)
+
 def posted_body(text):
     return ["> " + line if line else ">" for line in text.split("\n")]
 
 def posted_block(mid):
     if mid in GROUPS: return covered_block(mid)
-    text = posted_text(RUN, mid)
+    text = current_posted_text(RUN, mid)
     if not text: body = ["Posted text: not drafted yet."]
     elif is_stale(mid): body = ["Posted text: to be redrafted; the note changed."]
     elif is_moved(mid): body = ["Posted text: to be redrafted; the code moved."]
@@ -711,7 +716,7 @@ def import_posted_edits(run, cards, today):
     texts = posted_blocks(cards)
     warn_broken_quote(run, cards, texts)
     for mid, text in texts.items():
-        if flat(text) not in (snap.get(mid), flat(posted_text(run, mid))): record_posted(run, mid, text, "edited", today)
+        if flat(text) not in (snap.get(mid), flat(current_posted_text(run, mid))): record_posted(mid, text, "edited", today)
 
 def instruction_lines(instruction, choices=CHOICES):
     """The checklist lines, as compared in the snapshot (notes excluded)."""
@@ -901,8 +906,9 @@ def load_credits(entries):
     CREDITS = credit_ids(entries)
 
 def load_triage(run, entries, today):
-    global STATUS, INSTR, POSTED, FOUND, REVIEWED
+    global STATUS, INSTR, POSTED, HELD_TEXTS, HELD_COMMITS, FOUND, REVIEWED
     load_credits(entries)
+    HELD_TEXTS, HELD_COMMITS = {}, []
     FOUND, REVIEWED = {entry["id"]: entry for entry in entries}, reviewed_head(run)
     cards = read_card_blocks(run)
     STATUS = {mid: status for mid, status in import_hand_edits(run, cards, read_status(run), today).items() if mid not in CREDITS}
@@ -914,6 +920,8 @@ def load_triage(run, entries, today):
     return changed
 
 def write_triage(run):
+    for mid, text in HELD_TEXTS.items(): write_text(posted_path(run, mid), text + "\n")
+    for repo, mid, state in HELD_COMMITS: log_commits(run, repo, mid, state)
     write_instructions(run, INSTR)
     write_status(run, STATUS)
     if POSTED: write_posted(run, POSTED)
@@ -926,10 +934,10 @@ def status_spec(spec, nums):
     if mid in CREDITS: sys.exit(f"bad --set {spec!r}; {finding_word(match.group(1))} is a credit, which has no status")
     return mid, match.group(2), (match.group(3) or "").strip()
 
-def apply_statuses(run, repo, statuses, today):
+def apply_statuses(repo, statuses, today):
     for mid, status, ref in statuses:
         STATUS[mid] = {"status": status, "ref": ref, "date": today}
-        log_commits(run, repo, mid, STATUS[mid])
+        HELD_COMMITS.append((repo, mid, STATUS[mid]))
 
 def instruct_spec(spec, nums):
     match = INSTRUCT_RE.match(spec.strip())
@@ -1226,9 +1234,9 @@ def main():
     load_credits(merged)
     flags = checked_flags(args, nums)
     load_triage(args.run, merged, today)
-    apply_statuses(args.run, args.repo, flags.statuses, today)
+    apply_statuses(args.repo, flags.statuses, today)
     apply_instructions(flags.instructions, flags.notes, today)
-    for mid, text in flags.drafts: record_posted(args.run, mid, text, "drafted", today)
+    for mid, text in flags.drafts: record_posted(mid, text, "drafted", today)
     warn_unlabeled_options(merged)
     RECON, PR_LINKS, THREADS, APPROVALS = read_reconcile(args.run), pr_links(merged), posted_threads(args.run, POSTED), read_approvals(args.run)
     routed, unverified, rejected, hidden_minor = route_findings(merged, verdicts, args)

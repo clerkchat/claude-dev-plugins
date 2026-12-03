@@ -1,6 +1,9 @@
+import contextlib
+import io
 import os
 import sys
 import unittest
+from unittest import mock
 
 from helpers import SCRIPTS, RenderRunCase, RunCase, defect, init_repo, run_ok, run_script, write_file
 
@@ -696,6 +699,52 @@ class WhenABadNoteStopsARenderWithAPostedEditTest(WhenARenderWithAPostedEditStop
 
 class WhenABadPostedStopsARenderWithAPostedEditTest(WhenARenderWithAPostedEditStopsOnABadFlagTests, PostCase):
     BAD_FLAG = ("--posted", "nope.md")
+
+
+class HeldTriageCase(PostCase):
+    def setUp(self):
+        super().setUp()
+        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.edit_report("Say it plainly.", "Say it gently.")
+        self.repo = init_repo(self.path("repo"), with_origin=False)
+        self.fix = self.repo.git("rev-parse", "HEAD")
+
+    def triage_args(self):
+        return self.args("--repo", self.repo.path, "--set", f"{self.flag_id(7)}=fixed:{self.fix}", "--posted", f"{self.flag_id(8)}={self.draft}")
+
+
+class WhenARenderCompletesTest(HeldTriageCase):
+    def setUp(self):
+        super().setUp()
+        run_ok("render-report", *self.triage_args())
+
+    def test_saves_the_edited_posted_text(self):
+        self.assertEqual(self.read("posted/7.md"), "Say it gently.\n")
+
+    def test_saves_the_drafted_posted_text(self):
+        self.assertEqual(self.read("posted/8.md"), "Say it plainly.\n")
+
+    def test_logs_the_commit_the_status_names(self):
+        self.assertEqual(self.read("commits.tsv"), f"merged_id\tcommit\tstatus\tdate\n7\t{self.fix}\tfixed\t{self.DATE}\n")
+
+
+class WhenARenderExitsWhileLayingOutTheReportTest(HeldTriageCase):
+    def setUp(self):
+        super().setUp()
+        script = records.load_script("render-report.py")
+        with (mock.patch.object(sys, "argv", ["render-report.py", *self.triage_args()]),
+              mock.patch.object(script, "number_sections", side_effect=SystemExit("stopped while laying out the report")),
+              contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit)):
+            script.main()
+
+    def test_leaves_the_edited_posted_text_unsaved(self):
+        self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")
+
+    def test_saves_no_drafted_posted_text(self):
+        self.assertFalse(os.path.exists(os.path.join(self.run_dir, "posted", "8.md")))
+
+    def test_logs_no_commit(self):
+        self.assertFalse(os.path.exists(run_files.commits_path(self.run_dir)))
 
 
 class EditedNoteChangeTest(PostCase):
