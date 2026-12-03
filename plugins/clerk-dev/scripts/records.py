@@ -740,26 +740,26 @@ def stored_id(text, known):
     as typed when it names none. Text that names several exits listing them."""
     return ids.only(text, known) if ids.resolve(text, known) else text
 
-def names(worktree, wanted):
+def names(worktree, wanted, known=None):
     hub_dir = hub(worktree)
-    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir), frozenset(feature_ids(worktree)))
+    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir), frozenset(feature_ids(worktree) if known is None else known))
     pieces = plan_pieces(hub_dir)
     return [name_of(lookup, pieces, raw) for raw in wanted]
 
 ID_RE = re.compile(rf"({ids.pattern()})('s)?")
 
-def gloss(worktree, text, limit=50):
+def gloss(worktree, text, limit=50, known=None):
     """The text with each id's first plain mention followed by its short name,
     so text shown to the user never leaves an id bare. An id already glossed
     ("<id> (the chunk plan)", "the chunk plan (<id>)") stays as it is, and so do
     its later mentions and ids inside quotes, which are things to type."""
     found = list(ID_RE.finditer(text))
     mentioned = list(dict.fromkeys(match.group(1) for match in found))
-    known, titles = {}, {}
-    for line in names(worktree, mentioned) if mentioned else []:
+    glosses, titles = {}, {}
+    for line in names(worktree, mentioned, known) if mentioned else []:
         cited, _, name = line.partition(": ")
         if name == "unknown": continue
-        known[cited] = name if len(name) <= limit else name[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+        glosses[cited] = name if len(name) <= limit else name[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
         titles[cited] = name.partition(": ")[2][:20]
     def glossed(match):
         before, after = text[:match.start()], text[match.end():]
@@ -771,8 +771,8 @@ def gloss(worktree, text, limit=50):
     done = {match.group(1) for match in found if glossed(match)}
     def sub(match):
         cited = match.group(1)
-        if cited in done or cited not in known or quoted(match): return match.group(0)
-        done.add(cited); return f"{match.group(0)} ({known[cited]})"
+        if cited in done or cited not in glosses or quoted(match): return match.group(0)
+        done.add(cited); return f"{match.group(0)} ({glosses[cited]})"
     return ID_RE.sub(sub, text)
 
 def shorten(text, known):

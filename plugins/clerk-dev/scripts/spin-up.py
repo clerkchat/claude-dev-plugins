@@ -64,9 +64,9 @@ def base_of(target):
     if not has_ref(target, f"refs/heads/{local}"): return remote, f"{remote} (no local {local})"
     return local, f"{local} (local; {drift(target, local, remote)})"
 
-def item_target(worktree, canonical):
+def item_target(worktree, item):
     here = own(worktree)
-    repo = ids.parse(canonical).repo
+    repo = backlog.owner(item)
     return here if repo == here.name else registered(repo)
 
 def plan(target, branch):
@@ -199,7 +199,7 @@ def take(worktree, texts):
     named = [taken.id for taken in items]
     twice = [canonical for canonical, count in collections.Counter(named).items() if count > 1]
     if twice: sys.exit(f"{', '.join(twice)} given more than once")
-    apart = [canonical for canonical in named if ids.parse(canonical).repo != ids.parse(named[0]).repo]
+    apart = [taken.id for taken in items if backlog.owner(taken.item) != backlog.owner(items[0].item)]
     if apart: sys.exit(f"{', '.join(apart)} not in the same repository's backlog as {named[0]}")
     ideas = [taken for taken in items if is_idea(taken.item)]
     if len(ideas) > 1: sys.exit(f"{', '.join(taken.id for taken in ideas)} are ideas; a worktree takes at most one idea")
@@ -232,7 +232,7 @@ def seed_created(spin_plan, origin, group):
 
 def create(worktree, branch, texts):
     group = take(worktree, texts)
-    spin_plan = plan(item_target(worktree, group.items[0].id), branch)
+    spin_plan = plan(item_target(worktree, group.items[0].item), branch)
     refuse_taken(spin_plan)
     add_worktree(spin_plan)
     for line in (f"worktree: {spin_plan.path}", f"branch: {branch}", f"base: {spin_plan.base_line}"): say(line)
