@@ -89,11 +89,17 @@ class EveryCommandThatMakesAnEntryTests(LedgerCase):
     def test_milestone_makes_a_milestone(self):
         self.assertEqual(self.kind_made("milestone", "--step", ref_id(self.plan, 1), "--passes", "prep"), ids.MILE)
 
-    def test_each_entry_holds_the_time_it_was_made(self):
-        for args in (("built", self.decision, "--commit", "HEAD"), ("drop", "--brief", self.brief, "--reqs", "5", "--why", "moved"),
-                     ("milestone", "--step", ref_id(self.plan, 1), "--passes", "prep")):
-            with self.subTest(command=args[0]):
-                self.assertTrue(ids.is_created(self.repo.field(self.repo.logged(*args), "Created")))
+    def created_of(self, *args):
+        return self.repo.field(self.repo.logged(*args), "Created")
+
+    def test_built_holds_the_time_it_was_made(self):
+        self.assertTrue(ids.is_created(self.created_of("built", self.decision, "--commit", "HEAD")))
+
+    def test_drop_holds_the_time_it_was_made(self):
+        self.assertTrue(ids.is_created(self.created_of("drop", "--brief", self.brief, "--reqs", "5", "--why", "moved")))
+
+    def test_milestone_holds_the_time_it_was_made(self):
+        self.assertTrue(ids.is_created(self.created_of("milestone", "--step", ref_id(self.plan, 1), "--passes", "prep")))
 
 
 class NewMilestoneTests(LedgerCase):
@@ -547,6 +553,10 @@ class DeferredCase(LedgerCase):
     def add(self, source):
         return printed_id(run_ok("deferred", *self.add_args(source)))
 
+    def deferred_text(self):
+        with open(paths.deferred(self.root)) as f:
+            return f.read()
+
     def only_item(self):
         [item] = deferred.read(paths.deferred(self.root))
         return item
@@ -621,8 +631,7 @@ class SeveralDeferredItemsTests(DeferredCase):
         write_file(paths.deferred(self.root), text)
         code, out = run_script("deferred", "close", self.root, "defer-5s2p")
         self.assertEqual((code, f"{second} or {first}" in out), (1, True), out)
-        with open(paths.deferred(self.root)) as f:
-            self.assertEqual(f.read(), text)
+        self.assertEqual(self.deferred_text(), text)
 
 
 class WhenADeferredItemHasNoCreatedTimeTests(DeferredCase):
@@ -645,8 +654,7 @@ class WhenADeferredItemHasAnOlderIdTests(DeferredCase):
 
     def test_a_command_that_writes_leaves_the_file_as_it_was(self):
         self.assertEqual(run_script("deferred", "close", self.root, "3")[0], 1)
-        with open(paths.deferred(self.root)) as f:
-            self.assertEqual(f.read(), self.text)
+        self.assertEqual(self.deferred_text(), self.text)
 
 
 class WhenItemsPyEditsADeferredListTests(DeferredCase):
@@ -682,11 +690,9 @@ class DeferredOnADetachedHeadTests(TypedDeferredItemCase):
         self.detach()
 
     def test_add_is_refused_and_writes_nothing(self):
-        with open(paths.deferred(self.root)) as f:
-            before = f.read()
+        before = self.deferred_text()
         self.assertEqual(run_script("deferred", *self.add_args("this session")), (1, ids.DETACHED.format(kind=ids.DEFER)))
-        with open(paths.deferred(self.root)) as f:
-            self.assertEqual(f.read(), before)
+        self.assertEqual(self.deferred_text(), before)
 
     def test_close_still_closes_the_item(self):
         self.assertEqual(self.deferred("close", self.made_first), f"{self.made_first} closed (fixed)")
@@ -701,11 +707,9 @@ class DeferredWithNoConfigRowTests(TypedDeferredItemCase):
         self.unlist()
 
     def test_add_is_refused_and_writes_nothing(self):
-        with open(paths.deferred(self.root)) as f:
-            before = f.read()
+        before = self.deferred_text()
         self.assertEqual(run_script("deferred", *self.add_args("this session")), (1, config.UNLISTED.format(worktree=self.root, config=self.config_file)))
-        with open(paths.deferred(self.root)) as f:
-            self.assertEqual(f.read(), before)
+        self.assertEqual(self.deferred_text(), before)
 
     def test_close_still_closes_the_item(self):
         self.assertEqual(self.deferred("close", self.made_first), f"{self.made_first} closed (fixed)")

@@ -547,6 +547,10 @@ class BoundaryTests(unittest.TestCase):
                          "plural", "plural_s", "settle_refs", "started", "workspace_rows")
     READ_OLD_FORMS = ("resolver", "cited_as", "types_of", "record_id")
 
+    def imports_it(self, name, pattern):
+        with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
+            return bool(re.search(pattern, f.read(), re.M))
+
     def test_records_keeps_every_name_status_reaches(self):
         self.assertEqual([name for name in self.REACHED_BY_STATUS if not hasattr(records, name)], [])
 
@@ -557,17 +561,11 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual([name for name in self.READ_OLD_FORMS if hasattr(records, name)], [])
 
     def test_the_moved_scripts_and_config_import_the_id_module(self):
-        def imports_it(name):
-            with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
-                return bool(re.search(r"^import .*\bids\b", f.read(), re.M))
         moved = ("records.py", "items.py", "build.py", "passes.py", "deferred.py", "config.py")
-        self.assertEqual([name for name in moved if not imports_it(name)], [])
+        self.assertEqual([name for name in moved if not self.imports_it(name, r"^import .*\bids\b")], [])
 
     def test_only_the_scripts_that_have_not_moved_import_the_old_id_module(self):
-        def imports_it(name):
-            with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
-                return bool(re.search(r"^(?:import|from) .*\bold_ids\b", f.read(), re.M))
-        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and imports_it(name)), ["backlog.py", "post-review.py", "status.py"])
+        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and self.imports_it(name, r"^(?:import|from) .*\bold_ids\b")), ["backlog.py", "post-review.py", "status.py"])
 
 
 if __name__ == "__main__":
