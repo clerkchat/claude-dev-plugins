@@ -17,7 +17,7 @@ LONG = "word " * 30
 
 
 def forged_marker(number):
-    return f"<!-- finding {number}, merged 8, verify/8.md, raw: " + "a" * 60 + " -->"
+    return run_files.card_anchor(number, 8, "a" * 60)
 
 
 FILLER = "b" * 90
@@ -368,9 +368,6 @@ class SeededPostedCommentCase(RenderCase):
         self.write("posted/7.md", "Say it plainly.\n")
         run_files.write_posted(self.run_dir, {7: {"state": "posted", "kind": "line", "comment_id": "5", "path": "a.py", "line": "3"}})
 
-    def card_of(self, mid):
-        return self.report().split(f", merged {mid}, ", 1)[1].split("\n#### ", 1)[0]
-
 
 class WhenTheVerifierRejectsAPostedFindingTest(SeededPostedCommentCase):
     def setUp(self):
@@ -382,7 +379,7 @@ class WhenTheVerifierRejectsAPostedFindingTest(SeededPostedCommentCase):
         self.assertIn(", merged 7, ", self.report())
 
     def test_keeps_its_posted_block(self):
-        self.assertIn("##### Posted\n\n> Say it plainly.\n", self.card_of(7))
+        self.assertIn("##### Posted\n\n> Say it plainly.\n", self.card(7))
 
 
 class WhenAPostedFindingFallsBelowTheBarTest(SeededPostedCommentCase):

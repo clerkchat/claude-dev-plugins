@@ -71,7 +71,7 @@ import argparse, os, re, shutil, subprocess, sys, textwrap
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from records import ROUTING, joined, load_script, phrase_of, phrases, plural, read_plain_names
-from run_files import (CLOSED_STATUSES, FINDING_REF, covered_refusal, numbered as finding_named, finding_word, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
+from run_files import (CLOSED_STATUSES, FINDING_REF, anchor_merged_id, card_anchor, covered_refusal, numbered as finding_named, finding_word, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
                        finding_id, has_comment, joined_replies, label_of, log_commits, open_fence, read_appended, read_findings, lead_of, read_groups, read_instructions, read_kept_open,
                        read_numbers, read_posted, read_reconcile, read_slices, read_status, read_text, report_titles, reviewed_head, posted_path, posted_text,
                        posted_threads, quoted_rest, read_approvals, stale_text, status_of, status_row, title_of, write_instructions, write_number_rows, write_posted, write_status,
@@ -314,7 +314,7 @@ def card(number, entry, verdict, slices, names, repo, head, section):
         focus = phrases(names, sorted(entry["lenses"]))
         head_lines = [f"**{action}** · {area_of(entry, slices)}", "", f"Focus: {focus}", ""]
     status = [] if is_credit(entry) else [status_line(status_row(STATUS, entry["id"])), ""]
-    out = [f"#### {number}. {title_of(entry, TITLES)}" + (" [new]" if is_new(entry["id"]) else ""), "", f"<!-- {finding_word(number)}, merged {entry['id']}, verify/{entry['id']}.md, raw: {raw} -->", ""] + head_lines + status
+    out = [f"#### {number}. {title_of(entry, TITLES)}" + (" [new]" if is_new(entry["id"]) else ""), "", card_anchor(number, entry["id"], raw), ""] + head_lines + status
     scope = "" if is_pr(entry) or is_credit(entry) else scope_line(entry)
     if scope: out += [scope, ""]
     loc = f"{entry['file']}:{entry['line']}" if entry["line"] else entry["file"]
@@ -390,14 +390,13 @@ def snippet_lines(entry, repo, head):
 STATUS_WORDS = {"open": "Open", "in-progress": "In progress", "fixed": "Fixed", "wont-fix": "Won't fix", "deferred": "Deferred"}
 
 GEN_RE = re.compile(r"^<!-- review generation (\d+)")
-FINDING_MARKER = re.compile(r"^<!-- finding \d+, merged (\d+),")
 CHECKBOX_RE = re.compile(r"^- \[( |x|X)\] (.*)$")
 
 def card_segments(lines):
     segments = []
     for line, kind in fenced_lines(lines):
-        match = FINDING_MARKER.match(line) if kind == PROSE else None
-        if match: segments.append((int(match.group(1)), []))
+        mid = anchor_merged_id(line) if kind == PROSE else None
+        if mid is not None: segments.append((mid, []))
         elif segments: segments[-1][1].append((line, kind))
     return segments
 

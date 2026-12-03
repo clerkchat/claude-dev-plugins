@@ -630,8 +630,10 @@ class RenderRunCase(RunCase):
         self.write("report.md", text.replace(old, new, 1))
 
     def card(self, mid):
-        heading = re.search(rf"^#### \S+\. ([^\n]*\n\n<!-- finding \S+, merged {mid}, .*)", self.report(), re.M | re.S)
-        return heading.group(1).split("\n#### ", 1)[0].split("\n## ", 1)[0]
+        lines = self.report().split("\n")
+        heading = run_files.card_headings(lines)[mid]
+        title = lines[heading - 1].split(". ", 1)[1]
+        return "\n".join([title, *lines[heading:]]).split("\n#### ", 1)[0].split("\n## ", 1)[0]
 
     def instruction(self, mid):
         return run_files.read_instructions(self.run_dir).get(mid, {})

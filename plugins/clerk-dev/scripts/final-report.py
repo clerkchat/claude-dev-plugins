@@ -58,13 +58,11 @@ def category_of(text):
         if key in lowered or name.lower() in lowered: return name
     return ""
 
-def report_line(run, num):
-    for i, line in enumerate(read(os.path.join(run, "report.md")).splitlines(), 1):
-        if re.match(rf"^#### {num}\. ", line): return i
-    return None
+def card_lines(run):
+    return rf.card_headings(read(os.path.join(run, "report.md")).splitlines())
 
-def ref(run, num, title):
-    line = report_line(run, num)
+def ref(cards, num, mid, title):
+    line = cards.get(mid)
     return f"{num}. {title} (`report.md:{line}`)" if line else f"{num}. {title}"
 
 def analyze(run):
@@ -116,10 +114,11 @@ def verdict_line(analysis):
 def body(run, analysis, names, heading="##"):
     out = []
     if not analysis["passed"]:
+        cards = card_lines(run)
         out += [f"{heading} What holds the merge", ""]
-        for num, _, title, cat in analysis["kept"]: out.append(f"- New, {cat}: " + ref(run, num, title))
-        for num, _, title in analysis["reopened"]: out.append("- Reopened: " + ref(run, num, title))
-        for num, _, title in analysis["open_fix"]: out.append("- Still open: " + ref(run, num, title))
+        for num, mid, title, cat in analysis["kept"]: out.append(f"- New, {cat}: " + ref(cards, num, mid, title))
+        for num, mid, title in analysis["reopened"]: out.append("- Reopened: " + ref(cards, num, mid, title))
+        for num, mid, title in analysis["open_fix"]: out.append("- Still open: " + ref(cards, num, mid, title))
         out += ["", "Triage these in `report.md` as usual" + ("; the new ones carry `[new]` until marked." if analysis["kept"] else "."), ""]
     out += [f"{heading} What was checked", "",
             "Every lens read the whole branch fresh and reported only what a senior reviewer would hold the merge for, with a concrete path to it in production:", ""]

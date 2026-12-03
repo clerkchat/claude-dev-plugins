@@ -637,6 +637,29 @@ class FinalReportTest(RunCase):
         self.assertIn("merged 12", self.read("final-review-report.md"))
 
 
+class FinalReportCardLineTest(RunCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"))
+        self.write_numbers({7: "fix"})
+        self.write_target("branch", "a" * 40, "b" * 40)
+
+    def card_text(self, mid):
+        return f"#### {self.flag_id(mid)}. Finding {mid}\n\n{run_files.card_anchor(self.flag_id(mid), mid, 'correctness.md')}\n"
+
+    def still_open(self):
+        run_ok("final-report", self.run_dir)
+        return next(line for line in self.read("final-review-report.md").splitlines() if line.startswith("- Still open"))
+
+    def test_names_the_line_of_the_card_heading(self):
+        self.write("report.md", "# Review\n\n" + self.card_text(7))
+        self.assertTrue(self.still_open().endswith("(`report.md:3`)"))
+
+    def test_skips_a_card_quoted_in_a_fence(self):
+        self.write("report.md", "# Review\n\n```\n" + self.card_text(7) + "```\n\n" + self.card_text(7))
+        self.assertTrue(self.still_open().endswith("(`report.md:9`)"))
+
+
 class FinalVerdictTest(RunCase):
     def setUp(self):
         super().setUp()

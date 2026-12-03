@@ -74,6 +74,24 @@ def open_fence(lines):
         if kind == FENCE_LINE and quoted_rest(line) is None: fence = "" if fence else FENCE_RE.match(line).group(1)
     return fence
 
+FINDING_MARKER = re.compile(r"^<!-- finding \d+, merged (\d+),")
+
+def card_anchor(number, mid, raw):
+    return f"<!-- finding {number}, merged {mid}, verify/{mid}.md, raw: {raw} -->"
+
+def anchor_merged_id(line):
+    match = FINDING_MARKER.match(line)
+    return int(match.group(1)) if match else None
+
+def card_headings(lines):
+    headings, heading = {}, None
+    for i, (line, kind) in enumerate(fenced_lines(lines), 1):
+        if kind != PROSE: continue
+        if line.startswith("#### "): heading = i
+        mid = anchor_merged_id(line)
+        if mid is not None and heading is not None: headings.setdefault(mid, heading)
+    return headings
+
 def line_span(first_line, last_line):
     return f"{first_line}" + (f"-{last_line}" if last_line and last_line != first_line else "")
 
