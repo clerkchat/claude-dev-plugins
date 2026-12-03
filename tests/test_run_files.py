@@ -5,9 +5,10 @@ import unittest
 from contextlib import redirect_stderr
 from unittest import mock
 
-from helpers import SCRIPTS, PLAN, SLICES, RunCase, TempCase, defect, init_repo, merged_md, plan_md
+from helpers import SCRIPTS, PLAN, SLICES, RunCase, TempCase, build_id, defect, finding_id, init_repo, merged_md, plan_md
 
 sys.path.insert(0, SCRIPTS)
+import ids
 import run_files
 
 
@@ -152,6 +153,55 @@ class WriteKeyedTest(TsvCase):
     def test_reads_back_what_it_wrote(self):
         self.write_rows()
         self.assertEqual(run_files.read_keyed(self.tsv_path(), self.FIELDS), {2: {"status": "fixed", "ref": "abc"}, 5: {"status": "open", "ref": ""}})
+
+
+class NumberRowsTest(RunCase):
+    def test_reads_the_finding_id_merged_id_and_section_of_each_row(self):
+        self.write_numbers({7: "fix", 8: "hidden"})
+        self.assertEqual(run_files.number_rows(self.run_dir), [(finding_id(7), 7, "fix"), (finding_id(8), 8, "hidden")])
+
+    def test_reads_no_rows_without_the_file(self):
+        self.assertEqual(run_files.number_rows(self.run_dir), [])
+
+    def test_keeps_the_order_of_the_rows(self):
+        self.write_numbers_backwards({7: "fix", 8: "fix"})
+        self.assertEqual(list(run_files.read_numbers(self.run_dir)), [8, 7])
+
+
+class WhenNumbersTsvHoldsALineInAnotherFormTest(RunCase):
+    def refusal(self, row):
+        self.write("numbers.tsv", f"finding\tmerged_id\tsection\n{finding_id(7)}\t7\tfix\n{row}\n")
+        with self.assertRaises(SystemExit) as raised:
+            run_files.read_numbers(self.run_dir)
+        return str(raised.exception.code)
+
+    def test_refuses_a_number_naming_the_file_and_the_cell(self):
+        self.assertEqual(self.refusal("12\t8\tfix"), f"{self.run_dir}/numbers.tsv: '12' is not a finding id")
+
+    def test_refuses_a_finding_id_with_a_part(self):
+        self.assertIn("is not a finding id", self.refusal(f"{ids.part(finding_id(8), 1)}\t8\tfix"))
+
+    def test_refuses_an_id_of_another_kind(self):
+        self.assertIn("is not a finding id", self.refusal(f"{build_id(8)}\t8\tfix"))
+
+    def test_refuses_a_merged_id_that_is_not_a_number(self):
+        self.assertEqual(self.refusal(f"{finding_id(8)}\t#8\tfix"), f"{self.run_dir}/numbers.tsv: '#8' is not a merged id")
+
+
+class FindingNameTest(unittest.TestCase):
+    NUMBERS = {8: finding_id(8), 7: finding_id(7)}
+
+    def test_names_a_finding_by_its_id(self):
+        self.assertEqual(run_files.numbered(7, self.NUMBERS), finding_id(7))
+
+    def test_names_a_finding_without_a_row_by_its_merged_id(self):
+        self.assertEqual(run_files.numbered(6, self.NUMBERS), "the finding with merged id 6")
+
+    def test_orders_findings_by_their_rows(self):
+        self.assertEqual(run_files.in_number_order([7, 8], self.NUMBERS), [8, 7])
+
+    def test_orders_a_finding_without_a_row_last(self):
+        self.assertEqual(run_files.in_number_order([6, 7, 8], self.NUMBERS), [8, 7, 6])
 
 
 class ThreadRowsTest(RunCase):

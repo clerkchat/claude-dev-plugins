@@ -13,7 +13,8 @@ The first line is the verdict. A pass passes when nothing new meets the
 final bar, no fixed finding was reopened, and no finding in Fix before
 merging is still open; a feature passes when every repository and the
 cross-repository check pass. Findings themselves stay in report.md, where
-triage works on them; this file names them by number with the report line.
+triage works on them; this file names them by their short id among the
+feature's ids, with the line of their card's heading in report.md.
 Then: what was checked (the eleven bar categories, each with what was found
 there, and the lenses that ran or did not), the earlier findings' state, what
 was raised below the bar (final/below.md), and the run's summary.md.
@@ -25,6 +26,7 @@ summary.md.
 """
 import argparse, datetime, os, re
 from records import ROUTING, load_script, phrases, plural, read_plain_names
+import paths
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -61,13 +63,15 @@ def category_of(text):
 def card_lines(run):
     return rf.card_headings(read(os.path.join(run, "report.md")).splitlines())
 
-def ref(cards, num, mid, title):
+def ref(cards, shown, mid, title):
     line = cards.get(mid)
-    return f"{num}. {title} (`report.md:{line}`)" if line else f"{num}. {title}"
+    return f"{shown}. {title} (`report.md:{line}`)" if line else f"{shown}. {title}"
 
 def analyze(run):
     findings = stale_findings_script.load_findings(run)
     status, instr, numbers = stale_findings_script.state(run)
+    short = rf.report_shortener(paths.run_worktree(run), numbers.values())
+    shown = {mid: short(finding) for mid, finding in numbers.items()}
     sections = rf.read_sections(run)
     credits = rf.credit_ids(rf.read_findings(run))
     appended = rf.read_appended(run)
@@ -83,10 +87,10 @@ def analyze(run):
             match = re.search(r"^bar:\s*(.*)$", read(path), re.M)
             if match: bar = match.group(1); break
         cat = category_of(bar) or category_of(str(findings.get(mid, {}).get("context", "")))
-        kept.append((numbers[mid], mid, title(mid), cat or "category not stated"))
-    reopened = [(numbers[int(row[1])], int(row[1]), title(int(row[1]))) for row in judged
+        kept.append((shown[mid], mid, title(mid), cat or "category not stated"))
+    reopened = [(shown[int(row[1])], int(row[1]), title(int(row[1]))) for row in judged
                 if row[2] == "regressed" and row[1].isdigit() and int(row[1]) in numbers and rf.status_of(status, int(row[1])) != "fixed"]
-    open_fix = [(numbers[mid], mid, title(mid)) for mid in rf.in_number_order(stale_findings_script.open_findings(findings, status, instr, numbers), numbers)
+    open_fix = [(shown[mid], mid, title(mid)) for mid in rf.in_number_order(stale_findings_script.open_findings(findings, status, instr, numbers), numbers)
                 if sections.get(mid) == "fix" and mid not in appended]
     counts = {}
     for mid in findings:
@@ -116,17 +120,17 @@ def body(run, analysis, names, heading="##"):
     if not analysis["passed"]:
         cards = card_lines(run)
         out += [f"{heading} What holds the merge", ""]
-        for num, mid, title, cat in analysis["kept"]: out.append(f"- New, {cat}: " + ref(cards, num, mid, title))
-        for num, mid, title in analysis["reopened"]: out.append("- Reopened: " + ref(cards, num, mid, title))
-        for num, mid, title in analysis["open_fix"]: out.append("- Still open: " + ref(cards, num, mid, title))
+        for shown, mid, title, cat in analysis["kept"]: out.append(f"- New, {cat}: " + ref(cards, shown, mid, title))
+        for shown, mid, title in analysis["reopened"]: out.append("- Reopened: " + ref(cards, shown, mid, title))
+        for shown, mid, title in analysis["open_fix"]: out.append("- Still open: " + ref(cards, shown, mid, title))
         out += ["", "Triage these in `report.md` as usual" + ("; the new ones carry `[new]` until marked." if analysis["kept"] else "."), ""]
     out += [f"{heading} What was checked", "",
             "Every lens read the whole branch fresh and reported only what a senior reviewer would hold the merge for, with a concrete path to it in production:", ""]
     found = {}
-    for num, _, _, cat in analysis["kept"]: found.setdefault(cat, []).append(num)
+    for shown, _, _, cat in analysis["kept"]: found.setdefault(cat, []).append(shown)
     for _, name, desc in CATEGORIES:
-        nums = found.get(name)
-        out.append(f"- {name} ({desc}): " + (rf.findings_word(nums) if nums else "nothing found"))
+        listed = found.get(name)
+        out.append(f"- {name} ({desc}): " + (rf.findings_word(listed) if listed else "nothing found"))
     other = [category for category in found if category not in {category_name for _, category_name, _ in CATEGORIES}]
     for category in other: out.append(f"- {category}: {rf.findings_word(found[category])}")
     if analysis["lenses"]:

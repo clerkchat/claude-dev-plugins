@@ -5,9 +5,11 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, RenderRunCase, RunCase, defect, init_repo, run_ok, run_script, write_file
+from helpers import FIXTURE_BRANCH, FIXTURE_REPO, SCRIPTS, RenderRunCase, RunCase, defect, finding_id, init_repo, merged_md, run_ok, run_script, write_file
 
 sys.path.insert(0, SCRIPTS)
+import ids
+import paths
 import records
 import run_files
 
@@ -45,9 +47,196 @@ class NumbersTest(RenderCase):
     def test_numbers_findings_in_document_order(self):
         self.assertIn(f"{self.flag_id(7)}\t7\tfix\n{self.flag_id(8)}\t8\tfix\n", self.read("numbers.tsv"))
 
+    def test_heads_numbers_tsv_with_the_finding_column(self):
+        self.assertTrue(self.read("numbers.tsv").startswith("finding\tmerged_id\tsection\n"))
+
+
+def home_of(finding):
+    return ids.parse(finding)._replace(number="")
+
+
+class FindingIdTest(RenderCase):
+    def test_gives_a_shown_finding_an_id_in_the_repository_and_branch_of_repo(self):
+        self.assertEqual(home_of(self.flag_id(7)), ids.Id(FIXTURE_REPO, FIXTURE_BRANCH, ids.F, ""))
+
+    def test_gives_each_finding_its_own_id(self):
+        self.assertNotEqual(self.flag_id(7), self.flag_id(8))
+
+    def test_keeps_the_ids_through_a_later_render(self):
+        before = run_files.read_numbers(self.run_dir)
+        self.render()
+        self.assertEqual(run_files.read_numbers(self.run_dir), before)
+
+    def test_heads_a_card_with_its_short_id(self):
+        self.assertIn(f"\n#### {self.report_id(7)}. Finding 7 breaks\n", self.report())
+
+    def test_anchors_a_card_with_its_whole_id(self):
+        self.assertIn(f"<!-- finding {self.flag_id(7)}, merged 7, verify/7.md, raw: ", self.report())
+
+    def test_lists_the_short_id_under_the_id_header_of_the_glance_table(self):
+        self.assertRegex(self.report(), rf"\| Id +\| Finding +\|[^\n]*\n[^\n]*\n\| {self.report_id(7)} +\| Finding 7 breaks +\|")
+
+    def test_offers_a_short_id_in_about_this_review(self):
+        first = self.in_report_order(7, 8)[0]
+        self.assertIn(f'Refer to a finding by its id ("{self.report_id(first)}"); an id stays with its finding.', self.report())
+
+    def test_refuses_renumber_as_an_unknown_argument(self):
+        code, out = run_script("render-report", *self.args("--renumber"))
+        self.assertEqual((code, "unrecognized arguments: --renumber" in out), (2, True))
+
+
+class WhenAShownFindingIsHiddenTest(RenderCase):
+    def setUp(self):
+        super().setUp()
+        self.ids = run_files.read_numbers(self.run_dir)
+        self.write("verify/7.md", "verdict: rejected | confidence: 20")
+        self.render()
+
+    def test_keeps_its_row_as_hidden_after_the_shown_rows(self):
+        self.assertTrue(self.read("numbers.tsv").endswith(f"{self.ids[8]}\t8\tfix\n{self.ids[7]}\t7\thidden\n"))
+
+    def test_gives_it_the_same_id_when_it_is_shown_again(self):
+        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.render()
+        self.assertEqual(self.flag_id(7), self.ids[7])
+
+
+class WhenARenderShowsAFindingWithoutARowTest(RenderCase):
+    def setUp(self):
+        super().setUp()
+        self.ids = run_files.read_numbers(self.run_dir)
+        self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
+        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.render()
+
+    def test_keeps_every_earlier_id(self):
+        self.assertEqual({mid: self.flag_id(mid) for mid in (7, 8)}, self.ids)
+
+    def test_adds_one_row(self):
+        self.assertEqual(list(run_files.read_numbers(self.run_dir)), [7, 8, 9])
+
+
+class WhenTheReportPlacesFindingIdsTest(RenderCase):
+    def setUp(self):
+        super().setUp()
+        self.summary = self.path("summary.md")
+        write_file(self.summary, "Start with findings {#8}, {#7}; {#99} is gone.\n")
+        self.render("--summary", self.summary, "--set", f"{self.flag_id(7)}=deferred:after {self.flag_id(8)}")
+
+    def test_puts_the_short_id_for_a_merged_id_token_in_the_order_written(self):
+        self.assertIn(f"Start with findings {self.report_id(8)}, {self.report_id(7)}; a finding not in this report is gone.", self.report())
+
+    def test_writes_a_stored_status_reference_as_it_is(self):
+        self.assertIn(f"- [x] Deferred: after {self.flag_id(8)}", self.card(7))
+
+
+class WhenAFindingWasInThePreviousReviewTest(RenderCase):
+    def setUp(self):
+        super().setUp()
+        self.previous = finding_id("k3f9xa2")
+        self.write("reconcile/previous.txt", "prev\n")
+        self.write("reconcile/matches.tsv", f"cur_id\tprev_id\thow\tprev_finding\tprev_status\tprev_ref\n7\t3\tline\t{self.previous}\tfixed\tabc1234\n")
+        self.write("reconcile/unmatched.tsv", f"prev_id\tprev_finding\tprev_status\tprev_ref\tlocation\ttitle\n4\t{finding_id('9bz3e1w')}\topen\t\tz.py:1\tGone\n")
+        self.render()
+
+    def test_names_the_previous_finding_in_the_history_line(self):
+        self.assertIn(f"Reopened: {self.shown_id(self.previous)} in the previous review was marked fixed in abc1234", self.card(7))
+
+    def test_names_the_previous_finding_since_the_previous_review(self):
+        self.assertIn(f"- Gone ({self.shown_id(finding_id('9bz3e1w'))} there, z.py:1)", self.report())
+
+
+class FeatureRunCase(RenderRunCase):
+    def setUp(self):
+        super().setUp()
+        self.run_dir = self.path("20261201-1432-feature")
+        self.write_merged(defect(7, "a.py"))
+        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+
+
+class FeatureRunIdTest(FeatureRunCase):
+    def test_gives_the_finding_a_feature_id_on_the_hubs_branch(self):
+        self.render()
+        self.assertEqual(home_of(self.flag_id(7)), ids.Id("", FIXTURE_BRANCH, ids.F, ""))
+
+
+class WhenTheHubIsOnAnotherBranchTest(FeatureRunCase):
+    def setUp(self):
+        super().setUp()
+        hub = init_repo(self.path("hub"), with_origin=False)
+        hub.git("checkout", "-q", "-b", "feat/hub")
+        worktree = self.registered_repo("web", with_origin=False)
+        write_file(paths.workspace(worktree.path), f"Hub: hub\n\n| Repo | Worktree |\n| --- | --- |\n| hub | {hub.path} |\n")
+        self.render("--repo", worktree.path)
+
+    def test_gives_the_finding_an_id_on_the_hubs_branch(self):
+        self.assertEqual(home_of(self.flag_id(7)), ids.Id("", "feat/hub", ids.F, ""))
+
+
+class NewFindingCase(RenderRunCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"))
+        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+
+    def assertNothingWritten(self):
+        self.assertEqual([name for name in ("report.md", "numbers.tsv", "status.tsv") if os.path.exists(os.path.join(self.run_dir, name))], [])
+
+
+class WhenHeadIsDetachedTest(NewFindingCase):
+    def setUp(self):
+        super().setUp()
+        repo = self.registered_repo("detached", with_origin=False)
+        repo.git("checkout", "-q", "--detach")
+        self.out = self.render_fails("--repo", repo.path, "--set", "#7=fixed")
+
+    def test_exits_with_the_message_of_a_worktree_id(self):
+        self.assertIn(ids.DETACHED.format(kind=ids.F), self.out)
+
+    def test_writes_nothing(self):
+        self.assertNothingWritten()
+
+
+class WhenRepoHasNoConfigRowTest(NewFindingCase):
+    def setUp(self):
+        super().setUp()
+        self.out = self.render_fails("--repo", init_repo(self.path("unlisted"), with_origin=False).path)
+
+    def test_exits_with_the_message_of_the_config(self):
+        self.assertIn("has no row in the clerk-dev config", self.out)
+
+    def test_writes_nothing(self):
+        self.assertNothingWritten()
+
+
+class WhenNumbersTsvHoldsANumberTest(NewFindingCase):
+    def setUp(self):
+        super().setUp()
+        self.write("numbers.tsv", "number\tmerged_id\tsection\n12\t7\tfix\n")
+        self.out = self.render_fails()
+
+    def test_exits_naming_the_file_and_the_cell(self):
+        self.assertIn(f"{self.run_dir}/numbers.tsv: '12' is not a finding id", self.out)
+
+    def test_writes_no_report(self):
+        self.assertFalse(os.path.exists(os.path.join(self.run_dir, "report.md")))
+
+
+class WhenEveryShownFindingHasARowTest(RenderCase):
+    def setUp(self):
+        super().setUp()
+        self.unconfigure()
+        self.render("--set", f"{self.flag_id(8)}=fixed:abc1234")
+
+    def test_sets_the_status_without_a_config_row(self):
+        self.assertEqual(self.status(8)["status"], "fixed")
+
+    def test_heads_the_cards_with_whole_ids_when_the_feature_ids_cannot_be_gathered(self):
+        self.assertIn(f"\n#### {self.flag_id(7)}. ", self.report())
+
 
 class SetTest(RenderCase):
-    def test_sets_a_status_by_finding_number(self):
+    def test_sets_a_status_by_finding_id(self):
         self.render("--set", f"{self.flag_id(8)}=wont-fix:not ours")
         self.assertEqual(self.status(8)["ref"], "not ours")
 
@@ -60,7 +249,7 @@ class SetTest(RenderCase):
 
 
 class InstructTest(RenderCase):
-    def test_sets_the_choice_and_note_by_finding_number(self):
+    def test_sets_the_choice_and_note_by_finding_id(self):
         self.render("--instruct", f"{self.flag_id(8)}=noted:keep it short")
         self.assertEqual((self.instruction(8)["choice"], self.instruction(8)["note"]), ("noted", "keep it short"))
 
@@ -164,7 +353,7 @@ class NoteTest(RenderCase):
         self.note = self.path("note.txt")
         write_file(self.note, "Prefer the shared helper.\n")
 
-    def test_appends_to_the_notes_by_finding_number(self):
+    def test_appends_to_the_notes_by_finding_id(self):
         self.render("--note", f"{self.flag_id(8)}={self.note}")
         self.assertEqual(self.instruction(8)["text"], "Prefer the shared helper.")
 
@@ -332,12 +521,13 @@ class WhenAPullRequestCommentReplyOpensAFenceTest(RenderCase):
         self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
         self.render("--wrap", "80")
 
-    def tick(self, number, label):
-        head, card = self.report().split(f"#### {number}. ", 1)
-        self.write("report.md", head + f"#### {number}. " + card.replace(f"- [ ] {label}", f"- [x] {label}", 1))
+    def tick(self, mid, label):
+        heading = f"#### {self.report_id(mid)}. "
+        head, card = self.report().split(heading, 1)
+        self.write("report.md", head + heading + card.replace(f"- [ ] {label}", f"- [x] {label}", 1))
 
     def test_still_imports_the_users_tick_on_its_card(self):
-        self.tick(3, "Discuss")
+        self.tick(9, "Discuss")
         self.render("--wrap", "80")
         self.assertEqual(self.instruction(9)["choice"], "discuss")
 
@@ -459,7 +649,7 @@ class CoveredPostedBlockTest(PostCase):
 
     def test_says_the_member_is_covered_by_the_lead(self):
         self.render()
-        self.assertIn(f"Covered by {self.finding_name(7)}.", self.posted_section(8))
+        self.assertIn(f"Covered by {self.report_id(7)}.", self.posted_section(8))
 
     def test_shows_the_leads_posted_line_once_the_lead_is_posted(self):
         self.post_lead()
@@ -1020,6 +1210,51 @@ class CarryPostedTest(PostCase):
         self.edit_report("Say it plainly.", "Say it gently.")
         self.carry()
         self.assertEqual(self.read("posted/7.md"), "Say it gently.\n")
+
+
+class CarryIdsCase(RenderCase):
+    def setUp(self):
+        super().setUp()
+        self.ids, self.cur = run_files.read_numbers(self.run_dir), self.path("cur")
+        run_ok("carry", self.run_dir, self.cur)
+
+
+class CarryIdsTest(CarryIdsCase):
+    def test_names_each_carried_finding_by_its_id_as_the_previous_finding(self):
+        self.assertEqual(run_files.read_matches(self.cur)[7]["prev_finding"], self.ids[7])
+
+
+class WhenAnIncrementalRunAppendsAFindingTest(CarryIdsCase):
+    def setUp(self):
+        super().setUp()
+        delta, judged = self.path("delta.md"), self.path("judged.tsv")
+        write_file(delta, merged_md(defect(1, "z.py")))
+        write_file(judged, "new_id\tcarried_id\tverdict\n")
+        run_ok("reconcile", "--append", delta, self.cur, "--judged", judged)
+        self.run_dir = self.cur
+        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.render()
+
+    def test_keeps_every_earlier_id(self):
+        self.assertEqual({mid: self.flag_id(mid) for mid in (7, 8)}, self.ids)
+
+    def test_adds_one_row_for_the_appended_finding(self):
+        self.assertEqual(list(run_files.read_numbers(self.cur)), [7, 8, 9])
+
+
+class CarryFromAnUnconvertedRunTest(RunCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"))
+        self.write("numbers.tsv", "number\tmerged_id\tsection\n12\t7\tfix\n")
+        self.cur = self.path("cur")
+        self.code, self.out = run_script("carry", self.run_dir, self.cur)
+
+    def test_exits_naming_the_file_and_the_cell(self):
+        self.assertEqual((self.code, f"{self.run_dir}/numbers.tsv: '12' is not a finding id" in self.out), (1, True))
+
+    def test_creates_no_run(self):
+        self.assertFalse(os.path.exists(self.cur))
 
 
 class CarryWithoutMergedTest(RunCase):

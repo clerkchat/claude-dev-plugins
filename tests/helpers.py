@@ -131,6 +131,10 @@ def created(at):
     return ids.created(FIXTURE_DAY + datetime.timedelta(seconds=at))
 
 
+def finding_id(number):
+    return ids.worktree_id(FIXTURE_REPO, FIXTURE_BRANCH, ids.F, id_number(number))
+
+
 def record_id(record_type, number):
     return ids.feature_id(FIXTURE_BRANCH, ids.KIND_OF_TYPE[record_type], id_number(number))
 
@@ -537,13 +541,16 @@ class RunCase(TempCase):
         self.write("merged.md", merged_md(*entries))
 
     def write_numbers(self, sections):
-        self.write_number_rows((mid, mid, section) for mid, section in sections.items())
+        return self.write_number_rows((mid, mid, section) for mid, section in sections.items())
 
     def write_numbers_backwards(self, sections):
-        self.write_number_rows((number, mid, sections[mid]) for number, mid in enumerate(reversed(sections), 1))
+        return self.write_number_rows((number, mid, sections[mid]) for number, mid in enumerate(reversed(sections), 1))
 
     def write_number_rows(self, rows):
-        self.write("numbers.tsv", "number\tmerged_id\tsection\n" + "".join(f"{number}\t{mid}\t{section}\n" for number, mid, section in rows))
+        """Rows of (id number, merged id, section) in the order given; returns {merged id: finding id}."""
+        written = {mid: (finding_id(number), section) for number, mid, section in rows}
+        self.write("numbers.tsv", "finding\tmerged_id\tsection\n" + "".join(f"{finding}\t{mid}\t{section}\n" for mid, (finding, section) in written.items()))
+        return {mid: finding for mid, (finding, _) in written.items()}
 
     def flag_id(self, mid):
         return str(run_files.read_numbers(self.run_dir)[mid])
@@ -608,10 +615,23 @@ class GhRunCase(RunCase):
 
 
 class RenderRunCase(RunCase):
+    """Renders with --repo a registered repository on the fixture's branch, made once per class and only read."""
     DATE = "2026-11-05"
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        home = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(home.cleanup)
+        cls.fixture_repo = init_repo(os.path.join(os.path.realpath(home.name), FIXTURE_REPO), with_origin=False)
+        cls.fixture_repo.git("checkout", "-q", "-b", FIXTURE_BRANCH)
+
+    def setUp(self):
+        super().setUp()
+        self.configure(repos=[(FIXTURE_REPO, self.fixture_repo.path)])
+
     def args(self, *extra):
-        return (self.run_dir, "--target", "t", "--repo", self.tmp, "--date", self.DATE, "--wrap", "0", *extra)
+        return (self.run_dir, "--target", "t", "--repo", self.fixture_repo.path, "--date", self.DATE, "--wrap", "0", *extra)
 
     def render(self, *extra):
         return run_ok("render-report", *self.args(*extra))
@@ -628,6 +648,13 @@ class RenderRunCase(RunCase):
         text = self.report()
         self.assertIn(old, text)
         self.write("report.md", text.replace(old, new, 1))
+
+    def shown_id(self, finding):
+        """A finding id as the report shows it: short among the feature's ids and the run's own."""
+        return ids.short(finding, [*records.feature_ids(self.fixture_repo.path), *run_files.read_numbers(self.run_dir).values()])
+
+    def report_id(self, mid):
+        return self.shown_id(run_files.read_numbers(self.run_dir)[mid])
 
     def card(self, mid):
         lines = self.report().split("\n")

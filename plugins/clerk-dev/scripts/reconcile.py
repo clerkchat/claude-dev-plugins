@@ -14,11 +14,12 @@ at least 0.5 is a match; weaker overlaps (0.25 to 0.5 in the same file, or at
 least 0.6 across files) become candidates for a judge to decide.
 
 Writes CUR_RUN/reconcile/:
-  matches.tsv     cur_id, prev_id, how, prev_number, prev_status, prev_ref, cause
+  matches.tsv     cur_id, prev_id, how, prev_finding, prev_status, prev_ref, cause
   candidates.tsv  cur_id, prev_id, score (only before --judged)
-  unmatched.tsv   prev findings with no match: prev_id, prev_number,
+  unmatched.tsv   prev findings with no match: prev_id, prev_finding,
                   prev_status, prev_ref, file:line, title
   previous.txt    the previous run's label
+prev_finding is the previous run's finding id, empty when it had no row there.
 --judged FILE takes lines "cur_id<TAB>prev_id<TAB>same|different" and moves
 "same" pairs into matches.tsv.
 --append (incremental runs after carry.py, and recheck findings): two

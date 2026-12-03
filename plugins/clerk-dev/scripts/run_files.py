@@ -1,6 +1,6 @@
 import json, os, re, subprocess, sys
 from collections import namedtuple
-import paths
+import ids, paths, records
 from records import load_script
 from markdown_text import section, table_rows
 
@@ -74,10 +74,10 @@ def open_fence(lines):
         if kind == FENCE_LINE and quoted_rest(line) is None: fence = "" if fence else FENCE_RE.match(line).group(1)
     return fence
 
-FINDING_MARKER = re.compile(r"^<!-- finding \d+, merged (\d+),")
+FINDING_MARKER = re.compile(r"^<!-- finding \S+, merged (\d+),")
 
-def card_anchor(number, mid, raw):
-    return f"<!-- finding {number}, merged {mid}, verify/{mid}.md, raw: {raw} -->"
+def card_anchor(finding, mid, raw):
+    return f"<!-- finding {finding}, merged {mid}, verify/{mid}.md, raw: {raw} -->"
 
 def anchor_merged_id(line):
     match = FINDING_MARKER.match(line)
@@ -478,22 +478,23 @@ def lead_of(groups, mid):
     return merged_key(groups[mid]["lead"]) if mid in groups else None
 
 def number_of(mid, nums):
-    return nums.get(mid, f"#{mid}")
+    return nums.get(mid) or f"the finding with merged id {mid}"
 
 def in_number_order(mids, nums):
-    return sorted(mids, key=lambda mid: int(nums.get(mid, 10 ** 6)))
+    position = {mid: i for i, mid in enumerate(nums)}
+    return sorted(mids, key=lambda mid: position.get(mid, len(position)))
 
-def finding_word(number):
-    return f"finding {number}"
+def finding_word(finding):
+    return finding
 
-def findings_word(numbers):
-    return f"findings {', '.join(numbers)}"
+def findings_word(findings):
+    return f"findings {', '.join(findings)}"
 
 def numbered(mid, nums):
     return finding_word(number_of(mid, nums))
 
 def previous_numbered(mid, previous_nums):
-    return finding_word(previous_nums[mid]) if mid in previous_nums else f"#{mid}"
+    return numbered(mid, previous_nums)
 
 def covered_refusal(groups, mid, nums):
     lead = lead_of(groups, mid)
@@ -528,11 +529,25 @@ NUMBER_FIELDS = ("merged_id", "section")
 def numbers_path(run):
     return os.path.join(run, "numbers.tsv")
 
+def is_finding_id(text):
+    parsed = ids.parse(text)
+    return bool(parsed) and parsed.kind == ids.F and not parsed.parts
+
+def number_row(path, cells):
+    finding, mid, section = (cells + ["", ""])[:3]
+    if not is_finding_id(finding): sys.exit(f"{path}: {finding!r} is not a finding id")
+    if merged_key(mid) is None: sys.exit(f"{path}: {mid!r} is not a merged id")
+    return finding, int(mid), section
+
 def number_rows(run):
-    return [(number, int(row["merged_id"]), row["section"]) for number, row in read_keyed(numbers_path(run), NUMBER_FIELDS).items() if row["merged_id"].isdigit()]
+    """numbers.tsv after its header, one row per finding a render has shown: finding id, merged id, section."""
+    path = numbers_path(run)
+    if not os.path.exists(path): return []
+    with open(path, encoding="utf-8") as f: lines = f.read().splitlines()[1:]
+    return [number_row(path, [cell.strip() for cell in line.split("\t")]) for line in lines if line.strip()]
 
 def read_numbers(run):
-    return {mid: number for number, mid, _ in number_rows(run)}
+    return {mid: finding for finding, mid, _ in number_rows(run)}
 
 TRIAGE_SECTIONS = ("fix", "look", "existing", "debt")
 
@@ -540,15 +555,22 @@ def read_sections(run):
     return {mid: section for _, mid, section in number_rows(run)}
 
 def write_number_rows(run, rows):
-    write_keyed(numbers_path(run), NUMBER_FIELDS, rows, header="number", order=list)
+    write_keyed(numbers_path(run), NUMBER_FIELDS, rows, header="finding", order=list)
 
-FINDING_REF = r"#?\d+"
+def report_shortener(worktree, finding_ids):
+    """How a report shows a finding id: short among the feature ids of worktree
+    and finding_ids, or whole when the feature ids cannot be gathered."""
+    try: known = [*records.feature_ids(worktree), *finding_ids] if worktree else None
+    except (SystemExit, OSError): known = None
+    return (lambda finding: finding) if known is None else (lambda finding: ids.short(finding, known))
+
+FINDING_REF = rf"(?:#?\d+|{ids.pattern(ids.F)})"
 
 def finding_id(spec, nums):
     if spec.startswith("#"): return int(spec[1:])
-    by_number = {number: mid for mid, number in nums.items()}
-    if not spec.isdigit() or int(spec) not in by_number: sys.exit(f"{finding_word(spec)} not in numbers.tsv")
-    return by_number[int(spec)]
+    by_finding = {finding: mid for mid, finding in nums.items()}
+    if spec not in by_finding: sys.exit(f"finding {spec} not in numbers.tsv")
+    return by_finding[spec]
 
 def reconcile_path(run, name):
     return os.path.join(run, "reconcile", name)
@@ -562,9 +584,9 @@ def write_previous(run, label):
 
 def previous_state(status, numbers, mid):
     row = status_row(status, mid)
-    return {"prev_number": str(numbers.get(mid, "")), "prev_status": row["status"], "prev_ref": row["ref"]}
+    return {"prev_finding": numbers.get(mid, ""), "prev_status": row["status"], "prev_ref": row["ref"]}
 
-MATCH_FIELDS = ("prev_id", "how", "prev_number", "prev_status", "prev_ref", "cause")
+MATCH_FIELDS = ("prev_id", "how", "prev_finding", "prev_status", "prev_ref", "cause")
 
 def read_matches(run):
     return read_keyed(reconcile_path(run, "matches.tsv"), MATCH_FIELDS)
@@ -572,7 +594,7 @@ def read_matches(run):
 def write_matches(run, rows):
     write_keyed(reconcile_path(run, "matches.tsv"), MATCH_FIELDS, rows, header="cur_id", order=list)
 
-UNMATCHED_FIELDS = ("prev_number", "prev_status", "prev_ref", "location", "title")
+UNMATCHED_FIELDS = ("prev_finding", "prev_status", "prev_ref", "location", "title")
 
 def read_unmatched(run):
     return read_keyed(reconcile_path(run, "unmatched.tsv"), UNMATCHED_FIELDS)

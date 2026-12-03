@@ -340,7 +340,7 @@ class ShownCreditTest(CreditCase):
 
 class CreditTheReportDroppedTest(CreditCase):
     def test_refuses_a_credit_never_numbered(self):
-        self.assertIn("finding #6: it is a credit the report no longer shows; clear its Post with --instruct #6=none", self.refusal())
+        self.assertIn("the finding with merged id 6: it is a credit the report no longer shows; clear its Post with --instruct #6=none", self.refusal())
 
     def test_refuses_a_credit_numbered_before_and_now_hidden(self):
         self.number_credit("hidden")
@@ -708,7 +708,7 @@ class AfterAReReviewOfAPendingReviewTest(PostCase):
                                           "thread_id": "PRRT_1", "review_id": "55"}})
         write_file(os.path.join(prev, "posted", "7.md"), "Finding 7 text.\n")
         write_file(os.path.join(prev, "posted", "pending-55.md"), "My summary.\n")
-        self.write("reconcile/matches.tsv", "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\tline\t7\topen\t\n")
+        self.write("reconcile/matches.tsv", "cur_id\tprev_id\thow\tprev_finding\tprev_status\tprev_ref\n1\t7\tline\t\topen\t\n")
         run_ok("reconcile", prev, self.run_dir, "--seed")
         self.mark(3)
         self.pend(body="My summary.\n\nComments from an earlier batch.")
@@ -778,7 +778,7 @@ class GroupRefusalTest(GroupCase):
     def test_refuses_a_credit(self):
         self.write_merged(*(finding(m, *f) for m, f in FINDINGS.items()), CREDIT)
         self.mark(6)
-        self.assertIn("finding #6: it is a credit", self.refusal("--group", "1:#6"))
+        self.assertIn("the finding with merged id 6: it is a credit", self.refusal("--group", f"{self.flag_id(1)}:#6"))
 
     def test_refuses_a_member_of_another_group(self):
         self.group(1, 2)
@@ -965,7 +965,7 @@ class SubmittedReviewCase(PostCase):
         prev, self.run_dir = self.run_dir, self.path("cur")
         os.makedirs(self.run_dir)
         for name in ("merged.md", "numbers.tsv", "target.txt"): shutil.copy(os.path.join(prev, name), self.run_dir)
-        write_file(os.path.join(self.run_dir, "reconcile", "matches.tsv"), "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n" + matches)
+        write_file(os.path.join(self.run_dir, "reconcile", "matches.tsv"), "cur_id\tprev_id\thow\tprev_finding\tprev_status\tprev_ref\n" + matches)
         run_ok("reconcile", prev, self.run_dir, "--seed")
         self.write("posted/review.md", "Reviewed the 2 commits since the last review.")
         self.rest.return_value = answered_review(56)
@@ -1008,7 +1008,7 @@ class AfterAReReviewOfASubmittedReviewWithCommentsTest(SubmittedReviewCase):
 
     def setUp(self):
         super().setUp()
-        self.re_review("1\t1\tjudge\t1\topen\t\n")
+        self.re_review("1\t1\tjudge\t\topen\t\n")
         self.mark(1)
 
     def test_carries_the_posted_comment_on_the_submitted_review(self):
@@ -1569,10 +1569,10 @@ class WhenTheLeadOfAMemberIsNotInMergedTest(GroupedPostCase):
         self.mark(99)
 
     def test_the_preview_names_the_lead_and_the_fix(self):
-        self.assertIn(f"cannot post: its lead, finding #99, is not in merged.md; --ungroup {self.flag_id(3)}", self.main())
+        self.assertIn(f"cannot post: its lead, the finding with merged id 99, is not in merged.md; --ungroup {self.flag_id(3)}", self.main())
 
     def test_post_refuses(self):
-        self.assertIn(f"{self.finding_name(3)}: its lead, finding #99, is not in merged.md", self.refusal("--post"))
+        self.assertIn(f"{self.finding_name(3)}: its lead, the finding with merged id 99, is not in merged.md", self.refusal("--post"))
 
 
 class WhenTheLeadsCommentIsGoneFromGitHubAndNoLongerMarkedPostTest(GroupedPostCase):
@@ -1944,7 +1944,7 @@ class SaveDraftsTest(SaveDraftsCase):
 
     def test_prints_the_posted_spec_of_each(self):
         out = self.save(self.answer_part(1, "comment", "One."), self.answer_part(3, "question", "Three?"))
-        self.assertEqual(out.splitlines(), [f"1={self.run_dir}/posted/draft-1.md", f"3={self.run_dir}/posted/draft-3.md"])
+        self.assertEqual(out.splitlines(), [f"{self.flag_id(1)}={self.run_dir}/posted/draft-1.md", f"{self.flag_id(3)}={self.run_dir}/posted/draft-3.md"])
 
     def test_keeps_a_suggestion_fence_inside_the_text(self):
         self.save(self.answer_part(1, "suggestion", self.SUGGESTION))
@@ -2595,8 +2595,8 @@ class CloseCase(PostCase):
         run_files.write_threads(self.run_dir, self.threads)
 
     def offered(self):
-        by_name = {self.finding_name(mid): mid for mid in FINDINGS}
-        return [by_name[line.split(":")[0]] for line in self.main("--close").splitlines() if line.split(":")[0] in by_name]
+        names = {self.finding_name(mid): mid for mid in FINDINGS}
+        return [mid for line in self.main("--close").splitlines() for name, mid in names.items() if line.startswith(f"{name}: ")]
 
     def close_calls(self, *mids):
         self.main("--close", self.flag_ids(*(mids or (1,))), "--dry-run")

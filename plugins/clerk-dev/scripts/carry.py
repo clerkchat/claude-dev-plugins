@@ -7,8 +7,9 @@ Copies the previous run's review state into the new run directory so the new
 run only has to review the commits since the previous run's HEAD. First it imports any ticks and notes made in the previous
 report since its last render, so triage done there is not left behind. Then
 writes CUR_RUN/reconcile/matches.tsv with one `carried` row per earlier
-finding and CUR_RUN/reconcile/previous.txt. Nothing is copied over an
-existing file.
+finding and CUR_RUN/reconcile/previous.txt. numbers.tsv is copied with the
+rest, so the findings keep their ids and the next render gives ids only to
+findings with no row. Nothing is copied over an existing file.
 """
 import datetime, os, re, shutil, sys
 from records import load_script
@@ -39,12 +40,12 @@ def main():
     prev, cur = sys.argv[1], sys.argv[2]
     if not os.path.exists(rf.merged_path(prev)):
         sys.exit(f"nothing carried; {rf.merged_path(prev)} does not exist, so {prev} is not a finished review run")
+    nums = rf.read_numbers(prev)
     imported = import_pending(prev)
     if imported: print(f"imported {imported} triage edits made in the previous report", file=sys.stderr)
     os.makedirs(cur, exist_ok=True)
     for name in CARRIED_FILES: copy_missing(os.path.join(prev, name), os.path.join(cur, name))
     status = rf.read_status(prev)
-    nums = rf.read_numbers(prev)
     ids = [int(digits) for digits in re.findall(r"^- id: (\d+)$", rf.read_text(rf.merged_path(prev)), re.M)]
     rf.write_previous(cur, rf.run_label(prev))
     rf.write_matches(cur, {mid: {"prev_id": str(mid), "how": "carried", **rf.previous_state(status, nums, mid)} for mid in ids})

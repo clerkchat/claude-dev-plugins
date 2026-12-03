@@ -830,7 +830,7 @@ class CloseCase(PostQueueCase):
 
 class CloseStepTests(CloseCase):
     def test_names_the_fixed_findings_with_an_open_thread(self):
-        self.assertIn(f"Close the posted thread of {self.finding_name(1)}; see Closing posted threads in the `review` skill.", self.full_status())
+        self.assertIn(f"Close the posted thread of finding {self.flag_id(1)}; see Closing posted threads in the `review` skill.", self.full_status())
 
     def test_names_nothing_when_no_thread_is_open(self):
         self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\n")
@@ -847,7 +847,7 @@ class WhenAGroupHoldsAnOpenMemberTest(CloseCase):
 
     def test_names_the_lead_once_every_member_is_fixed(self):
         self.write_status({1: ("fixed", "abc"), 2: ("fixed", "abc"), 3: ("fixed", "abc")})
-        self.assertIn(f"Close the posted thread of {self.finding_name(1)};", self.full_status())
+        self.assertIn(f"Close the posted thread of finding {self.flag_id(1)};", self.full_status())
 
 
 class CreditsInStatusTests(PostQueueCase):
@@ -901,7 +901,7 @@ class CurrentRunNamingTests(RunNamingCase):
         self.assertIn("**Review:** `.clerk-dev/review.md` of branch", self.full_status())
 
     def test_the_marking_step_names_review_md(self):
-        self.assertIn(f"Mark the unmarked finding ({self.listed(1)}) in `.clerk-dev/review.md`.", self.full_status())
+        self.assertIn("Mark the unmarked finding (1) in `.clerk-dev/review.md`.", self.full_status())
 
     def test_preflight_names_review_md(self):
         self.assertIn("- Latest run: `.clerk-dev/review.md` of branch", run_ok("preflight", self.repo.path))

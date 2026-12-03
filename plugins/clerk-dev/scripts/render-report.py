@@ -17,16 +17,23 @@ action. A tech-debt finding (one with a `debt` label: cleanup, simplify, or
 refactor) goes to "Cleanup and refactoring" instead, whatever its origin, with
 its label as the action. Each card carries a scope line (fix size, origin, follow-up in another
 repository) and the glance table a Size column. Findings with no verdict
-are not reported and are counted in "About this review". Numbers are assigned
-in document order (section, then area ranked by its top finding, then severity
-and confidence) and written to numbers.tsv so later references are stable.
+are not reported and are counted in "About this review". Findings are laid
+out in document order (section, then area ranked by its top finding, then
+severity and confidence). A finding gets its id, <repo>:<branch>:F-<number>
+(:<hub branch>:F-<number> in a -feature run), at the first render that shows
+it, with the repository and branch of --repo; numbers.tsv keeps one row per
+finding ever shown (finding id, merged id, section), the shown ones in
+document order and then the others as hidden, so an id never changes and is
+never given to another finding. A render that makes an id on a detached HEAD
+exits before it writes anything. The report names a finding by its short id
+among the feature's ids.
 RUN_DIR/overrides/<merged id>.md may hold replacement fields (title,
 what_changed, steps, impact, snippet, fix) in `key: value` form; they overlay
 the merged entry so a re-render keeps hand-written text.
 Snippets come from `git show HEAD:path` in --repo when a finding names
 `snippet: path:start-end` (at most 12 lines). Prose wraps at --wrap columns (default 80; 0 disables); headings, tables,
 code, locations, and anchors are never wrapped. Each card carries an HTML
-comment anchor with its number, merged id, verify file, and raw files.
+comment anchor with its canonical finding id, merged id, verify file, and raw files.
 A finding appended after a fix may carry `surfaced_by: <merged id>`; its card
 then says which fix surfaced it. Any appended finding (reconcile/appended.tsv)
 that has no instruction or status yet gets `[new]` after its heading.
@@ -61,19 +68,20 @@ following the Notes, which replace the card's recommendation. "Fix as
 recommended (a)" (or "(a, c)") picks labeled alternatives of a recommendation;
 the pick is stored in the option column of instructions.tsv.
 Any `{#<merged id>}` token in the summary, overrides, or finding text is
-replaced by that finding's current number. Titles come from the finding's
+replaced by that finding's short id. Titles come from the finding's
 `title` field, overridden by RUN_DIR/titles.tsv (merged id, tab, title) when
 present, else shortened from the claim.
 When RUN_DIR is the run `latest` (`latest-feature`) points at, each render
 links review.md (review-feature.md) to its report, as link-latest.py does.
 """
-import argparse, os, re, shutil, subprocess, sys, textwrap
+import argparse, functools, os, re, shutil, subprocess, sys, textwrap
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from records import ROUTING, joined, load_script, phrase_of, phrases, plural, read_plain_names
-from run_files import (CLOSED_STATUSES, FINDING_REF, anchor_merged_id, card_anchor, covered_refusal, numbered as finding_named, finding_word, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
+import config, gitutil, ids
+from records import ROUTING, hub, load_script, phrase_of, phrases, plural, read_plain_names
+from run_files import (CLOSED_STATUSES, FINDING_REF, anchor_merged_id, card_anchor, covered_refusal, numbered as finding_named, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
                        finding_id, has_comment, joined_replies, label_of, log_commits, open_fence, read_appended, read_findings, lead_of, read_groups, read_instructions, read_kept_open,
-                       read_numbers, read_posted, read_reconcile, read_slices, read_status, read_text, report_titles, reviewed_head, posted_path, posted_text,
+                       read_numbers, read_posted, read_reconcile, read_slices, read_status, read_text, report_shortener, report_titles, reviewed_head, posted_path, posted_text,
                        posted_threads, quoted_rest, read_approvals, stale_text, status_of, status_row, title_of, write_instructions, write_number_rows, write_posted, write_status,
                        write_text, line_span)
 mf = load_script("merge-findings.py")
@@ -96,6 +104,8 @@ PR_LINKS = {}
 RECON = {"label": "", "matches": {}, "prior": {}, "since": {}, "unmatched": []}
 RUN = "."
 IDNUM = {}
+FINDING_IDS = {}
+SHORT = str
 TITLE_BY_ID = {}
 CREDITS = set()
 FOUND = {}
@@ -289,11 +299,14 @@ def claim_lines(entry):
 
 NOT_IN_REPORT = "a finding not in this report"
 
-def report_name(mid):
-    return finding_word(IDNUM[mid]) if mid in IDNUM else NOT_IN_REPORT
+def report_id(finding):
+    return SHORT(finding)
 
-def previous_report_name(prev_number):
-    return finding_word(prev_number)
+def report_name(mid):
+    return report_id(FINDING_IDS[mid]) if mid in FINDING_IDS else NOT_IN_REPORT
+
+def previous_report_name(prev_finding):
+    return report_id(prev_finding)
 
 def credit_body(entry, verdict, repo, head):
     out = [f"Overlaps {report_name(entry['_overlaps'])}.", ""] if entry.get("_overlaps") in IDNUM else []
@@ -312,7 +325,7 @@ def is_new(mid):
     if _APPENDED is None: _APPENDED = read_appended(RUN)
     return mid in _APPENDED and not decided(mid)
 
-def card(number, entry, verdict, slices, names, repo, head, section):
+def card(finding, entry, verdict, slices, names, repo, head, section):
     action = action_of(entry, section)
     action = action[:1].upper() + action[1:]
     raw = "pull request" if is_pr(entry) else ", ".join(sorted(set(entry.get("sources", []))))
@@ -322,7 +335,7 @@ def card(number, entry, verdict, slices, names, repo, head, section):
         focus = phrases(names, sorted(entry["lenses"]))
         head_lines = [f"**{action}** · {area_of(entry, slices)}", "", f"Focus: {focus}", ""]
     status = [] if is_credit(entry) else [status_line(status_row(STATUS, entry["id"])), ""]
-    out = [f"#### {number}. {title_of(entry, TITLES)}" + (" [new]" if is_new(entry["id"]) else ""), "", card_anchor(number, entry["id"], raw), ""] + head_lines + status
+    out = [f"#### {report_id(finding)}. {title_of(entry, TITLES)}" + (" [new]" if is_new(entry["id"]) else ""), "", card_anchor(finding, entry["id"], raw), ""] + head_lines + status
     scope = "" if is_pr(entry) or is_credit(entry) else scope_line(entry)
     if scope: out += [scope, ""]
     loc = f"{entry['file']}:{entry['line']}" if entry["line"] else entry["file"]
@@ -539,7 +552,7 @@ def thread_lines(replies, state_words):
 def history_line(entry):
     match = RECON["matches"].get(entry["id"])
     if not match or match.get("how") == "carried": return ""
-    where = f"{previous_report_name(match['prev_number'])} in the previous review" if match["prev_number"] else "the previous review"
+    where = f"{previous_report_name(match['prev_finding'])} in the previous review" if match["prev_finding"] else "the previous review"
     if match["prev_status"] == "fixed":
         line = f"Reopened: {where} was marked fixed" + (f" in {match['prev_ref']}" if match["prev_ref"] else "")
         if match.get("cause"):
@@ -897,7 +910,6 @@ def parse_args():
     parser.add_argument("--summary"); parser.add_argument("--not-reviewed"); parser.add_argument("--out"); parser.add_argument("--date", default="")
     parser.add_argument("--files", default=""); parser.add_argument("--parts", default=""); parser.add_argument("--focuses", default="")
     parser.add_argument("--wrap", type=int, default=80, help="wrap prose at this width; 0 disables")
-    parser.add_argument("--renumber", action="store_true", help="assign numbers afresh in document order, ignoring numbers.tsv")
     parser.add_argument("--instruct", action="append", default=[], metavar="N=CHOICE[:NOTE]", help=instruct_help())
     parser.add_argument("--note", action="append", default=[], metavar="N=FILE",
                     help="append the text of FILE as a new paragraph to finding N's Notes (#<id> for a merged id)")
@@ -1071,16 +1083,26 @@ def drop_overlapping_credits(routed):
 def priority(entry):
     return (-SEV[entry["_sev"]], -entry["_conf"], entry["file"], entry["line"] or 0)
 
-def number_sections(routed, prior_nums, slices):
+def finding_home(run, worktree):
+    """Makes the id of a finding with a new number, in the home of the run's findings."""
+    if links.is_feature(run):
+        branch = gitutil.branch_of(hub(worktree))
+        return lambda number: ids.feature_id(branch, ids.F, number)
+    repo, branch = config.repo_of(worktree).name, gitutil.branch_of(worktree)
+    return lambda number: ids.worktree_id(repo, branch, ids.F, number)
+
+def finding_maker(run, worktree):
+    # The home is looked up only when a finding needs an id, so a render that
+    # makes none works without a config row and during a rebase.
+    home = functools.cache(lambda: finding_home(run, worktree))
+    return lambda: home()(ids.new_number())
+
+def number_sections(routed, nums, slices, new_finding):
     # Document order: sections by action; within a section, areas ranked by
     # their most important finding; within an area, by severity then
-    # confidence. Numbers follow this order so they ascend through the body
-    # and the glance table reads the same way.
-    # Numbers are stable across re-renders and incremental runs: an id that
-    # already has a number keeps it; new ids get numbers after the highest
-    # existing one, in document order.
+    # confidence. A finding keeps the id of its row; one without a row gets a
+    # new id.
     numbered, ordered_areas = [], {}
-    next_n = max(prior_nums.values(), default=0)
     routed["pr"].sort(key=lambda entry: (entry["file"], entry["line"] or 0))
     for section in SECTIONS:
         if section.key != "pr": routed[section.key].sort(key=priority)
@@ -1089,8 +1111,7 @@ def number_sections(routed, prior_nums, slices):
         ordered_areas[section.key] = sorted(by_area.items(), key=lambda item: priority(item[1][0]))
         for area, entries in ordered_areas[section.key]:
             for entry in entries:
-                if entry["id"] in prior_nums: entry["_n"] = prior_nums[entry["id"]]
-                else: next_n += 1; entry["_n"] = next_n
+                entry["_n"] = nums[entry["id"]] if entry["id"] in nums else new_finding()
                 entry["_sec"] = section.key; numbered.append(entry)
     return numbered, ordered_areas
 
@@ -1102,7 +1123,7 @@ def glance_rows(numbered, slices):
     def glance_title(entry):
         title = title_of(entry, TITLES)
         return title + " (also on the PR)" if entry["id"] in PR_LINKS else title
-    return [["#", "Finding", "Area", "Focus", "Size", "Action", "Triage", "Status"]] + [[str(entry["_n"]), glance_title(entry), "Pull request" if is_pr(entry) else area_of(entry, slices), phrases(NAMES, sorted(entry["lenses"])), size_cell(entry), action_of(entry, entry["_sec"]), CHOICE_WORD.get(choice_of(entry["id"]), ""), status_cell(status_row(STATUS, entry["id"]))] for entry in numbered]
+    return [["Id", "Finding", "Area", "Focus", "Size", "Action", "Triage", "Status"]] + [[report_id(entry["_n"]), glance_title(entry), "Pull request" if is_pr(entry) else area_of(entry, slices), phrases(NAMES, sorted(entry["lenses"])), size_cell(entry), action_of(entry, entry["_sec"]), CHOICE_WORD.get(choice_of(entry["id"]), ""), status_cell(status_row(STATUS, entry["id"]))] for entry in numbered]
 
 def progress_line(numbered):
     done = {k: sum(1 for entry in numbered if entry["_sec"] == k and status_of(STATUS, entry["id"]) in CLOSED_STATUSES) for k in ("reopen", "pr", "fix", "look", "confirm")}
@@ -1120,7 +1141,7 @@ def since_lines(numbered, routed):
     new = sum(1 for entry in numbered if entry["id"] not in RECON["matches"])
     still = sum(1 for entry in numbered if entry["id"] in RECON["matches"] and status_of(STATUS, entry["id"]) in ("open", "in-progress") and RECON["matches"][entry["id"]].get("how") != "reopened")
     resolved = [previous for previous in RECON["unmatched"] if RECON["since"].get(previous["prev_id"], {}).get("outcome") == "resolved"]
-    resolved += [{"title": TITLE_BY_ID.get(pid, ""), "prev_number": RECON["matches"].get(pid, {}).get("prev_number", ""), "prev_ref": RECON["matches"].get(pid, {}).get("prev_ref", "")}
+    resolved += [{"title": TITLE_BY_ID.get(pid, ""), "prev_finding": RECON["matches"].get(pid, {}).get("prev_finding", ""), "prev_ref": RECON["matches"].get(pid, {}).get("prev_ref", "")}
                  for pid, recheck in RECON["since"].items() if recheck.get("outcome") == "resolved" and RECON["matches"].get(pid, {}).get("how") == "carried" and pid not in CREDITS]
     unchecked = [previous for previous in RECON["unmatched"] if previous["prev_status"] == "fixed" and previous["prev_id"] not in RECON["since"]]
     notfound = [previous for previous in RECON["unmatched"] if previous["prev_status"] in ("open", "in-progress") and RECON["since"].get(previous["prev_id"], {}).get("outcome", "not-found") == "not-found"]
@@ -1134,11 +1155,11 @@ def since_lines(numbered, routed):
              f"- Previously declined and raised again: {len(routed['declined']) + answered}" + (f", of which {answered} with evidence that may answer the reason" if answered else ""),
              ""]
     if resolved:
-        lines += ["Resolved since the previous review:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_number'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in resolved] + [""]
+        lines += ["Resolved since the previous review:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_finding'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in resolved] + [""]
     if unchecked:
-        lines += ["Marked fixed and not found again, but not yet rechecked:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_number'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in unchecked] + [""]
+        lines += ["Marked fixed and not found again, but not yet rechecked:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_finding'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in unchecked] + [""]
     if notfound:
-        lines += ["Open in the previous review and not found this time; confirm before closing:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_number'])} there, {previous['location']})") for previous in notfound] + [""]
+        lines += ["Open in the previous review and not found this time; confirm before closing:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_finding'])} there, {previous['location']})") for previous in notfound] + [""]
     return ["## Since the previous review", ""] + lines
 
 def approval_lines():
@@ -1162,19 +1183,13 @@ def section_lines(args, routed, ordered_areas, slices):
 def about_lines(merged, verdicts, unverified, rejected, hidden_minor, numbered, overlapping):
     low = len(hidden_minor) + sum(1 for entry in unverified if entry['severity'] == 'minor' or entry['confidence'] < 40)
     dropped = f" {plural(len(overlapping), 'credit')} dropped for overlapping a confirmed defect." if overlapping else ""
-    return ["## About this review", "", f"{len(merged)} findings were raised by the reviewers and merged; {len(verdicts)} were checked by a verifier and {len(rejected)} rejected. {low} minor or low-confidence findings are below the bar and listed only in merged.md.{dropped} Refer to a finding by its number (\"{report_name(numbered[0]['id']) if numbered else finding_word(1)}\"); numbers are fixed for this run. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.", ""]
+    return ["## About this review", "", f"{len(merged)} findings were raised by the reviewers and merged; {len(verdicts)} were checked by a verifier and {len(rejected)} rejected. {low} minor or low-confidence findings are below the bar and listed only in merged.md.{dropped} Refer to a finding by its id{refer_example(numbered)}; an id stays with its finding. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.", ""]
 
-def sort_number_list(match):
-    nums = sorted({int(number) for number in re.findall(r"\d+", match.group(2))})
-    return match.group(1) + joined([str(number) for number in nums])
+def refer_example(numbered):
+    return f' ("{report_name(numbered[0]["id"])}")' if numbered else ""
 
 def finish_text(text, wrap):
-    # {#<merged id>} in any text resolves to that finding's current number, so
-    # cross-references survive renumbering. Unreported ids render as "a finding
-    # not in this report".
-    text = re.sub(r"\{#(\d+)\}", lambda match: str(IDNUM.get(int(match.group(1)), NOT_IN_REPORT)), text)
-    # Sort the numbers inside "findings 9, 7, and 14" style lists.
-    text = re.sub(r"(?i)(findings )((?:\d+)(?:(?:, | and |, and )\d+)+)", sort_number_list, text)
+    text = re.sub(r"\{#(\d+)\}", lambda match: report_name(int(match.group(1))), text)
     text = wrap_markdown(text, wrap)
     return re.sub(r"\n{3,}", "\n\n", text)
 
@@ -1213,14 +1228,12 @@ def write_report(args, text, numbered):
     for generation in gens[:-19]: shutil.rmtree(os.path.join(rdir, str(generation)), ignore_errors=True)
     return outp
 
-def write_numbers(run, numbered, prior_nums):
-    # Numbers are never released: ids numbered before but not shown in this
-    # render keep their rows (section "hidden"), so they get the same number
-    # back if they reappear and no other finding takes it.
+def write_numbers(run, numbered, nums):
+    # A row outlives its finding's card: a finding no longer shown keeps its
+    # row as hidden, so it gets the same id back if it reappears.
     shown = {entry["id"] for entry in numbered}
-    kept = [(number, mid) for mid, number in prior_nums.items() if mid not in shown]
     rows = {entry["_n"]: {"merged_id": str(entry["id"]), "section": entry["_sec"]} for entry in numbered}
-    rows.update((number, {"merged_id": str(mid), "section": "hidden"}) for number, mid in sorted(kept))
+    rows.update((finding, {"merged_id": str(mid), "section": "hidden"}) for mid, finding in nums.items() if mid not in shown)
     write_number_rows(run, rows)
 
 def report_closable(run):
@@ -1234,7 +1247,7 @@ def main():
     today = args.date or ""
     merged = read_findings(args.run)
     verdicts, slices = read_verdicts(args.run), read_slices(args.run)
-    global NAMES, TITLES, RUN, RECON, PR_LINKS, THREADS, APPROVALS, IDNUM, TITLE_BY_ID, GROUPS
+    global NAMES, TITLES, RUN, RECON, PR_LINKS, THREADS, APPROVALS, IDNUM, FINDING_IDS, SHORT, TITLE_BY_ID, GROUPS
     NAMES, TITLES, RUN, GROUPS = read_plain_names(args.routing), report_titles(args.run), args.run, read_groups(args.run)
     nums = read_numbers(args.run)
     load_credits(merged)
@@ -1247,9 +1260,10 @@ def main():
     RECON, PR_LINKS, THREADS, APPROVALS = read_reconcile(args.run), pr_links(merged), posted_threads(args.run, POSTED), read_approvals(args.run)
     routed, unverified, rejected, hidden_minor = route_findings(merged, verdicts, args)
     overlapping = drop_overlapping_credits(routed)
-    prior_nums = {} if args.renumber else dict(nums)
-    numbered, ordered_areas = number_sections(routed, prior_nums, slices)
+    numbered, ordered_areas = number_sections(routed, nums, slices, finding_maker(args.run, args.repo))
     IDNUM = {entry["id"]: entry["_n"] for entry in numbered}
+    FINDING_IDS = {**nums, **IDNUM}
+    SHORT = report_shortener(args.repo, FINDING_IDS.values())
     TITLE_BY_ID = {entry["id"]: title_of(entry, TITLES) for entry in merged}
     check_posted_notes()
     check_posted_anchors()
@@ -1257,7 +1271,7 @@ def main():
     report_closable(args.run)
     text = render_report(args, merged, verdicts, routed, ordered_areas, numbered, slices, unverified, rejected, hidden_minor, overlapping)
     outp = write_report(args, text, numbered)
-    write_numbers(args.run, numbered, prior_nums)
+    write_numbers(args.run, numbered, nums)
     links.link_if_latest(args.run)
     print(f"report: {outp}; {section_counts(routed, ' ')}, unverified {len(unverified)}, rejected {len(rejected)}", file=sys.stderr)
     print(f"RUN_DIR: {os.path.realpath(args.run)}")
