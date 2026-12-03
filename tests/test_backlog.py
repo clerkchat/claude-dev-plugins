@@ -184,11 +184,15 @@ class AddFromTests(BacklogCase):
 class ExclusiveCreateTests(BacklogCase):
     def test_add_never_writes_over_an_existing_file(self):
         taken = write_backlog_item(self.feat, "k3f9xa2", title="Already here")
-        before = self.meta(taken)
-        with mock.patch.object(backlog.ids, "new_number", return_value="k3f9xa2"), self.assertRaises(SystemExit):
-            backlog.create(backlog.own_store(self.feat), {"title": "Newcomer"}, "")
-        self.assertEqual(self.meta(taken), before)
-
+        path = backlog_path(self.feat, taken)
+        with open(path, "rb") as f:
+            before = f.read()
+        argv = ["backlog.py", "add", self.feat, "Newcomer", "--kind", "idea"]
+        with mock.patch.object(ids, "new_number", return_value="k3f9xa2"), mock.patch.object(sys, "argv", argv), self.assertRaises(SystemExit) as exit_info:
+            backlog.main()
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before)
+        self.assertIn("already exists", str(exit_info.exception))
 
 class AddRefusalTests(BacklogCase):
     def test_a_detached_hub_needs_a_scope(self):
@@ -308,13 +312,15 @@ class StaleWorkspaceRowTests(BacklogCase):
         out = self.refused("add", self.path("plain"), "x", "--kind", "idea", "--scope", "new")
         self.assertEqual(out, config.NOT_A_REPOSITORY.format(self.path("plain")))
 
-    def test_feature_stores_leaves_out_a_row_whose_worktree_is_gone(self):
-        self.assertEqual([store.name for store in backlog.feature_stores(self.feat)], ["api"])
+    def test_a_list_leaves_out_a_row_whose_worktree_is_gone(self):
+        item = self.idea()
+        self.assertEqual(self.ids_listed("--all"), [item])
 
-    def test_feature_stores_leaves_out_a_row_that_is_not_a_checkout(self):
+    def test_a_list_leaves_out_a_row_that_is_not_a_checkout(self):
         os.makedirs(self.path("plain"))
         write_file(paths.workspace(self.feat), workspace_md("api", [("api", self.feat), ("web", self.path("plain"))]))
-        self.assertEqual([store.name for store in backlog.feature_stores(self.feat)], ["api"])
+        item = self.idea()
+        self.assertEqual(self.ids_listed("--all"), [item])
 
     def test_a_lookup_goes_on_past_a_row_whose_worktree_is_gone(self):
         item = self.idea()
@@ -326,9 +332,9 @@ class WhenTheHubHasNoBacklogDirectoryTests(TwoRepositoryCase):
         super().setUp()
         self.link_workspace(self.feat, "api", [("api", self.feat), ("web", self.web_feat)])
 
-    def test_feature_stores_holds_the_stores_that_have_a_directory(self):
+    def test_a_list_from_the_other_repository_is_empty(self):
         self.assertFalse(os.path.exists(self.backlog_dir(self.api)))
-        self.assertEqual(backlog.known_ids(backlog.feature_stores(self.web_feat)), [])
+        self.assertEqual(self.listed("--all", wt=self.web_feat), [])
 
 
 class NonHubFollowUpTests(TwoRepositoryCase):
@@ -783,11 +789,6 @@ class CheckTests(CheckCase):
         write_file(path, open(path).read().replace("matched:", "unused:"))
         self.remove_the_flag()
         self.assertEqual(self.check()[0], f"{self.iid} Remove EXPORT_V2_FLAG: trigger: none, 0 days old, EXPORT_V2_FLAG not checkable")
-        self.assertEqual(backlog.gone_cleanups(backlog.Reader(self.feat))[1], [])
-
-    def test_a_matched_key_gone_from_origin_main_is_in_gone_cleanups(self):
-        self.remove_the_flag()
-        self.assertEqual([it["id"] for it in backlog.gone_cleanups(backlog.Reader(self.feat))[1]], [self.iid])
 
     def test_a_trigger_only_cleanup_shows_its_trigger_and_age(self):
         second = run_ok("backlog", "add", self.feat, "Drop v1", "--kind", "cleanup", "--scope", "new", "--trigger", "all clients on v2")

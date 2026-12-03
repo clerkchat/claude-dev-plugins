@@ -1,10 +1,16 @@
+import contextlib
+import io
 import os
 import re
+import sys
 import unittest
+from unittest import mock
 
 from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, drop_backlog_title, ids, init_repo, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_record
+import backlog
 import config
 import paths
+import status
 
 link = records.load_script("link-latest.py")
 
@@ -251,6 +257,31 @@ class StatusSeenTests(BacklogStatusCase):
         self.write_seen("api 2\n")
         self.marking_status()
         self.assertRegex(self.seen(), rf"\A{MARK}\Z")
+
+
+class WhenAFollowUpIsFiledDuringTheStatusTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.filed_during = self.written_followup("k3f9xa2", at=0.5, title="Filed during")
+        self.clock = created(0)
+        after_a_read = created(1)
+        read_items = backlog.Reader.items
+
+        # Setup checks read the store before the mark is due; only the read status.main makes itself takes the time.
+        def reading_makes_time_pass(reader, store):
+            items = read_items(reader, store)
+            if sys._getframe(1).f_code.co_name == "main":
+                self.clock = after_a_read
+            return items
+        self.reading_makes_time_pass = reading_makes_time_pass
+
+    def test_it_is_new_on_the_next_status(self):
+        with (mock.patch.object(ids, "created", lambda at=None: self.clock),
+              mock.patch.object(backlog.Reader, "items", self.reading_makes_time_pass),
+              mock.patch.object(sys, "argv", ["status.py", self.repo.path]),
+              contextlib.redirect_stdout(io.StringIO())):
+            status.main()
+        self.assertIn(f"- {self.short(self.filed_during)}: Filed during (web abc1234) (new)", self.full_status())
 
 
 class WhenTheStoreHoldsOnlyAnIdeaTests(BacklogStatusCase):
