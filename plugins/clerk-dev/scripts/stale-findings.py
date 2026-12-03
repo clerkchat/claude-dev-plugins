@@ -231,7 +231,7 @@ def cmd_record(args, run, repo):
     rows = rf.read_keyed(path, STALE_FIELDS)
     today = datetime.date.today().isoformat()
     for spec in args.record:
-        match = re.match(r"^(#?\d+)=([a-z]+)(?::(.*))?$", spec.strip())
+        match = re.match(rf"^({rf.FINDING_REF})=([a-z]+)(?::(.*))?$", spec.strip())
         if not match or match.group(2) not in VERDICTS:
             sys.exit(f"bad --record {spec!r}; use N=still, N=resolved:<note>, N=changed:<note>")
         mid = rf.finding_id(match.group(1), numbers)

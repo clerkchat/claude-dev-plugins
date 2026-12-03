@@ -521,6 +521,8 @@ def read_sections(run):
 def write_number_rows(run, rows):
     write_keyed(numbers_path(run), NUMBER_FIELDS, rows, header="number", order=list)
 
+FINDING_REF = r"#?\d+"
+
 def finding_id(spec, nums):
     if spec.startswith("#"): return int(spec[1:])
     by_number = {number: mid for mid, number in nums.items()}

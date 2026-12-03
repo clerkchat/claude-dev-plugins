@@ -1115,7 +1115,7 @@ def record_kept(run, mid, reason):
     kept[mid] = {"reason": reason, "date": datetime.date.today().isoformat()}
     rf.write_kept_open(run, kept)
 
-KEEP_SPEC = re.compile(r"^(#?\d+)(?::(.*))?$", re.S)
+KEEP_SPEC = re.compile(rf"^({rf.FINDING_REF})(?::(.*))?$", re.S)
 
 def keep_open(run, spec):
     match = KEEP_SPEC.match(spec.strip())
@@ -1126,7 +1126,7 @@ def keep_open(run, spec):
     record_kept(run, mid, match.group(2) or "")
     print(f"{rf.numbered(mid, nums)}: its thread is kept open; it is no longer offered for closing", file=sys.stderr)
 
-GROUP_SPEC = re.compile(r"^(#?\d+):(.+)$", re.S)
+GROUP_SPEC = re.compile(rf"^({rf.FINDING_REF}):(.+)$", re.S)
 
 class Grouping(NamedTuple):
     nums: dict
@@ -1182,7 +1182,7 @@ def ungroup(run, spec):
     rf.write_groups(run, {mid: row for mid, row in groups.items() if mid not in freed})
     for mid in in_number_order(freed, nums): print(f"{rf.numbered(mid, nums)}: no longer covered by {rf.numbered(freed[mid], nums)}", file=sys.stderr)
 
-DRAFT_HEAD = re.compile(r"^## (#?\d+): (.+?)\s*$")
+DRAFT_HEAD = re.compile(rf"^## ({rf.FINDING_REF}): (.+?)\s*$")
 DRAFT_FORM = re.compile(r"^(?:comment|question|suggestion)(?:, one general comment|, one per place)?$")
 NOT_DRAFTED = re.compile(r"^not drafted: (.+)$")
 DRAFT_FENCE = re.compile(r"^(`{4,}|~{4,})\s*$")

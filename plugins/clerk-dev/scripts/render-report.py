@@ -71,7 +71,7 @@ import argparse, os, re, shutil, subprocess, sys, textwrap
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from records import ROUTING, joined, load_script, phrase_of, phrases, plural, read_plain_names
-from run_files import (CLOSED_STATUSES, covered_refusal, numbered as finding_named, finding_word, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
+from run_files import (CLOSED_STATUSES, FINDING_REF, covered_refusal, numbered as finding_named, finding_word, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
                        finding_id, has_comment, joined_replies, label_of, log_commits, open_fence, read_appended, read_findings, lead_of, read_groups, read_instructions, read_kept_open,
                        read_numbers, read_posted, read_reconcile, read_slices, read_status, read_text, report_titles, reviewed_head, posted_path, posted_text,
                        posted_threads, quoted_rest, read_approvals, stale_text, status_of, status_row, title_of, write_instructions, write_number_rows, write_posted, write_status,
@@ -566,7 +566,7 @@ def takes_option(key, choices=CHOICES):
     return any(choice.key == key and choice.options for choice in choices)
 
 def instruct_re(choices):
-    return re.compile(r"^(#?\d+)=(" + "|".join(choice.key for choice in choices) + r"|none)(\([a-z ,+]+\))?(?::(.*))?$")
+    return re.compile(rf"^({FINDING_REF})=(" + "|".join(choice.key for choice in choices) + r"|none)(\([a-z ,+]+\))?(?::(.*))?$")
 
 INSTRUCT_RE = instruct_re(CHOICES)
 
@@ -862,7 +862,7 @@ def wrap_markdown(text, width):
     return "\n".join(out)
 
 def file_spec(flag, spec, nums):
-    match = re.match(r"^(#?\d+)=(.+)$", spec.strip())
+    match = re.match(rf"^({FINDING_REF})=(.+)$", spec.strip())
     if not match or not os.path.exists(match.group(2)): sys.exit(f"bad {flag} {spec!r}; use N=<path of a text file>")
     return finding_id(match.group(1), nums), open(match.group(2), encoding="utf-8").read()
 
@@ -919,7 +919,7 @@ def write_triage(run):
     if POSTED: write_posted(run, POSTED)
 
 def status_spec(spec, nums):
-    match = re.match(r"^(#?\d+)=([a-z-]+)(?::(.*))?$", spec.strip())
+    match = re.match(rf"^({FINDING_REF})=([a-z-]+)(?::(.*))?$", spec.strip())
     if not match or match.group(2) not in STATUS_WORDS:
         sys.exit(f"bad --set {spec!r}; use N=fixed:<sha>, N=wont-fix:<reason>, N=deferred:<ref>, N=in-progress:<files>, N=open")
     mid = finding_id(match.group(1), nums)
