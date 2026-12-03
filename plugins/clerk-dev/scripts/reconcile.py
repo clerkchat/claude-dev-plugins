@@ -248,19 +248,16 @@ def seed_postings(prev, cur, pairs):
     seed_reviews(prev, cur, {cid: cur_posting.posted[cid] for cid in seeded})
     return len(seeded), left_behind
 
-def prev_name(pid, pnum):
-    return f"finding {pnum[pid]}" if pid in pnum else f"#{pid}"
-
 def lost_line(lost, pnum):
-    names = ", ".join(prev_name(pid, pnum) for pid in lost)
+    names = ", ".join(rf.previous_numbered(pid, pnum) for pid in lost)
     return f"{len(lost)} posted findings not found again ({names}); their threads come in as pull request comments"
 
 def group_left_line(left_behind, groups, pnum):
-    names = ", ".join(f"{prev_name(pid, pnum)} under {prev_name(rf.lead_of(groups, pid), pnum)}" for pid in left_behind)
+    names = ", ".join(f"{rf.previous_numbered(pid, pnum)} under {rf.previous_numbered(rf.lead_of(groups, pid), pnum)}" for pid in left_behind)
     return f"{len(left_behind)} group{'s' if len(left_behind) > 1 else ''} left behind ({names})"
 
 def loose_line(loose, pnum):
-    names = ", ".join(f"{prev_name(pid, pnum)} with #{cid}" for pid, cid in loose)
+    names = ", ".join(f"{rf.previous_numbered(pid, pnum)} with #{cid}" for pid, cid in loose)
     return (f"{len(loose)} posted findings matched only loosely, so their postings were not carried ({names}); "
             "their threads come in as pull request comments")
 

@@ -127,9 +127,9 @@ def body(run, analysis, names, heading="##"):
     for num, _, _, cat in analysis["kept"]: found.setdefault(cat, []).append(num)
     for _, name, desc in CATEGORIES:
         nums = found.get(name)
-        out.append(f"- {name} ({desc}): " + (f"findings {', '.join(nums)}" if nums else "nothing found"))
+        out.append(f"- {name} ({desc}): " + (rf.findings_word(nums) if nums else "nothing found"))
     other = [category for category in found if category not in {category_name for _, category_name, _ in CATEGORIES}]
-    for category in other: out.append(f"- {category}: findings {', '.join(found[category])}")
+    for category in other: out.append(f"- {category}: {rf.findings_word(found[category])}")
     if analysis["lenses"]:
         out += ["", "Lenses that ran: " + phrases(names, analysis["lenses"]) + "."]
         skipped = [lens for lens in FINAL_LENSES if lens not in analysis["lenses"] and lens != "cross-repo"]

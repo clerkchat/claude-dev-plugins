@@ -576,7 +576,7 @@ def send(call, results, repo):
     return gh_api.rest(call["method"], call["path"], resolve_refs(call.get("fields", {}), results), repo)
 
 def finding_name(call, items):
-    return f"finding {items.get(call.get('finding'), {}).get('number', call.get('finding'))}"
+    return rf.finding_word(items.get(call.get('finding'), {}).get('number', call.get('finding')))
 
 def row_url(call, items):
     return items.get(call.get("finding"), {}).get("row", {}).get("url", "")
@@ -1212,7 +1212,7 @@ def answer_parts(text):
         if not DRAFT_FORM.match(said): refuse_answer(index, f"{said!r} is not comment, question, or suggestion")
         start = index
         index, draft = fenced_draft(lines, skip_blank(lines, index + 1))
-        if not draft.strip(): refuse_answer(start, f"the draft of finding {number} is empty")
+        if not draft.strip(): refuse_answer(start, f"the draft of {rf.finding_word(number)} is empty")
         parts.append((number, said, draft))
     return parts
 
@@ -1221,9 +1221,9 @@ def checked_drafts(run, parts):
     out = []
     for number, form, text in parts:
         mid = rf.finding_id(number, nums)
-        if instructions.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; finding {number} is not marked Post")
+        if instructions.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; {rf.finding_word(number)} is not marked Post")
         if covered := rf.covered_refusal(groups, mid, nums): sys.exit(f"nothing saved; {covered}")
-        if mid in seen: sys.exit(f"nothing saved; finding {number} is answered twice")
+        if mid in seen: sys.exit(f"nothing saved; {rf.finding_word(number)} is answered twice")
         seen.add(mid)
         out.append((number, mid, form, text))
     return out
@@ -1233,10 +1233,10 @@ def save_drafts(run, answer):
     if not text: sys.exit(f"nothing saved; no answer in {answer}")
     drafts = checked_drafts(run, answer_parts(text))
     for number, mid, form, said in drafts:
-        if form is None: print(f"finding {number}: not drafted: {said}", file=sys.stderr); continue
+        if form is None: print(f"{rf.finding_word(number)}: not drafted: {said}", file=sys.stderr); continue
         rf.write_text(rf.draft_path(run, mid), said.strip("\n") + "\n")
         print(f"{number}={rf.draft_path(run, mid)}")
-        print(f"finding {number}: {form}", file=sys.stderr)
+        print(f"{rf.finding_word(number)}: {form}", file=sys.stderr)
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Preview, post, and submit a run's Post-marked findings as a pending GitHub review.")

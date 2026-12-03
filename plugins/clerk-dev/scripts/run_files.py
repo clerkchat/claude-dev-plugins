@@ -465,8 +465,14 @@ def number_of(mid, nums):
 def finding_word(number):
     return f"finding {number}"
 
+def findings_word(numbers):
+    return f"findings {', '.join(numbers)}"
+
 def numbered(mid, nums):
     return finding_word(number_of(mid, nums))
+
+def previous_numbered(mid, previous_nums):
+    return finding_word(previous_nums[mid]) if mid in previous_nums else f"#{mid}"
 
 def covered_refusal(groups, mid, nums):
     lead = lead_of(groups, mid)
@@ -518,7 +524,7 @@ def write_number_rows(run, rows):
 def finding_id(spec, nums):
     if spec.startswith("#"): return int(spec[1:])
     by_number = {number: mid for mid, number in nums.items()}
-    if not spec.isdigit() or int(spec) not in by_number: sys.exit(f"finding {spec} not in numbers.tsv")
+    if not spec.isdigit() or int(spec) not in by_number: sys.exit(f"{finding_word(spec)} not in numbers.tsv")
     return by_number[int(spec)]
 
 def reconcile_path(run, name):

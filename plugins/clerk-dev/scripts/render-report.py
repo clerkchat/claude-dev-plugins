@@ -71,7 +71,7 @@ import argparse, os, re, shutil, subprocess, sys, textwrap
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from records import ROUTING, joined, load_script, phrase_of, phrases, plural, read_plain_names
-from run_files import (CLOSED_STATUSES, covered_refusal, numbered as finding_named, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
+from run_files import (CLOSED_STATUSES, covered_refusal, numbered as finding_named, finding_word, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
                        finding_id, has_comment, joined_replies, label_of, log_commits, open_fence, read_appended, read_findings, lead_of, read_groups, read_instructions, read_kept_open,
                        read_numbers, read_posted, read_reconcile, read_slices, read_status, read_text, report_titles, reviewed_head, posted_path, posted_text,
                        posted_threads, quoted_rest, read_approvals, stale_text, status_of, status_row, title_of, write_instructions, write_number_rows, write_posted, write_status,
@@ -286,7 +286,7 @@ def claim_lines(entry):
     return []
 
 def credit_body(entry, verdict, repo, head):
-    out = [f"Overlaps finding {IDNUM[entry['_overlaps']]}.", ""] if entry.get("_overlaps") in IDNUM else []
+    out = [f"Overlaps {finding_word(IDNUM[entry['_overlaps']])}.", ""] if entry.get("_overlaps") in IDNUM else []
     out += claim_lines(entry) + context_lines(entry) + snippet_lines(entry, repo, head)
     if verdict.get("note"): out += note_block("Second opinion", verdict["note"])
     return out
@@ -312,7 +312,7 @@ def card(number, entry, verdict, slices, names, repo, head, section):
         focus = phrases(names, sorted(entry["lenses"]))
         head_lines = [f"**{action}** · {area_of(entry, slices)}", "", f"Focus: {focus}", ""]
     status = [] if is_credit(entry) else [status_line(status_row(STATUS, entry["id"])), ""]
-    out = [f"#### {number}. {title_of(entry, TITLES)}" + (" [new]" if is_new(entry["id"]) else ""), "", f"<!-- finding {number}, merged {entry['id']}, verify/{entry['id']}.md, raw: {raw} -->", ""] + head_lines + status
+    out = [f"#### {number}. {title_of(entry, TITLES)}" + (" [new]" if is_new(entry["id"]) else ""), "", f"<!-- {finding_word(number)}, merged {entry['id']}, verify/{entry['id']}.md, raw: {raw} -->", ""] + head_lines + status
     scope = "" if is_pr(entry) or is_credit(entry) else scope_line(entry)
     if scope: out += [scope, ""]
     loc = f"{entry['file']}:{entry['line']}" if entry["line"] else entry["file"]
@@ -324,7 +324,7 @@ def card(number, entry, verdict, slices, names, repo, head, section):
     if rel and int(rel) in IDNUM:
         status_info = status_row(STATUS, int(rel))
         how = f", marked fixed in {status_info['ref']}" if status_info["status"] == "fixed" and status_info.get("ref") else ""
-        out += [f"Related to finding {IDNUM[int(rel)]}{how}; this is a separate issue.", ""]
+        out += [f"Related to {finding_word(IDNUM[int(rel)])}{how}; this is a separate issue.", ""]
     if section == "below":
         if verdict.get("verdict") == "unverified":
             why = "Below the bar: no verifier checked it."
@@ -337,7 +337,7 @@ def card(number, entry, verdict, slices, names, repo, head, section):
     surfaced_by = re.sub(r"\D", "", str(entry.get("surfaced_by", "")))
     if surfaced_by:
         surfaced_number = IDNUM.get(int(surfaced_by))
-        out += [f"Surfaced by the fix for finding {surfaced_number}." if surfaced_number else "Surfaced by a fix.", ""]
+        out += [f"Surfaced by the fix for {finding_word(surfaced_number)}." if surfaced_number else "Surfaced by a fix.", ""]
     if file_length and entry["line"] > file_length:
         out += [f"Line number uncertain: the file has {file_length} lines. The reviewer's evidence in merged.md names the real locations.", ""]
     if is_credit(entry):
@@ -531,7 +531,7 @@ def thread_lines(replies, state_words):
 def history_line(entry):
     match = RECON["matches"].get(entry["id"])
     if not match or match.get("how") == "carried": return ""
-    where = f"finding {match['prev_number']} in the previous review" if match["prev_number"] else "the previous review"
+    where = f"{finding_word(match['prev_number'])} in the previous review" if match["prev_number"] else "the previous review"
     if match["prev_status"] == "fixed":
         line = f"Reopened: {where} was marked fixed" + (f" in {match['prev_ref']}" if match["prev_ref"] else "")
         if match.get("cause"):
@@ -923,7 +923,7 @@ def status_spec(spec, nums):
     if not match or match.group(2) not in STATUS_WORDS:
         sys.exit(f"bad --set {spec!r}; use N=fixed:<sha>, N=wont-fix:<reason>, N=deferred:<ref>, N=in-progress:<files>, N=open")
     mid = finding_id(match.group(1), nums)
-    if mid in CREDITS: sys.exit(f"bad --set {spec!r}; finding {match.group(1)} is a credit, which has no status")
+    if mid in CREDITS: sys.exit(f"bad --set {spec!r}; {finding_word(match.group(1))} is a credit, which has no status")
     return mid, match.group(2), (match.group(3) or "").strip()
 
 def apply_statuses(run, repo, statuses, today):
@@ -936,7 +936,7 @@ def instruct_spec(spec, nums):
     if not match or (match.group(3) and not takes_option(match.group(2))): sys.exit(f"bad --instruct {spec!r}; use {instruct_usage()}")
     mid = finding_id(match.group(1), nums)
     if match.group(2) != "none" and not any(choice.key == match.group(2) for choice in choices_for(mid)):
-        sys.exit(f"bad --instruct {spec!r}; finding {match.group(1)} is a credit: use {instruct_usage(CREDIT_CHOICES)}")
+        sys.exit(f"bad --instruct {spec!r}; {finding_word(match.group(1))} is a credit: use {instruct_usage(CREDIT_CHOICES)}")
     return mid, "" if match.group(2) == "none" else match.group(2), (match.group(4) or "").strip(), split_option("x" + (match.group(3) or ""))[1]
 
 def set_instruction(instruction, today):
@@ -1120,11 +1120,11 @@ def since_lines(numbered, routed):
              f"- Previously declined and raised again: {len(routed['declined']) + answered}" + (f", of which {answered} with evidence that may answer the reason" if answered else ""),
              ""]
     if resolved:
-        lines += ["Resolved since the previous review:", ""] + [code_spans(f"- {previous['title']} (finding {previous['prev_number']} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in resolved] + [""]
+        lines += ["Resolved since the previous review:", ""] + [code_spans(f"- {previous['title']} ({finding_word(previous['prev_number'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in resolved] + [""]
     if unchecked:
-        lines += ["Marked fixed and not found again, but not yet rechecked:", ""] + [code_spans(f"- {previous['title']} (finding {previous['prev_number']} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in unchecked] + [""]
+        lines += ["Marked fixed and not found again, but not yet rechecked:", ""] + [code_spans(f"- {previous['title']} ({finding_word(previous['prev_number'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in unchecked] + [""]
     if notfound:
-        lines += ["Open in the previous review and not found this time; confirm before closing:", ""] + [code_spans(f"- {previous['title']} (finding {previous['prev_number']} there, {previous['location']})") for previous in notfound] + [""]
+        lines += ["Open in the previous review and not found this time; confirm before closing:", ""] + [code_spans(f"- {previous['title']} ({finding_word(previous['prev_number'])} there, {previous['location']})") for previous in notfound] + [""]
     return ["## Since the previous review", ""] + lines
 
 def approval_lines():
@@ -1148,7 +1148,7 @@ def section_lines(args, routed, ordered_areas, slices):
 def about_lines(merged, verdicts, unverified, rejected, hidden_minor, numbered, overlapping):
     low = len(hidden_minor) + sum(1 for entry in unverified if entry['severity'] == 'minor' or entry['confidence'] < 40)
     dropped = f" {plural(len(overlapping), 'credit')} dropped for overlapping a confirmed defect." if overlapping else ""
-    return ["## About this review", "", f"{len(merged)} findings were raised by the reviewers and merged; {len(verdicts)} were checked by a verifier and {len(rejected)} rejected. {low} minor or low-confidence findings are below the bar and listed only in merged.md.{dropped} Refer to a finding by its number (\"finding {numbered[0]['_n'] if numbered else 1}\"); numbers are fixed for this run. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.", ""]
+    return ["## About this review", "", f"{len(merged)} findings were raised by the reviewers and merged; {len(verdicts)} were checked by a verifier and {len(rejected)} rejected. {low} minor or low-confidence findings are below the bar and listed only in merged.md.{dropped} Refer to a finding by its number (\"{finding_word(numbered[0]['_n'] if numbered else 1)}\"); numbers are fixed for this run. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.", ""]
 
 def sort_number_list(match):
     nums = sorted({int(number) for number in re.findall(r"\d+", match.group(2))})
