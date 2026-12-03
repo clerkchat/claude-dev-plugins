@@ -15,6 +15,8 @@ from helpers import (
     ref_id,
     run_ok,
     run_script,
+    typed_id,
+    write_backlog_item,
     write_feature_md,
     write_file,
     write_log,
@@ -466,6 +468,11 @@ class StartingAPassTests(PassCase):
 
 
 class PieceTextTests(PassCase):
+    def test_text_that_names_a_backlog_item_is_stored_as_its_id(self):
+        item = write_backlog_item(self.root, "m4bq7rt")
+        self.passes("start", "edge-cases", "--lenses", "edge-cases", "--piece", typed_id(item))
+        self.assertEqual(self.only_pass()["f"]["Piece"], item)
+
     def test_text_that_names_no_id_is_stored_as_typed(self):
         self.passes("start", "edge-cases", "--lenses", "edge-cases", "--piece", "the export job")
         self.assertEqual(self.only_pass()["f"]["Piece"], "the export job")

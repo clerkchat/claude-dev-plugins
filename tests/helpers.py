@@ -18,7 +18,6 @@ sys.path.insert(0, SCRIPTS)
 import config
 import gh_api
 import ids
-import old_ids
 import paths
 import records
 import run_files
@@ -158,24 +157,23 @@ def deferred_id(number):
     return ledger_id(ids.DEFER, number)
 
 
-def backlog_id(number, repo=None):
-    return old_ids.qualified(repo, old_ids.item(old_ids.BACKLOG, number))
+def backlog_id(number, repo=FIXTURE_REPO):
+    return ids.repository_id(repo, ids.BL, id_number(number))
 
 
-def qualify_backlog_id(repo, printed):
-    return old_ids.qualified(repo, printed)
+def backlog_file(item_id):
+    return f"{ids.local(item_id)}.md"
 
 
-def bare_backlog_id(printed):
-    return old_ids.QUALIFIER.fullmatch(printed).group(2)
+def backlog_path(worktree, item_id):
+    return os.path.join(paths.repo_dir(worktree), "backlog", backlog_file(item_id))
 
 
-def typed_backlog_id(backlog):
-    return backlog.replace("-", "").lower()
-
-
-def backlog_file(number):
-    return f"{number:03d}.md"
+def write_backlog_item(worktree, number, repo=FIXTURE_REPO, at=0, kind="idea", status="open", scope="new", title="An item", extra=""):
+    """Write an item made `at` into the store of worktree's repository, named `repo`; extra holds more header lines."""
+    item_id = backlog_id(number, repo)
+    write_file(backlog_path(worktree, item_id), f"---\n{header(item_id, created(at))}kind: {kind}\ntitle: {title}\nstatus: {status}\nscope: {scope}\n{extra}---\n\n# {item_id}. {title}\n")
+    return item_id
 
 
 def check_file(check):

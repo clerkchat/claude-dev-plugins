@@ -99,7 +99,7 @@ def followup_labels(repo):
         match = re.search(r"\bin ([0-9a-f]{7,40})\b", item.get("outcome", ""))
         if not match: continue
         full = git(repo, "rev-parse", "--verify", "-q", match.group(1) + "^{commit}")
-        if full: labels[full] = item["qualified"]
+        if full: labels[full] = item["id"]
     return labels
 
 def narrow_covered(repo):

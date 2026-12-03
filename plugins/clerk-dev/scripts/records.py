@@ -497,7 +497,7 @@ def concatenate(hub_dir, worktree):
     parked = backlog_mod().feature_ideas(worktree)
     if parked:
         rows += ["## Ideas", "", f"Parked, {len(parked)}, in the backlog; `backlog.py list <worktree> --parked --full` shows them with why and when.", ""]
-        rows += [f"- **{item['qualified']}**{' (' + item['area'] + ')' if item.get('area') else ''}: {item.get('title', '')}" for item in parked] + [""]
+        rows += [f"- **{item['id']}**{' (' + item['area'] + ')' if item.get('area') else ''}: {item.get('title', '')}" for item in parked] + [""]
     check_list = checks(hub_dir)
     if check_list:
         rows += ["## Checks", "", "| Check | Records | Open | Closed |", "| --- | --- | --- | --- |"]
@@ -690,8 +690,14 @@ def gloss_deferred(lookup, canonical, parsed):
     entry = entry_with_id(load_script("deferred.py").read(paths.deferred(lookup.here)), canonical)
     if entry: return f"deferred item: {entry['text']}"
 
+def gloss_backlog(lookup, canonical, parsed):
+    if parsed.parts: return None
+    backlog_script = backlog_mod()
+    _, item = backlog_script.load(lookup.here, canonical)
+    return f"{backlog_script.kind_name(item)} ({item.get('status', '')}): {item.get('title', '')}"
+
 GLOSS_BY_KIND = {**{kind: gloss_of_record for kind in RECORD_KINDS}, ids.SURVEY: gloss_survey,
-                 ids.BUILD: gloss_build, ids.MILE: gloss_build, ids.PASS: gloss_pass, ids.DEFER: gloss_deferred}
+                 ids.BUILD: gloss_build, ids.MILE: gloss_build, ids.PASS: gloss_pass, ids.DEFER: gloss_deferred, ids.BL: gloss_backlog}
 
 def name_of(lookup, pieces, raw):
     token = raw.strip().rstrip(",.;:")
@@ -706,15 +712,28 @@ def name_of(lookup, pieces, raw):
     if name is None and token in pieces: name = f"plan piece: {pieces[token]}"
     return f"{token}: {name or 'unknown'}"
 
-def held_ids(worktree):
-    """The canonical top-level ids typed text can name from a worktree: the hub's
-    records and surveys, and the worktree's build log, pass log, and deferred list."""
+LEDGERS = (("build.py", paths.build_log), ("passes.py", paths.passes), ("deferred.py", paths.deferred))
+
+def readable(read, path):
+    """The entries of another worktree's ledger, or none when it cannot be read."""
+    try: return read(path)
+    except (SystemExit, OSError): return []
+
+def feature_ids(worktree):
+    """The canonical top-level ids of the reader's feature: the hub's records and
+    surveys; the build log, pass log, and deferred list of this worktree, of the
+    hub, and of each worktree the workspace's rows name; and the backlog ids of
+    the feature's stores. Only this worktree's own ledgers stop the read."""
     hub_dir = hub(worktree)
     record_list = records(hub_dir)
     surveys = [check_id for check_id in check_files(hub_dir, record_list).ids if not ids.parse(check_id).parts]
-    ledgers = (load_script("build.py").read(paths.build_log(worktree)), load_script("passes.py").read(paths.passes(worktree)),
-               load_script("deferred.py").read(paths.deferred(worktree)))
-    return ids_of(record_list) + surveys + [entry_id for ledger in ledgers for entry_id in ids_of(ledger)]
+    readers = [(load_script(script).read, path_of) for script, path_of in LEDGERS]
+    here = os.path.realpath(worktree)
+    others = dict.fromkeys(path for path in (os.path.realpath(hub_dir), *workspace_rows(worktree).values()) if path != here)
+    entries = [entry for read, path_of in readers for entry in read(path_of(worktree))]
+    entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
+    backlog_script = backlog_mod()
+    return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree))
 
 def stored_id(text, known):
     """Typed text as a field stores it: the one id of known it names, or the text
@@ -723,7 +742,7 @@ def stored_id(text, known):
 
 def names(worktree, wanted):
     hub_dir = hub(worktree)
-    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir), frozenset(held_ids(worktree)))
+    lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir), frozenset(feature_ids(worktree)))
     pieces = plan_pieces(hub_dir)
     return [name_of(lookup, pieces, raw) for raw in wanted]
 
@@ -871,7 +890,7 @@ def built_mark(hub_dir, record, built):
 def idea_line(item):
     backlog_script = backlog_mod()
     state = item.get("outcome") or f"parked. Why: {backlog_script.prose(item, 'why') or '-'}. When: {backlog_script.prose(item, 'when') or '-'}"
-    return f"- {item['qualified']} ({item.get('area') or 'feature-wide'}): {item.get('title', '')}. Status: {state}."
+    return f"- {item['id']} ({item.get('area') or 'feature-wide'}): {item.get('title', '')}. Status: {state}."
 
 def open_item_lines(hub_dir, check):
     return [f"- {question_ref(check['name'], item['id'])} ({(item['fields'].get('Weight') or '?').split()[0]}): {item['text']}"
@@ -959,7 +978,7 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
     hub_dir = hub(worktree)
     record_id = ids.feature_id(gitutil.branch_of(hub_dir), ids.KIND_OF_TYPE[rtype], ids.new_number())
     old = find(hub_dir, supersedes) if supersedes else None
-    parts, cited = stored_sources(src, held_ids(worktree) if src else (), records(hub_dir))
+    parts, cited = stored_sources(src, feature_ids(worktree) if src else (), records(hub_dir))
     area = area if area is not None else inherited_area(old, cited)
     meta = {"id": record_id, "created": ids.created(), "type": rtype, "title": title.rstrip("."), "date": datetime.date.today().isoformat(),
             "repo": repo or config.repo_of(worktree).name, "area": slug(area) if area else "",

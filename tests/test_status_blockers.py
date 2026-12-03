@@ -81,6 +81,7 @@ class BlockersTests(BlockersCase):
         self.assertNotIn("Q-2", out)
         self.assertIn("walk the design questions", out)
 
+    @until_status_moves
     def test_an_open_follow_up_appears_and_status_seen_is_not_written(self):
         add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "api abc1234")
         out = self.blockers()

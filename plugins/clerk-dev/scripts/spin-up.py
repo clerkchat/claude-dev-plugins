@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, collections, datetime, os, re, shlex, subprocess, sys
 from typing import NamedTuple
-import backlog, config, gitutil, paths, records
+import backlog, config, gitutil, ids, paths, records
 
 BRAINSTORM = "brainstorm"
 NONE = "none"
@@ -22,7 +22,6 @@ class Plan(NamedTuple):
 
 class Taken(NamedTuple):
     item: dict
-    qualified: str
     live_branch: str
     store: backlog.Store
 
@@ -65,9 +64,13 @@ def base_of(target):
     if not has_ref(target, f"refs/heads/{local}"): return remote, f"{remote} (no local {local})"
     return local, f"{local} (local; {drift(target, local, remote)})"
 
-def plan(worktree, branch, repo=None):
+def item_target(worktree, canonical):
+    here = own(worktree)
+    repo = ids.parse(canonical).repo
+    return here if repo == here.name else registered(repo)
+
+def plan(target, branch):
     cfg = config.load()
-    target = registered(repo) if repo else own(worktree)
     base, line = base_of(target)
     return Plan(target, branch, worktree_path(target, cfg.pattern, branch), base, line, cfg.after_create)
 
@@ -149,8 +152,8 @@ def summary(taken):
     return quote(f"{why}.") if why else taken.title
 
 def adopt(worktree, taken, brainstorm_id, undo):
-    _, adopted = backlog.set_status(worktree, taken.id, backlog.ADOPTED, brainstorm_id)
-    undo.append(("set", taken.qualified, backlog.OPEN_STATUS))
+    adopted = backlog.set_status(worktree, taken.id, backlog.ADOPTED, brainstorm_id)
+    undo.append(("set", taken.id, backlog.OPEN_STATUS))
     return [f"backlog: {taken.id} {adopted['outcome']}"]
 
 def seed_idea(worktree, group, undo):
@@ -163,11 +166,11 @@ def seed_idea(worktree, group, undo):
 def seed_owed(worktree, taken, undo):
     branch, item, lines = gitutil.branch_of(worktree), taken.item, []
     if item.get("status") == backlog.IN_PROGRESS:
-        lines.append(f"backlog: {backlog.set_status(worktree, taken.id, backlog.OWED)[0]} owed again")
-        undo.append(("set", taken.qualified, backlog.IN_PROGRESS, "--ref", item.get("ref", "")))
+        lines.append(f"backlog: {backlog.set_status(worktree, taken.id, backlog.OWED)['id']} owed again")
+        undo.append(("set", taken.id, backlog.IN_PROGRESS, "--ref", item.get("ref", "")))
     moved = f"; moved from {taken.live_branch}, which still exists" if taken.live_branch and taken.live_branch != backlog.main_of(taken.store) else ""
     lines.append(f"backlog: {backlog.rescope(worktree, taken.id, branch)} scoped to {branch}{moved}")
-    undo.append(("rescope", taken.qualified, item.get("scope", "")))
+    undo.append(("rescope", taken.id, item.get("scope", "")))
     return lines
 
 def refuse_seeded(worktree):
@@ -186,20 +189,20 @@ def live_branch(store, item):
     return next((branch for branch in named if branch in live), "")
 
 def open_item(worktree, text):
-    store, _, item = backlog.load(worktree, text)
-    qualified, status, live = item["qualified"], item.get("status"), live_branch(store, item)
-    if status in TAKES or (status == backlog.IN_PROGRESS and not live): return Taken(item, qualified, live, store)
-    sys.exit(f"{qualified} is {status}" + (f" on {live}" if status == backlog.IN_PROGRESS else "") + "; spin-up takes up open and owed items, and in-progress ones whose branch is gone")
+    store, item = backlog.load(worktree, text)
+    status, live = item.get("status"), live_branch(store, item)
+    if status in TAKES or (status == backlog.IN_PROGRESS and not live): return Taken(item, live, store)
+    sys.exit(f"{item['id']} is {status}" + (f" on {live}" if status == backlog.IN_PROGRESS else "") + "; spin-up takes up open and owed items, and in-progress ones whose branch is gone")
 
 def take(worktree, texts):
     items = [open_item(worktree, text) for text in texts]
-    named = [taken.qualified for taken in items]
-    twice = [qualified for qualified, count in collections.Counter(named).items() if count > 1]
+    named = [taken.id for taken in items]
+    twice = [canonical for canonical, count in collections.Counter(named).items() if count > 1]
     if twice: sys.exit(f"{', '.join(twice)} given more than once")
-    apart = [taken.qualified for taken in items if not backlog.same_store(taken.store, items[0].store)]
+    apart = [canonical for canonical in named if ids.parse(canonical).repo != ids.parse(named[0]).repo]
     if apart: sys.exit(f"{', '.join(apart)} not in the same repository's backlog as {named[0]}")
     ideas = [taken for taken in items if is_idea(taken.item)]
-    if len(ideas) > 1: sys.exit(f"{', '.join(taken.qualified for taken in ideas)} are ideas; a worktree takes at most one idea")
+    if len(ideas) > 1: sys.exit(f"{', '.join(taken.id for taken in ideas)} are ideas; a worktree takes at most one idea")
     idea = ideas[0] if ideas else None
     return Group(items, idea)
 
@@ -228,8 +231,8 @@ def seed_created(spin_plan, origin, group):
         raise
 
 def create(worktree, branch, texts):
-    spin_plan = plan(worktree, branch, backlog.split_id(texts[0])[0])
     group = take(worktree, texts)
+    spin_plan = plan(item_target(worktree, group.items[0].id), branch)
     refuse_taken(spin_plan)
     add_worktree(spin_plan)
     for line in (f"worktree: {spin_plan.path}", f"branch: {branch}", f"base: {spin_plan.base_line}"): say(line)
@@ -242,10 +245,10 @@ def main():
     where_parser = subparsers.add_parser("where", help="the path, base, after-create command, and repository a new worktree would get")
     where_parser.add_argument("wt"); where_parser.add_argument("branch"); where_parser.add_argument("--repo", help="the repository from the registry that owns the item")
     create_parser = subparsers.add_parser("create", help="create the worktree, seed it from the item, and run the after-create command")
-    create_parser.add_argument("wt"); create_parser.add_argument("branch"); create_parser.add_argument("--item", required=True, action="append", help="BL-n, or <repo>:BL-n for an item another repository owns; repeat for several items from one repository")
+    create_parser.add_argument("wt"); create_parser.add_argument("branch"); create_parser.add_argument("--item", required=True, action="append", help="a backlog id as typed: a prefix of the number of an item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere (web-app::BL-k3f9xa2); repeat for several items from one repository")
     args = parser.parse_args()
     if args.cmd == "where":
-        spin_plan = plan(args.wt, args.branch, args.repo)
+        spin_plan = plan(registered(args.repo) if args.repo else own(args.wt), args.branch)
         refuse_taken(spin_plan)
         print("\n".join(where_lines(spin_plan)))
     else: create(args.wt, args.branch, args.item)

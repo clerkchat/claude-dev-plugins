@@ -1,14 +1,18 @@
 import datetime
 import os
+import subprocess
 import sys
 import unittest
+from unittest import mock
 
-from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_file, backlog_id, bare_backlog_id, git, init_repo, qualify_backlog_id, run_ok, run_script, typed_backlog_id, write_file
+from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, git, init_repo, record_id, run_ok, run_script, typed_id, write_backlog_item, write_file, write_record
 import paths
 
 sys.path.insert(0, SCRIPTS)
 import backlog
 import config
+import ids
+import records
 
 def workspace_md(hub, rows):
     table = "".join(f"| {name} | {path} | |\n" for name, path in rows)
@@ -46,6 +50,12 @@ class BacklogCase(TempCase):
         self.assertEqual(code, 1, out)
         self.assertEqual(len(out.splitlines()), 1, out)
         return out
+
+    def streams(self, *args):
+        return subprocess.run(["python3", os.path.join(SCRIPTS, "backlog.py"), *args], capture_output=True, text=True)
+
+    def stderr_of(self, *args):
+        return self.streams(*args).stderr.splitlines()
 
     def add(self, kind, title="An item", wt=None, *extra):
         return add_backlog_item(wt or self.feat, kind, title, *extra)
@@ -91,6 +101,18 @@ class AddTests(BacklogCase):
         item = self.idea()
         m = self.meta(item)
         self.assertEqual((m["repo"], m["branch"], m["date"], m["from"]), ("api", "feat/x", datetime.date.today().isoformat(), "this session"))
+
+    def test_the_id_is_the_stores_name_and_a_new_number(self):
+        parsed = ids.parse(self.idea())
+        self.assertEqual((parsed.repo, parsed.branch, parsed.kind, parsed.parts), ("api", "", ids.BL, ()))
+
+    def test_the_file_is_named_after_the_ids_local_name(self):
+        item = self.idea()
+        self.assertEqual(os.path.basename(self.ok("path", self.feat, item)), f"{ids.local(item)}.md")
+
+    def test_the_header_holds_the_id_and_its_created_time(self):
+        m = self.meta(self.idea())
+        self.assertTrue(ids.is_created(m["created"]), m)
 
     def test_from_is_free_text(self):
         item = self.idea("An idea", "--from", "2026-11-06-review 8")
@@ -139,20 +161,43 @@ class AddTests(BacklogCase):
         m = self.meta(item)
         self.assertEqual((m["origin"], m["contract"], m["finding"]), ("web 7c1e2ab", "changed: x", "web 8"))
 
-    def test_numbering_continues_after_a_higher_existing_number(self):
-        write_file(os.path.join(self.backlog_dir(self.api), backlog_file(7)), f"---\nid: {backlog_id(7)}\nkind: idea\ntitle: Old\nstatus: open\nscope: new\n---\n")
-        self.assertEqual(self.idea(), backlog_id(8))
-
     def test_a_scope_of_new_stays_in_this_repository(self):
         item = self.idea("An idea", "--scope", "new")
         self.assertEqual(self.meta(item)["scope"], "new")
+
+
+class AddFromTests(BacklogCase):
+    def setUp(self):
+        super().setUp()
+        self.decision = write_record(self.feat, "k3f9xa2", "decision", "Poll the export", at=1)
+
+    def test_text_naming_one_id_of_the_feature_is_stored_as_that_id(self):
+        item = self.idea("An idea", "--from", "dec-k3f9")
+        self.assertEqual(self.meta(item)["from"], self.decision)
+
+    def test_text_naming_several_ids_exits_listing_them_and_files_nothing(self):
+        other = write_record(self.feat, "k3f9b00", "decision", "Push the export", at=2)
+        self.assertEqual(self.refused("add", self.feat, "x", "--kind", "idea", "--from", "dec-k3f9"), f"dec-k3f9 names more than one id; give one of them: {other} or {self.decision}")
+        self.assertFalse(os.path.exists(self.backlog_dir(self.api)))
+
+
+class ExclusiveCreateTests(BacklogCase):
+    def test_add_never_writes_over_an_existing_file(self):
+        taken = write_backlog_item(self.feat, "k3f9xa2", title="Already here")
+        before = self.meta(taken)
+        with mock.patch.object(backlog.ids, "new_number", return_value="k3f9xa2"), self.assertRaises(SystemExit):
+            backlog.create(backlog.own_store(self.feat), {"title": "Newcomer"}, "")
+        self.assertEqual(self.meta(taken), before)
 
 
 class AddRefusalTests(BacklogCase):
     def test_a_detached_hub_needs_a_scope(self):
         git(self.feat, "checkout", "-q", "--detach")
         self.assertIn("detached", self.refused("add", self.feat, "x", "--kind", "idea"))
-        self.idea("x", "--scope", "new")
+
+    def test_a_detached_head_files_new_work_under_a_repository_id(self):
+        git(self.feat, "checkout", "-q", "--detach")
+        self.assertEqual(ids.parse(self.idea("x", "--scope", "new")).home, ids.REPOSITORY)
 
     def test_another_kinds_fields_are_refused(self):
         out = self.refused("add", self.feat, "x", "--kind", "idea", "--removes", "y", "--origin", "a b")
@@ -190,10 +235,12 @@ class HubTests(TwoRepositoryCase):
         super().setUp()
         self.link_workspace(self.feat, "api", [("api", self.feat), ("web", self.web_feat)])
 
-    def test_a_feature_idea_from_the_other_repository_lands_in_the_hubs_backlog_qualified(self):
+    def test_a_feature_idea_from_the_other_repository_takes_the_hubs_store_name(self):
+        self.assertEqual(ids.parse(self.idea(wt=self.web_feat)).repo, "api")
+
+    def test_a_feature_idea_from_the_other_repository_lands_in_the_hubs_backlog(self):
         item = self.idea(wt=self.web_feat)
-        self.assertEqual(item, qualify_backlog_id("api", bare_backlog_id(item)))
-        self.assertEqual(os.path.dirname(self.ok("path", self.feat, bare_backlog_id(item))), self.backlog_dir(self.api))
+        self.assertEqual(os.path.dirname(self.ok("path", self.feat, item)), self.backlog_dir(self.api))
 
     def test_the_idea_is_scoped_to_the_hubs_branch_with_its_own_provenance(self):
         item = self.idea(wt=self.web_feat)
@@ -206,43 +253,39 @@ class HubTests(TwoRepositoryCase):
 
     def test_repo_files_through_the_workspace_rows(self):
         item = self.followup("Handle exportId", "--repo", "web")
-        self.assertEqual(item, qualify_backlog_id("web", bare_backlog_id(item)))
+        self.assertEqual(ids.parse(item).repo, "web")
         self.assertEqual(self.meta(item)["repo"], "api")
 
-    def test_the_other_repository_lists_the_hubs_feature_ideas_qualified(self):
+    def test_the_other_repository_lists_the_hubs_feature_ideas(self):
         item = self.idea("Phone digits", wt=self.web_feat)
         self.assertEqual(self.listed(wt=self.web_feat), [f"{item} idea open feat/x: Phone digits  [from this session]"])
 
-    def test_a_qualified_id_reaches_the_item_from_the_other_repository(self):
+    def test_the_whole_id_reaches_the_item_from_the_other_repository(self):
         item = self.idea(wt=self.web_feat)
         self.assertEqual(self.ok("set", self.web_feat, item, "adopted", "--ref", "STORM-1"), f"{item} adopted (adopted as STORM-1)")
-        self.assertEqual(self.ok("path", self.web_feat, typed_backlog_id(item)), self.ok("path", self.feat, bare_backlog_id(item)))
 
-    def test_a_bare_id_only_in_the_hub_reaches_it_from_the_other_repository(self):
+    def test_a_typed_id_of_the_hubs_item_reaches_it_from_the_other_repository(self):
         item = self.idea(wt=self.web_feat)
-        self.assertEqual(os.path.dirname(self.ok("path", self.web_feat, bare_backlog_id(item))), self.backlog_dir(self.api))
+        self.assertEqual(os.path.dirname(self.ok("path", self.web_feat, typed_id(item))), self.backlog_dir(self.api))
 
-    def test_an_id_that_is_not_a_backlog_id_is_refused(self):
-        self.assertIn("not a backlog id", self.refused("show", self.feat, "DEC-4"))
+    def test_an_item_of_the_other_rows_store_is_found_from_the_hub(self):
+        item = self.idea("Web's own", "--scope", "new", wt=self.web_feat)
+        self.assertEqual(os.path.dirname(self.ok("path", self.feat, typed_id(item))), self.backlog_dir(self.web))
 
 
-class SameIdInBothBacklogsTests(TwoRepositoryCase):
+class SameNumberInBothBacklogsTests(TwoRepositoryCase):
     def setUp(self):
         super().setUp()
         self.link_workspace(self.feat, "api", [("api", self.feat), ("web", self.web_feat)])
-        self.hub_idea = self.idea("Hub feature idea")
-        self.web_idea = self.idea("Web's own idea", "--scope", "new", wt=self.web_feat)
+        self.hub_idea = write_backlog_item(self.feat, "k3f9xa2", title="Hub feature idea")
+        self.web_idea = write_backlog_item(self.web_feat, "k3f9xa2", repo="web", title="Web's own idea")
 
-    def test_a_bare_id_is_refused_naming_both(self):
-        bare = bare_backlog_id(self.hub_idea)
-        self.assertEqual(self.refused("set", self.web_feat, bare, "adopted", "--ref", "DEC-1"), f"{bare} is in more than one backlog; name one: {qualify_backlog_id('web', self.web_idea)} or {qualify_backlog_id('api', bare)}")
+    def test_a_typed_id_is_refused_listing_both_canonical_ids(self):
+        self.assertEqual(self.refused("set", self.web_feat, "BL-k3f9", "adopted", "--ref", "DEC-1"), f"BL-k3f9 names more than one id; give one of them: {self.hub_idea} or {self.web_idea}")
 
-    def test_the_qualified_hub_id_leaves_the_own_item_alone(self):
-        self.ok("set", self.web_feat, qualify_backlog_id("api", self.hub_idea), "adopted", "--ref", "DEC-1")
-        self.assertEqual(self.meta(qualify_backlog_id("web", self.web_idea), wt=self.web_feat)["status"], "open")
-
-    def test_from_the_hub_the_bare_id_is_the_hubs_own(self):
-        self.assertEqual(os.path.dirname(self.ok("path", self.feat, self.hub_idea)), self.backlog_dir(self.api))
+    def test_the_hubs_whole_id_leaves_the_own_item_alone(self):
+        self.ok("set", self.web_feat, self.hub_idea, "adopted", "--ref", "DEC-1")
+        self.assertEqual(self.meta(self.web_idea, wt=self.web_feat)["status"], "open")
 
 
 class StaleWorkspaceRowTests(BacklogCase):
@@ -304,17 +347,86 @@ class ListTests(BacklogCase):
         self.assertEqual(self.ids_listed("--kind", "idea"), [self.feature_idea, self.new_idea])
 
     def test_an_item_without_a_title_still_lists(self):
-        write_file(os.path.join(self.backlog_dir(self.api), backlog_file(7)), f"---\nid: {backlog_id(7)}\nkind: idea\nstatus: open\nscope: new\n---\n")
-        self.assertEqual(self.listed("--kind", "idea")[-1], f"{backlog_id(7)} idea open new: ")
+        item = write_backlog_item(self.feat, "k3f9xa2", title="")
+        self.assertIn(f"{item} idea open new: ", self.listed("--kind", "idea"))
 
     def test_the_line_carries_id_kind_status_scope_and_title(self):
         self.assertEqual(self.listed("--kind", "cleanup"), [f"{self.new_cleanup} cleanup owed new: Remove flag  [from this session]"])
 
-    def test_the_in_process_reader_returns_the_frontmatter_with_path_owner_and_body(self):
-        found = backlog.read(self.feat, kind="followup", include_closed=True)
-        self.assertEqual([(it["id"], it["owner"], it["qualified"], it["orphaned"]) for it in found], [(self.owed_here, "api", self.owed_here, False), (self.owed_elsewhere, "api", self.owed_elsewhere, False)])
+    def test_the_in_process_reader_returns_the_frontmatter_with_path_and_body(self):
+        found = backlog.read(backlog.Reader(self.feat), kind="followup", include_closed=True)
+        self.assertEqual([(it["id"], it["orphaned"]) for it in found], [(self.owed_here, False), (self.owed_elsewhere, False)])
         self.assertIn(f"# {self.owed_here}. Owed here", found[0]["body"])
         self.assertEqual(found[0]["path"], self.ok("path", self.feat, self.owed_here))
+
+
+class OrderTests(BacklogCase):
+    def test_a_stores_items_list_in_the_order_they_were_made(self):
+        older = write_backlog_item(self.feat, "zzzz001", at=1)
+        newer = write_backlog_item(self.feat, "0000002", at=2)
+        self.assertEqual(self.ids_listed(), [older, newer])
+
+    def test_items_made_in_the_same_millisecond_list_by_id(self):
+        second = write_backlog_item(self.feat, "zzzz001")
+        first = write_backlog_item(self.feat, "0000002")
+        self.assertEqual(self.ids_listed(), [first, second])
+
+
+class UnreadFileTests(BacklogCase):
+    def setUp(self):
+        super().setUp()
+        self.store = self.backlog_dir(self.api)
+        self.item = write_backlog_item(self.feat, "k3f9xa2")
+
+    def write_without_created(self, number):
+        item_id = backlog_id(number)
+        write_file(backlog_path(self.feat, item_id), f"---\nid: {item_id}\nkind: idea\ntitle: Undated\nstatus: open\nscope: new\n---\n")
+        return item_id
+
+    def test_a_file_named_in_the_old_form_is_named_on_stderr(self):
+        write_file(os.path.join(self.store, "004.md"), f"---\nid: BL-4\nkind: idea\nstatus: open\nscope: new\n---\n")
+        self.assertEqual(self.stderr_of("list", self.feat), [f"004.md in {self.store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog"])
+
+    def test_a_file_whose_id_its_name_does_not_give_is_named_on_stderr(self):
+        write_backlog_item(self.feat, "m3f9xa2", repo="web")
+        self.assertEqual(self.stderr_of("list", self.feat), [f"BL-m3f9xa2.md in {self.store} has the id web::BL-m3f9xa2, not {backlog_id('m3f9xa2')}, the id its name gives; it is left out of the backlog"])
+
+    def test_a_file_without_a_created_time_is_named_on_stderr(self):
+        self.write_without_created("m3f9xa2")
+        self.assertEqual(self.stderr_of("list", self.feat), [f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"])
+
+    def test_an_unread_file_is_left_out_of_the_listing(self):
+        self.write_without_created("m3f9xa2")
+        self.assertEqual([line.split()[0] for line in self.streams("list", self.feat).stdout.splitlines()], [self.item])
+
+    def test_a_lookup_that_reaches_it_exits_with_that_line(self):
+        self.write_without_created("m3f9xa2")
+        self.assertEqual(self.refused("show", self.feat, "bl-m3f9"), f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog")
+
+
+class TypedIdTests(BacklogCase):
+    def setUp(self):
+        super().setUp()
+        self.item = write_backlog_item(self.feat, "k3f9xa2")
+
+    def test_every_typed_form_finds_the_item(self):
+        for typed in ("k3f9", "bl-k3f9", "BLk3f9xa2", "api::BL-k3f9xa2"):
+            with self.subTest(typed=typed):
+                self.assertEqual(self.ok("path", self.feat, typed), backlog_path(self.feat, self.item))
+
+    def test_text_naming_no_item_exits_with_the_message_of_ids_only(self):
+        self.assertEqual(self.refused("show", self.feat, "bl-zzzz"), "bl-zzzz names no id of this feature; type an id outside it whole, with its repository and branch")
+
+    def test_a_whole_id_of_another_kind_is_refused(self):
+        decision = record_id("decision", "k3f9xa2")
+        self.assertEqual(self.refused("show", self.feat, decision), f"{decision} is not a backlog id; a backlog id is <repo>::BL-<number>")
+
+    def test_a_backlog_id_with_a_branch_is_refused(self):
+        self.assertEqual(self.refused("show", self.feat, "api:feat/x:BL-k3f9xa2"), "api:feat/x:BL-k3f9xa2 is not a backlog id; a backlog id is <repo>::BL-<number>")
+
+    def test_a_whole_id_whose_file_is_missing_names_the_store(self):
+        missing = backlog_id("zzzzzzz")
+        self.assertEqual(self.refused("show", self.feat, missing), f"{missing} not found in {self.backlog_dir(self.api)}")
 
 
 class OrphanTests(BacklogCase):
@@ -447,6 +559,25 @@ class SetTests(BacklogCase):
         m = self.meta(self.followup_item)
         self.assertEqual((m["status"], m.get("ref"), m.get("outcome")), ("owed", None, None))
 
+    def test_adopted_stores_the_record_its_ref_names(self):
+        decision = write_record(self.feat, "k3f9xa2", "decision", "Poll the export", at=1)
+        self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "dec-k3f9")
+        self.assertEqual(self.meta(self.idea_item)["outcome"], f"adopted as {decision}")
+
+    def test_in_progress_stores_a_branch_as_typed(self):
+        self.ok("set", self.feat, self.followup_item, "in-progress", "--ref", "feat/y")
+        self.assertEqual(self.meta(self.followup_item)["ref"], "feat/y")
+
+    def test_done_stores_its_ref_as_typed_even_when_it_reads_as_an_id(self):
+        write_record(self.feat, "1a2bc3d", "decision", "Reads like a commit", at=1)
+        self.ok("set", self.feat, self.followup_item, "done", "--ref", "dec1a2b")
+        self.assertEqual(self.meta(self.followup_item)["outcome"], "done in dec1a2b")
+
+    def test_the_created_time_survives_a_rewrite(self):
+        before = self.meta(self.idea_item)["created"]
+        self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-60")
+        self.assertEqual(self.meta(self.idea_item)["created"], before)
+
     def test_the_body_and_provenance_survive_a_rewrite(self):
         before = self.meta(self.idea_item)
         self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-60")
@@ -463,7 +594,7 @@ class SetTests(BacklogCase):
         self.assertEqual(self.refused("set", self.feat, self.followup_item, "in-progress"), "in-progress needs --ref")
 
     def test_a_missing_item_is_refused(self):
-        self.assertIn(f"{backlog_id(9)} not found", self.refused("set", self.feat, backlog_id(9), "owed"))
+        self.assertEqual(self.refused("set", self.feat, backlog_id(9), "owed"), f"{backlog_id(9)} not found in {self.backlog_dir(self.api)}")
 
 
 class InstructTests(BacklogCase):
@@ -475,6 +606,11 @@ class InstructTests(BacklogCase):
     def test_sets_the_instruction_with_its_note(self):
         self.assertEqual(self.ok("instruct", self.feat, self.followup_item, "fix as noted", "--note", "use the banner"), f"{self.followup_item}: Fix as noted: use the banner")
         self.assertEqual(self.meta(self.followup_item)["instruction"], "Fix as noted: use the banner")
+
+    def test_the_created_time_survives(self):
+        before = self.meta(self.followup_item)["created"]
+        self.ok("instruct", self.feat, self.followup_item, "Refine")
+        self.assertEqual(self.meta(self.followup_item)["created"], before)
 
     def test_an_unknown_word_is_refused(self):
         self.assertIn("unknown instruction", self.refused("instruct", self.feat, self.followup_item, "Ponder"))
@@ -501,14 +637,14 @@ class RegistryTests(TwoRepositoryCase):
         super().setUp()
         self.configure(repos=[("api", self.api.path), ("web", self.web.path)])
 
-    def test_repo_files_through_the_registry_and_prints_the_qualified_id(self):
+    def test_repo_files_through_the_registry_under_that_stores_name(self):
         item = self.followup("Handle exportId", "--repo", "web", "--scope", "new")
-        self.assertEqual(item, qualify_backlog_id("web", bare_backlog_id(item)))
+        self.assertEqual(ids.parse(item).repo, "web")
         self.assertEqual(self.meta(item)["scope"], "new")
 
     def test_items_elsewhere_naming_this_repository_are_cross_repo_rows(self):
         item = self.idea("Shared idea", "--scope", "new", "--repos", "api, worker", wt=self.web_feat)
-        self.assertEqual(self.listed(), [f"{qualify_backlog_id('web', item)} idea open new: Shared idea  [from this session; owned by web, also touches api]"])
+        self.assertEqual(self.listed(), [f"{item} idea open new: Shared idea  [from this session; owned by web, also touches api]"])
 
     def test_items_elsewhere_not_naming_this_repository_are_not_shown(self):
         self.idea("Web only", "--scope", "new", wt=self.web_feat)
@@ -519,9 +655,13 @@ class RegistryTests(TwoRepositoryCase):
         self.assertEqual(self.listed("--kind", "followup"), [])
         self.assertEqual(self.ids_listed("--kind", "cleanup"), [])
 
+    def test_a_whole_id_of_a_store_outside_the_feature_is_found_through_the_config(self):
+        item = self.idea("Web only", "--scope", "new", wt=self.web_feat)
+        self.assertEqual(os.path.dirname(self.ok("path", self.feat, item)), self.backlog_dir(self.web))
+
     def test_repo_lists_that_repositorys_backlog(self):
         item = self.idea("Web only", "--scope", "new", wt=self.web_feat)
-        self.assertEqual(self.ids_listed("--repo", "web"), [qualify_backlog_id("web", item)])
+        self.assertEqual(self.ids_listed("--repo", "web"), [item])
 
     def test_an_unregistered_name_is_refused(self):
         self.assertIn("worker", self.refused("list", self.feat, "--repo", "worker"))

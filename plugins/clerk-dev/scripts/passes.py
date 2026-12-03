@@ -44,7 +44,7 @@ Entry format:
     - Note: log item 3 once the timeout test passes   (the next-step note of an open pass; status shows it)
 """
 import argparse, datetime, os, re, subprocess, sys
-from records import PLUGIN_ROOT, find_entry, held_ids, in_order, load_script, next_id, plugin_version, stored_id, write_atomic
+from records import PLUGIN_ROOT, feature_ids, find_entry, in_order, load_script, next_id, plugin_version, stored_id, write_atomic
 from gitutil import git, is_ancestor
 import ids, paths
 import run_files as rf
@@ -161,7 +161,7 @@ def main():
         if open_ids: sys.exit(f"{', '.join(open_ids)} still open; end or abandon it first")
         dirty_files = dirty(args.wt, args.leave_out)
         if dirty_files: sys.exit("tracked files have uncommitted changes: " + ", ".join(dirty_files) + "\ncommit them, or name them with --leave-out to keep them out of this pass")
-        piece = stored_id(args.piece, held_ids(args.wt)) if args.piece else ""
+        piece = stored_id(args.piece, feature_ids(args.wt)) if args.piece else ""
         lenses = ", ".join(lens.strip() for lens in args.lenses.split(",") if lens.strip())
         title = f"{args.focus} on {piece}" if piece else args.focus
         passes.append({"id": pid, "title": title, "items": [], "f": {

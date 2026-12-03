@@ -20,6 +20,8 @@ from helpers import (
     ref_id,
     run_ok,
     run_script,
+    typed_id,
+    write_backlog_item,
     write_check,
     write_file,
     write_log,
@@ -278,10 +280,55 @@ class FromTests(TypedIdCase):
         write_log(self.root, ledger_entry(handoff, "Wire it", 1, Brief=self.brief, Requirements="1", Status="handed-off"))
         self.assertEqual(self.stored_from("BUILD-9bz3"), handoff)
 
+    def test_text_that_names_a_backlog_item_is_stored_as_its_id(self):
+        item = write_backlog_item(self.root, "m4bq7rt")
+        self.assertEqual(self.stored_from(typed_id(item)), item)
+
     def test_text_that_names_several_ids_is_refused_before_the_record_is_written(self):
         before = self.listed()
         self.assertIn(f"{self.poll} or {self.push}", self.refused("new", "design", "Shape", "--from", "dec-x7q"))
         self.assertEqual(self.listed(), before)
+
+
+class FeatureIdsTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.decision = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
+        self.web = self.registered_repo("web", with_origin=False)
+        self.web.git("checkout", "-q", "-b", "feat/x")
+        workspace = f"Hub: api\n\n| Repo | Worktree |\n| --- | --- |\n| api | {self.root} |\n| web | {self.web.path} |\n"
+        for worktree in (self.root, self.web.path):
+            write_file(paths.workspace(worktree), workspace)
+
+    def web_build_id(self, number):
+        return ids.worktree_id("web", "feat/x", ids.BUILD, number)
+
+    def test_holds_the_hubs_records(self):
+        self.assertIn(self.decision, records.feature_ids(self.web.path))
+
+    def test_holds_this_worktrees_ledger_ids(self):
+        handoff = build_id("9bz3e1w")
+        write_log(self.root, ledger_entry(handoff, "Wire it", 1))
+        self.assertIn(handoff, records.feature_ids(self.root))
+
+    def test_holds_the_hubs_ledger_ids(self):
+        handoff = build_id("9bz3e1w")
+        write_log(self.root, ledger_entry(handoff, "Wire it", 1))
+        self.assertIn(handoff, records.feature_ids(self.web.path))
+
+    def test_holds_a_workspace_rows_ledger_ids(self):
+        handoff = self.web_build_id("m3f9xa2")
+        write_log(self.web.path, ledger_entry(handoff, "Wire it", 1))
+        self.assertIn(handoff, records.feature_ids(self.root))
+
+    def test_holds_the_backlog_ids_of_every_store_of_the_feature(self):
+        own, other = write_backlog_item(self.root, "k3f9xa2"), write_backlog_item(self.web.path, "k3f9xa2", repo="web")
+        self.assertLessEqual({own, other}, set(records.feature_ids(self.root)))
+
+    def test_another_worktrees_unreadable_ledger_adds_nothing_and_stops_nothing(self):
+        undated = self.web_build_id("m3f9xa2")
+        write_log(self.web.path, ledger_entry(undated, "Wire it", 1).replace("  - Created:", "  - Made:"))
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
 
 
 class RecordOrderTests(TempCase):
@@ -565,7 +612,7 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual([name for name in moved if not self.imports_it(name, r"^import .*\bids\b")], [])
 
     def test_only_the_scripts_that_have_not_moved_import_the_old_id_module(self):
-        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and self.imports_it(name, r"^(?:import|from) .*\bold_ids\b")), ["backlog.py", "post-review.py", "status.py"])
+        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and self.imports_it(name, r"^(?:import|from) .*\bold_ids\b")), ["post-review.py", "status.py"])
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, qualify_backlog_id, run_ok, run_script, write_file
+from helpers import GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, run_ok, run_script, typed_id, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -375,7 +375,7 @@ class WhenTheItemHasNoTitle(SpinUpCase):
         self.assertEqual(self.purpose(self.wt).splitlines()[2], f"What this branch builds: {self.item_id}.")
 
     def test_titles_the_brainstorm_by_its_id(self):
-        self.assertTrue(self.brainstorm(self.wt)[0]["path"].endswith("-brainstorm-bl-1.md"))
+        self.assertTrue(self.brainstorm(self.wt)[0]["path"].endswith(f"-brainstorm-{records.slug(self.item_id)}.md"))
 
 
 class WhenGitWorktreeAddFails(SpinUpCase):
@@ -435,22 +435,27 @@ class FromAnotherRepository(SpinUpCase):
         self.item_id = self.idea()
 
     def test_creates_the_worktree_in_the_owning_repository(self):
-        self.create("feat/x", qualify_backlog_id("api", self.item_id), wt=self.web.path)
+        self.create("feat/x", self.item_id, wt=self.web.path)
+        self.assertEqual(git(self.path("api/feat/x"), "rev-parse", "--git-common-dir"), os.path.join(self.api.path, ".git"))
+
+    def test_a_typed_id_of_a_workspace_rows_item_creates_the_worktree_in_its_repository(self):
+        write_file(paths.workspace(self.web.path), f"| Repo | Worktree |\n| --- | --- |\n| api | {self.api.path} |\n| web | {self.web.path} |\n")
+        self.create("feat/x", typed_id(self.item_id), wt=self.web.path)
         self.assertEqual(git(self.path("api/feat/x"), "rev-parse", "--git-common-dir"), os.path.join(self.api.path, ".git"))
 
     def test_refuses_without_the_registry(self):
         self.unconfigure()
-        self.assertIn("No clerk-dev config", self.refused("create", self.web.path, "feat/x", "--item", qualify_backlog_id("api", self.item_id)))
+        self.assertIn("No clerk-dev config", self.refused("create", self.web.path, "feat/x", "--item", self.item_id))
 
     def test_refuses_a_repository_the_config_does_not_name(self):
         self.unconfigure()
         self.configure(repos=[("web", self.web.path)])
-        self.assertEqual(self.refused("create", self.web.path, "feat/x", "--item", qualify_backlog_id("api", self.item_id)), f"repository api is not in {self.config_file}")
+        self.assertEqual(self.refused("create", self.web.path, "feat/x", "--item", self.item_id), f"repository api is not in the workspace manifest ({paths.workspace(self.web.path)}) or {self.config_file}")
 
     def test_refuses_a_main_checkout_that_is_not_a_git_checkout(self):
         os.makedirs(self.path("plain"))
         self.configure(repos=[("api", self.path("plain"))])
-        self.assertIn(f"{self.path('plain')}, the main checkout of api in {self.config_file}, is not a git checkout", self.refused("create", self.web.path, "feat/x", "--item", qualify_backlog_id("api", self.item_id)))
+        self.assertIn(f"{self.path('plain')}, the main checkout of api in {self.config_file}, is not a git checkout", self.refused("create", self.web.path, "feat/x", "--item", self.item_id))
 
 
 class WhenTheConfiguredMainBranchDiffersFromOriginHead(SpinUpCase):
@@ -591,6 +596,10 @@ class WhenAnItemIsGivenTwice(WithSeveralItems):
         self.followups()
         self.assertEqual(self.refused_creating_nothing(self.first, self.second, self.first), f"{self.first} given more than once")
 
+    def test_refuses_the_same_item_typed_two_ways(self):
+        self.followups()
+        self.assertEqual(self.refused_creating_nothing(self.first, typed_id(self.first)), f"{self.first} given more than once")
+
 
 class WhenTwoIdeasAreGiven(WithSeveralItems):
     def test_refuses_naming_both(self):
@@ -605,7 +614,7 @@ class WhenItemsAreFromTwoRepositories(WithSeveralItems):
         self.configure(repos=[("api", self.api.path), ("web", web.path)])
         self.first = self.followup()
         web_item = add_followup(web.path, "Web side", "--scope", "new", env=self.env)
-        self.assertEqual(self.refused_creating_nothing(self.first, qualify_backlog_id("web", web_item)), f"{qualify_backlog_id('web', web_item)} not in the same repository's backlog as {self.first}")
+        self.assertEqual(self.refused_creating_nothing(self.first, web_item), f"{web_item} not in the same repository's backlog as {self.first}")
 
 
 class WhenOneItemOfAGroupIsClosed(WithSeveralItems):

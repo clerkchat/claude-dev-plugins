@@ -7,19 +7,19 @@ from unittest import mock
 from helpers import (
     TempCase,
     add_backlog_item,
-    backlog_id,
     clone,
     created,
     ref_id,
     pass_id,
-    qualify_backlog_id,
     read_feature_md,
     record_id,
     records,
     run_ok,
     run_script,
+    typed_id,
     until_status_moves,
     write_feature_md,
+    write_backlog_item,
     write_file,
     write_record,
 )
@@ -198,9 +198,7 @@ class BacklogIdeasCase(StatusCase):
         write_file(paths.workspace(wt), (f"Hub: {hub}\n\n" if hub else "") + table)
 
     def untitled_idea(self):
-        item = backlog_id(1)
-        write_file(os.path.join(self.repo.path, ".git", "clerk-dev", "backlog", "001.md"), f"---\nid: {item}\nkind: idea\nstatus: open\nscope: feat\n---\n")
-        return item
+        return write_backlog_item(self.repo.path, "k3f9xa2", scope="feat", title="")
 
 
 class DigestIdeasTests(BacklogIdeasCase):
@@ -247,26 +245,20 @@ class BacklogNamesTests(BacklogIdeasCase):
         super().setUp()
         self.item = self.idea()
 
-    @until_status_moves
     def test_a_backlog_id_reads_as_its_kind_status_and_title(self):
-        typed = self.item.lower()
-        self.assertEqual(self.names(typed), [f"{typed}: idea (open): Phone digits"])
+        self.assertEqual(self.names(self.item), [f"{self.item}: idea (open): Phone digits"])
 
-    @until_status_moves
     def test_a_follow_up_reads_as_a_follow_up(self):
         follow_up = add_backlog_item(self.repo.path, "followup", "Send exportId", "--origin", "web abc1234")
         self.assertEqual(self.names(follow_up), [f"{follow_up}: follow-up (owed): Send exportId"])
 
-    @until_status_moves
-    def test_a_qualified_id_resolves_through_the_workspace(self):
-        self.write_workspace(self.repo.path, ("api", self.repo.path))
-        qualified = qualify_backlog_id("api", self.item)
-        self.assertEqual(self.names(qualified), [f"{qualified}: idea (open): Phone digits"])
+    def test_a_typed_id_reads_as_the_item_it_names(self):
+        typed = typed_id(self.item)
+        self.assertEqual(self.names(typed), [f"{typed}: idea (open): Phone digits"])
 
     def test_the_old_idea_and_follow_up_ids_are_unknown(self):
         self.assertEqual(self.names("IDEA-1", "F3"), ["IDEA-1: unknown", "F3: unknown"])
 
-    @until_status_moves
     def test_the_gloss_names_a_backlog_id_on_its_first_mention(self):
         self.assertEqual(records.gloss(self.repo.path, f"Take {self.item}, then {self.item} again."), f"Take {self.item} (idea (open): Phone digits), then {self.item} again.")
 
@@ -280,29 +272,27 @@ class AnotherRepositoryCase(BacklogIdeasCase):
 
 
 class WhenTheWorktreeIsInAnotherRepositoryTests(AnotherRepositoryCase):
-    @until_status_moves
     def test_names_reads_the_hubs_backlog(self):
         self.assertEqual(self.names(self.item, wt=self.web.path), [f"{self.item}: idea (open): Phone digits"])
 
-    def test_the_digest_names_the_hubs_idea_qualified(self):
-        self.assertIn(f"- {qualify_backlog_id('api', self.item)} (feature-wide): Phone digits. Status: parked. Why: -. When: -.", ideas_section(self.web.path))
+    def test_the_digest_names_the_hubs_idea(self):
+        self.assertIn(f"- {self.item} (feature-wide): Phone digits. Status: parked. Why: -. When: -.", ideas_section(self.web.path))
 
-    def test_the_index_names_the_hubs_idea_qualified(self):
-        self.assertIn(f"- **{qualify_backlog_id('api', self.item)}**: Phone digits", self.feature_md(wt=self.web.path))
+    def test_the_index_names_the_hubs_idea(self):
+        self.assertIn(f"- **{self.item}**: Phone digits", self.feature_md(wt=self.web.path))
 
 
-class WhenBothBacklogsHoldTheSameIdTests(AnotherRepositoryCase):
+class WhenBothStoresHoldTheSameNumberTests(AnotherRepositoryCase):
     def setUp(self):
         super().setUp()
-        self.web_item = self.idea("Web's own", "--scope", "new", wt=self.web.path)
+        self.hub_item = write_backlog_item(self.repo.path, "k3f9xa2", scope="feat", title="Hub's own")
+        self.web_item = write_backlog_item(self.web.path, "k3f9xa2", repo="web", title="Web's own")
 
-    def test_names_leaves_the_bare_id_unknown(self):
-        self.assertEqual(self.names(self.item, wt=self.web.path), [f"{self.item}: unknown"])
+    def test_names_leaves_a_typed_id_naming_both_unknown(self):
+        self.assertEqual(self.names("BL-k3f9", wt=self.web.path), ["BL-k3f9: unknown"])
 
-    @until_status_moves
-    def test_names_reads_each_qualified_id(self):
-        hub, own = qualify_backlog_id("api", self.item), qualify_backlog_id("web", self.web_item)
-        self.assertEqual(self.names(hub, own, wt=self.web.path), [f"{hub}: idea (open): Phone digits", f"{own}: idea (open): Web's own"])
+    def test_names_reads_each_whole_id(self):
+        self.assertEqual(self.names(self.hub_item, self.web_item, wt=self.web.path), [f"{self.hub_item}: idea (open): Hub's own", f"{self.web_item}: idea (open): Web's own"])
 
 
 @until_status_moves
