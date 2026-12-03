@@ -36,7 +36,7 @@ def not_done(items): return [item for item in items if not item["done"]]
 
 ITEM_ID = rf"(?:{ids.pattern()}|{QUESTION})"
 CHECKBOX_RE = re.compile(r"^[-*+] \[[ xX]\] ")
-ITEM_RE = re.compile(rf"^[-*+] \[( |x|X)\] ({ITEM_ID})\.\s+(.*)$")
+ITEM_RE = re.compile(rf"^[-*+] \[( |x|X)\] ({ITEM_ID})\.(?:\s+(.*))?$")
 
 def labels_in(path):
     """Field labels used in a file: every `  - Label:` under an item."""
@@ -54,6 +54,8 @@ def read(path, labels=None):
     rewrapped or re-indented reads the same. `labels` defaults to those the file
     uses plus Instruction, Status, and Outcome."""
     if not os.path.exists(path): return []
+    unread = unread_checkbox(path)
+    if unread: sys.exit(f"{path}:{unread[0]}: {unread[1]!r} has no item id of the form <repo>:<branch>:DEFER-<number> or Q-<number>; fix it by hand, nothing was written")
     labels = list(labels or labels_in(path))
     for label in ("Instruction", "Status", "Outcome"):
         if label not in labels: labels.append(label)
@@ -62,7 +64,7 @@ def read(path, labels=None):
     for line in open(path, encoding="utf-8"):
         match = ITEM_RE.match(line.rstrip("\n"))
         if match:
-            cur = {"done": match.group(1).lower() == "x", "id": match.group(2), "lines": [match.group(3)]}
+            cur = {"done": match.group(1).lower() == "x", "id": match.group(2), "lines": [match.group(3) or ""]}
             items.append(cur); continue
         if not line.strip(): continue
         if cur and line[0] in " \t": cur["lines"].append(re.sub(r"^[-*+]\s+", "", line.strip()))

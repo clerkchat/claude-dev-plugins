@@ -385,7 +385,7 @@ class WhenTwoRecordFilesShareAnIdTests(LedgerCase):
     def test_a_command_that_finds_the_record_refuses_and_names_the_id(self):
         write_record(self.root, "x7qa4tn", "decision", "Poll again", at=9)
         code, out = run_script("records", "path", self.root, "dec-x7qa")
-        self.assertEqual((code, f"{self.decision} is the id of more than one file" in out), (1, True), out)
+        self.assertEqual((code, f"{self.decision} is the id of more than one entry" in out), (1, True), out)
 
 
 class WhenAnEntrysIdIsNotCanonicalTests(LedgerCase):
@@ -649,6 +649,33 @@ class WhenADeferredItemHasAnOlderIdTests(DeferredCase):
             self.assertEqual(f.read(), self.text)
 
 
+class WhenItemsPyEditsADeferredListTests(DeferredCase):
+    def setUp(self):
+        super().setUp()
+        self.path = paths.deferred(self.root)
+        self.first = deferred_id("5s2pd9y")
+
+    def test_a_line_it_cannot_read_stops_the_edit_and_the_file_stays(self):
+        text = f"- [ ] {self.first}. One.\n  - Created: {ids.created()}\n\n- [ ] DEFER-3. Old gap.\n"
+        write_file(self.path, text)
+        code, out = run_script("items", "status", self.path, self.first, "fixed", "--ref", "abc")
+        self.assertEqual((code, "has no item id" in out), (1, True), out)
+        with open(self.path) as f:
+            self.assertEqual(f.read(), text)
+
+    def test_a_repeated_id_is_refused_without_naming_record_files(self):
+        write_file(self.path, ledger_entry(self.first, "One.", 1, Status="open") + ledger_entry(self.first, "Two.", 2, Status="open"))
+        code, out = run_script("items", "status", self.path, "5s2p", "fixed")
+        self.assertEqual((code, "more than one entry" in out, "records.py" in out), (1, True, False), out)
+
+
+class WhenADeferredItemsTitleWrappedToTheNextLineTests(DeferredCase):
+    def test_the_item_reads_with_its_title(self):
+        item_id = deferred_id("7abcdef")
+        write_file(paths.deferred(self.root), f"- [ ] {item_id}.\n  Gap.\n  - Created: {ids.created()}\n  - Status: open\n")
+        self.assertIn(f" {item_id}. Gap.", self.deferred("list"))
+
+
 class DeferredOnADetachedHeadTests(TypedDeferredItemCase):
     def setUp(self):
         super().setUp()
@@ -708,8 +735,10 @@ class ItemLineTests(TempCase):
     def test_reads_a_line_whose_id_is_canonical_or_a_question(self):
         self.assertEqual(self.ids_read(f"{deferred_id(1)}. A gap.", "Q-2. Which name?"), [deferred_id(1), "Q-2"])
 
-    def test_reads_no_line_in_an_older_form(self):
-        self.assertEqual(self.ids_read("Q3. Which name?", "DEFER-3. A gap.", "D3. An older gap."), [])
+    def test_refuses_a_line_in_an_older_form(self):
+        for line in ("Q3. Which name?", "DEFER-3. A gap.", "D3. An older gap."):
+            with self.subTest(line=line), self.assertRaises(SystemExit):
+                self.ids_read(line)
 
 
 if __name__ == "__main__":

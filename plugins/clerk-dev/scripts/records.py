@@ -251,7 +251,7 @@ def find_entry(entries, text, *kinds):
     entry_id = ids.only(text, ids_of(entries), *kinds)
     entry = entry_with_id(entries, entry_id)
     if not entry: sys.exit(f"{entry_id} not found")
-    if ids_of(entries).count(entry_id) > 1: sys.exit(f"{entry_id} is the id of more than one file; records.py index names them, so give each its own id by hand")
+    if ids_of(entries).count(entry_id) > 1: sys.exit(f"{entry_id} is the id of more than one entry; give each its own id by hand")
     return entry
 
 def next_id(worktree, kind):
