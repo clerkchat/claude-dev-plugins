@@ -12,6 +12,7 @@ from helpers import (
     created,
     ref_id,
     pass_id,
+    qualify_backlog_id,
     read_feature_md,
     record_id,
     records,
@@ -259,7 +260,7 @@ class BacklogNamesTests(BacklogIdeasCase):
     @until_status_moves
     def test_a_qualified_id_resolves_through_the_workspace(self):
         self.write_workspace(self.repo.path, ("api", self.repo.path))
-        qualified = backlog_id(1, "api")
+        qualified = qualify_backlog_id("api", self.item)
         self.assertEqual(self.names(qualified), [f"{qualified}: idea (open): Phone digits"])
 
     def test_the_old_idea_and_follow_up_ids_are_unknown(self):
@@ -284,23 +285,23 @@ class WhenTheWorktreeIsInAnotherRepositoryTests(AnotherRepositoryCase):
         self.assertEqual(self.names(self.item, wt=self.web.path), [f"{self.item}: idea (open): Phone digits"])
 
     def test_the_digest_names_the_hubs_idea_qualified(self):
-        self.assertIn(f"- {backlog_id(1, 'api')} (feature-wide): Phone digits. Status: parked. Why: -. When: -.", ideas_section(self.web.path))
+        self.assertIn(f"- {qualify_backlog_id('api', self.item)} (feature-wide): Phone digits. Status: parked. Why: -. When: -.", ideas_section(self.web.path))
 
     def test_the_index_names_the_hubs_idea_qualified(self):
-        self.assertIn(f"- **{backlog_id(1, 'api')}**: Phone digits", self.feature_md(wt=self.web.path))
+        self.assertIn(f"- **{qualify_backlog_id('api', self.item)}**: Phone digits", self.feature_md(wt=self.web.path))
 
 
 class WhenBothBacklogsHoldTheSameIdTests(AnotherRepositoryCase):
     def setUp(self):
         super().setUp()
-        self.idea("Web's own", "--scope", "new", wt=self.web.path)
+        self.web_item = self.idea("Web's own", "--scope", "new", wt=self.web.path)
 
     def test_names_leaves_the_bare_id_unknown(self):
         self.assertEqual(self.names(self.item, wt=self.web.path), [f"{self.item}: unknown"])
 
     @until_status_moves
     def test_names_reads_each_qualified_id(self):
-        hub, own = backlog_id(1, "api"), backlog_id(1, "web")
+        hub, own = qualify_backlog_id("api", self.item), qualify_backlog_id("web", self.web_item)
         self.assertEqual(self.names(hub, own, wt=self.web.path), [f"{hub}: idea (open): Phone digits", f"{own}: idea (open): Web's own"])
 
 

@@ -162,6 +162,14 @@ def backlog_id(number, repo=None):
     return old_ids.qualified(repo, old_ids.item(old_ids.BACKLOG, number))
 
 
+def qualify_backlog_id(repo, printed):
+    return old_ids.qualified(repo, printed)
+
+
+def bare_backlog_id(printed):
+    return old_ids.QUALIFIER.fullmatch(printed).group(2)
+
+
 def typed_backlog_id(backlog):
     return backlog.replace("-", "").lower()
 
