@@ -89,6 +89,12 @@ class EveryCommandThatMakesAnEntryTests(LedgerCase):
     def test_milestone_makes_a_milestone(self):
         self.assertEqual(self.kind_made("milestone", "--step", ref_id(self.plan, 1), "--passes", "prep"), ids.MILE)
 
+    def test_each_entry_holds_the_time_it_was_made(self):
+        for args in (("built", self.decision, "--commit", "HEAD"), ("drop", "--brief", self.brief, "--reqs", "5", "--why", "moved"),
+                     ("milestone", "--step", ref_id(self.plan, 1), "--passes", "prep")):
+            with self.subTest(command=args[0]):
+                self.assertTrue(ids.is_created(self.repo.field(self.repo.logged(*args), "Created")))
+
 
 class NewMilestoneTests(LedgerCase):
     def setUp(self):
@@ -245,6 +251,11 @@ class TypedRecordArgumentTests(LedgerCase):
     def test_milestone_takes_a_plan_step(self):
         self.assertIn(f"planned from {self.plan}.1: prep", self.repo.build_ok("milestone", "--step", "k3f9.1", "--passes", "prep"))
 
+    def test_built_refuses_a_record_of_a_kind_it_does_not_name(self):
+        guidance = write_record(self.root, "g7h2k9m", "guidance", "Small", at=4)
+        code, out = self.repo.build("built", guidance, "--commit", "HEAD")
+        self.assertEqual((code, NO_ID in out, os.path.exists(paths.build_log(self.root))), (1, True, False), out)
+
     def test_milestone_refuses_a_plan_without_a_step(self):
         self.assertIn(f"{self.plan} is not a plan step", self.repo.build("milestone", "--step", "plan-k3f9", "--passes", "prep")[1])
 
@@ -272,6 +283,10 @@ class RequirementNumbersTests(LedgerCase):
 
     def test_refuses_a_part_of_another_record(self):
         self.assertIn("'dec-x7qa.1' is not a requirement", self.refused("dec-x7qa.1"))
+
+    def test_refuses_a_requirement_of_another_brief(self):
+        other = write_record(self.root, "4tn9000", "brief", "Another brief", body=BRIEF_BODY, at=4)
+        self.assertIn(f"'{other}.1' is not a requirement", self.refused(f"{other}.1"))
 
     def test_refuses_any_other_text(self):
         self.assertIn("'four' is not a requirement", self.refused("four"))
@@ -335,6 +350,12 @@ class WhenAnEntryHasNoOrderTests(LedgerCase):
 
     def test_an_entry_with_no_created_time_stops_the_read_naming_the_file_and_the_entry(self):
         self.assertIn(f"{paths.build_log(self.root)}: {self.entry} has no Created time", self.refusal("Status: handed-off"))
+
+    def test_a_pass_with_no_created_time_stops_the_read_naming_the_file_and_the_pass(self):
+        entry = pass_id(1)
+        write_file(paths.passes(self.root), f"- [ ] {entry}. edge-cases\n  - Status: open\n")
+        code, out = run_script("passes", "list", self.root)
+        self.assertEqual((code, out.startswith(f"{paths.passes(self.root)}: {entry} has no Created time")), (1, True), out)
 
     def test_a_created_time_in_another_form_stops_the_read(self):
         for written in ("2026-12-01", "2026-12-01T00:00:03Z"):
@@ -501,6 +522,21 @@ class PassesOnADetachedHeadTests(PassCase):
         self.assertTrue(self.passes("list").startswith(self.open))
 
 
+class PassesWithNoConfigRowTests(PassCase):
+    def setUp(self):
+        super().setUp()
+        self.open = printed_id(self.passes("start", "edge-cases", "--lenses", "edge-cases"))
+        self.before = self.log_text()
+        self.unlist()
+
+    def test_start_is_refused_and_writes_nothing(self):
+        self.assertEqual(run_script("passes", "start", self.root, "tests", "--lenses", "tests"), (1, config.UNLISTED.format(worktree=self.root, config=self.config_file)))
+        self.assertEqual(self.log_text(), self.before)
+
+    def test_end_still_ends_the_pass(self):
+        self.assertTrue(self.passes("end", self.open).startswith(f"{self.open} ended"))
+
+
 class DeferredCase(LedgerCase):
     def deferred(self, cmd, *args):
         return run_ok("deferred", cmd, self.root, *args)
@@ -578,6 +614,17 @@ class TypedDeferredItemTests(TypedDeferredItemCase):
         self.assertEqual(self.ledger_ids(paths.deferred(self.root)), [self.made_first, self.made_second])
 
 
+class SeveralDeferredItemsTests(DeferredCase):
+    def test_text_that_names_several_items_lists_their_ids_and_changes_none(self):
+        first, second = deferred_id("5s2pd9y"), deferred_id("5s2p000")
+        text = "".join(ledger_entry(item_id, "A gap.", at, From="this session", Path="none", Open="all", Status="open") for item_id, at in ((first, 1), (second, 2)))
+        write_file(paths.deferred(self.root), text)
+        code, out = run_script("deferred", "close", self.root, "defer-5s2p")
+        self.assertEqual((code, f"{second} or {first}" in out), (1, True), out)
+        with open(paths.deferred(self.root)) as f:
+            self.assertEqual(f.read(), text)
+
+
 class WhenADeferredItemHasNoCreatedTimeTests(DeferredCase):
     def test_the_read_stops_naming_the_file_and_the_item(self):
         item_id = deferred_id(1)
@@ -611,6 +658,25 @@ class DeferredOnADetachedHeadTests(TypedDeferredItemCase):
         with open(paths.deferred(self.root)) as f:
             before = f.read()
         self.assertEqual(run_script("deferred", *self.add_args("this session")), (1, ids.DETACHED.format(kind=ids.DEFER)))
+        with open(paths.deferred(self.root)) as f:
+            self.assertEqual(f.read(), before)
+
+    def test_close_still_closes_the_item(self):
+        self.assertEqual(self.deferred("close", self.made_first), f"{self.made_first} closed (fixed)")
+
+    def test_list_still_reads_the_list(self):
+        self.assertIn(f" {self.made_first}. ", self.deferred("list"))
+
+
+class DeferredWithNoConfigRowTests(TypedDeferredItemCase):
+    def setUp(self):
+        super().setUp()
+        self.unlist()
+
+    def test_add_is_refused_and_writes_nothing(self):
+        with open(paths.deferred(self.root)) as f:
+            before = f.read()
+        self.assertEqual(run_script("deferred", *self.add_args("this session")), (1, config.UNLISTED.format(worktree=self.root, config=self.config_file)))
         with open(paths.deferred(self.root)) as f:
             self.assertEqual(f.read(), before)
 

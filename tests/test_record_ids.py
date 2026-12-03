@@ -156,6 +156,15 @@ class FromAnotherWorktreeOfTheFeatureTests(HubCase):
         self.assertEqual(os.path.dirname(self.file), paths.records_dir(self.root))
 
 
+class WhenAnotherWorktreeOfTheFeatureIsDetachedTests(HubCase):
+    def test_a_record_is_still_made_because_only_the_hubs_head_counts(self):
+        other = self.path("other")
+        self.repo.git("worktree", "add", "-q", "--detach", other)
+        write_file(paths.workspace(other), f"Hub: {self.root}\n")
+        new_id = run_ok("records", "new", other, "decision", "Poll").split()[0]
+        self.assertTrue(new_id.startswith(":feat/x:DEC-"), new_id)
+
+
 class WhenTheHubsHeadIsDetachedTests(HubCase):
     def setUp(self):
         super().setUp()
@@ -391,6 +400,13 @@ class WhenTheChecksDirectoryHoldsOtherFilesTests(ChecksCase):
         self.assertEqual(self.names(), [self.check_id])
 
 
+class WhenTheChecksDirectoryHoldsOnlyChecksAndSurveysTests(ChecksCase):
+    def test_indexing_warns_of_nothing(self):
+        self.check(self.made_earlier, 1)
+        write_survey(self.root, "0000002", SURVEY, at=9)
+        self.assertNotIn("warning", self.records("index"))
+
+
 class OverviewStampCase(HubCase):
     def setUp(self):
         super().setUp()
@@ -470,6 +486,10 @@ class NamesTests(TypedIdCase):
     def test_typed_text_is_named_as_typed(self):
         self.assertEqual(self.records("names", "dec-x7qa"), "dec-x7qa: decision: Poll")
 
+    def test_a_plan_step_reads_as_a_step_of_its_plan(self):
+        write_record(self.root, "k3f9xa2", "plan", "The plan", body="1. One. Done: when built.\n2. Two. Done: when built.", at=4)
+        self.assertEqual(self.name_of("plan-k3f9.2"), f"step 2 of plan {record_id('plan', 'k3f9xa2')}: Two")
+
     def test_a_requirement_reads_as_a_requirement_of_its_brief(self):
         self.assertEqual(self.name_of("brief-4tn8.2"), f"requirement of {self.brief}: Two things")
 
@@ -535,6 +555,13 @@ class BoundaryTests(unittest.TestCase):
 
     def test_what_read_the_old_forms_is_gone(self):
         self.assertEqual([name for name in self.READ_OLD_FORMS if hasattr(records, name)], [])
+
+    def test_the_moved_scripts_and_config_import_the_id_module(self):
+        def imports_it(name):
+            with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
+                return bool(re.search(r"^import .*\bids\b", f.read(), re.M))
+        moved = ("records.py", "items.py", "build.py", "passes.py", "deferred.py", "config.py")
+        self.assertEqual([name for name in moved if not imports_it(name)], [])
 
     def test_only_the_scripts_that_have_not_moved_import_the_old_id_module(self):
         def imports_it(name):
