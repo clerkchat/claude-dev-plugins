@@ -263,24 +263,33 @@ class WhenAFollowUpIsFiledDuringTheStatusTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
         self.filed_during = self.written_followup("k3f9xa2", at=0.5, title="Filed during")
-        self.clock = created(0)
-        after_a_read = created(1)
-        read_items = backlog.Reader.items
+        self.before_a_read = created(0)
+        self.after_a_read = created(1)
+        self.newest_reader_has_read = False
 
-        # Setup checks read the store before the mark is due; only the read status.main makes itself takes the time.
-        def reading_makes_time_pass(reader, store):
-            items = read_items(reader, store)
-            if sys._getframe(1).f_code.co_name == "main":
-                self.clock = after_a_read
-            return items
-        self.reading_makes_time_pass = reading_makes_time_pass
+    def clock(self, at=None):
+        return self.after_a_read if self.newest_reader_has_read else self.before_a_read
 
-    def test_it_is_new_on_the_next_status(self):
-        with (mock.patch.object(ids, "created", lambda at=None: self.clock),
-              mock.patch.object(backlog.Reader, "items", self.reading_makes_time_pass),
+    def status_in_process(self):
+        make_reader, read_items = backlog.Reader.__init__, backlog.Reader.items
+
+        def making_a_reader(reader, *args):
+            self.newest_reader_has_read = False
+            make_reader(reader, *args)
+
+        def reading_the_store(reader, store):
+            self.newest_reader_has_read = True
+            return read_items(reader, store)
+
+        with (mock.patch.object(ids, "created", self.clock),
+              mock.patch.object(backlog.Reader, "__init__", making_a_reader),
+              mock.patch.object(backlog.Reader, "items", reading_the_store),
               mock.patch.object(sys, "argv", ["status.py", self.repo.path]),
               contextlib.redirect_stdout(io.StringIO())):
             status.main()
+
+    def test_it_is_new_on_the_next_status(self):
+        self.status_in_process()
         self.assertIn(f"- {self.short(self.filed_during)}: Filed during (web abc1234) (new)", self.full_status())
 
 
