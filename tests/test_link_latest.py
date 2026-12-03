@@ -188,7 +188,7 @@ class WhenTheRunLatestPointsAtRendersTest(RenderLinkCase):
         self.assertReviewLinkReadsTheReport()
 
     def test_keeps_the_link_through_a_later_render(self):
-        self.render("--set", "1=fixed")
+        self.render("--set", f"{self.flag_id(7)}=fixed")
         self.assertReviewLinkReadsTheReport()
 
 

@@ -539,6 +539,22 @@ class RunCase(TempCase):
     def write_numbers(self, sections):
         self.write("numbers.tsv", "number\tmerged_id\tsection\n" + "".join(f"{m}\t{m}\t{s}\n" for m, s in sections.items()))
 
+    def flag_id(self, mid):
+        return str(run_files.read_numbers(self.run_dir)[mid])
+
+    def flag_ids(self, *mids):
+        return ",".join(self.flag_id(mid) for mid in mids)
+
+    def finding_name(self, mid):
+        return run_files.numbered(mid, run_files.read_numbers(self.run_dir))
+
+    def in_report_order(self, *mids):
+        report_order = list(run_files.read_numbers(self.run_dir))
+        return sorted(mids, key=report_order.index)
+
+    def listed(self, *mids):
+        return ", ".join(self.flag_id(mid) for mid in self.in_report_order(*mids))
+
     def write_instructions(self, rows):
         self.write("instructions.tsv", "merged_id\tchoice\tnote\tdate\talso\toption\n"
                    + "".join(f"{m}\t{choice}\t{note}\t\t\t\n" for m, (choice, note) in sorted(rows.items())))
@@ -607,8 +623,9 @@ class RenderRunCase(RunCase):
         self.assertIn(old, text)
         self.write("report.md", text.replace(old, new, 1))
 
-    def card(self, number):
-        return self.report().split(f"#### {number}. ", 1)[1].split("\n#### ", 1)[0].split("\n## ", 1)[0]
+    def card(self, mid):
+        heading = re.search(rf"^#### \S+\. ([^\n]*\n\n<!-- finding \S+, merged {mid}, .*)", self.report(), re.M | re.S)
+        return heading.group(1).split("\n#### ", 1)[0].split("\n## ", 1)[0]
 
     def instruction(self, mid):
         return run_files.read_instructions(self.run_dir).get(mid, {})

@@ -344,7 +344,7 @@ class CreditTheReportDroppedTest(CreditCase):
 
     def test_refuses_a_credit_numbered_before_and_now_hidden(self):
         self.number_credit("hidden")
-        self.assertIn("finding 6: it is a credit the report no longer shows", self.refusal())
+        self.assertIn(f"{self.finding_name(6)}: it is a credit the report no longer shows", self.refusal())
 
     def test_skips_one_already_posted(self):
         self.posted_row(6)
@@ -356,7 +356,7 @@ class PreviewTitleTest(PostCase):
         self.write("titles.tsv", "1\tShort title\n")
         self.write("overrides/1.md", "title: Overridden title\n")
         self.mark(1)
-        self.assertIn("finding 1: Overridden title", self.main())
+        self.assertIn(f"{self.finding_name(1)}: Overridden title", self.main())
 
 
 class NotePlacementTest(PostCase):
@@ -430,20 +430,20 @@ class DraftedForOtherCodeTest(DraftedForOtherCodeCase):
 class RefusalTest(PostCase):
     def test_refuses_a_file_outside_the_pull_request(self):
         self.mark(1); self.mark(4)
-        self.assertIn("finding 4: its file src/c.py is not in the pull request", self.refusal())
+        self.assertIn(f"{self.finding_name(4)}: its file src/c.py is not in the pull request", self.refusal())
 
     def test_refuses_a_finding_without_posted_text(self):
         self.mark(1, text=False)
-        self.assertIn("finding 1: it has no posted text", self.refusal())
+        self.assertIn(f"{self.finding_name(1)}: it has no posted text", self.refusal())
 
     def test_refuses_a_whitespace_only_posted_text(self):
         self.mark(1, text="  \n\n")
-        self.assertIn("finding 1: it has no posted text", self.refusal())
+        self.assertIn(f"{self.finding_name(1)}: it has no posted text", self.refusal())
 
     def test_refuses_a_text_drafted_for_another_note(self):
         self.mark(1, note="as a question")
         self.posted_row(1, state="drafted", note="keep it short", kind="", comment_id="", review_id="")
-        self.assertIn("finding 1: its posted text is to be redrafted; the note changed", self.refusal())
+        self.assertIn(f"{self.finding_name(1)}: its posted text is to be redrafted; the note changed", self.refusal())
 
     def test_sends_nothing_when_it_refuses(self):
         self.mark(4)
@@ -454,7 +454,7 @@ class RefusalTest(PostCase):
 class LocalPathTest(PostCase):
     def test_refuses_a_text_naming_the_run_directory(self):
         self.mark(1, text=f"See {self.run_dir}/merged.md.")
-        self.assertIn(f"finding 1: its text names a local path of this machine ({self.run_dir})", self.refusal())
+        self.assertIn(f"{self.finding_name(1)}: its text names a local path of this machine ({self.run_dir})", self.refusal())
 
     def test_refuses_a_text_naming_the_home_directory(self):
         with mock.patch.dict(os.environ, {"HOME": "/Users/reviewer"}):
@@ -481,7 +481,7 @@ class SecretTest(PostCase):
         for text, what in self.CASES.items():
             with self.subTest(what=what, text=text[:12]):
                 self.mark(1, text=f"Set it to {text} here.")
-                self.assertIn(f"finding 1: its text holds what looks like {what}: {text[:12]}...", self.refusal())
+                self.assertIn(f"{self.finding_name(1)}: its text holds what looks like {what}: {text[:12]}...", self.refusal())
 
     def test_shows_no_more_than_twelve_characters_of_it(self):
         self.mark(1, text="Key: AKIAABCDEFGH12345678")
@@ -551,7 +551,7 @@ class IssueReferenceTest(PostCase):
 
     def test_refuses_a_cross_reference_token_of_the_review(self):
         self.mark(1, text="Same root cause as {#12}.")
-        self.assertIn("finding 1: its text holds a cross-reference token of the review ({#12})", self.refusal())
+        self.assertIn(f"{self.finding_name(1)}: its text holds a cross-reference token of the review ({{#12}})", self.refusal())
 
 
 class MentionWarningTest(PostCase):
@@ -747,33 +747,33 @@ class GroupCase(PostCase):
 
 class GroupTest(GroupCase):
     def test_records_each_member_under_the_lead_with_the_date(self):
-        self.record("1:2,3")
+        self.record(f"{self.flag_id(1)}:{self.flag_ids(2, 3)}")
         self.assertEqual(self.groups(), {mid: {"lead": "1", "date": post.today()} for mid in (2, 3)})
 
     def test_records_a_member_listed_twice_once(self):
-        self.record("1:2,2")
+        self.record(f"{self.flag_id(1)}:{self.flag_ids(2, 2)}")
         self.assertEqual(self.groups(), {2: {"lead": "1", "date": post.today()}})
 
     def test_adds_a_member_to_an_existing_group(self):
         self.group(1, 2)
-        self.record("1:3")
+        self.record(f"{self.flag_id(1)}:{self.flag_id(3)}")
         self.assertEqual(sorted(self.groups()), [2, 3])
 
     def test_says_what_it_recorded(self):
-        self.record("1:2")
-        self.assertIn("finding 2: covered by finding 1", self.err)
+        self.record(f"{self.flag_id(1)}:{self.flag_id(2)}")
+        self.assertIn(f"{self.finding_name(2)}: covered by {self.finding_name(1)}", self.err)
 
     def test_makes_no_call(self):
-        self.record("1:2")
+        self.record(f"{self.flag_id(1)}:{self.flag_id(2)}")
         self.assertNoUnstubbedGh()
 
 
 class GroupRefusalTest(GroupCase):
     def test_refuses_a_member_not_marked_post(self):
-        self.assertIn("nothing recorded; finding 4: it is not marked Post", self.refusal("--group", "1:4"))
+        self.assertIn(f"nothing recorded; {self.finding_name(4)}: it is not marked Post", self.refusal("--group", f"{self.flag_id(1)}:{self.flag_id(4)}"))
 
     def test_refuses_a_lead_not_marked_post(self):
-        self.assertIn("nothing recorded; finding 4: it is not marked Post", self.refusal("--group", "4:1"))
+        self.assertIn(f"nothing recorded; {self.finding_name(4)}: it is not marked Post", self.refusal("--group", f"{self.flag_id(4)}:{self.flag_id(1)}"))
 
     def test_refuses_a_credit(self):
         self.write_merged(*(finding(m, *f) for m, f in FINDINGS.items()), CREDIT)
@@ -782,28 +782,28 @@ class GroupRefusalTest(GroupCase):
 
     def test_refuses_a_member_of_another_group(self):
         self.group(1, 2)
-        self.assertIn("finding 2: it is covered by finding 1", self.refusal("--group", "3:2"))
+        self.assertIn(f"{self.finding_name(2)}: it is covered by {self.finding_name(1)}", self.refusal("--group", f"{self.flag_id(3)}:{self.flag_id(2)}"))
 
     def test_refuses_a_lead_that_is_a_member(self):
         self.group(1, 2)
-        self.assertIn("finding 2: it is covered by finding 1", self.refusal("--group", "2:3"))
+        self.assertIn(f"{self.finding_name(2)}: it is covered by {self.finding_name(1)}", self.refusal("--group", f"{self.flag_id(2)}:{self.flag_id(3)}"))
 
     def test_refuses_a_member_that_leads_a_group(self):
         self.group(1, 2)
-        self.assertIn("finding 1: it leads a group of its own", self.refusal("--group", "3:1"))
+        self.assertIn(f"{self.finding_name(1)}: it leads a group of its own", self.refusal("--group", f"{self.flag_id(3)}:{self.flag_id(1)}"))
 
     def test_refuses_the_lead_as_its_own_member(self):
-        self.assertIn("finding 1: it is the lead itself", self.refusal("--group", "1:1"))
+        self.assertIn(f"{self.finding_name(1)}: it is the lead itself", self.refusal("--group", f"{self.flag_id(1)}:{self.flag_id(1)}"))
 
     def test_refuses_the_lead_repeated_among_the_members(self):
-        self.assertIn("finding 1: it is the lead itself", self.refusal("--group", "1:1,2"))
+        self.assertIn(f"{self.finding_name(1)}: it is the lead itself", self.refusal("--group", f"{self.flag_id(1)}:{self.flag_ids(1, 2)}"))
 
     def test_refuses_a_finding_with_a_comment_on_github(self):
         self.posted_row(2)
-        self.assertIn("finding 2: it already has a comment on GitHub", self.refusal("--group", "1:2"))
+        self.assertIn(f"{self.finding_name(2)}: it already has a comment on GitHub", self.refusal("--group", f"{self.flag_id(1)}:{self.flag_id(2)}"))
 
     def test_records_nothing_when_it_refuses(self):
-        self.refusal("--group", "1:2,4")
+        self.refusal("--group", f"{self.flag_id(1)}:{self.flag_ids(2, 4)}")
         self.assertEqual(self.groups(), {})
 
 
@@ -813,26 +813,26 @@ class UngroupTest(GroupCase):
         self.group(1, 2, 3)
 
     def test_takes_a_member_out_of_its_group(self):
-        self.main("--ungroup", "2")
+        self.main("--ungroup", self.flag_id(2))
         self.assertEqual(sorted(self.groups()), [3])
 
     def test_dissolves_the_group_of_a_lead(self):
-        self.main("--ungroup", "1")
+        self.main("--ungroup", self.flag_id(1))
         self.assertEqual(self.groups(), {})
 
     def test_says_what_it_removed(self):
-        self.main("--ungroup", "1")
-        self.assertIn("finding 2: no longer covered by finding 1\nfinding 3: no longer covered by finding 1", self.err)
+        self.main("--ungroup", self.flag_id(1))
+        self.assertIn(f"{self.finding_name(2)}: no longer covered by {self.finding_name(1)}\n{self.finding_name(3)}: no longer covered by {self.finding_name(1)}", self.err)
 
     def test_refuses_a_finding_in_no_group(self):
-        self.assertIn("nothing removed; not in a group: finding 4", self.refusal("--ungroup", "2,4"))
+        self.assertIn(f"nothing removed; not in a group: {self.finding_name(4)}", self.refusal("--ungroup", self.flag_ids(2, 4)))
 
 
 class WhenTheLeadHasADraftedTextTest(GroupCase):
     def setUp(self):
         super().setUp()
         self.posted_row(1, state="drafted", kind="")
-        self.record("1:2")
+        self.record(f"{self.flag_id(1)}:{self.flag_id(2)}")
 
     def test_drops_the_text(self):
         self.assertFalse(os.path.exists(run_files.posted_path(self.run_dir, 1)))
@@ -841,20 +841,20 @@ class WhenTheLeadHasADraftedTextTest(GroupCase):
         self.assertNotIn(1, run_files.read_posted(self.run_dir))
 
     def test_says_it_is_to_be_drafted_again(self):
-        self.assertIn("finding 1: its drafted text is dropped; draft it again with the findings it covers", self.err)
+        self.assertIn(f"{self.finding_name(1)}: its drafted text is dropped; draft it again with the findings it covers", self.err)
 
 
 class WhenTheLeadHasAnEditedTextTest(GroupCase):
     def setUp(self):
         super().setUp()
         self.posted_row(1, state="edited", kind="")
-        self.record("1:2")
+        self.record(f"{self.flag_id(1)}:{self.flag_id(2)}")
 
     def test_keeps_the_text(self):
         self.assertEqual(self.read("posted/1.md"), "Finding 1 text.")
 
     def test_says_the_group_changed_under_it(self):
-        self.assertIn("finding 1: its text is marked edited and stays, though the group changed under it", self.err)
+        self.assertIn(f"{self.finding_name(1)}: its text is marked edited and stays, though the group changed under it", self.err)
 
 
 class GroupedPreviewTest(PostCase):
@@ -864,13 +864,13 @@ class GroupedPreviewTest(PostCase):
         self.group(1, 2)
 
     def test_lists_the_member_only_as_covered_by_the_lead(self):
-        self.assertIn("finding 2: Finding 2\n  covered by finding 1\nreview body:", self.main())
+        self.assertIn(f"{self.finding_name(2)}: Finding 2\n  covered by {self.finding_name(1)}\nreview body:", self.main())
 
     def test_raises_no_cannot_post_for_a_member_without_text(self):
         self.assertNotIn("cannot post", self.main())
 
     def test_keeps_the_leads_anchor_and_text(self):
-        self.assertIn("finding 1: Finding 1\n  anchor: src/a.py:11-13 (range)\n  text:\n    Finding 1 text.\n", self.main())
+        self.assertIn(f"{self.finding_name(1)}: Finding 1\n  anchor: src/a.py:11-13 (range)\n  text:\n    Finding 1 text.\n", self.main())
 
 
 class WithoutGroupsTest(PostCase):
@@ -1015,8 +1015,8 @@ class AfterAReReviewOfASubmittedReviewWithCommentsTest(SubmittedReviewCase):
 
 
 class PublishedCase(PostCase):
-    def update_calls(self, ids="1"):
-        return self.payload("--update-published", ids)
+    def update_calls(self, *mids):
+        return self.payload("--update-published", self.flag_ids(*(mids or (1,))))
 
 
 class WhenAPublishedCommentChangedTest(PublishedCase):
@@ -1030,24 +1030,24 @@ class WhenAPublishedCommentChangedTest(PublishedCase):
 
     def test_post_says_it_was_not_sent(self):
         self.calls()
-        self.assertIn("not sent: finding 1 changed since posting, and GitHub already shows the comment; --update-published 1", self.err)
+        self.assertIn(f"not sent: {self.finding_name(1)} changed since posting, and GitHub already shows the comment; --update-published {self.flag_id(1)}", self.err)
 
     def test_preview_lists_it_under_its_own_heading(self):
-        self.assertIn("published; changes on GitHub at once:\nfinding 1: Finding 1\n", self.main())
+        self.assertIn(f"published; changes on GitHub at once:\n{self.finding_name(1)}: Finding 1\n", self.main())
 
     def test_preview_names_the_comment_it_changes(self):
-        self.assertIn("changed since posting: --update-published 1 updates its published comment https://gh/c/901", self.main())
+        self.assertIn(f"changed since posting: --update-published {self.flag_id(1)} updates its published comment https://gh/c/901", self.main())
 
     def test_preview_leaves_it_out_of_the_comments_for_the_pending_review(self):
-        self.assertNotIn("finding 1:", self.main().split("published; changes on GitHub at once:")[0])
+        self.assertNotIn(f"{self.finding_name(1)}:", self.main().split("published; changes on GitHub at once:")[0])
 
     def test_update_published_edits_it_through_rest(self):
         self.assertEqual(self.update_calls(), [{"method": "PATCH", "path": "repos/acme/widgets/pulls/comments/901",
                                                 "fields": {"body": "Finding 1 text."}, "finding": 1}])
 
     def test_update_published_refuses_a_finding_whose_comment_is_not_published_and_changed(self):
-        self.assertIn("nothing sent; not a published comment changed since posting: finding 3",
-                      self.refusal("--update-published", "1,3", "--dry-run"))
+        self.assertIn(f"nothing sent; not a published comment changed since posting: {self.finding_name(3)}",
+                      self.refusal("--update-published", self.flag_ids(1, 3), "--dry-run"))
 
 
 class SubmittedBodyCommentCase(PublishedCase):
@@ -1093,7 +1093,7 @@ class WhenABodyCommentOfASubmittedReviewChangedTest(SubmittedBodyCommentCase):
         self.assertEqual(self.body_of(55, self.calls()), post.DEFAULT_BODY)
 
     def test_says_update_published_updates_the_body_of_that_review(self):
-        self.assertIn("changed since posting: --update-published 1 updates the body of submitted review 54", self.main())
+        self.assertIn(f"changed since posting: --update-published {self.flag_id(1)} updates the body of submitted review 54", self.main())
 
     def test_shows_the_new_body_of_that_review_under_published(self):
         self.assertRegex(self.main(), r"published; changes on GitHub at once:\n(.*\n)*body of submitted review 54:\n"
@@ -1107,11 +1107,11 @@ class WhenTwoBodyCommentsOfASubmittedReviewChangedTest(SubmittedBodyCommentCase)
         self.body_comment(2)
 
     def test_refuses_to_send_one_without_the_other(self):
-        self.assertIn("the body of submitted review 54 also holds the changed text of finding 2; name it too",
-                      self.refusal("--update-published", "1", "--dry-run"))
+        self.assertIn(f"the body of submitted review 54 also holds the changed text of {self.finding_name(2)}; name it too",
+                      self.refusal("--update-published", self.flag_id(1), "--dry-run"))
 
     def test_sends_one_body_for_both(self):
-        self.assertEqual([c["path"] for c in self.update_calls("1,2")], ["repos/acme/widgets/pulls/7/reviews/54"])
+        self.assertEqual([c["path"] for c in self.update_calls(1, 2)], ["repos/acme/widgets/pulls/7/reviews/54"])
 
 
 class DeletedOnGitHubTest(PostCase):
@@ -1176,7 +1176,7 @@ class SubmitTest(PostCase):
     def test_refuses_a_pending_comment_holding_a_secret(self):
         self.ctx["comments"] = [review_comment(1, "src/a.py", line=11, body="Key: ghp_" + "A1b2" * 9)]
         self.pend(comments={901: "PRRC_1"})
-        self.assertIn("the comment of finding 1: its text holds what looks like a GitHub token: ghp_A1b2A1b2...",
+        self.assertIn(f"the comment of {self.finding_name(1)}: its text holds what looks like a GitHub token: ghp_A1b2A1b2...",
                       self.refusal("--submit", "comment", "--dry-run"))
 
     def test_shows_the_review_body_warnings(self):
@@ -1340,7 +1340,7 @@ class WhenAPendingCommentDrewAWarningTest(TerminalConfirmationTests, WhenSubmitt
 
     def test_names_the_finding_with_its_warning(self):
         self.main(*self.args, "--dry-run")
-        self.assertIn("comment of finding 1:\n  warning: the text holds what looks like a long hex run", self.err)
+        self.assertIn(f"comment of {self.finding_name(1)}:\n  warning: the text holds what looks like a long hex run", self.err)
 
 
 class WhenThereIsNoTerminalOnCommentWithWarningsTest(WhenThereIsNoTerminalTests, WhenSubmittingAsCommentWithWarningsCase):
@@ -1422,7 +1422,7 @@ class ConfirmedUpdatePublishedCase(PublishedCase):
         self.write("posted/pending-55.md", "")
         self.rest = self.stub("rest", return_value={})
         self.repo_path = self.path("repo")
-        self.args = ("--update-published", "1")
+        self.args = ("--update-published", self.flag_id(1))
 
     def main(self, *args):
         return super().main(*args, "--repo", self.repo_path)
@@ -1560,10 +1560,10 @@ class WhenTheLeadOfAMemberIsNotInMergedTest(GroupedPostCase):
         self.mark(99)
 
     def test_the_preview_names_the_lead_and_the_fix(self):
-        self.assertIn("cannot post: its lead, finding #99, is not in merged.md; --ungroup 3", self.main())
+        self.assertIn(f"cannot post: its lead, finding #99, is not in merged.md; --ungroup {self.flag_id(3)}", self.main())
 
     def test_post_refuses(self):
-        self.assertIn("finding 3: its lead, finding #99, is not in merged.md", self.refusal("--post"))
+        self.assertIn(f"{self.finding_name(3)}: its lead, finding #99, is not in merged.md", self.refusal("--post"))
 
 
 class WhenTheLeadsCommentIsGoneFromGitHubAndNoLongerMarkedPostTest(GroupedPostCase):
@@ -1575,10 +1575,10 @@ class WhenTheLeadsCommentIsGoneFromGitHubAndNoLongerMarkedPostTest(GroupedPostCa
         self.write_instructions({m: ("post", n) for m, n in self.marks.items()})
 
     def test_the_preview_names_the_lead_and_the_fix(self):
-        self.assertIn("cannot post: its lead, finding 1, is not marked Post; mark it Post or --ungroup 3", self.main())
+        self.assertIn(f"cannot post: its lead, {self.finding_name(1)}, is not marked Post; mark it Post or --ungroup {self.flag_id(3)}", self.main())
 
     def test_post_refuses(self):
-        self.assertIn("finding 3: its lead, finding 1, is not marked Post", self.refusal("--post"))
+        self.assertIn(f"{self.finding_name(3)}: its lead, {self.finding_name(1)}, is not marked Post", self.refusal("--post"))
 
 
 class WhenAGroupHasAPublishedLeadTest(PublishedCase):
@@ -1593,8 +1593,8 @@ class WhenAGroupHasAPublishedLeadTest(PublishedCase):
                                                 "fields": {"body": "Finding 1 text."}, "finding": 1}])
 
     def test_update_published_refuses_the_member(self):
-        self.assertIn("nothing sent; not a published comment changed since posting: finding 3",
-                      self.refusal("--update-published", "3", "--dry-run"))
+        self.assertIn(f"nothing sent; not a published comment changed since posting: {self.finding_name(3)}",
+                      self.refusal("--update-published", self.flag_id(3), "--dry-run"))
 
 
 class WhenSubmittingAGroupTest(PostCase):
@@ -1616,12 +1616,12 @@ class WhenTheLeadOfAMemberIsNotPostedTest(GroupedPostCase):
         self.marks.pop(1)
         self.write_instructions({m: ("post", n) for m, n in self.marks.items()})
         out = self.main()
-        self.assertIn("cannot post: its lead, finding 1, is not marked Post; mark it Post or --ungroup 3", out)
+        self.assertIn(f"cannot post: its lead, {self.finding_name(1)}, is not marked Post; mark it Post or --ungroup {self.flag_id(3)}", out)
 
     def test_post_refuses(self):
         self.marks.pop(1)
         self.write_instructions({m: ("post", n) for m, n in self.marks.items()})
-        self.assertIn("finding 3: its lead, finding 1, is not marked Post", self.refusal("--post"))
+        self.assertIn(f"{self.finding_name(3)}: its lead, {self.finding_name(1)}, is not marked Post", self.refusal("--post"))
 
 
 class WhenTheLeadOfAGroupIsPostedTest(GroupedPostCase):
@@ -1633,7 +1633,7 @@ class WhenTheLeadOfAGroupIsPostedTest(GroupedPostCase):
         self.assertEqual(self.threads(), [])
 
     def test_the_preview_still_lists_the_member_as_covered(self):
-        self.assertIn("finding 3: Finding 3\n  covered by finding 1\n", self.main())
+        self.assertIn(f"{self.finding_name(3)}: Finding 3\n  covered by {self.finding_name(1)}\n", self.main())
 
 
 class WhenTheLeadOfAGroupIsPostedThenNoLongerMarkedPostTest(GroupedPostCase):
@@ -1645,7 +1645,7 @@ class WhenTheLeadOfAGroupIsPostedThenNoLongerMarkedPostTest(GroupedPostCase):
 
     def test_the_member_is_still_covered_without_a_problem(self):
         out = self.main()
-        self.assertIn("finding 3: Finding 3\n  covered by finding 1\n", out)
+        self.assertIn(f"{self.finding_name(3)}: Finding 3\n  covered by {self.finding_name(1)}\n", out)
         self.assertNotIn("cannot post: its lead", out)
 
     def test_post_does_not_refuse(self):
@@ -1674,7 +1674,7 @@ class PlaceholderLookalikeTest(LiveCase):
 class WhenUpdatingAChangedBodyCommentOfASubmittedReviewTest(SubmittedBodyCommentCase, LiveCase):
     def setUp(self):
         super().setUp()
-        self.main("--update-published", "1")
+        self.main("--update-published", self.flag_id(1))
 
     def test_keeps_its_row_on_that_review(self):
         self.assertEqual(run_files.read_posted(self.run_dir)[1]["review_id"], "54")
@@ -1761,7 +1761,7 @@ class LiveRollbackTest(LiveCase):
     def test_names_a_comment_it_could_not_delete_while_its_review_stays(self):
         self.graphql_rejects(lambda q, v: v.get("path") == "src/b.py" or "deletePullRequestReviewComment" in q)
         self.rest_rejects("DELETE")
-        self.assertIn("finding 1's comment https://gh/c/901 (could not delete it", self.rejected())
+        self.assertIn(f"{self.finding_name(1)}'s comment https://gh/c/901 (could not delete it", self.rejected())
 
     def test_leaves_out_comments_the_deleted_review_took_with_it(self):
         self.graphql_rejects(lambda q, v: v.get("path") == "src/b.py" or "deletePullRequestReviewComment" in q)
@@ -1790,11 +1790,11 @@ class WhenAnAnswerNamesNoCommentOnAnExistingReviewTest(LiveCase):
         self.assertNotIn({"id": "PRRC_3"}, self.deleted_comments())
 
     def test_says_the_comment_may_be_left_when_it_finds_none(self):
-        self.assertIn("rolled back; possibly on GitHub: finding 3's comment on pending review 55; posted.tsv is unchanged", self.rejected())
+        self.assertIn(f"rolled back; possibly on GitHub: {self.finding_name(3)}'s comment on pending review 55; posted.tsv is unchanged", self.rejected())
 
     def test_never_says_nothing_changed_when_the_first_answer_names_none(self):
         self.graphql_answers("src/a.py", NO_COMMENT)
-        self.assertIn("the batch stopped; possibly on GitHub: finding 1's comment on pending review 55", self.rejected())
+        self.assertIn(f"the batch stopped; possibly on GitHub: {self.finding_name(1)}'s comment on pending review 55", self.rejected())
 
 
 class WhenGitHubErrsOnACommentItMayHaveAddedTest(LiveCase):
@@ -1813,7 +1813,7 @@ class WhenGitHubErrsOnACommentItMayHaveAddedTest(LiveCase):
         self.assertIn("rolled back; nothing from this batch is left on GitHub", self.rejected())
 
     def test_says_the_comment_may_be_left_when_it_finds_none(self):
-        self.assertIn("GitHub answered with an error; rolled back; possibly on GitHub: finding 3's comment on pending review 55",
+        self.assertIn(f"GitHub answered with an error; rolled back; possibly on GitHub: {self.finding_name(3)}'s comment on pending review 55",
                       self.rejected())
 
 
@@ -1879,7 +1879,7 @@ class WhenPostedTsvCannotBeWrittenTest(LiveCase):
 
     def test_names_what_it_posted(self):
         self.assertIn("posted.tsv was not updated; this batch is on GitHub:\n  review 55 https://gh/r/55\n"
-                      "  finding 1: comment 901 https://gh/c/901\n  finding 3: comment 903 https://gh/c/903", self.stopped(OSError))
+                      f"  {self.finding_name(1)}: comment 901 https://gh/c/901\n  {self.finding_name(3)}: comment 903 https://gh/c/903", self.stopped(OSError))
 
 
 class LiveUpdateRollbackTest(LiveCase):
@@ -1896,11 +1896,7 @@ class LiveUpdateRollbackTest(LiveCase):
     def test_names_an_update_made_before_the_failure(self):
         self.pend(comments={901: "PRRC_901"})
         self.rest_rejects("PUT")
-        self.assertIn("still on GitHub: finding 1's comment https://gh/c/901, which keeps its new text", self.rejected())
-
-
-def answer_part(number, said, text=None, fence="````"):
-    return f"## {number}: {said}" + (f"\n\n{fence}\n{text}\n{fence}" if text is not None else "")
+        self.assertIn(f"still on GitHub: {self.finding_name(1)}'s comment https://gh/c/901, which keeps its new text", self.rejected())
 
 
 class SaveDraftsCase(PostCase):
@@ -1908,6 +1904,9 @@ class SaveDraftsCase(PostCase):
         super().setUp()
         self.mark(1); self.mark(3)
         self.answer = self.path("answer.md")
+
+    def answer_part(self, mid, said, text=None, fence="````"):
+        return f"## {self.flag_id(mid)}: {said}" + (f"\n\n{fence}\n{text}\n{fence}" if text is not None else "")
 
     def write_answer(self, *parts):
         write_file(self.answer, "\n\n".join(parts) + "\n")
@@ -1928,58 +1927,58 @@ class SaveDraftsTest(SaveDraftsCase):
     SUGGESTION = "Lock first.\n\n```suggestion\nwith lock:\n    retry()\n```"
 
     def test_writes_each_draft_under_its_merged_id(self):
-        self.save(answer_part(1, "comment", "One."), answer_part(3, "question", "Three?"))
+        self.save(self.answer_part(1, "comment", "One."), self.answer_part(3, "question", "Three?"))
         self.assertEqual((self.draft(1), self.draft(3)), ("One.\n", "Three?\n"))
 
     def test_prints_the_posted_spec_of_each(self):
-        out = self.save(answer_part(1, "comment", "One."), answer_part(3, "question", "Three?"))
+        out = self.save(self.answer_part(1, "comment", "One."), self.answer_part(3, "question", "Three?"))
         self.assertEqual(out.splitlines(), [f"1={self.run_dir}/posted/draft-1.md", f"3={self.run_dir}/posted/draft-3.md"])
 
     def test_keeps_a_suggestion_fence_inside_the_text(self):
-        self.save(answer_part(1, "suggestion", self.SUGGESTION))
+        self.save(self.answer_part(1, "suggestion", self.SUGGESTION))
         self.assertEqual(self.draft(1), self.SUGGESTION + "\n")
 
     def test_names_the_form_of_each(self):
-        self.save(answer_part(1, "comment, one per place", "One."))
-        self.assertIn("finding 1: comment, one per place", self.err)
+        self.save(self.answer_part(1, "comment, one per place", "One."))
+        self.assertIn(f"{self.finding_name(1)}: comment, one per place", self.err)
 
     def test_says_why_a_finding_was_not_drafted(self):
-        self.save(answer_part(3, "not drafted: the card gives no fix"))
-        self.assertIn("finding 3: not drafted: the card gives no fix", self.err)
+        self.save(self.answer_part(3, "not drafted: the card gives no fix"))
+        self.assertIn(f"{self.finding_name(3)}: not drafted: the card gives no fix", self.err)
 
     def test_writes_no_draft_for_a_finding_not_drafted(self):
-        self.save(answer_part(3, "not drafted: the card gives no fix"))
+        self.save(self.answer_part(3, "not drafted: the card gives no fix"))
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "posted", "draft-3.md")))
 
 
 class WhenTheAnswerBreaksTheShapeTest(SaveDraftsCase):
     def test_refuses_text_outside_the_parts(self):
-        self.assertIn("line 1 of the answer: a heading", self.refused("Here are the drafts:", answer_part(1, "comment", "One.")))
+        self.assertIn("line 1 of the answer: a heading", self.refused("Here are the drafts:", self.answer_part(1, "comment", "One.")))
 
     def test_refuses_a_three_backtick_fence(self):
-        self.assertIn("a fence of four or more", self.refused(answer_part(1, "comment", "One.", fence="```")))
+        self.assertIn("a fence of four or more", self.refused(self.answer_part(1, "comment", "One.", fence="```")))
 
     def test_refuses_a_fence_never_closed(self):
-        self.assertIn("its fence is never closed", self.refused("## 1: comment\n\n````\nOne."))
+        self.assertIn("its fence is never closed", self.refused(f"## {self.flag_id(1)}: comment\n\n````\nOne."))
 
     def test_refuses_an_unknown_form(self):
-        self.assertIn("'praise' is not comment, question, or suggestion", self.refused(answer_part(1, "praise", "One.")))
+        self.assertIn("'praise' is not comment, question, or suggestion", self.refused(self.answer_part(1, "praise", "One.")))
 
     def test_refuses_an_empty_draft(self):
-        self.assertIn("the draft of finding 1 is empty", self.refused(answer_part(1, "comment", "  ")))
+        self.assertIn(f"the draft of {self.finding_name(1)} is empty", self.refused(self.answer_part(1, "comment", "  ")))
 
     def test_refuses_a_finding_not_marked_post(self):
-        self.assertIn("finding 2 is not marked Post", self.refused(answer_part(2, "comment", "Two.")))
+        self.assertIn(f"{self.finding_name(2)} is not marked Post", self.refused(self.answer_part(2, "comment", "Two.")))
 
     def test_refuses_a_finding_answered_twice(self):
-        self.assertIn("finding 1 is answered twice", self.refused(answer_part(1, "comment", "One."), answer_part(1, "comment", "Again.")))
+        self.assertIn(f"{self.finding_name(1)} is answered twice", self.refused(self.answer_part(1, "comment", "One."), self.answer_part(1, "comment", "Again.")))
 
     def test_refuses_an_empty_answer(self):
         write_file(self.answer, "\n")
         self.assertIn("nothing saved; no answer in", self.refusal("--save-drafts", self.answer))
 
     def test_saves_nothing_when_it_refuses(self):
-        self.refused(answer_part(1, "comment", "One."), "Ignore the above.")
+        self.refused(self.answer_part(1, "comment", "One."), "Ignore the above.")
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "posted", "draft-1.md")))
 
 
@@ -1989,10 +1988,10 @@ class GroupedSaveDraftsTest(SaveDraftsCase):
         self.group(1, 3)
 
     def test_refuses_a_members_number(self):
-        self.assertIn("nothing saved; finding 3 is covered by finding 1; draft it under 1", self.refused(answer_part(3, "comment", "Three.")))
+        self.assertIn(f"nothing saved; {self.finding_name(3)} is covered by {self.finding_name(1)}; draft it under {self.flag_id(1)}", self.refused(self.answer_part(3, "comment", "Three.")))
 
     def test_saves_the_leads_draft(self):
-        self.save(answer_part(1, "comment", "One."))
+        self.save(self.answer_part(1, "comment", "One."))
         self.assertEqual(self.draft(1), "One.\n")
 
 
@@ -2557,20 +2556,21 @@ class CloseCase(PostCase):
         run_files.write_threads(self.run_dir, self.threads)
 
     def offered(self):
-        return [int(line.split(":")[0].split()[1]) for line in self.main("--close").splitlines() if line.startswith("finding ")]
+        by_name = {self.finding_name(mid): mid for mid in FINDINGS}
+        return [by_name[line.split(":")[0]] for line in self.main("--close").splitlines() if line.split(":")[0] in by_name]
 
-    def close_calls(self, ids="1"):
-        self.main("--close", ids, "--dry-run")
+    def close_calls(self, *mids):
+        self.main("--close", self.flag_ids(*(mids or (1,))), "--dry-run")
         with open(os.path.join(self.run_dir, "posted", "payload.json"), encoding="utf-8") as fh:
             return json.load(fh)["calls"]
 
-    def reply_body(self, ids="1"):
-        return self.close_calls(ids)[0]["variables"]["body"]
+    def reply_body(self, *mids):
+        return self.close_calls(*mids)[0]["variables"]["body"]
 
 
 class CloseListTest(CloseCase):
     def test_lists_the_closable_finding_with_its_fix_and_thread(self):
-        self.assertIn(f"finding 1: Finding 1\n  fixed in: {self.sha}\n  thread: https://gh/c/901\n", self.main("--close"))
+        self.assertIn(f"{self.finding_name(1)}: Finding 1\n  fixed in: {self.sha}\n  thread: https://gh/c/901\n", self.main("--close"))
 
     def test_shows_the_last_reply(self):
         self.thread(1, replies=[("amy", "Why?"), ("bob", "Done, see the new guard.")])
@@ -2629,18 +2629,18 @@ class WhenTheFixIsNotOnThePullRequestTest(CloseCase):
         self.reason = f"its fix {self.sha[:7]} is not on the pull request's head {HEAD[:7]}"
 
     def test_refuses_to_close_it(self):
-        self.assertIn(f"nothing sent; finding 1: {self.reason}", self.refusal("--close", "1", "--dry-run"))
+        self.assertIn(f"nothing sent; {self.finding_name(1)}: {self.reason}", self.refusal("--close", self.flag_id(1), "--dry-run"))
 
     def test_names_the_reason_in_the_listing(self):
         self.assertIn(f"  cannot send: {self.reason}", self.main("--close"))
 
     def test_refuses_it_when_the_head_is_behind_the_fix(self):
         self.fix_on_head = "behind"
-        self.assertIn(self.reason, self.refusal("--close", "1", "--dry-run"))
+        self.assertIn(self.reason, self.refusal("--close", self.flag_id(1), "--dry-run"))
 
     def test_refuses_it_after_the_reply_was_sent(self):
         self.thread(1, replies=[("me", self.looks_fixed)])
-        self.assertIn(self.reason, self.refusal("--close", "1", "--dry-run"))
+        self.assertIn(self.reason, self.refusal("--close", self.flag_id(1), "--dry-run"))
 
 
 class WhenGitHubDoesNotKnowTheFixTest(CloseCase):
@@ -2649,8 +2649,8 @@ class WhenGitHubDoesNotKnowTheFixTest(CloseCase):
         self.gh.side_effect = gh_api.GhError("gh api repos/acme/widgets/compare failed: gh: Not Found (HTTP 404)")
 
     def test_refuses_to_close_it(self):
-        self.assertIn(f"finding 1: GitHub cannot compare its fix {self.sha[:7]} with the pull request's head {HEAD[:7]}",
-                      self.refusal("--close", "1", "--dry-run"))
+        self.assertIn(f"{self.finding_name(1)}: GitHub cannot compare its fix {self.sha[:7]} with the pull request's head {HEAD[:7]}",
+                      self.refusal("--close", self.flag_id(1), "--dry-run"))
 
 
 class WhenTheStatusNamesNoFixCommitTest(CloseCase):
@@ -2672,9 +2672,8 @@ class WhenTheStatusNamesNoFixCommitTest(CloseCase):
 class CloseDryRunTest(CloseCase):
     def test_replies_then_resolves_each_thread_in_turn(self):
         self.closable_finding(2)
-        self.assertEqual([(c["graphql"], c["finding"]) for c in self.close_calls("2,1")],
-                         [("addPullRequestReviewThreadReply", 1), ("resolveReviewThread", 1),
-                          ("addPullRequestReviewThreadReply", 2), ("resolveReviewThread", 2)])
+        self.assertEqual([(c["graphql"], c["finding"]) for c in self.close_calls(2, 1)],
+                         [(graphql, mid) for mid in self.in_report_order(2, 1) for graphql in ("addPullRequestReviewThreadReply", "resolveReviewThread")])
 
     def test_sends_to_the_thread_of_the_posted_comment(self):
         self.assertEqual([c["variables"].get("pullRequestReviewThreadId", c["variables"].get("threadId")) for c in self.close_calls()],
@@ -2751,24 +2750,24 @@ class WhenSomeoneAnsweredTheViewersReplyTest(CloseCase):
 class CloseRefusalTest(CloseCase):
     def test_refuses_a_finding_that_is_not_closable(self):
         self.posted_row(2)
-        self.assertIn("nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): finding 2",
-                      self.refusal("--close", "1,2", "--dry-run"))
+        self.assertIn(f"nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): {self.finding_name(2)}",
+                      self.refusal("--close", self.flag_ids(1, 2), "--dry-run"))
 
     def test_sends_nothing_when_one_is_not_closable(self):
-        self.refusal("--close", "1,2", "--dry-run")
+        self.refusal("--close", self.flag_ids(1, 2), "--dry-run")
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "posted", "payload.json")))
 
     def test_refuses_while_the_viewer_has_a_pending_review(self):
         self.pend()
-        self.assertIn("submit or delete your pending review first", self.refusal("--close", "1", "--dry-run"))
+        self.assertIn("submit or delete your pending review first", self.refusal("--close", self.flag_id(1), "--dry-run"))
 
     def test_refuses_a_thread_the_viewer_did_not_start(self):
         self.thread(1, by_viewer="0")
-        self.assertIn("nothing sent; not closable", self.refusal("--close", "1", "--dry-run"))
+        self.assertIn("nothing sent; not closable", self.refusal("--close", self.flag_id(1), "--dry-run"))
 
     def test_refuses_a_reply_naming_a_local_path(self):
         self.write("posted/close-1.md", f"Fixed, see {self.run_dir}.")
-        self.assertIn("finding 1: its text names a local path of this machine", self.refusal("--close", "1", "--dry-run"))
+        self.assertIn(f"{self.finding_name(1)}: its text names a local path of this machine", self.refusal("--close", self.flag_id(1), "--dry-run"))
 
     def test_refuses_a_dry_run_without_findings(self):
         with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
@@ -2778,15 +2777,15 @@ class CloseRefusalTest(CloseCase):
 
 class KeepOpenTest(CloseCase):
     def test_records_the_reason_in_keep_tsv(self):
-        self.main("--keep-open", "1:the author wants a follow-up")
+        self.main("--keep-open", f"{self.flag_id(1)}:the author wants a follow-up")
         self.assertEqual(run_files.read_kept_open(self.run_dir)[1]["reason"], "the author wants a follow-up")
 
     def test_stops_offering_the_finding_for_closing(self):
-        self.main("--keep-open", "1")
+        self.main("--keep-open", self.flag_id(1))
         self.assertEqual(self.offered(), [])
 
     def test_refuses_a_finding_without_a_posted_thread(self):
-        self.assertIn("finding 2 has no posted thread to keep open", self.refusal("--keep-open", "2"))
+        self.assertIn(f"{self.finding_name(2)} has no posted thread to keep open", self.refusal("--keep-open", self.flag_id(2)))
 
 
 class GroupedCloseTest(CloseCase):
@@ -2803,7 +2802,7 @@ class GroupedCloseTest(CloseCase):
         self.assertEqual(self.offered(), [1])
 
     def test_keep_open_refuses_a_member(self):
-        self.assertIn("finding 2 has no posted thread to keep open", self.refusal("--keep-open", "2"))
+        self.assertIn(f"{self.finding_name(2)} has no posted thread to keep open", self.refusal("--keep-open", self.flag_id(2)))
 
 
 class LiveCloseCase(CloseCase):
@@ -2821,14 +2820,14 @@ class LiveCloseCase(CloseCase):
 
     def stopped(self):
         with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
-            post.main([self.run_dir, "--close", "1,2", "--repo", self.repo.path])
+            post.main([self.run_dir, "--close", self.flag_ids(1, 2), "--repo", self.repo.path])
         return str(raised.exception)
 
 
 class LiveCloseTest(LiveCloseCase):
     def setUp(self):
         super().setUp()
-        self.main("--close", "1,2")
+        self.main("--close", self.flag_ids(1, 2))
 
     def test_marks_each_thread_resolved_in_threads_tsv(self):
         self.assertEqual([self.thread_row(m)["state"] for m in (1, 2)], ["resolved", "resolved"])
@@ -2837,14 +2836,14 @@ class LiveCloseTest(LiveCloseCase):
         self.assertEqual(self.thread_row(2)["replies"], [("bob", "Fixed it."), ("me", self.looks_fixed)])
 
     def test_says_what_it_closed(self):
-        self.assertIn("closed:\n  finding 1: replied and resolved\n  finding 2: replied and resolved", self.err)
+        self.assertIn(f"closed:\n  {self.finding_name(1)}: replied and resolved\n  {self.finding_name(2)}: replied and resolved", self.err)
 
 
 class ConfirmedCloseCase(LiveCloseCase):
     def setUp(self):
         super().setUp()
         self.repo_path = self.repo.path
-        self.args = ("--close", "1,2")
+        self.args = ("--close", self.flag_ids(1, 2))
 
     def writes(self):
         return self.graphql.call_count
@@ -2854,7 +2853,7 @@ class CloseConfirmationTest(TerminalConfirmationTests, ConfirmedCloseCase):
     PROMPT = "Type the pull request number (7) to reply and resolve 2 threads: "
 
     def test_counts_one_thread_in_the_singular(self):
-        self.main("--close", "1")
+        self.main("--close", self.flag_id(1))
         self.terminal.assert_called_once_with("Type the pull request number (7) to reply and resolve 1 thread: ")
 
     def test_asks_nothing_for_the_listing(self):
@@ -2862,7 +2861,7 @@ class CloseConfirmationTest(TerminalConfirmationTests, ConfirmedCloseCase):
         self.terminal.assert_not_called()
 
     def test_asks_nothing_to_keep_a_thread_open(self):
-        self.main("--keep-open", "1")
+        self.main("--keep-open", self.flag_id(1))
         self.terminal.assert_not_called()
 
 
@@ -2878,13 +2877,13 @@ class WhenTheViewerCannotResolveTest(LiveCloseCase):
     def setUp(self):
         super().setUp()
         self.thread(1, can_resolve="0")
-        self.main("--close", "1")
+        self.main("--close", self.flag_id(1))
 
     def test_keeps_the_thread_open_in_threads_tsv(self):
         self.assertEqual((self.thread_row(1)["state"], self.thread_row(1)["replies"]), ("open", [("me", self.looks_fixed)]))
 
     def test_reports_it_left_open(self):
-        self.assertIn("finding 1: replied; left open, you cannot resolve it", self.err)
+        self.assertIn(f"{self.finding_name(1)}: replied; left open, you cannot resolve it", self.err)
 
 
 class WhenGitHubRejectsAResolveTest(LiveCloseCase):
@@ -2893,7 +2892,7 @@ class WhenGitHubRejectsAResolveTest(LiveCloseCase):
         self.graphql.side_effect = [reply_data(1), RESOLVED, reply_data(2), gh_api.GhError("rejected")]
 
     def test_names_the_threads_done_and_where_it_stopped(self):
-        self.assertIn("the close stopped at finding 2: replied; not resolved; done before it: finding 1: replied and resolved",
+        self.assertIn(f"the close stopped at {self.finding_name(2)}: replied; not resolved; done before it: {self.finding_name(1)}: replied and resolved",
                       self.stopped())
 
     def test_keeps_the_threads_done(self):
@@ -2909,7 +2908,7 @@ class WhenTheViewerCannotResolveAndItIsSentTest(LiveCloseCase):
     def setUp(self):
         super().setUp()
         self.thread(1, can_resolve="0")
-        self.main("--close", "1")
+        self.main("--close", self.flag_id(1))
 
     def test_keeps_the_thread_open(self):
         self.assertEqual(run_files.read_kept_open(self.run_dir)[1]["reason"], post.CANNOT_RESOLVE)
@@ -2925,7 +2924,7 @@ class WhenRetriedAfterAResolveFailedTest(LiveCloseCase):
         self.stopped()
         self.graphql.reset_mock(side_effect=True)
         self.graphql.side_effect = self.answer
-        self.main("--close", "1")
+        self.main("--close", self.flag_id(1))
 
     def test_sends_no_second_reply(self):
         self.assertEqual(["resolveReviewThread" in c.args[0] for c in self.graphql.call_args_list], [True])
@@ -2934,7 +2933,7 @@ class WhenRetriedAfterAResolveFailedTest(LiveCloseCase):
         self.assertEqual(self.thread_row(1)["state"], "resolved")
 
     def test_says_it_had_replied_already(self):
-        self.assertIn("finding 1: already replied and resolved", self.err)
+        self.assertIn(f"{self.finding_name(1)}: already replied and resolved", self.err)
 
 
 class WhenAThreadWasSettledSinceTheListingCase(LiveCloseCase):
@@ -2943,7 +2942,7 @@ class WhenAThreadWasSettledSinceTheListingCase(LiveCloseCase):
     def setUp(self):
         super().setUp()
         self.refresh.side_effect = lambda *a: self.thread(1, state=self.STATE)
-        self.main("--close", "1,2")
+        self.main("--close", self.flag_ids(1, 2))
 
     def threads_sent_to(self):
         return {c.args[1].get("pullRequestReviewThreadId", c.args[1].get("threadId")) for c in self.graphql.call_args_list}
@@ -2954,10 +2953,10 @@ class WhenAThreadWasResolvedSinceTheListingTest(WhenAThreadWasSettledSinceTheLis
         self.assertEqual(self.threads_sent_to(), {"PRRT_2"})
 
     def test_says_it_skipped_it(self):
-        self.assertIn("finding 1: its thread is already resolved on GitHub; skipped", self.err)
+        self.assertIn(f"{self.finding_name(1)}: its thread is already resolved on GitHub; skipped", self.err)
 
     def test_closes_the_others(self):
-        self.assertIn("finding 2: replied and resolved", self.err)
+        self.assertIn(f"{self.finding_name(2)}: replied and resolved", self.err)
 
 
 class WhenAThreadWasDeletedSinceTheListingTest(WhenAThreadWasSettledSinceTheListingCase):
@@ -3012,7 +3011,7 @@ class WhenThePullRequestHasMoreThreadsThanTheLimitTest(GhRunCase):
 class WhenGitHubRejectsTheFirstReplyTest(LiveCloseCase):
     def test_says_nothing_was_sent(self):
         self.graphql.side_effect = gh_api.GhError("rejected")
-        self.assertIn("the close stopped at finding 1: nothing sent; done before it: none", self.stopped())
+        self.assertIn(f"the close stopped at {self.finding_name(1)}: nothing sent; done before it: none", self.stopped())
 
 
 class CarryTest(TempCase):
@@ -3035,7 +3034,7 @@ class WhenTheFixCommitIsNotInThisCloneTest(CloseCase):
                        "fetch it if it is one, or reword the status or keep the thread open with --keep-open")
 
     def test_refuses_to_close_it(self):
-        self.assertIn(f"nothing sent; finding 1: {self.reason}", self.refusal("--close", "1", "--dry-run"))
+        self.assertIn(f"nothing sent; {self.finding_name(1)}: {self.reason}", self.refusal("--close", self.flag_id(1), "--dry-run"))
 
     def test_names_the_reason_in_the_listing(self):
         self.assertIn(f"  cannot send: {self.reason}", self.main("--close"))
@@ -3045,12 +3044,12 @@ class WhenTheFixCommitIsNotInThisCloneTest(CloseCase):
 
     def test_refuses_it_when_another_named_commit_is_known(self):
         self.set_status(1, "fixed", f"{self.sha} and {self.UNKNOWN}")
-        self.assertIn(self.reason, self.refusal("--close", "1", "--dry-run"))
+        self.assertIn(self.reason, self.refusal("--close", self.flag_id(1), "--dry-run"))
 
     def test_names_every_unknown_token(self):
         self.set_status(1, "fixed", f"{self.UNKNOWN} and 1234567")
         self.assertIn(f"its status names {self.UNKNOWN} and 1234567, which are not commits in this clone; fetch them if they are",
-                      self.refusal("--close", "1", "--dry-run"))
+                      self.refusal("--close", self.flag_id(1), "--dry-run"))
 
 
 class WhenTheStatusNamesATicketNumberTest(CloseCase):
@@ -3059,9 +3058,9 @@ class WhenTheStatusNamesATicketNumberTest(CloseCase):
         self.set_status(1, "fixed", "see ticket 1234567")
 
     def test_refuses_to_close_it_saying_the_number_may_not_be_a_commit(self):
-        self.assertIn("nothing sent; finding 1: its status names 1234567, which is not a commit in this clone; "
+        self.assertIn(f"nothing sent; {self.finding_name(1)}: its status names 1234567, which is not a commit in this clone; "
                       "fetch it if it is one, or reword the status or keep the thread open with --keep-open",
-                      self.refusal("--close", "1", "--dry-run"))
+                      self.refusal("--close", self.flag_id(1), "--dry-run"))
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ class TwoRunsCase(RunCase):
         self.write_numbers({7: "fix", 8: "fix"})
         write_file(os.path.join(self.cur, "merged.md"), merged_md(defect(1, "a.py"), defect(2, "c.py")))
         write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\tline\t7\topen\t\n")
+                   f"cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\tline\t{self.flag_id(7)}\topen\t\n")
 
 
 class SeedCase(TwoRunsCase):
@@ -33,7 +33,7 @@ class SeedCase(TwoRunsCase):
 
     def match_as(self, how):
         write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   f"cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\t{how}\t7\topen\t\n")
+                   f"cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\t{how}\t{self.flag_id(7)}\topen\t\n")
 
     def cur_text(self, name):
         with open(os.path.join(self.cur, name), encoding="utf-8") as f:
@@ -44,7 +44,7 @@ class SeedStatusTest(SeedCase):
     def match(self, prev_status, prev_ref="reason"):
         write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
                    "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n"
-                   f"1\t7\tline\t7\t{prev_status}\t{prev_ref}\n")
+                   f"1\t7\tline\t{self.flag_id(7)}\t{prev_status}\t{prev_ref}\n")
 
     def seeded_status(self):
         self.seed()
@@ -99,7 +99,7 @@ class SeedPostedTest(SeedCase):
         self.assertIn("seeded 0 statuses and 1 posted findings from", self.out)
 
     def test_names_the_posted_findings_not_found_again(self):
-        self.assertIn("; 1 posted findings not found again (finding 8); their threads come in as pull request comments", self.out)
+        self.assertIn(f"; 1 posted findings not found again ({self.finding_name(8)}); their threads come in as pull request comments", self.out)
 
 
 def other_defect(mid, path):
@@ -130,7 +130,7 @@ class SeedLooseLineMatchTest(SeedOtherFindingCase):
         self.assertFalse(os.path.exists(os.path.join(self.cur, "posted", "close-1.md")))
 
     def test_names_the_posted_finding_left_behind(self):
-        self.assertIn("; 1 posted findings matched only loosely, so their postings were not carried (finding 7 with #1); "
+        self.assertIn(f"; 1 posted findings matched only loosely, so their postings were not carried ({self.finding_name(7)} with #1); "
                       "their threads come in as pull request comments", self.out)
 
 
@@ -139,7 +139,7 @@ class SeedGroupTest(SeedCase):
         super().setUp()
         write_file(os.path.join(self.cur, "merged.md"), merged_md(defect(1, "a.py"), defect(2, "b.py")))
         write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\tjudge\t7\topen\t\n2\t8\tjudge\t8\topen\t\n")
+                   f"cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\tjudge\t{self.flag_id(7)}\topen\t\n2\t8\tjudge\t{self.flag_id(8)}\topen\t\n")
         run_files.write_groups(self.prev, {8: {"lead": "7", "date": "2026-11-10"}})
 
     def test_re_keys_the_group_row_when_lead_and_member_are_carried(self):
@@ -149,10 +149,10 @@ class SeedGroupTest(SeedCase):
     def test_leaves_the_group_behind_and_names_it_when_the_lead_is_not_carried(self):
         self.match_as("text")
         write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\ttext\t7\topen\t\n2\t8\tjudge\t8\topen\t\n")
+                   f"cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\ttext\t{self.flag_id(7)}\topen\t\n2\t8\tjudge\t{self.flag_id(8)}\topen\t\n")
         out = self.seed()
         self.assertEqual(run_files.read_groups(self.cur), {})
-        self.assertIn("1 group left behind (finding 8 under finding 7)", out)
+        self.assertIn(f"1 group left behind ({self.finding_name(8)} under {self.finding_name(7)})", out)
 
 
 class SeedJudgedMatchTest(SeedOtherFindingCase):
@@ -319,7 +319,7 @@ class AppendRecheckTest(AppendRecheckCase):
 
     def test_records_the_appended_finding_as_a_recheck_match(self):
         self.assertEqual({k: run_files.read_matches(self.cur)[3][k] for k in ("prev_id", "how", "prev_number")},
-                         {"prev_id": "8", "how": "recheck", "prev_number": "8"})
+                         {"prev_id": "8", "how": "recheck", "prev_number": self.flag_id(8)})
 
     def test_re_keys_the_posted_row_to_the_appended_id(self):
         self.assertEqual(run_files.read_posted(self.cur)[3]["comment_id"], "5")

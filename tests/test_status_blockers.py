@@ -108,7 +108,7 @@ class BlockersTests(BlockersCase):
             instructions=[(2, "fix"), (3, "ignore")],
         )
         out = self.blockers()
-        self.assertIn("**Findings to fix before merging:** 2 (1, 2)", out)
+        self.assertIn(f"**Findings to fix before merging:** 2 ({self.listed(1, 2)})", out)
         self.assertIn("work the queue", out)
 
     def test_a_fixed_finding_does_not_appear(self):
@@ -775,18 +775,18 @@ class PostQueueCase(BlockersCase):
 class PostQueueTests(PostQueueCase):
     def test_without_posted_tsv_every_post_finding_is_queued(self):
         out = self.full_status()
-        self.assertIn("marked to post, not yet posted or changed since posting: 4 (1, 2, 3, 4)", out)
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 4 ({self.listed(1, 2, 3, 4)})", out)
         self.assertIn('"post the review"', out)
 
     def test_only_drafted_and_edited_findings_are_queued(self):
         self.write_posted([(1, "drafted", ""), (2, "posted", "inline"), (3, "edited", "inline")])
         out = self.full_status()
-        self.assertIn("marked to post, not yet posted or changed since posting: 3 (1, 3, 4)", out)
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 3 ({self.listed(1, 3, 4)})", out)
 
     def test_a_posted_finding_whose_note_changed_is_queued(self):
         self.write_posted([(n, "posted", "inline") for n in (1, 2, 3, 4)], notes={2: "an earlier note"})
         out = self.full_status()
-        self.assertIn("marked to post, not yet posted or changed since posting: 1 (2)", out)
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 1 ({self.listed(2)})", out)
 
     def test_all_posted_and_unchanged_lists_nothing(self):
         self.write_posted([(n, "posted", "inline") for n in (1, 2, 3, 4)])
@@ -807,7 +807,7 @@ class WhenAFindingIsCoveredByAnotherTest(PostQueueCase):
         self.write("posted/groups.tsv", "merged_id\tlead\tdate\n2\t1\t2026-11-10\n")
 
     def test_the_lead_stands_for_the_group_in_the_post_queue(self):
-        self.assertIn("marked to post, not yet posted or changed since posting: 3 (1, 3, 4)", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 3 ({self.listed(1, 3, 4)})", self.full_status())
 
 
 class WhenAFindingIgnoredEarlierIsMarkedPostTest(PostQueueCase):
@@ -816,7 +816,7 @@ class WhenAFindingIgnoredEarlierIsMarkedPostTest(PostQueueCase):
         self.write_status({4: ("wont-fix", "")})
 
     def test_it_is_still_queued(self):
-        self.assertIn("marked to post, not yet posted or changed since posting: 4 (1, 2, 3, 4)", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 4 ({self.listed(1, 2, 3, 4)})", self.full_status())
 
 
 class CloseCase(PostQueueCase):
@@ -830,7 +830,7 @@ class CloseCase(PostQueueCase):
 
 class CloseStepTests(CloseCase):
     def test_names_the_fixed_findings_with_an_open_thread(self):
-        self.assertIn("Close the posted thread of finding 1; see Closing posted threads in the `review` skill.", self.full_status())
+        self.assertIn(f"Close the posted thread of {self.finding_name(1)}; see Closing posted threads in the `review` skill.", self.full_status())
 
     def test_names_nothing_when_no_thread_is_open(self):
         self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\n")
@@ -847,7 +847,7 @@ class WhenAGroupHoldsAnOpenMemberTest(CloseCase):
 
     def test_names_the_lead_once_every_member_is_fixed(self):
         self.write_status({1: ("fixed", "abc"), 2: ("fixed", "abc"), 3: ("fixed", "abc")})
-        self.assertIn("Close the posted thread of finding 1;", self.full_status())
+        self.assertIn(f"Close the posted thread of {self.finding_name(1)};", self.full_status())
 
 
 class CreditsInStatusTests(PostQueueCase):
@@ -860,7 +860,7 @@ class CreditsInStatusTests(PostQueueCase):
         self.write_instructions({n: ("post", "") for n in (1, 2, 3, 4, 5)})
 
     def test_a_post_marked_credit_is_queued_to_post(self):
-        self.assertIn("marked to post, not yet posted or changed since posting: 5 (1, 2, 3, 4, 5)", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 5 ({self.listed(1, 2, 3, 4, 5)})", self.full_status())
 
     def test_a_credit_is_not_counted_as_a_finding(self):
         self.assertIn("**Findings:** 4 in the report", self.full_status())
@@ -901,7 +901,7 @@ class CurrentRunNamingTests(RunNamingCase):
         self.assertIn("**Review:** `.clerk-dev/review.md` of branch", self.full_status())
 
     def test_the_marking_step_names_review_md(self):
-        self.assertIn("Mark the unmarked finding (1) in `.clerk-dev/review.md`.", self.full_status())
+        self.assertIn(f"Mark the unmarked finding ({self.listed(1)}) in `.clerk-dev/review.md`.", self.full_status())
 
     def test_preflight_names_review_md(self):
         self.assertIn("- Latest run: `.clerk-dev/review.md` of branch", run_ok("preflight", self.repo.path))
