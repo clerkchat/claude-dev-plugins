@@ -827,11 +827,14 @@ def area_view(here, out, name, logs):
 def awaits_posting(row, note):
     return not rf.is_posted(row) or rf.stale_text(row, note)
 
+def numbers_in_order(mids, numbers):
+    return [numbers[mid] for mid in rf.in_number_order(mids, numbers)]
+
 def post_queue(run, instr, numbers, findings, sections):
     posted, marks, groups = rf.read_posted(run), rf.read_instructions(run), rf.read_groups(run)
     credits = [mid for mid, sec in sections.items() if sec == "credit"]
-    return [numbers[mid] for mid in (*findings, *credits)
-            if mid in numbers and mid not in groups and stale_findings_script.plain_choice(instr, mid) == "post" and awaits_posting(posted.get(mid, {}), marks.get(mid, {}).get("note", ""))]
+    return numbers_in_order((mid for mid in (*findings, *credits)
+                             if mid in numbers and mid not in groups and stale_findings_script.plain_choice(instr, mid) == "post" and awaits_posting(posted.get(mid, {}), marks.get(mid, {}).get("note", ""))), numbers)
 
 def finding_groups(run, status, instr, numbers):
     sections, findings = rf.read_sections(run), stale_findings_script.load_findings(run)
@@ -839,16 +842,17 @@ def finding_groups(run, status, instr, numbers):
     appended = rf.read_appended(run)
     post = post_queue(run, instr, numbers, findings, sections)
     for mid in stale_findings_script.unmarked_findings(findings, status, instr, numbers, sections):
-        unmarked.setdefault(sections[mid], []).append(numbers[mid])
+        unmarked.setdefault(sections[mid], []).append(mid)
     for mid in stale_findings_script.open_findings(findings, status, instr, numbers):
         choice, finding_status = stale_findings_script.plain_choice(instr, mid), rf.status_of(status, mid)
         sec = sections.get(mid, "")
-        if sec in SECTION_NAMES: by_section.setdefault(sec, []).append(numbers[mid])
-        if finding_status == "in-progress": inprog.append(numbers[mid])
-        if choice in ("fix", "noted"): queue.append(numbers[mid])
-        elif choice == "discuss": discuss.append(numbers[mid])
-        if not choice and finding_status == "open" and mid in appended: new.append(numbers[mid])
-    return unmarked, queue, discuss, post, inprog, new, by_section
+        if sec in SECTION_NAMES: by_section.setdefault(sec, []).append(mid)
+        if finding_status == "in-progress": inprog.append(mid)
+        if choice in ("fix", "noted"): queue.append(mid)
+        elif choice == "discuss": discuss.append(mid)
+        if not choice and finding_status == "open" and mid in appended: new.append(mid)
+    return ({sec: numbers_in_order(mids, numbers) for sec, mids in unmarked.items()}, numbers_in_order(queue, numbers), numbers_in_order(discuss, numbers), post,
+            numbers_in_order(inprog, numbers), numbers_in_order(new, numbers), {sec: numbers_in_order(mids, numbers) for sec, mids in by_section.items()})
 
 def blockers_view(here, out, logs, run):
     worktree, hub_dir = here.worktree, here.hub_dir
@@ -860,7 +864,7 @@ def blockers_view(here, out, logs, run):
     fix = []
     if run:
         status, instr, numbers = stale_findings_script.state(run)
-        fix = sorted(finding_groups(run, status, instr, numbers)[6].get("fix", []), key=int)
+        fix = finding_groups(run, status, instr, numbers)[6].get("fix", [])
     steps = []
     if stopped:
         out += ["", "**Handoffs stopped on a question:**"] + stopped
@@ -1001,15 +1005,13 @@ def findings_section(worktree, run, review, open_items, head, out):
     out.append("")
     out.append(f"**Findings:** {numbered} in the report, {numbered - open_numbered} closed (fixed, won't fix, deferred, ignored).")
     for sec, nums in unmarked.items():
-        nums.sort(key=int)
         out.append(f"- unmarked in {SECTION_NAMES[sec]}: {len(nums)} ({number_list(nums)})")
     if new:
-        new.sort(key=int)
         out.append(f"- new since the first report, unmarked: {len(new)} ({number_list(new)}); `grep -n '\\[new\\]' report.md` finds them")
     if queue: out.append(f"- marked to fix, not yet fixed: {len(queue)}")
     if discuss: out.append(f"- marked to discuss: {len(discuss)}")
-    if post: out.append(f"- marked to post, not yet posted or changed since posting: {len(post)} ({number_list(sorted(post, key=int))})")
-    if inprog: out.append(f"- fix in progress (partly fixed or tests failed): {', '.join(sorted(inprog, key=int))}")
+    if post: out.append(f"- marked to post, not yet posted or changed since posting: {len(post)} ({number_list(post)})")
+    if inprog: out.append(f"- fix in progress (partly fixed or tests failed): {', '.join(inprog)}")
     if moved: out.append(f"- open findings whose code changed since the review and not yet cross-checked: {len(moved)}")
 
     first = [followups_step(open_items)] if open_items else []
@@ -1026,9 +1028,9 @@ def findings_section(worktree, run, review, open_items, head, out):
     if queue: steps.append(f"Fix the finding{plural_s(queue)} marked to fix ({len(queue)}): \"work the queue\".")
     if discuss: steps.append(f"Decide the finding{plural_s(discuss)} marked for discussion ({len(discuss)}): \"go through the discussions\".")
     if post: steps.append(f"Post the finding{plural_s(post)} marked to post ({len(post)}): \"post the review\".")
-    closable = sorted((numbers[mid] for mid in rf.closable(run) if mid in numbers), key=int)
+    closable = numbers_in_order((mid for mid in rf.closable(run) if mid in numbers), numbers)
     if closable: steps.append(f"Close the posted thread{plural_s(closable)} of finding{plural_s(closable)} {number_list(closable)}; see Closing posted threads in the `review` skill.")
-    if inprog: steps.append(f"Look at the fixes left in progress: {', '.join(sorted(inprog, key=int))}.")
+    if inprog: steps.append(f"Look at the fixes left in progress: {', '.join(inprog)}.")
     # Fixes are rechecked one finding at a time, never re-reviewed as a
     # branch; once triage is done, the final pass reads them all together.
     triage_left = sum(len(group) for group in unmarked.values()) + len(queue) + len(discuss) + len(post) + len(inprog)

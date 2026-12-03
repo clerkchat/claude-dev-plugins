@@ -78,7 +78,7 @@ def analyze(run):
     title = lambda mid: re.sub(r"\s+", " ", str(findings.get(mid, {}).get("title", ""))).strip() or f"merged {mid}"
 
     kept = []
-    for mid in sorted(appended, key=lambda mid: int(numbers.get(mid, 10**6))):
+    for mid in rf.in_number_order(appended, numbers):
         if mid not in numbers or mid in credits: continue
         bar = ""
         for path in (os.path.join(run, "final", "verify", f"{new_of.get(mid, '')}.md"), os.path.join(run, "verify", f"{mid}.md")):
@@ -88,7 +88,7 @@ def analyze(run):
         kept.append((numbers[mid], mid, title(mid), cat or "category not stated"))
     reopened = [(numbers[int(row[1])], int(row[1]), title(int(row[1]))) for row in judged
                 if row[2] == "regressed" and row[1].isdigit() and int(row[1]) in numbers and rf.status_of(status, int(row[1])) != "fixed"]
-    open_fix = [(numbers[mid], mid, title(mid)) for mid in stale_findings_script.open_findings(findings, status, instr, numbers)
+    open_fix = [(numbers[mid], mid, title(mid)) for mid in rf.in_number_order(stale_findings_script.open_findings(findings, status, instr, numbers), numbers)
                 if sections.get(mid) == "fix" and mid not in appended]
     counts = {}
     for mid in findings:
@@ -119,7 +119,7 @@ def body(run, analysis, names, heading="##"):
         out += [f"{heading} What holds the merge", ""]
         for num, _, title, cat in analysis["kept"]: out.append(f"- New, {cat}: " + ref(run, num, title))
         for num, _, title in analysis["reopened"]: out.append("- Reopened: " + ref(run, num, title))
-        for num, _, title in sorted(analysis["open_fix"], key=lambda row: int(row[0])): out.append("- Still open: " + ref(run, num, title))
+        for num, _, title in analysis["open_fix"]: out.append("- Still open: " + ref(run, num, title))
         out += ["", "Triage these in `report.md` as usual" + ("; the new ones carry `[new]` until marked." if analysis["kept"] else "."), ""]
     out += [f"{heading} What was checked", "",
             "Every lens read the whole branch fresh and reported only what a senior reviewer would hold the merge for, with a concrete path to it in production:", ""]

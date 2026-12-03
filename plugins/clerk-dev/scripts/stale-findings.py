@@ -63,7 +63,7 @@ def open_findings(findings, status, instr, numbers):
     return [mid for mid in findings if mid in numbers and is_open(mid, status, instr)]
 
 def open_by_number(findings, status, instr, numbers):
-    return sorted(open_findings(findings, status, instr, numbers), key=lambda mid: int(numbers[mid]))
+    return rf.in_number_order(open_findings(findings, status, instr, numbers), numbers)
 
 def open_count(run):
     return len(open_findings(load_findings(run), *state(run)))

@@ -462,6 +462,9 @@ def lead_of(groups, mid):
 def number_of(mid, nums):
     return nums.get(mid, f"#{mid}")
 
+def in_number_order(mids, nums):
+    return sorted(mids, key=lambda mid: int(nums.get(mid, 10 ** 6)))
+
 def finding_word(number):
     return f"finding {number}"
 

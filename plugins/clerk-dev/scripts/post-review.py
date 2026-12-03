@@ -228,9 +228,6 @@ def findings(run):
 def item_head(mid, nums, found, titles):
     return {"id": mid, "number": rf.number_of(mid, nums), "title": rf.title_of(found[mid], titles) if mid in found else "(not in merged.md)"}
 
-def in_number_order(mids, nums):
-    return sorted(mids, key=lambda mid: nums.get(mid, 10 ** 6))
-
 def named(item):
     return rf.finding_word(item["number"])
 
@@ -367,7 +364,7 @@ def plan_items(run, ctx, hunks, reviewed, repo):
     planning = Planning(run=run, ctx=ctx, hunks=hunks, reviewed=reviewed, repo=repo, ins=instructions, rows=rows, nums=nums,
                  found=findings(run), sections=rf.read_sections(run), titles=rf.report_titles(run),
                  taken=recorded_comments(rows), groups=rf.read_groups(run))
-    posting = in_number_order((candidate for candidate, instruction in instructions.items() if instruction.get("choice") == "post"), nums)
+    posting = rf.in_number_order((candidate for candidate, instruction in instructions.items() if instruction.get("choice") == "post"), nums)
     return [plan_item(planning, mid) for mid in posting]
 
 def review_head(run):
@@ -975,7 +972,7 @@ def already_replied(thread, text, viewer):
 
 def close_items(run, ctx, repo, viewer):
     nums, found, titles, closable, items = rf.read_numbers(run), findings(run), rf.report_titles(run), rf.closable(run), []
-    for mid in in_number_order(closable, nums):
+    for mid in rf.in_number_order(closable, nums):
         candidate = closable[mid]
         shas = rf.commits_named(repo, candidate.status["ref"])
         text = unwrap(close_text(run, mid, shas))
@@ -1166,7 +1163,7 @@ def group(run, spec):
     match = GROUP_SPEC.match(spec.strip())
     if not match: sys.exit(f"bad --group {spec!r}; use LEAD:M[,N]")
     grouped = grouping(run)
-    lead, members = rf.finding_id(match.group(1), grouped.nums), in_number_order(picked_ids(match.group(2), grouped.nums, "--group"), grouped.nums)
+    lead, members = rf.finding_id(match.group(1), grouped.nums), rf.in_number_order(picked_ids(match.group(2), grouped.nums, "--group"), grouped.nums)
     refuse_problems("nothing recorded", [(rf.numbered(lead, grouped.nums), group_problem(grouped, lead, lead)),
                                          *((rf.numbered(mid, grouped.nums), member_problem(grouped, lead, mid)) for mid in members)])
     rf.write_groups(run, {**grouped.groups, **{mid: {"lead": str(lead), "date": today()} for mid in members}})
@@ -1180,7 +1177,7 @@ def ungroup(run, spec):
     if loose: sys.exit("nothing removed; not in a group: " + ", ".join(loose))
     freed = {member: rf.lead_of(groups, member) for mid in picked for member in leads.get(mid, [mid])}
     rf.write_groups(run, {mid: row for mid, row in groups.items() if mid not in freed})
-    for mid in in_number_order(freed, nums): print(f"{rf.numbered(mid, nums)}: no longer covered by {rf.numbered(freed[mid], nums)}", file=sys.stderr)
+    for mid in rf.in_number_order(freed, nums): print(f"{rf.numbered(mid, nums)}: no longer covered by {rf.numbered(freed[mid], nums)}", file=sys.stderr)
 
 DRAFT_HEAD = re.compile(rf"^## ({rf.FINDING_REF}): (.+?)\s*$")
 DRAFT_FORM = re.compile(r"^(?:comment|question|suggestion)(?:, one general comment|, one per place)?$")
