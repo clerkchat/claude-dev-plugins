@@ -780,7 +780,7 @@ def design_view(here, out, logs):
 
 def area_or_record(recs, name):
     """(the area, the record or None) --area text names: an area's name first,
-    since a name can read as an id (plans as PLAN-s), else one of the records."""
+    since a name can read as an id (plan-test as a PLAN id), else one of the records."""
     if not name.strip(): sys.exit("--area needs the name of an area or the id of a record")
     area = records.slug(name)
     known = sorted({record.get("area") for record in recs if record.get("area")})

@@ -13,8 +13,8 @@ Usage:
   deferred.py set WORKTREE DEFER-5s2p "Refine" [--note "..."]
 
 An item's id is <repo>:<branch>:DEFER-<number>, and a command takes it as typed:
-any case, with or without the dash, and any prefix of the number that names one
-item. SRC is a finding "F-k3f9", a question "BRIEF-4tn8.CHECK-1.Q-6", a pass item
+any case, with or without the dash, and a prefix of the number, at least four
+characters long, that names one item. SRC is a finding "F-k3f9", a question "BRIEF-4tn8.CHECK-1.Q-6", a pass item
 "PASS-7qm2.4", a handoff "BUILD-9bz3", or "this session"; text that names one id
 is stored as that id.
 

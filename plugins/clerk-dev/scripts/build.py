@@ -11,8 +11,9 @@ that brief record, item 7 of its Requirements list. The log is read strictly: a
 line it does not recognize stops the script rather than being dropped on the
 next write. An entry's id is <repo>:<branch>:BUILD-<number> or MILE-<number>
 with a random number, and the entries are ordered by their Created time. A
-command takes an id as typed: any case, with or without the dash, and any
-prefix of the number that names one entry or record (BUILD-9bz3, brief-4tn8.7).
+command takes an id as typed: any case, with or without the dash, and a prefix
+of the number, at least four characters long, that names one entry or record
+(BUILD-9bz3, brief-4tn8.7).
 
 Usage:
   build.py add WORKTREE "title" --brief BRIEF-4tn8 --reqs 4,5 [--model sonnet] [--effort medium]

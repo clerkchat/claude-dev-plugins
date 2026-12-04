@@ -277,7 +277,7 @@ class HubTests(TwoRepositoryCase):
 
     def test_the_whole_id_reaches_the_item_from_the_other_repository(self):
         item = self.idea(wt=self.web_feat)
-        self.assertEqual(self.ok("set", self.web_feat, item, "adopted", "--ref", "STORM-1"), f"{item} adopted (adopted as STORM-1)")
+        self.assertEqual(self.ok("set", self.web_feat, item, "adopted", "--ref", "STORM-m4bq"), f"{item} adopted (adopted as STORM-m4bq)")
 
     def test_a_typed_id_of_the_hubs_item_reaches_it_from_the_other_repository(self):
         item = self.idea(wt=self.web_feat)
@@ -296,10 +296,10 @@ class SameNumberInBothBacklogsTests(TwoRepositoryCase):
         self.web_idea = write_backlog_item(self.web_feat, "k3f9xa2", repo="web", title="Web's own idea")
 
     def test_a_typed_id_is_refused_listing_both_canonical_ids(self):
-        self.assertEqual(self.refused("set", self.web_feat, "BL-k3f9", "adopted", "--ref", "DEC-1"), f"BL-k3f9 names more than one id; give one of them: {self.hub_idea} or {self.web_idea}")
+        self.assertEqual(self.refused("set", self.web_feat, "BL-k3f9", "adopted", "--ref", "DEC-x7qa"), f"BL-k3f9 names more than one id; give one of them: {self.hub_idea} or {self.web_idea}")
 
     def test_the_hubs_whole_id_leaves_the_own_item_alone(self):
-        self.ok("set", self.web_feat, self.hub_idea, "adopted", "--ref", "DEC-1")
+        self.ok("set", self.web_feat, self.hub_idea, "adopted", "--ref", "DEC-x7qa")
         self.assertEqual(self.meta(self.web_idea, wt=self.web_feat)["status"], "open")
 
 
@@ -616,11 +616,11 @@ class SetTests(BacklogCase):
         self.followup_item = self.followup()
 
     def test_in_progress_writes_the_ref(self):
-        self.assertEqual(self.ok("set", self.feat, self.followup_item, "in-progress", "--ref", "BRIEF-12"), f"{self.followup_item} in-progress (BRIEF-12)")
-        self.assertEqual(self.meta(self.followup_item)["ref"], "BRIEF-12")
+        self.assertEqual(self.ok("set", self.feat, self.followup_item, "in-progress", "--ref", "BRIEF-4tn8"), f"{self.followup_item} in-progress (BRIEF-4tn8)")
+        self.assertEqual(self.meta(self.followup_item)["ref"], "BRIEF-4tn8")
 
     def test_done_writes_the_outcome_and_clears_the_ref(self):
-        self.ok("set", self.feat, self.followup_item, "in-progress", "--ref", "BRIEF-12")
+        self.ok("set", self.feat, self.followup_item, "in-progress", "--ref", "BRIEF-4tn8")
         self.ok("set", self.feat, self.followup_item, "done", "--ref", "1a2b3c4")
         m = self.meta(self.followup_item)
         self.assertEqual((m["status"], m["outcome"], m.get("ref")), ("done", "done in 1a2b3c4", None))
@@ -634,8 +634,8 @@ class SetTests(BacklogCase):
         self.assertEqual(self.meta(self.idea_item)["outcome"], "dropped: not worth it")
 
     def test_adopted_writes_the_record(self):
-        self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-60")
-        self.assertEqual(self.meta(self.idea_item)["outcome"], "adopted as DEC-60")
+        self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-x7qa")
+        self.assertEqual(self.meta(self.idea_item)["outcome"], "adopted as DEC-x7qa")
 
     def test_owed_clears_ref_and_outcome(self):
         self.ok("set", self.feat, self.followup_item, "done", "--ref", "1a2b3c4")
@@ -659,12 +659,12 @@ class SetTests(BacklogCase):
 
     def test_the_created_time_survives_a_rewrite(self):
         before = self.meta(self.idea_item)["created"]
-        self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-60")
+        self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-x7qa")
         self.assertEqual(self.meta(self.idea_item)["created"], before)
 
     def test_the_body_and_provenance_survive_a_rewrite(self):
         before = self.meta(self.idea_item)
-        self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-60")
+        self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-x7qa")
         after = self.meta(self.idea_item)
         self.assertEqual(after["body"], before["body"])
         self.assertEqual({k: after[k] for k in backlog.PROVENANCE}, {k: before[k] for k in backlog.PROVENANCE})
@@ -801,8 +801,8 @@ class CheckTests(CheckCase):
         self.assertIn("still present", self.check()[0])
 
     def test_an_in_progress_cleanup_shows_its_ref(self):
-        run_ok("backlog", "set", self.feat, self.iid, "in-progress", "--ref", "BRIEF-3")
-        self.assertTrue(self.check()[0].endswith("(in progress: BRIEF-3)"))
+        run_ok("backlog", "set", self.feat, self.iid, "in-progress", "--ref", "BRIEF-4tn8")
+        self.assertTrue(self.check()[0].endswith("(in progress: BRIEF-4tn8)"))
 
     def test_a_done_cleanup_is_not_checked(self):
         run_ok("backlog", "set", self.feat, self.iid, "done", "--ref", "1a2b3c4")

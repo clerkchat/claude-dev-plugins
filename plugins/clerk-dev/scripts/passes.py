@@ -8,7 +8,8 @@ range, checklist, and check result. It is read strictly: a line it does not
 recognize stops the script rather than being dropped on the next write. A
 pass's id is <repo>:<branch>:PASS-<number> with a random number, the passes are
 ordered by their Created time, and a command takes a pass as typed: any case,
-with or without the dash, and any prefix of the number that names one pass.
+with or without the dash, and a prefix of the number, at least four characters
+long, that names one pass.
 
 Usage:
   passes.py start WORKTREE FOCUS --lenses a,b [--mode claude|guide] [--piece BRIEF-4tn8] [--leave-out FILE ...]

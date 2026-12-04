@@ -336,7 +336,7 @@ class ScopedToABranchThatStillExists(SpinUpCase):
     def test_refuses_it_naming_that_branch(self):
         self.api.git("branch", "feat/z")
         item = add_followup(self.api.path, "Handle exportId", "--scope", "feat/z", env=self.env)
-        run_ok("backlog", "set", self.api.path, item, "in-progress", "--ref", "BRIEF-3", env=self.env)
+        run_ok("backlog", "set", self.api.path, item, "in-progress", "--ref", "BRIEF-4tn8", env=self.env)
         self.assertIn(f"{item} is in-progress on feat/z;", self.refused("create", self.api.path, "feat/x", "--item", item))
 
 

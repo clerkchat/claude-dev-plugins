@@ -47,8 +47,8 @@ subsection at the end of the card: what was done and how it differed from
 the recommendation.
 --set <finding>=STATUS[:REF] changes a finding's status and wins over
 everything else in that render. A flag names a finding by its whole id, or
-typed as a prefix of its number ("F-k3f9", "k3f9") among the rows of the run's
-numbers.tsv. A checkbox in report.md counts as a hand edit only when it
+typed as a prefix of its number at least four characters long ("F-k3f9",
+"k3f9") among the rows of the run's numbers.tsv. A checkbox in report.md counts as a hand edit only when it
 differs from the line last rendered for
 that finding (rendered-status.tsv), so a report that predates a status change
 never reverts it. --routing defaults to the plugin's own routing.md.

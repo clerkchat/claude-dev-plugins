@@ -703,16 +703,16 @@ class WhenAreaTextIsBlankTests(BacklogStatusCase):
 class WhenAnAreasNameAlsoResolvesAsAnIdTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.plan = write_record(self.repo.path, "s3f9xa2", "plan", "Order", at=1)
-        self.decision = write_record(self.repo.path, 6, "decision", "Plan s", extra="area: plan-s\n", body="## Decision\n\nPoll.")
+        self.plan = write_record(self.repo.path, "test9x2", "plan", "Order", at=1)
+        self.decision = write_record(self.repo.path, 6, "decision", "Plan test", extra="area: plan-test\n", body="## Decision\n\nPoll.")
 
     def test_the_area_is_shown_not_the_record(self):
-        code, out = self.repo.status("--area", "plan-s")
+        code, out = self.repo.status("--area", "plan-test")
         self.assertEqual(code, 0, out)
-        self.assertIn("## Where plan-s stands", out)
+        self.assertIn("## Where plan-test stands", out)
 
     def test_the_same_text_alone_would_read_as_the_plan(self):
-        self.assertTrue(ids.resolve("plan-s", [self.plan], "PLAN"))
+        self.assertTrue(ids.resolve("plan-test", [self.plan], "PLAN"))
 
 
 class BacklogBlockTests(BacklogStatusCase):

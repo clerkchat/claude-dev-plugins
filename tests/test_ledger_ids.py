@@ -203,8 +203,8 @@ class BuildWithNoConfigRowTests(BuildCommandsWithNoBranchCase):
 class TypedEntryCase(LedgerCase):
     def setUp(self):
         super().setUp()
-        self.wire, self.render, self.milestone = build_id("9bz3e1w"), build_id("9bz4000"), milestone_id("3hd8w2k")
-        write_log(self.root, self.handoff(self.wire, "Wire it", 1) + self.handoff(self.render, "Render it", 2, "2")
+        self.wire, self.milestone = build_id("9bz3e1w"), milestone_id("3hd8w2k")
+        write_log(self.root, self.handoff(self.wire, "Wire it", 1)
                   + ledger_entry(self.milestone, "Piece one", 3, Brief=self.brief, Passes="prep, tests"))
 
 
@@ -215,7 +215,7 @@ class FindingAnEntryTests(TypedEntryCase):
                 self.assertEqual(self.repo.build_ok("note", text, "next"), f"{self.wire} note set")
 
     def test_a_number_alone_is_read_as_the_start_of_an_entrys_number(self):
-        self.assertEqual(self.repo.build_ok("skip", "3", "tests", "--why", "covered"), f"{self.milestone}: tests skipped")
+        self.assertEqual(self.repo.build_ok("skip", "3hd8", "tests", "--why", "covered"), f"{self.milestone}: tests skipped")
 
     def test_a_milestone_is_found_by_its_kind(self):
         self.assertEqual(self.repo.build_ok("skip", "mile-3hd8", "tests", "--why", "covered"), f"{self.milestone}: tests skipped")
@@ -232,6 +232,11 @@ class FindingAnEntryTests(TypedEntryCase):
 
 
 class RefusingAnEntryTests(TypedEntryCase):
+    def setUp(self):
+        super().setUp()
+        self.twin = build_id("9bz3000")
+        write_log(self.root, self.repo.log_text() + self.handoff(self.twin, "Wire it again", 4))
+
     def refused(self, text):
         before = self.repo.log_text()
         code, out = self.repo.build("note", text, "next")
@@ -239,7 +244,7 @@ class RefusingAnEntryTests(TypedEntryCase):
         return out
 
     def test_text_that_names_several_entries_lists_their_ids(self):
-        self.assertIn(f"9bz names more than one id; give one of them: {self.wire} or {self.render}", self.refused("9bz"))
+        self.assertIn(f"9bz3 names more than one id; give one of them: {self.twin} or {self.wire}", self.refused("9bz3"))
 
     def test_text_that_names_an_id_of_another_kind_names_no_entry(self):
         self.assertIn(f"pass-9bz3 {NO_ID}", self.refused("pass-9bz3"))
@@ -494,8 +499,8 @@ class PieceTextTests(PassCase):
         self.assertEqual(self.only_pass()["f"]["Piece"], "the export job")
 
     def test_text_that_names_several_ids_is_refused_and_no_pass_is_written(self):
-        other = write_record(self.root, "4tn9000", "brief", "Another brief", at=4)
-        self.assertIn(f"{self.brief} or {other}", self.refused("start", "edge-cases", "--lenses", "edge-cases", "--piece", "brief-4tn"))
+        other = write_record(self.root, "4tn8000", "brief", "Another brief", at=4)
+        self.assertIn(f"{other} or {self.brief}", self.refused("start", "edge-cases", "--lenses", "edge-cases", "--piece", "brief-4tn8"))
         self.assertFalse(os.path.exists(paths.passes(self.root)))
 
 
@@ -530,8 +535,10 @@ class TypedPassTests(PassCase):
         self.assertTrue(self.passes("show", "7qm3").startswith("tests\n"))
 
     def test_text_that_names_several_passes_lists_their_ids_and_writes_nothing(self):
+        twin = pass_id("7qm2000")
+        write_file(paths.passes(self.root), self.log_text() + ledger_entry(twin, "edge-cases again", 3, Status="abandoned"))
         before = self.log_text()
-        self.assertIn(f"{self.edge_cases} or {self.tests}", self.refused("note", "pass-7qm", "next"))
+        self.assertIn(f"{twin} or {self.edge_cases}", self.refused("note", "pass-7qm2", "next"))
         self.assertEqual(self.log_text(), before)
 
 
@@ -620,9 +627,9 @@ class DeferredSourceTests(DeferredCase):
         self.assertEqual(self.only_item()["fields"]["From"], "this session")
 
     def test_text_that_names_several_ids_is_refused_and_no_item_is_written(self):
-        self.write_passes("7qm2c0d", "7qm3000")
-        code, out = run_script("deferred", *self.add_args("pass-7qm"))
-        self.assertIn(f"{pass_id('7qm2c0d')} or {pass_id('7qm3000')}", out)
+        self.write_passes("7qm2c0d", "7qm2000")
+        code, out = run_script("deferred", *self.add_args("pass-7qm2"))
+        self.assertIn(f"{pass_id('7qm2000')} or {pass_id('7qm2c0d')}", out)
         self.assertFalse(os.path.exists(paths.deferred(self.root)))
 
 

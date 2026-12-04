@@ -245,7 +245,7 @@ def main():
     where_parser = subparsers.add_parser("where", help="the path, base, after-create command, and repository a new worktree would get")
     where_parser.add_argument("wt"); where_parser.add_argument("branch"); where_parser.add_argument("--repo", help="the repository from the registry that owns the item")
     create_parser = subparsers.add_parser("create", help="create the worktree, seed it from the item, and run the after-create command")
-    create_parser.add_argument("wt"); create_parser.add_argument("branch"); create_parser.add_argument("--item", required=True, action="append", help="a backlog id as typed: a prefix of the number of an item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere (web-app::BL-k3f9xa2); repeat for several items from one repository")
+    create_parser.add_argument("wt"); create_parser.add_argument("branch"); create_parser.add_argument("--item", required=True, action="append", help="a backlog id as typed: a prefix of at least four characters of the number of an item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere (web-app::BL-k3f9xa2); repeat for several items from one repository")
     args = parser.parse_args()
     if args.cmd == "where":
         spin_plan = plan(target_named(args.wt, args.repo), args.branch)

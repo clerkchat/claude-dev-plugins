@@ -200,6 +200,9 @@ class TypedIdCase(HubCase):
         self.push = write_record(self.root, "x7qb111", "decision", "Push", at=2)
         self.brief = write_record(self.root, "4tn8v2c", "brief", "The brief", extra="area: delivery\n", body=BRIEF_BODY, at=3)
 
+    def write_polls_twin(self):
+        return write_record(self.root, "x7qa9zz", "decision", "Poll twice", at=9)
+
 
 class FindingARecordTests(TypedIdCase):
     def test_any_typed_form_of_its_id_finds_it(self):
@@ -211,7 +214,8 @@ class FindingARecordTests(TypedIdCase):
         self.assertIn(f"BRIEF-x7qa {NO_ID}", self.refused("path", "BRIEF-x7qa"))
 
     def test_text_that_names_several_records_lists_their_ids(self):
-        self.assertIn(f"dec-x7q names more than one id; give one of them: {self.poll} or {self.push}", self.refused("path", "dec-x7q"))
+        twin = self.write_polls_twin()
+        self.assertIn(f"dec-x7qa names more than one id; give one of them: {self.poll} or {twin}", self.refused("path", "dec-x7qa"))
 
     def test_a_whole_id_the_hub_does_not_hold_is_not_found(self):
         missing = record_id("decision", "zzzzzzz")
@@ -233,8 +237,9 @@ class TypedIdsInCommandsTests(TypedIdCase):
         self.assertIn(f"(supersedes {self.poll})", self.records("new", "decision", "Pull", "--supersedes", "x7qa"))
 
     def test_text_that_names_several_records_changes_none(self):
-        self.refused("discard", "dec-x7q")
-        self.assertEqual([self.field(record, "status") for record in (self.poll, self.push)], ["active", "active"])
+        twin = self.write_polls_twin()
+        self.refused("discard", "dec-x7qa")
+        self.assertEqual([self.field(record, "status") for record in (self.poll, twin)], ["active", "active"])
 
 
 class GuidanceForTests(TypedIdCase):
@@ -290,9 +295,15 @@ class FromTests(TypedIdCase):
         item = write_backlog_item(self.root, "m4bq7rt")
         self.assertEqual(self.stored_from(typed_id(item)), item)
 
-    def test_text_that_names_several_ids_is_refused_before_the_record_is_written(self):
+    def test_an_id_typed_too_short_is_refused_before_the_record_is_written(self):
         before = self.listed()
-        self.assertIn(f"{self.poll} or {self.push}", self.refused("new", "design", "Shape", "--from", "dec-x7q"))
+        self.assertEqual(self.refused("new", "design", "Shape", "--from", "dec-x7q"), ids.short_prefix_refusal("dec-x7q", ids.DEC))
+        self.assertEqual(self.listed(), before)
+
+    def test_text_that_names_several_ids_is_refused_before_the_record_is_written(self):
+        twin = self.write_polls_twin()
+        before = self.listed()
+        self.assertIn(f"{self.poll} or {twin}", self.refused("new", "design", "Shape", "--from", "dec-x7qa"))
         self.assertEqual(self.listed(), before)
 
 
@@ -837,7 +848,8 @@ class NamesTests(TypedIdCase):
         self.assertEqual(self.name_of(self.gap), "deferred item: The retry has no backoff.")
 
     def test_text_that_names_several_ids_lists_them_sorted(self):
-        self.assertEqual(self.records("names", "dec-x7q"), f"dec-x7q: more than one id: {self.poll} or {self.push}")
+        twin = self.write_polls_twin()
+        self.assertEqual(self.records("names", "dec-x7qa"), f"dec-x7qa: more than one id: {self.poll} or {twin}")
 
     def test_text_that_names_no_id_is_unknown(self):
         self.assertEqual(self.name_of("DEC-9999"), "unknown")

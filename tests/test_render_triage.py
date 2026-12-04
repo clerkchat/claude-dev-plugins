@@ -275,7 +275,7 @@ class FindingTextCase(RenderRunCase):
         super().setUp()
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
         self.confirm(7, 8, 9)
-        self.ids = self.write_number_rows([("k3f9xa2", 7, "fix"), ("k3fq2bz", 8, "fix"), ("12bz3e1", 9, "fix")])
+        self.ids = self.write_number_rows([("k3f9xa2", 7, "fix"), ("1234q2b", 8, "fix"), ("12345e1", 9, "fix")])
         self.render()
 
     def fixed_after_setting(self, text):
@@ -300,13 +300,13 @@ class FindingTextTest(FindingTextCase):
         self.assertEqual(self.fixed_after_setting("Fk3f9xa2"), [7])
 
     def test_reads_a_decimal_number_as_a_prefix_of_the_number(self):
-        self.assertEqual(self.fixed_after_setting("12"), [9])
+        self.assertEqual(self.fixed_after_setting("12345"), [9])
 
     def test_refuses_text_that_names_no_finding(self):
         self.assertIn(f"F-zzzz names no finding of this run; its findings are in {self.run_dir}/numbers.tsv", self.render_fails("--set", "F-zzzz=fixed"))
 
     def test_refuses_text_that_names_several_findings_listing_them(self):
-        self.assertIn(f"k3f names more than one finding; give one of them: {self.ids[7]} or {self.ids[8]}", self.render_fails("--set", "k3f=fixed"))
+        self.assertIn(f"1234 names more than one finding; give one of them: {self.ids[9]} or {self.ids[8]}", self.render_fails("--set", "1234=fixed"))
 
     def test_refuses_a_slot_with_a_number_prefix_with_the_usage(self):
         self.assertIn("bad --set", self.render_fails("--set", f"{FIXTURE_REPO}:{FIXTURE_BRANCH}:F-k3f9=fixed"))

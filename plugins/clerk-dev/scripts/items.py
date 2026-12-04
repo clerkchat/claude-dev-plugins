@@ -15,7 +15,8 @@ Usage:
   items.py validate FILE
 
 ID is a question typed as Q-3, q3, or 3, or a deferred item typed as its id or
-any prefix of its number that names one item (DEFER-5s2p, 5s2p).
+a prefix of its number, at least four characters long, that names one item
+(DEFER-5s2p, 5s2p).
 
 Other scripts import read(), write(), and the constants.
 """

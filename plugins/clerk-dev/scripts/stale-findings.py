@@ -28,7 +28,8 @@ Usage:
   stale-findings.py RUN --record <finding>=VERDICT[:NOTE] [...] --through SHA
       Remember a judgment (still, resolved, or changed) in RUN/stale.tsv, so
       the commits up to SHA are not offered for that finding again. <finding>
-      is a finding's id, whole or typed as a prefix of its number (F-k3f9).
+      is a finding's id, whole or typed as a prefix of its number at least
+      four characters long (F-k3f9).
 
 Rows are in the report's order, and the finding column holds the whole id.
 

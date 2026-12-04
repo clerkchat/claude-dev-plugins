@@ -586,7 +586,7 @@ def finding_texts(text):
 def finding_id(text, finding_of, run):
     by_finding = {finding: mid for mid, finding in finding_of.items()}
     found = [finding for finding in ids.resolve(text, by_finding, ids.F) if finding in by_finding]
-    if not found: sys.exit(f"{text} names no finding of this run; its findings are in {numbers_path(run)}")
+    if not found: sys.exit(ids.short_prefix_refusal(text, ids.F) or f"{text} names no finding of this run; its findings are in {numbers_path(run)}")
     if len(found) > 1: sys.exit(f"{text} names more than one finding; give one of them: {' or '.join(found)}")
     return by_finding[found[0]]
 

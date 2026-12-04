@@ -216,7 +216,7 @@ class WhenNumbersTsvHoldsALineInAnotherFormTest(RunCase):
 
 
 class FindingTextTest(unittest.TestCase):
-    FINDINGS = {7: finding_id("k3f9xa2"), 8: finding_id("k3f2c0d"), 9: finding_id("9bz3e1w")}
+    FINDINGS = {7: finding_id("k3f9xa2"), 8: finding_id("9bz3c0d"), 9: finding_id("9bz3e1w")}
     RUN = "/runs/20261201-1432"
 
     def resolved(self, text):
@@ -234,10 +234,13 @@ class FindingTextTest(unittest.TestCase):
         self.assertEqual(self.resolved("f-k3f9"), 7)
 
     def test_reads_a_number_prefix_that_only_one_finding_has(self):
-        self.assertEqual(self.resolved("9bz"), 9)
+        self.assertEqual(self.resolved("k3f9"), 7)
 
     def test_lists_the_findings_that_share_a_prefix(self):
-        self.assertEqual(self.refusal("k3f"), f"k3f names more than one finding; give one of them: {self.FINDINGS[8]} or {self.FINDINGS[7]}")
+        self.assertEqual(self.refusal("9bz3"), f"9bz3 names more than one finding; give one of them: {self.FINDINGS[8]} or {self.FINDINGS[9]}")
+
+    def test_exits_for_a_prefix_shorter_than_ids_are_printed(self):
+        self.assertEqual(self.refusal("k3f"), ids.short_prefix_refusal("k3f", ids.F))
 
     def test_exits_for_the_kind_alone(self):
         self.assertIn("F- names no finding of this run", self.refusal("F-"))

@@ -6,10 +6,10 @@ decisions, pieces, plans, and briefs. Each is one Markdown file under
 records/ with YAML-like frontmatter, and its id is :<hub branch>:<KIND>-<number>
 with a random number (:feat/x:DEC-x7qa4tn), so any record can be cited by id.
 Records are ordered by their created time. A command takes an id as typed: any
-case, with or without the dash, and any prefix of the number that names one
-record (dec-x7qa). A record is written once; afterwards only its status
-changes, and a revision is a new record that supersedes it. The ledger's
-feature.md (paths.py feature-meta) holds the feature's name and summary; after
+case, with or without the dash, and a prefix of the number, at least four
+characters long, that names one record (dec-x7qa). A record is written once;
+afterwards only its status changes, and a revision is a new record that
+supersedes it. The ledger's feature.md (paths.py feature-meta) holds the feature's name and summary; after
 every change this script rewrites the top-level feature.md (paths.py
 feature-md), the current records in one file.
 
@@ -804,10 +804,14 @@ def feature_ids(worktree):
 
 def stored_id(worktree, text, known):
     """Typed text as a field stores it: the one id of known it names, or the text
-    as typed when it names none. Text that names several exits listing them. An
-    id of another worktree is stored with its name, so the citation stays
-    readable once that worktree is gone."""
-    if not ids.resolve(text, known): return text
+    as typed when it names none. Text that names several exits listing them, and
+    so does an id typed too short to name one. An id of another worktree is
+    stored with its name, so the citation stays readable once that worktree is
+    gone."""
+    if not ids.resolve(text, known):
+        refusal = ids.short_prefix_refusal(text, *ids.KINDS)
+        if refusal: sys.exit(refusal)
+        return text
     found = ids.only(text, known)
     name = names(worktree, [found], known)[0].name if elsewhere(slots_of(worktree), found) else None
     return with_name(found, title_in(name)) if name else found
