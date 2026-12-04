@@ -177,6 +177,11 @@ def title_of(entry, titles):
         title = entry.get("claim", "").split(". ")[0].split(", so ")[0].split(", but ")[0].rstrip(".")
     return title.rstrip(". ")
 
+def report_title(run, mid):
+    """A finding's title as the run's report shows it, or None when merged.md does not hold it."""
+    entry = next((entry for entry in read_findings(run) if entry["id"] == mid), None)
+    return title_of(entry, report_titles(run)) if entry else None
+
 STATUS_FIELDS = ("status", "ref", "date")
 STATUS_DEFAULTS = {"status": "open"}
 CLOSED_STATUSES = ("fixed", "wont-fix", "deferred")
@@ -548,11 +553,22 @@ def read_sections(run):
 def write_number_rows(run, rows):
     write_keyed(numbers_path(run), NUMBER_FIELDS, rows, header="finding", order=list)
 
+def runs_of(worktree):
+    runs = paths.runs_dir(worktree)
+    return [os.path.join(runs, label) for label in sorted(os.listdir(runs))] if os.path.isdir(runs) else []
+
 def finding_ids_in_runs(worktree):
     """The finding ids of every run of worktree; a run whose numbers.tsv cannot be read adds none."""
-    runs = paths.runs_dir(worktree)
-    labels = sorted(os.listdir(runs)) if os.path.isdir(runs) else []
-    return list(dict.fromkeys(finding for label in labels for finding, _, _ in records.readable(number_rows, os.path.join(runs, label))))
+    return list(dict.fromkeys(finding for run in runs_of(worktree) for finding, _, _ in records.readable(number_rows, run)))
+
+def finding_title(worktrees, finding):
+    """The title of a finding in the newest run of worktrees whose numbers.tsv
+    holds it, or None. A run or a worktree that cannot be read is passed over."""
+    every_run = (run for worktree in worktrees for run in records.readable(runs_of, worktree))
+    for run in sorted(every_run, key=run_label, reverse=True):
+        mid = next((mid for numbered, mid, _ in records.readable(number_rows, run) if numbered == finding), None)
+        if mid is not None: return records.readable(lambda path: report_title(path, mid), run) or None
+    return None
 
 def report_shortener(worktree, finding_ids):
     """How a report shows a finding id: short among the feature ids of worktree

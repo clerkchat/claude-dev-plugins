@@ -517,6 +517,77 @@ class RoundTripTests(unittest.TestCase):
         self.assertEqual(ids.resolve(ids.short(OUTSIDE, self.KNOWN), self.KNOWN), [OUTSIDE])
 
 
+class ProsePatternTests(unittest.TestCase):
+    def found(self, text, *kinds):
+        return re.findall(ids.prose_pattern(*kinds), text)
+
+    def test_an_id_in_either_form_is_found_without_the_punctuation_after_it(self):
+        self.assertEqual(self.found("Piece one, brief BRIEF-4tn8. Done: see (:feat/x:PLAN-k3f9xa2.2)."), ["BRIEF-4tn8", ":feat/x:PLAN-k3f9xa2.2"])
+
+    def test_the_pattern_has_no_groups(self):
+        for kinds in ((), (ids.BUILD, ids.MILE)):
+            with self.subTest(kinds=kinds):
+                self.assertEqual(re.compile(ids.prose_pattern(*kinds)).groups, 0)
+
+    def test_a_short_form_keeps_its_parts(self):
+        self.assertEqual(self.found("see BRIEF-4tn8.CHECK-1.Q-6 and BRIEF-4tn8.4."), ["BRIEF-4tn8.CHECK-1.Q-6", "BRIEF-4tn8.4"])
+
+    def test_only_the_kinds_named_are_found(self):
+        self.assertEqual(self.found("DEC-x7qa, BRIEF-4tn8, and :feat/x:DEC-x7qa4tn", ids.BRIEF), ["BRIEF-4tn8"])
+
+    def test_a_short_form_is_spelled_as_short_prints_it(self):
+        for text in ("dec-x7qa", "DECx7qa", "DEC-x7q", "DEC-X7QA", "decade", "DEC-x7qi"):
+            with self.subTest(text=text):
+                self.assertEqual(self.found(f"see {text}."), [])
+
+    def test_a_local_name_inside_something_longer_is_not_found(self):
+        for text in ("records/DEC-x7qa4tn-decision-poll.md", "checks/BRIEF-4tn8v2c.CHECK-1.md", "BRIEF-4tn8v2c.CHECK-1.md", "backlog/BL-k3f9xa2.md",
+                     "BL-k3f9xa2.md", "DEC-x7qa4tnz", "aDEC-x7qa", "DEC-x7qa-old", "a.DEC-x7qa"):
+            with self.subTest(text=text):
+                self.assertEqual(self.found(f"see {text} now"), [])
+
+    def test_the_tail_of_a_canonical_id_is_found_only_as_the_canonical_id(self):
+        self.assertEqual(self.found(f"see {BUILD} and {DECISION}"), [BUILD, DECISION])
+
+
+class CitedTests(unittest.TestCase):
+    KNOWN = [DECISION, ":feat/x:DEC-x7qab2c", BRIEF, BUILD, BACKLOG_ITEM]
+
+    def test_a_short_form_is_cited_as_the_one_id_of_known_it_names(self):
+        self.assertEqual(ids.cited("see BUILD-9bz3 and BL-k3f9.", self.KNOWN), [BUILD, BACKLOG_ITEM])
+
+    def test_a_short_form_is_cited_with_its_parts(self):
+        self.assertEqual(ids.cited("see BRIEF-x7qa.CHECK-1.Q-6.", self.KNOWN), [":feat/x:BRIEF-x7qa4tn.CHECK-1.Q-6"])
+
+    def test_a_canonical_id_is_cited_whether_or_not_known_holds_it(self):
+        self.assertEqual(ids.cited(f"see {OUTSIDE} and {DECISION}", self.KNOWN), [OUTSIDE, DECISION])
+
+    def test_ids_come_in_the_order_mentioned_once_per_mention(self):
+        self.assertEqual(ids.cited(f"BL-k3f9, {DECISION}, BL-k3f9xa2", self.KNOWN), [BACKLOG_ITEM, DECISION, BACKLOG_ITEM])
+
+    def test_a_short_form_that_names_no_id_of_known_is_not_cited(self):
+        for text in ("ISO-8601", "CVE-2024", "PASS-7qm2"):
+            with self.subTest(text=text):
+                self.assertEqual(ids.cited(f"see {text}.", self.KNOWN), [])
+
+    def test_a_short_form_that_names_several_ids_is_not_cited(self):
+        self.assertEqual(ids.cited("see DEC-x7qa.", self.KNOWN), [])
+
+    def test_only_the_kinds_named_are_cited(self):
+        self.assertEqual(ids.cited(f"BUILD-9bz3, {DECISION}, DEC-x7qa4", self.KNOWN, ids.DEC), [DECISION, DECISION])
+
+    def test_known_holds_only_canonical_top_level_ids(self):
+        self.assertRaises(ValueError, ids.cited, "see DEC-x7qa4.", [":feat/x:DEC-x7qa4tn.4"])
+
+
+class ShortAndCitedRoundTripTests(unittest.TestCase):
+    def test_cited_restores_what_short_shows(self):
+        for canonical in RoundTripTests.KNOWN:
+            for parts in ("", ".4", ".CHECK-1.Q-6"):
+                with self.subTest(canonical=canonical, parts=parts):
+                    self.assertEqual(ids.cited(f"see {ids.short(canonical + parts, RoundTripTests.KNOWN)}.", RoundTripTests.KNOWN), [canonical + parts])
+
+
 class OnlyTests(unittest.TestCase):
     def test_one_match_is_returned(self):
         self.assertEqual(ids.only("dec-x7qa", KNOWN), DECISION)

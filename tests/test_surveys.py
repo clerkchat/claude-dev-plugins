@@ -69,11 +69,11 @@ class SurveyHeaderTests(SurveyFileCase):
         self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.index())
 
     def test_names_glosses_the_survey(self):
-        self.assertEqual(run_ok("records", "names", self.root, self.survey_id), f"{self.survey_id}: survey of src/export")
+        self.assertEqual(run_ok("records", "names", self.root, self.survey_id), f"{self.short(self.survey_id)}: survey of src/export")
 
     def test_names_glosses_an_item_of_the_survey(self):
         item = question_id(self.survey_id, 2)
-        self.assertEqual(run_ok("records", "names", self.root, item), f"{item}: item 2 of survey of src/export: Tenant missing on the export job")
+        self.assertEqual(run_ok("records", "names", self.root, item), f"{self.short(item)}: item 2 of survey of src/export: Tenant missing on the export job")
 
 
 class SurveyItemTests(SurveyFileCase):

@@ -79,7 +79,7 @@ def main():
         iid = next_id(args.wt, ids.DEFER)
     paths.ensure(args.wt); path = paths.deferred(args.wt); deferred_items = read(path)
     if args.cmd == "add":
-        add(deferred_items, iid, args.text, stored_id(args.src, feature_ids(args.wt)), args.instruction, **{field: getattr(args, field) for field in EXTRAS})
+        add(deferred_items, iid, args.text, stored_id(args.wt, args.src, feature_ids(args.wt)), args.instruction, **{field: getattr(args, field) for field in EXTRAS})
         write(path, deferred_items); print(f"{iid} added to {path}")
     elif args.cmd == "list":
         for item in deferred_items:

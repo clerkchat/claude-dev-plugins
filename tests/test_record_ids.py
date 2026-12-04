@@ -13,6 +13,7 @@ from helpers import (
     feature_md_link,
     finding_id,
     ledger_entry,
+    merged_md,
     milestone_id,
     pass_id,
     question_id,
@@ -377,6 +378,131 @@ class FeatureIdsTests(FeatureIdsCase):
         self.assertEqual(records.feature_ids(self.root), [self.decision])
 
 
+class AnotherWorktreesLedgerCase(FeatureIdsCase):
+    def setUp(self):
+        super().setUp()
+        self.handoff = ids.worktree_id("web", "feat/x", ids.BUILD, "2c8v5kd")
+        write_log(self.web.path, ledger_entry(self.handoff, "Export dialog", 1, Status="handed-off"))
+
+
+class AnotherWorktreesLedgerTests(AnotherWorktreesLedgerCase):
+    def test_names_its_handoff_from_that_worktrees_ledger(self):
+        self.assertEqual(self.records("names", self.handoff), "BUILD-2c8v: handoff: Export dialog")
+
+    def test_names_its_pass_from_that_worktrees_ledger(self):
+        edge_cases = ids.worktree_id("web", "feat/x", ids.PASS, "7qm2c0d")
+        write_file(paths.passes(self.web.path), ledger_entry(edge_cases, "edge-cases", 2, Status="open"))
+        self.assertEqual(self.records("names", edge_cases), "PASS-7qm2: pass: edge-cases")
+
+
+class WhenAnotherWorktreesLedgerCannotBeReadTests(AnotherWorktreesLedgerCase):
+    def setUp(self):
+        super().setUp()
+        self.known = records.feature_ids(self.root)
+        write_log(self.web.path, ledger_entry(self.handoff, "Export dialog", 1).replace("  - Created:", "  - Made:"))
+
+    def test_the_handoff_has_no_name(self):
+        self.assertEqual(records.names(self.root, [self.handoff], self.known)[0].name, None)
+
+
+class StoredCitationTests(AnotherWorktreesLedgerCase):
+    def test_a_record_stores_another_worktrees_id_with_its_title(self):
+        path = self.records("new", "design", "Shape", "--from", "BUILD-2c8v").split()[1]
+        self.assertEqual(records.parse(path)[0]["from"], f"{self.handoff} (Export dialog)")
+
+    def test_a_record_stores_this_worktrees_id_alone(self):
+        handoff = build_id("9bz3e1w")
+        write_log(self.root, ledger_entry(handoff, "Wire it", 2))
+        path = self.records("new", "design", "Shape", "--from", "BUILD-9bz3").split()[1]
+        self.assertEqual(records.parse(path)[0]["from"], handoff)
+
+    def test_a_deferred_item_stores_another_worktrees_id_with_its_title(self):
+        run_ok("deferred", "add", self.root, "No backoff.", "--from", "BUILD-2c8v", "--path", "none", "--open", "all")
+        self.assertEqual(items.read(paths.deferred(self.root))[0]["fields"]["From"], f"{self.handoff} (Export dialog)")
+
+    def test_a_backlog_item_stores_another_worktrees_id_with_its_title(self):
+        item = run_ok("backlog", "add", self.root, "Streaming", "--kind", "idea", "--from", "BUILD-2c8v").split()[0]
+        self.assertEqual(records.parse(run_ok("backlog", "path", self.root, item))[0]["from"], f"{self.handoff} (Export dialog)")
+
+
+class ElsewhereTests(unittest.TestCase):
+    def test_an_entry_of_another_repositorys_worktree_is_elsewhere(self):
+        self.assertTrue(records.elsewhere("api", ids.worktree_id("web", "feat/x", ids.BUILD, "2c8v5kd")))
+
+    def test_an_entry_of_the_citing_repositorys_worktree_is_not(self):
+        self.assertFalse(records.elsewhere("api", ids.worktree_id("api", "feat/x", ids.BUILD, "2c8v5kd")))
+
+    def test_a_record_or_a_backlog_item_is_not(self):
+        for canonical in (record_id("decision", "x7qa4tn"), ids.repository_id("web", ids.BL, "k3f9xa2")):
+            with self.subTest(canonical=canonical):
+                self.assertFalse(records.elsewhere("api", canonical))
+
+
+class WithNameTests(unittest.TestCase):
+    def test_writes_the_title_in_brackets_after_the_id(self):
+        handoff = ids.worktree_id("web", "feat/x", ids.BUILD, "2c8v5kd")
+        self.assertEqual(records.with_name(handoff, "Export dialog"), f"{handoff} (Export dialog)")
+
+
+class WhenTheCitedWorktreeIsGoneTests(AnotherWorktreesLedgerCase):
+    def setUp(self):
+        super().setUp()
+        self.stored = f"{self.handoff} (Export dialog)"
+        write_file(paths.workspace(self.root), f"Hub: api\n\n| Repo | Worktree |\n| --- | --- |\n| api | {self.root} |\n")
+
+    def test_the_stored_title_still_names_it(self):
+        self.assertEqual(records.displayed(self.root, f"From {self.stored}."), f"From {self.stored}.")
+
+
+class FindingNameCase(FeatureIdsCase):
+    def setUp(self):
+        super().setUp()
+        self.finding = finding_id("k3f9xa2")
+
+    def write_run(self, worktree, label, title, finding=None):
+        run = os.path.join(paths.runs_dir(worktree), label)
+        write_file(os.path.join(run, "numbers.tsv"), f"finding\tmerged_id\tsection\n{finding or self.finding}\t7\tfix\n")
+        write_file(os.path.join(run, "merged.md"), merged_md(f"- id: 7\n  lens: tests\n  severity: minor\n  file: a.py\n  line: 1\n  title: {title}\n"))
+        return run
+
+
+class FindingNameTests(FindingNameCase):
+    def test_a_finding_reads_as_its_title(self):
+        self.write_run(self.root, "20261201-1432", "Unbounded export query")
+        self.assertEqual(self.records("names", self.finding), "F-k3f9: finding: Unbounded export query")
+
+    def test_the_newest_run_that_holds_it_gives_the_title(self):
+        self.write_run(self.root, "20261201-1432", "Older title")
+        self.write_run(self.root, "20261202-0900", "Newer title")
+        self.assertEqual(self.records("names", self.finding), "F-k3f9: finding: Newer title")
+
+    def test_the_newest_run_of_any_worktree_of_the_feature_gives_the_title(self):
+        self.write_run(self.root, "20261201-1432", "Older title")
+        self.write_run(self.web.path, "20261202-0900", "Newer title")
+        self.assertEqual(self.records("names", self.finding), "F-k3f9: finding: Newer title")
+
+    def test_a_title_the_run_fixed_up_reads_as_the_report_shows_it(self):
+        run = self.write_run(self.root, "20261201-1432", "Poor title")
+        write_file(os.path.join(run, "titles.tsv"), "7\tUnbounded export query\n")
+        self.assertEqual(self.records("names", self.finding), "F-k3f9: finding: Unbounded export query")
+
+    def test_a_newer_run_that_does_not_hold_it_is_passed_over(self):
+        self.write_run(self.root, "20261201-1432", "Its title")
+        self.write_run(self.root, "20261202-0900", "Another title", finding_id("9bz3e1w"))
+        self.assertEqual(self.records("names", self.finding), "F-k3f9: finding: Its title")
+
+
+class WhenTheRunsFindingsCannotBeReadTests(FindingNameCase):
+    def setUp(self):
+        super().setUp()
+        run = self.write_run(self.root, "20261201-1432", "Unbounded export query")
+        os.remove(os.path.join(run, "merged.md"))
+        os.makedirs(os.path.join(run, "merged.md"))
+
+    def test_the_finding_is_unknown(self):
+        self.assertEqual(self.records("names", self.finding), f"{self.finding}: unknown")
+
+
 class WhenAWorkspaceRowCannotBeReadTests(FeatureIdsCase):
     def write_rows(self, worktree):
         text = f"Hub: api\n\n| Repo | Worktree |\n| --- | --- |\n| api | {self.root} |\n| web | {worktree} |\n"
@@ -481,12 +607,12 @@ class CheckFileTests(ChecksCase):
         self.assertIn(f"- {question_id(self.check_id, 1)} (settle-first): Which store holds it?", self.records("digest"))
 
     def test_names_glosses_the_check(self):
-        self.assertEqual(self.records("names", self.check_id), f"{self.check_id}: design check of {self.made_earlier}")
+        self.assertEqual(self.records("names", self.check_id), f"BRIEF-zzzz.CHECK-1: design check of BRIEF-zzzz")
 
     def test_names_glosses_a_question_typed_in_any_form(self):
         for text in (question_id(self.check_id, 1), "brief-zzzz.check1.q1"):
             with self.subTest(text=text):
-                self.assertEqual(self.records("names", text), f"{text}: design question: Which store holds it?")
+                self.assertEqual(self.records("names", text), "BRIEF-zzzz.CHECK-1.Q-1: design question: Which store holds it?")
 
 
 class WhenTheChecksDirectoryHoldsOtherFilesTests(ChecksCase):
@@ -590,20 +716,33 @@ class NamesTests(TypedIdCase):
         write_file(paths.deferred(self.root), ledger_entry(self.gap, "The retry has no backoff.", 4, From="this session", Path="none", Open="all", Status="open"))
 
     def name_of(self, token):
-        return self.records("names", token).removeprefix(f"{token}: ")
+        return self.records("names", token).split(": ", 1)[1]
 
     def test_a_record_reads_as_its_type_and_title(self):
         self.assertEqual(self.name_of(self.poll), "decision: Poll")
 
-    def test_typed_text_is_named_as_typed(self):
-        self.assertEqual(self.records("names", "dec-x7qa"), "dec-x7qa: decision: Poll")
+    def test_a_canonical_id_prints_its_short_form_and_its_name(self):
+        self.assertEqual(self.records("names", self.poll), "DEC-x7qa: decision: Poll")
+
+    def test_every_form_of_an_id_prints_the_same_line(self):
+        for text in (self.poll, "dec-x7qa", "DECx7qa4tn", "dec-x7qa,"):
+            with self.subTest(text=text):
+                self.assertEqual(self.records("names", text), "DEC-x7qa: decision: Poll")
+
+    def test_each_token_prints_one_line_in_the_order_given(self):
+        self.assertEqual(self.records("names", "brief-4tn8", "zzz", "dec-x7qa").split("\n"), ["BRIEF-4tn8: brief: The brief", "zzz: unknown", "DEC-x7qa: decision: Poll"])
 
     def test_a_plan_step_reads_as_a_step_of_its_plan(self):
         write_record(self.root, "k3f9xa2", "plan", "The plan", body="1. One. Done: when built.\n2. Two. Done: when built.", at=4)
-        self.assertEqual(self.name_of("plan-k3f9.2"), f"step 2 of plan {record_id('plan', 'k3f9xa2')}: Two")
+        self.assertEqual(self.name_of("plan-k3f9.2"), "step 2 of plan PLAN-k3f9: Two")
 
     def test_a_requirement_reads_as_a_requirement_of_its_brief(self):
-        self.assertEqual(self.name_of("brief-4tn8.2"), f"requirement of {self.brief}: Two things")
+        self.assertEqual(self.name_of("brief-4tn8.2"), "requirement of BRIEF-4tn8: Two things")
+
+    def test_a_handoff_for_a_record_names_the_record_short(self):
+        handoff = build_id("2c8v5kd")
+        write_log(self.root, ledger_entry(handoff, "Executor", 5, Record=self.poll, Status="handed-off"))
+        self.assertEqual(self.records("names", handoff), "BUILD-2c8v: handoff for DEC-x7qa: Executor")
 
     def test_a_handoff_reads_as_a_handoff(self):
         self.assertEqual(self.name_of("BUILD-9bz3"), "handoff: Wire it")
@@ -617,8 +756,8 @@ class NamesTests(TypedIdCase):
     def test_a_deferred_item_reads_as_a_deferred_item(self):
         self.assertEqual(self.name_of(self.gap), "deferred item: The retry has no backoff.")
 
-    def test_text_that_names_several_ids_is_unknown(self):
-        self.assertEqual(self.name_of("dec-x7q"), "unknown")
+    def test_text_that_names_several_ids_lists_them_sorted(self):
+        self.assertEqual(self.records("names", "dec-x7q"), f"dec-x7q: more than one id: {self.poll} or {self.push}")
 
     def test_text_that_names_no_id_is_unknown(self):
         self.assertEqual(self.name_of("DEC-9999"), "unknown")
@@ -630,11 +769,58 @@ class NamesTests(TypedIdCase):
         write_file(paths.overview(self.root), "# Overview\n\n## Plan\n\n| Piece | Brief | Built |\n|---|---|---|\n| C core harness | none | not started |\n")
         self.assertEqual(self.name_of("C"), "plan piece: core harness")
 
-    def test_the_gloss_names_an_id_on_its_first_mention(self):
-        self.assertEqual(records.gloss(self.root, f"Take {self.poll}, then {self.poll} again.", records.feature_ids(self.root)), f"Take {self.poll} (decision: Poll), then {self.poll} again.")
 
 
-class FindTests(HubCase):
+class GlossTests(TypedIdCase):
+    def gloss(self, text):
+        return records.gloss(self.root, text, records.feature_ids(self.root))
+
+    def test_names_an_id_short_on_its_first_mention(self):
+        self.assertEqual(self.gloss(f"Take {self.poll}, then {self.poll} again."), "Take DEC-x7qa (decision: Poll), then DEC-x7qa again.")
+
+    def test_names_a_short_form_like_its_canonical_id(self):
+        self.assertEqual(self.gloss(f"Take DEC-x7qa, then {self.poll} again."), "Take DEC-x7qa (decision: Poll), then DEC-x7qa again.")
+
+    def test_writes_a_longer_prefix_in_its_short_form(self):
+        self.assertEqual(self.gloss("See BRIEF-4tn8v2."), "See BRIEF-4tn8 (brief: The brief).")
+
+    def test_names_a_requirement_with_its_brief_short(self):
+        self.assertEqual(self.gloss("See BRIEF-4tn8.2."), "See BRIEF-4tn8.2 (requirement of BRIEF-4tn8: Two things).")
+
+    def test_shortens_an_id_in_backticks_without_naming_it(self):
+        self.assertEqual(self.gloss(f"Type `{self.poll}`."), "Type `DEC-x7qa`.")
+
+    def test_leaves_an_id_already_named_with_no_second_name(self):
+        self.assertEqual(self.gloss(f"{self.poll} (the poll) and {self.poll}"), "DEC-x7qa (the poll) and DEC-x7qa")
+
+    def test_leaves_an_id_outside_the_feature_whole_and_unnamed(self):
+        outside = ids.feature_id("feat/y", ids.DEC, "x7qa4tn")
+        self.assertEqual(self.gloss(f"See {outside}."), f"See {outside}.")
+
+    def test_leaves_a_short_form_that_names_several_ids_as_written(self):
+        write_record(self.root, "x7qa9mz", "decision", "Pull", at=5)
+        self.assertEqual(self.gloss("See DEC-x7qa and DEC-x7qb."), "See DEC-x7qa and DEC-x7qb (decision: Push).")
+
+    def test_leaves_a_short_form_that_names_nothing_as_text(self):
+        self.assertEqual(self.gloss("Dates follow ISO-8601."), "Dates follow ISO-8601.")
+
+    def test_leaves_a_local_name_in_a_file_name_alone(self):
+        self.assertEqual(self.gloss("See checks/BRIEF-4tn8v2c.CHECK-1.md."), "See checks/BRIEF-4tn8v2c.CHECK-1.md.")
+
+    def test_follows_an_id_alone_on_a_list_item_with_its_title_every_time(self):
+        self.assertEqual(self.gloss(f"Take {self.poll}:\n- {self.poll}\n  - {self.poll}"), "Take DEC-x7qa (decision: Poll):\n- DEC-x7qa: Poll\n  - DEC-x7qa: Poll")
+
+
+class ShortFormsInProseTests(TypedIdCase):
+    def test_a_checks_header_cites_a_record_by_its_short_form(self):
+        self.assertEqual(records.check_header("Checked 2026-12-01: BRIEF-4tn8.", known=[self.poll, self.brief]), (records.DESIGN_CHECK, [self.brief]))
+
+    def test_a_design_that_cites_decisions_by_their_short_forms_is_not_stale(self):
+        design = write_record(self.root, "d3s1gn0", "design", "Shape", at=10, body="## Shape\n\nOne.")
+        later = [write_record(self.root, number, "decision", f"Later {number}", at=11 + i) for i, number in enumerate(("9a0b1c2", "8d3e4f5", "7g6h7j8"))]
+        write_record(self.root, "d3s1gn0", "design", "Shape", at=10, body="## Shape\n\nCites " + ", ".join(ids.short(decision, records.feature_ids(self.root)) for decision in later) + ".")
+        self.assertEqual([suggestion for suggestion in records.suggestions(self.root) if design in suggestion], [])
+
     def refusal(self, find, *args):
         with self.assertRaises(SystemExit) as raised:
             find(*args)

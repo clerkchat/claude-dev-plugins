@@ -543,6 +543,31 @@ class InternalMaterialWarningTest(PostCase):
         self.mark(1, text="Look at finding 12 here.")
         self.assertNotIn("warning: the text names", self.main())
 
+
+class ShortIdWarningTest(PostCase):
+    def setUp(self):
+        super().setUp()
+        self.feature_repo = self.registered_repo("api", with_origin=False)
+        self.feature_repo.git("checkout", "-q", "-b", "feat/x")
+        write_file(os.path.join(self.feature_repo.path, ".clerk-dev", ".ledger", "runs", "20261201-1432", "numbers.tsv"),
+                   f"finding\tmerged_id\tsection\n{finding_id('k3f9xa2')}\t7\tfix\n")
+
+    def warnings(self, text, repo=None):
+        self.mark(1, text=text)
+        return [line.strip() for line in self.main("--repo", repo or self.feature_repo.path).splitlines() if "warning: the text names a plugin id" in line]
+
+    def test_warns_of_a_short_form_of_a_feature_id(self):
+        self.assertEqual(self.warnings("Look at F-k3f9 here."), [f"warning: the text names a plugin id: {finding_id('k3f9xa2')}"])
+
+    def test_a_word_shaped_like_an_id_draws_no_warning(self):
+        self.assertEqual(self.warnings("Dates follow ISO-8601 here."), [])
+
+    def test_without_the_feature_ids_it_warns_of_canonical_ids_only(self):
+        unconfigured = self.path("plain")
+        os.makedirs(unconfigured)
+        self.assertEqual([self.warnings(text, unconfigured) for text in ("Look at F-k3f9 here.", f"Look at {finding_id('k3f9xa2')} here.")],
+                         [[], [f"warning: the text names a plugin id: {finding_id('k3f9xa2')}"]])
+
     def test_still_posts_the_text(self):
         self.mark(1, text="Per DEC-17 this breaks.")
         self.assertEqual(self.thread_vars(1)["body"], "Per DEC-17 this breaks.")

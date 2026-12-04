@@ -110,5 +110,23 @@ class NewWordsTests(BuildWordsCase):
         self.assertIn("- 2 Piece two: no brief", out)
 
 
+class WhenAShortIdStatusPrintedIsWrittenBackTests(BuildWordsCase):
+    def setUp(self):
+        super().setUp()
+        self.printed = self.short(self.new_brief)
+        write_record(self.repo.path, 4, "plan", "The plan", body=f"1. Piece one, brief {self.printed}. Done: when three is built.")
+
+    def test_a_milestone_from_a_plan_step_naming_it_takes_its_brief(self):
+        milestone = printed_id(self.repo.build_ok("milestone", "--step", f"{self.short(self.plan)}.1", "--passes", "edge-cases"))
+        self.assertEqual(self.repo.field(milestone, "Brief"), self.new_brief)
+
+    def test_the_overview_plans_brief_cell_reads_it(self):
+        with open(paths.overview(self.repo.path), "w") as f:
+            f.write(f"# Overview\n\n## Plan\n\n| Piece | Brief | Built |\n|---|---|---|\n| 1 Piece one | {self.printed} | not started |\n")
+        code, out = self.repo.status("--focus", "design")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"- 1 Piece one ({self.printed}): not ready: no design check", out)
+
+
 if __name__ == "__main__":
     unittest.main()

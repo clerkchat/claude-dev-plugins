@@ -257,8 +257,8 @@ def add(worktree, args):
     known = records.feature_ids(worktree) if args.src or args.finding else []
     meta = {"kind": args.kind, "title": title_of(args), "status": OPEN_STATUS if args.kind == IDEA else OWED, "scope": scope,
             "repos": ", ".join(repo.strip() for repo in (args.repos or "").split(",") if repo.strip()), "area": records.slug(args.area) if args.area else "",
-            "repo": own.name, "branch": gitutil.branch_name(worktree), "date": datetime.date.today().isoformat(), "from": records.stored_id(args.src, known) if args.src else DEFAULT_FROM,
-            **{k: getattr(args, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]}, "finding": records.stored_id(args.finding, known) if args.finding else "",
+            "repo": own.name, "branch": gitutil.branch_name(worktree), "date": datetime.date.today().isoformat(), "from": records.stored_id(worktree, args.src, known) if args.src else DEFAULT_FROM,
+            **{k: getattr(args, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]}, "finding": records.stored_id(worktree, args.finding, known) if args.finding else "",
             "matched": matched_ref(store, args.removes)}
     return create(store, meta, body_text(args))
 
@@ -268,7 +268,7 @@ def set_status(worktree, text, status, ref=None):
     if status not in allowed: sys.exit(f"{item['id']} is {WORDS[item['kind']]}; its statuses are {', '.join(allowed)}")
     if status in OUTCOMES or status == IN_PROGRESS:
         if not ref: sys.exit(f"{status} needs --ref")
-    if status in NAMES_A_RECORD: ref = records.stored_id(ref, records.feature_ids(worktree))
+    if status in NAMES_A_RECORD: ref = records.stored_id(worktree, ref, records.feature_ids(worktree))
     item["ref"] = ref if status == IN_PROGRESS else ""
     item["outcome"] = OUTCOMES[status].format(ref) if status in OUTCOMES else ""
     item["status"] = status

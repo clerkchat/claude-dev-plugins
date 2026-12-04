@@ -156,20 +156,20 @@ class NamesTests(StatusCase):
         return run_script("records", "names", self.repo.path, self.decision_entry, self.step_entry, self.typed_piece, self.typed_step, ref_id(self.brief_five, 1), self.missing_step, self.missing_requirement)[1]
 
     def test_a_record_entry_reads_as_a_handoff_for_its_record(self):
-        self.assertIn(f"{self.decision_entry}: handoff for {self.decision_one}: Decision one", self.names())
+        self.assertIn(f"{self.short(self.decision_entry)}: handoff for {self.short(self.decision_one)}: Decision one", self.names())
 
     def test_a_plan_step_entry_reads_as_a_handoff_for_the_step(self):
-        self.assertIn(f"{self.step_entry}: handoff for {self.step}: Piece two, the second thing", self.names())
+        self.assertIn(f"{self.short(self.step_entry)}: handoff for {self.short(self.step)}: Piece two, the second thing", self.names())
 
     def test_a_brief_handoff_reads_as_a_handoff(self):
-        self.assertIn(f"{self.typed_piece}: handoff: Five piece", self.names())
+        self.assertIn(f"{self.short(self.piece_entry)}: handoff: Five piece", self.names())
 
     def test_a_plan_step_reference_reads_as_the_steps_piece(self):
-        self.assertIn(f"{self.typed_step}: step 2 of plan {self.plan}: Piece two, the second thing", self.names())
+        self.assertIn(f"{self.short(self.step)}: step 2 of plan {self.short(self.plan)}: Piece two, the second thing", self.names())
 
     def test_a_spec_requirement_still_reads_as_a_requirement(self):
         requirement = ref_id(self.brief_five, 1)
-        self.assertIn(f"{requirement}: requirement of {self.brief_five}: Five one", self.names())
+        self.assertIn(f"{self.short(requirement)}: requirement of {self.short(self.brief_five)}: Five one", self.names())
 
     def test_a_missing_step_or_requirement_is_unknown(self):
         names = self.names()
@@ -249,21 +249,21 @@ class BacklogNamesTests(BacklogIdeasCase):
         self.item = self.idea()
 
     def test_a_backlog_id_reads_as_its_kind_status_and_title(self):
-        self.assertEqual(self.names(self.item), [f"{self.item}: idea (open): Phone digits"])
+        self.assertEqual(self.names(self.item), [f"{self.short(self.item)}: idea (open): Phone digits"])
 
     def test_a_follow_up_reads_as_a_follow_up(self):
         follow_up = add_backlog_item(self.repo.path, "followup", "Send exportId", "--origin", "web abc1234")
-        self.assertEqual(self.names(follow_up), [f"{follow_up}: follow-up (owed): Send exportId"])
+        self.assertEqual(self.names(follow_up), [f"{self.short(follow_up)}: follow-up (owed): Send exportId"])
 
     def test_a_typed_id_reads_as_the_item_it_names(self):
-        typed = typed_id(self.item)
-        self.assertEqual(self.names(typed), [f"{typed}: idea (open): Phone digits"])
+        self.assertEqual(self.names(typed_id(self.item)), [f"{self.short(self.item)}: idea (open): Phone digits"])
 
     def test_the_old_idea_and_follow_up_ids_are_unknown(self):
         self.assertEqual(self.names("IDEA-1", "F3"), ["IDEA-1: unknown", "F3: unknown"])
 
     def test_the_gloss_names_a_backlog_id_on_its_first_mention(self):
-        self.assertEqual(records.gloss(self.repo.path, f"Take {self.item}, then {self.item} again.", records.feature_ids(self.repo.path)), f"Take {self.item} (idea (open): Phone digits), then {self.item} again.")
+        shown = self.short(self.item)
+        self.assertEqual(records.gloss(self.repo.path, f"Take {self.item}, then {self.item} again.", records.feature_ids(self.repo.path)), f"Take {shown} (idea (open): Phone digits), then {shown} again.")
 
 
 class AnotherRepositoryCase(BacklogIdeasCase):
@@ -276,7 +276,7 @@ class AnotherRepositoryCase(BacklogIdeasCase):
 
 class WhenTheWorktreeIsInAnotherRepositoryTests(AnotherRepositoryCase):
     def test_names_reads_the_hubs_backlog(self):
-        self.assertEqual(self.names(self.item, wt=self.web.path), [f"{self.item}: idea (open): Phone digits"])
+        self.assertEqual(self.names(self.item, wt=self.web.path), [f"{short_id(self.web.path, self.item)}: idea (open): Phone digits"])
 
     def test_the_digest_names_the_hubs_idea(self):
         self.assertIn(f"- {self.item} (feature-wide): Phone digits. Status: parked. Why: -. When: -.", ideas_section(self.web.path))
@@ -291,8 +291,8 @@ class WhenBothStoresHoldTheSameNumberTests(AnotherRepositoryCase):
         self.hub_item = write_backlog_item(self.repo.path, "k3f9xa2", scope="feat", title="Hub's own")
         self.web_item = write_backlog_item(self.web.path, "k3f9xa2", repo="web", title="Web's own")
 
-    def test_names_leaves_a_typed_id_naming_both_unknown(self):
-        self.assertEqual(self.names("BL-k3f9", wt=self.web.path), ["BL-k3f9: unknown"])
+    def test_names_lists_both_ids_a_typed_id_names(self):
+        self.assertEqual(self.names("BL-k3f9", wt=self.web.path), [f"BL-k3f9: more than one id: {self.hub_item} or {self.web_item}"])
 
     def test_names_reads_each_whole_id(self):
         self.assertEqual(self.names(self.hub_item, self.web_item, wt=self.web.path), [f"{self.hub_item}: idea (open): Hub's own", f"{self.web_item}: idea (open): Web's own"])
@@ -362,12 +362,10 @@ class OtherRepositoryBriefTests(StatusCase):
 
 
 class RebaseStatusTests(StatusCase):
-    def test_implementation_focus_lists_re_pointed_entries_in_one_line(self):
+    def test_implementation_focus_lists_re_pointed_entries_one_per_line(self):
         self.repo.main_moves()
-        self.assertRegex(
-            self.implementation(),
-            rf"(?m)^- Build log: 4 entries re-pointed after a rebase \({self.short(self.decision_entry)} .*, {self.short(self.step_entry)} .*, {self.short(self.brief_entry)}, {self.short(self.piece_entry)}\)$",
-        )
+        entries = "".join(rf"\n  - {self.short(entry)}: .*" for entry in (self.decision_entry, self.step_entry, self.brief_entry, self.piece_entry))
+        self.assertRegex(self.implementation(), rf"(?m)^- Build log: 4 entries re-pointed after a rebase:{entries}$")
 
     def test_re_pointed_commits_count_as_named_in_the_audit(self):
         self.repo.main_moves()

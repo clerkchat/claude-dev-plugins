@@ -161,7 +161,7 @@ def main():
         if open_ids: sys.exit(f"{', '.join(open_ids)} still open; end or abandon it first")
         dirty_files = dirty(args.wt, args.leave_out)
         if dirty_files: sys.exit("tracked files have uncommitted changes: " + ", ".join(dirty_files) + "\ncommit them, or name them with --leave-out to keep them out of this pass")
-        piece = stored_id(args.piece, feature_ids(args.wt)) if args.piece else ""
+        piece = stored_id(args.wt, args.piece, feature_ids(args.wt)) if args.piece else ""
         lenses = ", ".join(lens.strip() for lens in args.lenses.split(",") if lens.strip())
         title = f"{args.focus} on {piece}" if piece else args.focus
         passes.append({"id": pid, "title": title, "items": [], "f": {

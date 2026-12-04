@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempCase, add_followup, add_idea, ref_id, write_feature_md, write_file, write_record
+from helpers import TempCase, add_followup, add_idea, ref_id, short_id, write_feature_md, write_file, write_record
 import paths
 
 def plan_body(brief):
@@ -64,6 +64,15 @@ class WhenThePlanHasStepsTests(MapCase):
     def test_the_default_status_shows_the_same_map_right_after_its_heading(self):
         lines = self.map()
         self.assertEqual(self.everything().splitlines()[3 : 5 + len(lines)], ["```", *lines, "```"])
+
+
+class WhenAStepCitesItsBriefByItsShortFormTests(MapCase):
+    def setUp(self):
+        super().setUp()
+        self.plan(plan_body(short_id(self.repo.path, self.brief)))
+
+    def test_the_steps_words_leave_the_brief_out(self):
+        self.assertEqual(self.map()[1:], ["  [ ] Step one", "  [ ] Step two", "  [ ] Step three"])
 
 
 class WhenTheFeatureHasAnotherWorktreeTests(MapCase):

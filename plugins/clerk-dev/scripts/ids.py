@@ -117,7 +117,20 @@ def pattern(*kinds): return rf"(?:(?<![:{REPO_CHARS}]){_shape(kinds)}(?!\w))"
 
 def mentions(text, *kinds): return re.findall(pattern(*kinds), text)
 
-def cited(text, known, *kinds): return mentions(text, *kinds)
+# Refused after "/" and "." and before ".<word>", so a local name inside a path or a file name is not read as an id.
+def _short_shape(kinds):
+    kind = "|".join(map(re.escape, kinds)) or KIND
+    return rf"(?<![\w:/.-])(?:{kind})-[{ALPHABET}]{{{SHORTEST},{NUMBER_LENGTH}}}{PARTS}(?![\w-]|\.\w)"
+
+def prose_pattern(*kinds): return f"(?:{pattern(*kinds)}|{_short_shape(kinds)})"
+
+def cited(text, known, *kinds):
+    held = _known(known)
+    found = []
+    for mention in re.findall(prose_pattern(*kinds), text):
+        named = [mention] if parse(mention) else _resolved(mention, held, kinds)
+        if len(named) == 1: found += named
+    return found
 
 def _top_level(canonical):
     parsed = _parsed(canonical)
@@ -144,8 +157,9 @@ def _with_kind(lead, prefix): return [(lead[:i], lead[i:]) for i in range(1, len
 
 def _bare(lead, prefix, kinds): return [(kind, lead) for kind in kinds] if prefix is None else []
 
-def resolve(text, known, *kinds):
-    held = _known(known)
+def resolve(text, known, *kinds): return _resolved(text, _known(known), kinds)
+
+def _resolved(text, held, kinds):
     typed = TYPED.fullmatch(text or "")
     if not typed: return []
     home = (typed["repo"], typed["branch"])
