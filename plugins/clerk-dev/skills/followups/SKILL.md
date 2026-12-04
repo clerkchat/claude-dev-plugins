@@ -1,7 +1,7 @@
 ---
 name: followups
 description: Work through this worktree's follow-ups (the repository backlog's follow-ups scoped to its branch), the work it owes because of changes in another repository, from a review or from coding there. Use when the user says "go through the follow-ups", "work the follow-ups", "do BL-k3f9", "fix follow-up BL-m2xq", or similar. Hands each item to the building skill's intake, one commit per item, and closes each item with its commit.
-argument-hint: "[BL-k3f9[,BL-m2xq...]]"
+argument-hint: "[<item>[,<item>...]]"
 allowed-tools:
   - Bash(git diff *)
   - Bash(git log *)

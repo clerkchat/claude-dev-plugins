@@ -734,7 +734,15 @@ def name_of(lookup, pieces, raw):
     except SystemExit:
         pass
     if name is None and token in pieces: name = f"plan piece: {pieces[token]}"
+    if name is None and not found: found, name = stored_name_of(lookup, token)
     return Named(token, found, name or None)
+
+def stored_name_of(lookup, token):
+    """The id and the name a field stored for an id of another worktree, from the
+    token "<id> (<name>)" taken whole, for when that worktree's ledger is gone."""
+    stored = re.fullmatch(rf"({ids.pattern()}) \((.+)\)", token)
+    if not stored or not elsewhere(lookup.repo, stored[1]): return [], None
+    return [stored[1]], stored[2]
 
 def title_in(name):
     """What a name says after its kind: "Poll export status" of "decision: Poll export status"."""

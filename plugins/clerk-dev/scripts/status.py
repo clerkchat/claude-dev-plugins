@@ -352,6 +352,11 @@ def id_lines(found, indent="  "):
     lines = [f"{indent}- {found_id}" for found_id in found[:LISTED_IDS]]
     return lines + ([f"{indent}- and {len(found) - LISTED_IDS} more"] if len(found) > LISTED_IDS else [])
 
+def open_in_check(head, check, settle_first_questions):
+    """A check's open-questions line, with its settle-first questions one per line under it."""
+    if not settle_first_questions: return [head]
+    return [f"{head}, settle-first:", *id_lines(settle_refs(check, settle_first_questions))]
+
 def with_ids(text, found):
     """A next step and the ids it is about, one per line under it."""
     return "\n".join([text, *id_lines(found, "   ")])
@@ -451,8 +456,8 @@ def feature_block(here, out):
     for check, questions, settle_first_questions in open_checks(hub_dir):
         if is_design_check(check): open_q += len(questions)
         area = next((record.get("area") for record in recs if check["records"] and record["id"] == check["records"][0] and record.get("area")), "")
-        out.append(f"- {OPEN_ITEMS[check['kind']]} open in {check['name']}{' (' + area + ')' if area else ''}: {len(questions)}" + (f", settle-first: {', '.join(settle_first_questions)}" if settle_first_questions else ""))
-        if settle_first_questions: settle.append(f"{check['name']} ({', '.join(settle_first_questions)})")
+        out += open_in_check(f"- {OPEN_ITEMS[check['kind']]} open in {check['name']}{' (' + area + ')' if area else ''}: {len(questions)}", check, settle_first_questions)
+        settle += settle_refs(check, settle_first_questions)
     for record in recs:
         if record.get("type") == "brief" and record.get("status") == "active":
             body = open(record["path"], encoding="utf-8").read()
@@ -462,7 +467,7 @@ def feature_block(here, out):
         out.append(f"- brainstorm {record['id']} {record.get('title', '')}{' (' + record['area'] + ')' if record.get('area') else ''}, nothing settled from it yet: {records.gist(record)}")
     if open_storms:
         (later if active else first).append(f"Pick up the brainstorm{plural_s(open_storms)} {', '.join(record['id'] + ' ' + record.get('title', '') for record in open_storms)}: work through the open questions and settle a design or decisions from it (\"let's work on the brainstorm\").")
-    if settle: first.append(f"Settle the design questions marked settle-first before building on them: {'; '.join(settle)} (\"walk the design questions\").")
+    if settle: first.append(with_ids("Settle the design questions marked settle-first before building on them (\"walk the design questions\").", settle))
     elif open_q: later.append(f"Decide or defer the {plural(open_q, 'open design question')} when convenient (\"walk the design questions\").")
     others = []
     for rname, other in related_worktrees(worktree, here.rows):
@@ -603,8 +608,8 @@ def implementation_view(here, out, unreviewed, pass_steps, passes, mine, theirs)
     area_of = {record["id"]: record.get("area") for record in recs}
     settle = []
     for check, questions, settle_first_questions in open_checks(hub_dir, lambda check: set(check["records"]) & spec_ids or {area_of.get(record_id) for record_id in check["records"]} & areas) if hub_dir else []:
-        out.append(f"- {OPEN_ITEMS[check['kind']].capitalize()} open in {check['name']}: {len(questions)}" + (f", settle-first: {', '.join(settle_first_questions)}" if settle_first_questions else ""))
-        if settle_first_questions: settle.append(f"{check['name']} ({', '.join(settle_first_questions)})")
+        out += open_in_check(f"- {OPEN_ITEMS[check['kind']].capitalize()} open in {check['name']}: {len(questions)}", check, settle_first_questions)
+        settle += settle_refs(check, settle_first_questions)
     for record in specs:
         body = open(record["path"], encoding="utf-8").read()
         open_count = len(brief_open_items(body))
@@ -612,7 +617,7 @@ def implementation_view(here, out, unreviewed, pass_steps, passes, mine, theirs)
     mspecs = {brief for brief in (milestone["f"].get("Brief") for milestone in build.milestones(entries)) if brief}
     pass_steps = [step for step in pass_steps if not any(names_pass(step, entry) and entry["f"].get("Piece") in mspecs for entry in (passes or []))]
     steps = first + pass_steps
-    if settle: steps.append(f"Settle the design questions marked settle-first that bear on what is being built: {'; '.join(settle)} (\"walk the design questions\").")
+    if settle: steps.append(with_ids("Settle the design questions marked settle-first that bear on what is being built (\"walk the design questions\").", settle))
     if unlogged and any(record.get("type") in build.BUILDABLE and record.get("status") == "active" for record in recs):
         steps.append(f"Log the {plural(unlogged, 'commit')} already built, each against the requirements it covers or the record it built, so progress is counted: \"log the built work\".")
         later = [step for step in later if not step.startswith("Next handoff")]
@@ -735,7 +740,7 @@ def design_view(here, out, logs):
         status_of = {record["id"]: record for record in recs}
         gone = [record_id for record_id in check["records"] if status_of.get(record_id, {}).get("status") == "superseded"]
         note = "; on " + ", ".join(f"superseded {record_id} (now {status_of[record_id].get('superseded_by')})" for record_id in gone) if gone else ""
-        qlines.append(f"- {area_of.get(check['records'][0], '?') if check['records'] else '?'}: {check['name']}, {len(questions)} open" + (f" (settle-first: {', '.join(settle_first_questions)})" if settle_first_questions else "") + note)
+        qlines += open_in_check(f"- {area_of.get(check['records'][0], '?') if check['records'] else '?'}: {check['name']}, {len(questions)} open{note}", check, settle_first_questions)
         settle_all += settle_refs(check, settle_first_questions)
     if qlines: out += ["", "**Open questions:**"] + qlines
     mixed = overview.get("mixed", [])
@@ -800,7 +805,7 @@ def area_view(here, out, name, logs):
     steps, settle = [], []
     qs_lines = []
     for check, questions, settle_first_questions in open_checks(hub_dir, lambda check: set(check["records"]) & mine_ids):
-        qs_lines.append(f"- {check['name']}: {len(questions)} open" + (f" (settle-first: {', '.join(settle_first_questions)})" if settle_first_questions else ""))
+        qs_lines += open_in_check(f"- {check['name']}: {len(questions)} open", check, settle_first_questions)
         settle += settle_refs(check, settle_first_questions)
     if qs_lines: out += ["", "**Open questions:**"] + qs_lines
     disagreements = [text for text in overview["disagreements"] + overview.get("mixed", []) if set(ids.cited(text, record_ids, *records.RECORD_KINDS)) & mine_ids]

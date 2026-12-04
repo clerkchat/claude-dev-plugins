@@ -125,7 +125,7 @@ Areas are not declared up front.
   read both. When the piece changes the behavior of a brief that is already
   built, Approach names that brief and what changes ("When a record changes
   another" below). Any other list in a brief uses plain numbers, cited as
-  BRIEF-4tn8.4, never with an id prefix (BL, DEFER, BUILD, MILE, PASS, Q, F, or
+  `<brief>.4`, never with an id prefix (BL, DEFER, BUILD, MILE, PASS, Q, F, or
   a record type's prefix such as DEC),
   which clash with the plugin's ids. Every builder works from the brief, so draft it with a
   `general-purpose` subagent on `model: fable`, effort `high` (falling back to Opus at the same effort as Model fallback in the `review` skill describes):

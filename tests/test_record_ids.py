@@ -469,6 +469,13 @@ class WhenTheCitedWorktreeIsGoneTests(AnotherWorktreesLedgerCase):
     def test_the_stored_title_still_names_it(self):
         self.assertEqual(records.displayed(self.root, f"From {self.stored}."), f"From {self.stored}.")
 
+    def test_names_falls_back_to_the_stored_title(self):
+        self.assertEqual(self.records("names", self.stored), f"{self.handoff}: Export dialog")
+
+    def test_names_leaves_an_id_of_this_repository_unnamed(self):
+        own = f"{build_id('9bz3e1w')} (Wire it)"
+        self.assertEqual(self.records("names", own), f"{own}: unknown")
+
 
 class FindingNameCase(FeatureIdsCase):
     def setUp(self):

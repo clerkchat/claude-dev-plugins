@@ -543,6 +543,10 @@ class InternalMaterialWarningTest(PostCase):
         self.mark(1, text="Look at finding 12 here.")
         self.assertNotIn("warning: the text names", self.main())
 
+    def test_still_posts_the_text(self):
+        self.mark(1, text="Per DEC-17 this breaks.")
+        self.assertEqual(self.thread_vars(1)["body"], "Per DEC-17 this breaks.")
+
 
 class ShortIdWarningTest(PostCase):
     def setUp(self):
@@ -567,10 +571,6 @@ class ShortIdWarningTest(PostCase):
         os.makedirs(unconfigured)
         self.assertEqual([self.warnings(text, unconfigured) for text in ("Look at F-k3f9 here.", f"Look at {finding_id('k3f9xa2')} here.")],
                          [[], [f"warning: the text names a plugin id: {finding_id('k3f9xa2')}"]])
-
-    def test_still_posts_the_text(self):
-        self.mark(1, text="Per DEC-17 this breaks.")
-        self.assertEqual(self.thread_vars(1)["body"], "Per DEC-17 this breaks.")
 
 
 class IssueReferenceTest(PostCase):

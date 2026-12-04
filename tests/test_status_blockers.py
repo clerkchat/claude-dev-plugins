@@ -195,6 +195,22 @@ class WhenAnotherBriefStartsWithTheSameNumberTests(ShortIdCase):
         self.assertIn("- BRIEF-4tn8v.CHECK-1 (design check of BRIEF-4tn8v):\n  - BRIEF-4tn8v.CHECK-1.Q-1: Which store holds it?", self.blockers())
 
 
+class SettleFirstListTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.write_check()
+        self.question = f"{self.short(self.design_check)}.Q-1"
+
+    def test_each_view_lists_a_settle_first_question_on_its_own_line(self):
+        for args in (("--focus", "design"), ("--focus", "implementation"), ("--area", self.brief), ()):
+            with self.subTest(args):
+                code, out = self.repo.status(*args)
+                self.assertEqual(code, 0, out)
+                self.assertIn(f"settle-first:\n  - {self.question}: Which store holds it?", out)
+                self.assertNotIn("settle-first: BRIEF", out)
+                self.assertNotIn(f"({self.question}", out)
+
+
 def workspace_md(*rows):
     return "| Repo | Worktree |\n| --- | --- |\n" + "".join(f"| {name} | {path} |\n" for name, path in rows)
 
