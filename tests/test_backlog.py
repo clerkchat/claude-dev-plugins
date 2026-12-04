@@ -500,6 +500,19 @@ class TypedIdTests(BacklogCase):
         self.assertEqual(self.refused("show", self.feat, missing), f"{missing} not found in {self.backlog_dir(self.api)}")
 
 
+class OldCountedIdTests(BacklogCase):
+    def setUp(self):
+        super().setUp()
+        self.item = write_backlog_item(self.feat, "4k9xa2b")
+
+    def test_setting_a_status_by_one_is_refused_naming_the_four_character_minimum(self):
+        self.assertEqual(self.refused("set", self.feat, "BL-4", "adopted", "--ref", "STORM-1"), "BL-4 is too short to name an id: give at least 4 characters of its number, as the plugin prints ids; an old counted id such as DEC-3 names nothing")
+
+    def test_the_item_whose_number_starts_with_it_is_left_open(self):
+        self.attempt("set", self.feat, "BL-4", "adopted", "--ref", "STORM-1")
+        self.assertEqual(self.meta(self.item)["status"], "open")
+
+
 class OrphanTests(BacklogCase):
     def setUp(self):
         super().setUp()

@@ -371,7 +371,7 @@ def listing(reader, args):
     return read(reader, args.kind, args.scope, args.all)
 
 def main():
-    parser = argparse.ArgumentParser(description="The repository's backlog, <git common dir>/clerk-dev/backlog/: ideas, cleanups, and follow-ups as one file per item, BL-<number>.md, with the id <repo>::BL-<number> (api::BL-k3f9xa2). A command takes an item's id as typed: a prefix of the number that names one item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere.")
+    parser = argparse.ArgumentParser(description="The repository's backlog, <git common dir>/clerk-dev/backlog/: ideas, cleanups, and follow-ups as one file per item, BL-<number>.md, with the id <repo>::BL-<number> (api::BL-k3f9xa2). A command takes an item's id as typed: a prefix of at least four characters of the number that names one item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere.")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
     add_parser = subparsers.add_parser("add"); add_parser.add_argument("wt"); add_parser.add_argument("title"); add_parser.add_argument("--kind", required=True, choices=KINDS)
     add_parser.add_argument("--scope", help="<branch>|new; defaults to the hub's branch"); add_parser.add_argument("--repos", help="other repositories it touches, comma-separated")

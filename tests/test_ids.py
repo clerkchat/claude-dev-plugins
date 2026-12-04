@@ -1,6 +1,4 @@
 import ast
-import contextlib
-import io
 import re
 import string
 import sys
@@ -148,15 +146,8 @@ class BuilderTests(unittest.TestCase):
 
 
 class DetachedHeadTests(unittest.TestCase):
-    def setUp(self):
-        generator = mock.patch.object(ids, "new_number")
-        self.new_number = generator.start()
-        self.addCleanup(generator.stop)
-        self.printed = io.StringIO()
-
     def refusal(self, builder, *repo):
-        with contextlib.redirect_stdout(self.printed):
-            return exit_message(builder, *repo, "", ids.BUILD, "9bz3e1w")
+        return exit_message(builder, *repo, "", ids.BUILD, "9bz3e1w")
 
     def test_a_worktree_id_is_refused_with_what_to_do(self):
         message = self.refusal(ids.worktree_id, "web-app")
@@ -166,14 +157,6 @@ class DetachedHeadTests(unittest.TestCase):
 
     def test_a_feature_id_is_refused_the_same_way(self):
         self.assertEqual(self.refusal(ids.feature_id), self.refusal(ids.worktree_id, "web-app"))
-
-    def test_no_number_is_made(self):
-        self.refusal(ids.worktree_id, "web-app")
-        self.new_number.assert_not_called()
-
-    def test_nothing_is_printed(self):
-        self.refusal(ids.worktree_id, "web-app")
-        self.assertEqual(self.printed.getvalue(), "")
 
 
 class PartTests(unittest.TestCase):
@@ -373,6 +356,12 @@ class ShortTests(unittest.TestCase):
     def test_the_same_id_twice_in_known_counts_once(self):
         self.assertEqual(ids.short(BUILD, [BUILD, BUILD]), "BUILD-9bz3")
 
+    def test_known_changed_between_calls_is_read_again(self):
+        known = [BUILD]
+        ids.short(BUILD, known)
+        known.append("api:feat/x:BUILD-9bz3k2m")
+        self.assertEqual(ids.short(BUILD, known), "BUILD-9bz3e")
+
     def test_known_may_be_any_iterable(self):
         self.assertEqual(ids.short(BUILD, iter([BUILD])), "BUILD-9bz3")
 
@@ -400,8 +389,10 @@ class ResolveTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(ids.resolve(text, KNOWN), [DECISION])
 
-    def test_a_prefix_may_be_one_character(self):
-        self.assertEqual(ids.resolve("BL-k", KNOWN), [BACKLOG_ITEM])
+    def test_a_prefix_shorter_than_four_characters_names_nothing(self):
+        for text in ("BL-k", "BL-k3", "BL-k3f", "bl-k3f.2"):
+            with self.subTest(text=text):
+                self.assertEqual(ids.resolve(text, KNOWN), [])
 
     def test_several_matches_all_come_back_sorted(self):
         self.assertEqual(ids.resolve("BUILD-9bz3", KNOWN), ["api:feat/x:BUILD-9bz3k2m", BUILD])
@@ -412,7 +403,7 @@ class ResolveTests(unittest.TestCase):
                 self.assertEqual(ids.resolve(text, KNOWN), [])
 
     def test_the_parts_are_carried_onto_each_match(self):
-        self.assertEqual(ids.resolve("DEC-x7q.CHECK-1.Q-6", KNOWN), [":feat/x:DEC-x7qa4tn.CHECK-1.Q-6", ":feat/x:DEC-x7qb9mz.CHECK-1.Q-6"])
+        self.assertEqual(ids.resolve("BUILD-9bz3.CHECK-1.Q-6", KNOWN), ["api:feat/x:BUILD-9bz3k2m.CHECK-1.Q-6", BUILD + ".CHECK-1.Q-6"])
 
     def test_a_whole_number_without_slots_is_still_looked_up_in_known(self):
         self.assertEqual(ids.resolve("PASS-7qm2c0d", KNOWN), [])
@@ -473,11 +464,16 @@ class ResolveNamedKindsTests(unittest.TestCase):
         self.assertEqual(ids.resolve("mile3hd8", KNOWN, ids.BUILD, ids.MILE), ["api:feat/x:MILE-3hd8w2k"])
 
     def test_text_with_no_kind_is_a_number_prefix_of_each_named_kind(self):
-        typed = {"9bz3e": [BUILD], "9BZ3": ["api:feat/x:BUILD-9bz3k2m", BUILD], "3": ["api:feat/x:MILE-3hd8w2k"],
-                 "3hd8w2k.2": ["api:feat/x:MILE-3hd8w2k.2"], "api:feat/x:9": ["api:feat/x:BUILD-9bz3k2m"], "zzzz": []}
+        typed = {"9bz3e": [BUILD], "9BZ3": ["api:feat/x:BUILD-9bz3k2m", BUILD], "3hd8": ["api:feat/x:MILE-3hd8w2k"],
+                 "3hd8w2k.2": ["api:feat/x:MILE-3hd8w2k.2"], "api:feat/x:9bz3": ["api:feat/x:BUILD-9bz3k2m"], "zzzz": []}
         for text, found in typed.items():
             with self.subTest(text=text):
                 self.assertEqual(ids.resolve(text, KNOWN, ids.BUILD, ids.MILE), found)
+
+    def test_text_with_no_kind_shorter_than_four_characters_names_nothing(self):
+        for text in ("3", "3hd", "api:feat/x:9"):
+            with self.subTest(text=text):
+                self.assertEqual(ids.resolve(text, KNOWN, ids.BUILD, ids.MILE), [])
 
     def test_a_whole_number_with_slots_and_no_kind_is_still_looked_up_in_known(self):
         typed = {"api:feat/x:9bz3k2m": ["api:feat/x:BUILD-9bz3k2m"], "cdc:feat/other:9bz3k2m": []}
@@ -486,8 +482,8 @@ class ResolveNamedKindsTests(unittest.TestCase):
                 self.assertEqual(ids.resolve(text, KNOWN, ids.BUILD, ids.MILE), found)
 
     def test_text_that_reads_both_ways_gives_the_matches_of_both_readings(self):
-        findings = ["web-app:feat/x:F-3k9aaaa", "web-app:feat/x:F-f3k9bbb"]
-        self.assertEqual(ids.resolve("f3k9", findings, ids.F), findings)
+        findings = ["web-app:feat/x:F-3k9aaaa", "web-app:feat/x:F-f3k9abb"]
+        self.assertEqual(ids.resolve("f3k9a", findings, ids.F), findings)
 
     def test_without_named_kinds_text_with_no_kind_matches_nothing(self):
         self.assertEqual(ids.resolve("9bz3e", KNOWN), [])
@@ -597,6 +593,18 @@ class OnlyTests(unittest.TestCase):
 
     def test_no_match_exits_saying_the_text_names_no_id_of_this_feature(self):
         self.assertIn("DEC-zzzz names no id of this feature", exit_message(ids.only, "DEC-zzzz", KNOWN))
+
+    def test_a_prefix_shorter_than_four_characters_exits_naming_the_minimum(self):
+        self.assertEqual(exit_message(ids.only, "DEC-x7q", KNOWN), "DEC-x7q is too short to name an id: give at least 4 characters of its number, as the plugin prints ids; an old counted id such as DEC-3 names nothing")
+
+    def test_an_old_counted_id_exits_the_same_way_though_one_id_starts_with_it(self):
+        self.assertIn("is too short to name an id", exit_message(ids.only, "MILE-3", KNOWN))
+
+    def test_a_bare_old_number_exits_the_same_way_when_kinds_are_named(self):
+        self.assertIn("is too short to name an id", exit_message(ids.only, "3", KNOWN, ids.MILE))
+
+    def test_a_short_word_that_reads_as_no_id_still_names_no_id_of_this_feature(self):
+        self.assertIn("3 names no id of this feature", exit_message(ids.only, "3", KNOWN))
 
     def test_several_matches_exit_listing_their_canonical_forms(self):
         message = exit_message(ids.only, "BUILD-9bz3", KNOWN)

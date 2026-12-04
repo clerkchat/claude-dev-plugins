@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, re, secrets, sys
+import argparse, functools, re, secrets, sys
 from datetime import datetime, timezone
 from typing import NamedTuple
 
@@ -137,7 +137,11 @@ def _top_level(canonical):
     if parsed.parts: raise ValueError(f"{canonical!r} is not a top-level id")
     return parsed
 
-def _known(known): return {_top_level(canonical) for canonical in known}
+def _known(known): return _held(tuple(known))
+
+# Callers ask once per id mention with the same known, so it is parsed once.
+@functools.lru_cache(maxsize=16)
+def _held(known): return frozenset(_top_level(canonical) for canonical in known)
 
 def short(canonical, known):
     parsed = _parsed(canonical)
@@ -157,6 +161,12 @@ def _with_kind(lead, prefix): return [(lead[:i], lead[i:]) for i in range(1, len
 
 def _bare(lead, prefix, kinds): return [(kind, lead) for kind in kinds] if prefix is None else []
 
+def _typed_readings(typed, kinds):
+    with_kind = _readings(_with_kind(typed["lead"], typed["prefix"]), kinds)
+    return with_kind, with_kind | _readings(_bare(typed["lead"], typed["prefix"], kinds), kinds)
+
+def _long_enough(readings): return {(kind, prefix) for kind, prefix in readings if len(prefix) >= SHORTEST}
+
 def resolve(text, known, *kinds): return _resolved(text, _known(known), kinds)
 
 def _resolved(text, held, kinds):
@@ -165,16 +175,23 @@ def _resolved(text, held, kinds):
     home = (typed["repo"], typed["branch"])
     slotted = typed["repo"] is not None
     if slotted: held = {other for other in held if (other.repo, other.branch) == home}
-    with_kind = _readings(_with_kind(typed["lead"], typed["prefix"]), kinds)
-    readings = with_kind | _readings(_bare(typed["lead"], typed["prefix"], kinds), kinds)
+    with_kind, readings = _typed_readings(typed, kinds)
+    prefixes = _long_enough(readings)
     matches = {Id(*home, kind, prefix) for kind, prefix in with_kind if slotted and len(prefix) == NUMBER_LENGTH}
-    matches |= {other for other in held if any(other.kind == kind and other.number.startswith(prefix) for kind, prefix in readings)}
+    matches |= {other for other in held if any(other.kind == kind and other.number.startswith(prefix) for kind, prefix in prefixes)}
     parts = _parts(typed["parts"])
     return sorted(render(match._replace(parts=parts)) for match in matches)
 
+# An old counted id such as DEC-3 reads as a short prefix, and would name whichever id's random number starts with it.
+def short_prefix_refusal(text, *kinds):
+    typed = TYPED.fullmatch(text or "")
+    readings = _typed_readings(typed, kinds)[1] if typed else set()
+    if not readings or _long_enough(readings): return None
+    return f"{text} is too short to name an id: give at least {SHORTEST} characters of its number, as the plugin prints ids; an old counted id such as DEC-3 names nothing"
+
 def only(text, known, *kinds):
     found = resolve(text, known, *kinds)
-    if not found: sys.exit(f"{text} names no id of this feature; type an id outside it whole, with its repository and branch")
+    if not found: sys.exit(short_prefix_refusal(text, *kinds) or f"{text} names no id of this feature; type an id outside it whole, with its repository and branch")
     if len(found) > 1: sys.exit(f"{text} names more than one id; give one of them: {' or '.join(found)}")
     return found[0]
 
