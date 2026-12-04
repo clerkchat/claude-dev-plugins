@@ -224,17 +224,14 @@ def findings(run):
     return {entry["id"]: entry for entry in rf.read_findings(run)}
 
 def item_head(mid, nums, found, titles):
-    return {"id": mid, "number": rf.numbered(mid, nums), "title": rf.title_of(found[mid], titles) if mid in found else "(not in merged.md)"}
-
-def named(item):
-    return item["number"]
+    return {"id": mid, "finding": rf.numbered(mid, nums), "title": rf.title_of(found[mid], titles) if mid in found else "(not in merged.md)"}
 
 def refuse_problems(outcome, problems):
     blocked = [f"{name}: {problem}" for name, problem in problems if problem]
     if blocked: sys.exit(f"{outcome}; " + "; ".join(blocked))
 
 def refuse_blocked(items):
-    refuse_problems("nothing sent", ((named(item), item["problem"]) for item in items))
+    refuse_problems("nothing sent", ((item["finding"], item["problem"]) for item in items))
 
 def print_warnings(label, warnings):
     if warnings: print("\n".join([label, *warning_lines(warnings)]), file=sys.stderr)
@@ -572,7 +569,7 @@ def send(call, results, repo):
     return gh_api.rest(call["method"], call["path"], resolve_refs(call.get("fields", {}), results), repo)
 
 def finding_name(call, items):
-    return items.get(call.get("finding"), {}).get("number") or rf.numbered(call.get("finding"), {})
+    return items.get(call.get("finding"), {}).get("finding") or rf.numbered(call.get("finding"), {})
 
 def row_url(call, items):
     return items.get(call.get("finding"), {}).get("row", {}).get("url", "")
@@ -763,11 +760,11 @@ def updates_what(item):
     return f"its published comment {item['row'].get('url', '')}" if item["published"] else "the comment"
 
 def update_line(item):
-    if item["published"]: return f"  changed since posting: --update-published {item['number']} updates {updates_what(item)}"
+    if item["published"]: return f"  changed since posting: --update-published {item['finding']} updates {updates_what(item)}"
     return f"  changed since posting: --post updates {updates_what(item)}"
 
 def item_lines(item):
-    out = [f"{named(item)}: {item['title']}"]
+    out = [f"{item['finding']}: {item['title']}"]
     if item["action"] == "covered":
         return out + [f"  covered by {item['lead']}"] + ([f"  cannot post: {item['problem']}"] if item["problem"] else [])
     anchor = item["anchor"]
@@ -786,15 +783,15 @@ def item_lines(item):
 def published_items(items):
     return [item for item in items if item["published"]]
 
-def numbers_of(items):
-    return ",".join(str(item["number"]) for item in items)
+def findings_of(items):
+    return ",".join(item["finding"] for item in items)
 
 def published_lines(run, ctx, held):
     if not held: return []
     out = ["published; changes on GitHub at once:", *(line for item in held for line in item_lines(item))]
     rows = rf.read_posted(run)
     for rid in submitted_ids(held): out += body_lines(submitted_label(rid), submitted_body(run, rows, rid), ctx)
-    return out + [f"  --post leaves these as they are; --update-published {numbers_of(held)} sends them, "
+    return out + [f"  --post leaves these as they are; --update-published {findings_of(held)} sends them, "
                   "once you type the pull request number at a terminal"]
 
 def preview(run, ctx, items, reviewed):
@@ -819,7 +816,7 @@ def posted_where(item, posted):
 def posted_lines(sending, results):
     review = results.get("review")
     out = [f"  review {review['id']} {review.get('html_url', '')}"] if review else []
-    return out + [f"  {named(item)}: {posted_where(item, results.get(result_key(item['id'])) or item['row'])}" for item in sending]
+    return out + [f"  {item['finding']}: {posted_where(item, results.get(result_key(item['id'])) or item['row'])}" for item in sending]
 
 def posted_summary(items, sending, adopted, held, results, sent_body):
     new, review = sum(item["action"] == "new" for item in sending), results["review"]["id"] if sent_body else ""
@@ -829,8 +826,8 @@ def posted_summary(items, sending, adopted, held, results, sent_body):
     return "; ".join(parts + [f"skipped {sum(item['action'] == 'skip' for item in items)} already posted"])
 
 def held_line(held):
-    return (f"not sent: {', '.join(map(named, held))} changed since posting, and GitHub already shows the comment; "
-            f"--update-published {numbers_of(held)} sends the change once you type the pull request number at a terminal")
+    return (f"not sent: {', '.join(item['finding'] for item in held)} changed since posting, and GitHub already shows the comment; "
+            f"--update-published {findings_of(held)} sends the change once you type the pull request number at a terminal")
 
 def record_sent(run, rows, results, sending, kept=None):
     try:
@@ -867,7 +864,7 @@ def unpicked_siblings(held, picked):
     return {rid: [item for item in held if item["submitted"] == rid and item not in picked] for rid in submitted_ids(picked)}
 
 def refuse_split_bodies(held, picked):
-    split = [f"the {submitted_label(rid)} also holds the changed text of {', '.join(map(named, rest))}; name it too"
+    split = [f"the {submitted_label(rid)} also holds the changed text of {', '.join(item['finding'] for item in rest)}; name it too"
              for rid, rest in unpicked_siblings(held, picked).items() if rest]
     if split: sys.exit("nothing sent; " + "; ".join(split))
 
@@ -999,7 +996,7 @@ def replied_then(item):
 def list_closable(ctx, items, viewer):
     out = [f"pull request: {ctx['owner']}/{ctx['name']}#{ctx['pr']}"]
     for item in items:
-        out += [f"{named(item)}: {item['title']}", f"  fixed in: {item['ref'] or '(no ref)'}", f"  thread: {item['url']}",
+        out += [f"{item['finding']}: {item['title']}", f"  fixed in: {item['ref'] or '(no ref)'}", f"  thread: {item['url']}",
                 f"  last reply: {last_reply(item['thread']['replies'], viewer)}",
                 "  can resolve: " + ("yes" if can_resolve(item) else "no; the reply is sent and the thread left open")]
         reply = [f"  reply: already sent; {replied_then(item)}"] if item["replied"] else ["  reply:", indent(item["text"])]
@@ -1051,14 +1048,14 @@ def reply_word(item, results):
 
 def close_outcome(item, results):
     said_so = reply_word(item, results)
-    if not said_so: return f"{named(item)}: nothing sent"
-    if resolved(results): return f"{named(item)}: {said_so} and resolved"
-    return f"{named(item)}: {said_so}; " + ("not resolved" if can_resolve(item) else "left open, you cannot resolve it; no longer offered for closing")
+    if not said_so: return f"{item['finding']}: nothing sent"
+    if resolved(results): return f"{item['finding']}: {said_so} and resolved"
+    return f"{item['finding']}: {said_so}; " + ("not resolved" if can_resolve(item) else "left open, you cannot resolve it; no longer offered for closing")
 
 def in_flight(item, results, err):
     rejected, said_so = isinstance(err, gh_api.GhError), reply_word(item, results)
-    if not said_so: return f"{named(item)}: " + ("nothing sent" if rejected else "its reply may be on GitHub")
-    return f"{named(item)}: {said_so}; " + ("not resolved" if rejected else "it may be resolved")
+    if not said_so: return f"{item['finding']}: " + ("nothing sent" if rejected else "its reply may be on GitHub")
+    return f"{item['finding']}: {said_so}; " + ("not resolved" if rejected else "it may be resolved")
 
 def stopped_at(item, results, err, done):
     return (f"the close stopped at {in_flight(item, results, err)}; done before it: " + ("; ".join(done) or "none")
@@ -1098,7 +1095,7 @@ def close(args, ctx):
     if not sending: print("nothing sent", file=sys.stderr); return
     refused = pending_refusal(ctx)
     if refused: sys.exit(f"nothing sent; {refused}")
-    for item in sending: print_warnings(f"{named(item)}:", item["warnings"])
+    for item in sending: print_warnings(f"{item['finding']}:", item["warnings"])
     calls = [call for item in sending for call in close_calls(item)]
     if args.dry_run: write_payload(args.run, calls); return
     confirm(args, ctx, f"reply and resolve {plural(len(sending), 'thread')}", ["--close", args.close])
