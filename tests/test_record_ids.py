@@ -424,6 +424,22 @@ class StoredCitationTests(AnotherWorktreesLedgerCase):
         item = run_ok("backlog", "add", self.root, "Streaming", "--kind", "idea", "--from", "BUILD-2c8v").split()[0]
         self.assertEqual(records.parse(run_ok("backlog", "path", self.root, item))[0]["from"], f"{self.handoff} (Export dialog)")
 
+    def backlog_item_after(self, kind, status):
+        extra = ("--origin", "web 7c1e2ab") if kind == "followup" else ()
+        item = run_ok("backlog", "add", self.root, "Streaming", "--kind", kind, *extra).split()[0]
+        run_ok("backlog", "set", self.root, item, status, "--ref", "BUILD-2c8v")
+        return records.parse(run_ok("backlog", "path", self.root, item))[0]
+
+    def test_an_adopted_backlog_item_stores_another_worktrees_id_with_its_title(self):
+        self.assertEqual(self.backlog_item_after("idea", "adopted")["outcome"], f"adopted as {self.handoff} (Export dialog)")
+
+    def test_an_in_progress_backlog_item_stores_another_worktrees_id_with_its_title(self):
+        self.assertEqual(self.backlog_item_after("followup", "in-progress")["ref"], f"{self.handoff} (Export dialog)")
+
+    def test_a_pass_stores_another_worktrees_id_as_its_piece_with_its_title(self):
+        run_ok("passes", "start", self.root, "edge-cases", "--lenses", "tests", "--piece", "BUILD-2c8v")
+        self.assertEqual(passes.read(paths.passes(self.root))[0]["f"]["Piece"], f"{self.handoff} (Export dialog)")
+
 
 class ElsewhereTests(unittest.TestCase):
     def test_an_entry_of_another_repositorys_worktree_is_elsewhere(self):

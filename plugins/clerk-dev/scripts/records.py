@@ -336,10 +336,11 @@ def check_files(hub_dir, record_list):
     the .md files that are neither."""
     checks_dir = paths.checks_dir(hub_dir)
     if not os.path.isdir(checks_dir): return CheckFiles([], [])
+    known = ids_of(record_list)
     of_records, surveys, strays = [], [], []
     for filename in sorted(os.listdir(checks_dir)):
         if not filename.endswith(".md"): continue
-        check_id = check_of_file(filename, ids_of(record_list))
+        check_id = check_of_file(filename, known)
         meta = parse(os.path.join(checks_dir, filename))[0]
         if check_id: of_records.append(check_id)
         elif is_survey(meta): surveys.append(meta)
@@ -348,10 +349,11 @@ def check_files(hub_dir, record_list):
 
 def checks(hub_dir):
     record_list = records(hub_dir)
+    known = ids_of(record_list)
     out = []
     for check_id in check_files(hub_dir, record_list).ids:
         path = check_path(hub_dir, check_id)
-        kind, named = check_header(open(path, encoding="utf-8").read(), check_id, ids_of(record_list))
+        kind, named = check_header(open(path, encoding="utf-8").read(), check_id, known)
         every = items_mod().read(path)
         n_open = len(items_mod().not_done(every))
         out.append({"name": check_id, "kind": kind, "records": named, "open": n_open, "closed": len(every) - n_open})
@@ -741,7 +743,7 @@ def title_in(name):
 LEDGERS = (("build.py", paths.build_log), ("passes.py", paths.passes), ("deferred.py", paths.deferred))
 
 def readable(read, path):
-    """The entries of another worktree's ledger, or none when it cannot be read."""
+    """What read gives for path, or nothing when it cannot be read."""
     try: return read(path)
     except (SystemExit, OSError, UnicodeDecodeError): return []
 
@@ -942,15 +944,16 @@ def successor(recs, rid):
         seen.add(rid); rid = recs[rid]["superseded_by"]
     return rid
 
-def step_built(build_script, ref, text, built, recs):
-    named = [successor(recs, mention) for mention in ids.cited(build_script.step_piece(text), list(recs), *RECORD_KINDS) if mention == top_level(mention)]
+def step_built(build_script, ref, text, built, recs, known):
+    named = [successor(recs, mention) for mention in ids.cited(build_script.step_piece(text), known, *RECORD_KINDS) if mention == top_level(mention)]
     return ref in built.records or (bool(named) and all(named_ref in built.specs or named_ref in built.records for named_ref in named))
 
 def steps_built(hub_dir, record, built):
     build_script = load_script("build.py")
     recs = {record["id"]: record for record in records(hub_dir)}
     steps = plan_steps(record)
-    return [number for number, text in steps.items() if step_built(build_script, ids.part(record["id"], number), text, built, recs)], len(steps)
+    known = list(recs)
+    return [number for number, text in steps.items() if step_built(build_script, ids.part(record["id"], number), text, built, recs, known)], len(steps)
 
 def plan_lines(hub_dir, built, repo):
     out = []
@@ -1029,8 +1032,9 @@ def backlog_mod(): return load_script("backlog.py")
 
 def area_for(worktree, text):
     record_list = records(hub(worktree))
-    ref = ids.only(text, ids_of(record_list), *RECORD_KINDS)
-    if names(worktree, [ref], feature_ids(worktree))[0].name is None: sys.exit(f"{text} is not a record, requirement, or design question in this feature")
+    known = ids_of(record_list)
+    ref = ids.only(text, known, *RECORD_KINDS)
+    if names(worktree, [ref], known)[0].name is None: sys.exit(f"{text} is not a record, requirement, or design question in this feature")
     return record_for(record_list, ref).get("area", "")
 
 def stored_sources(worktree, text, known, record_list):

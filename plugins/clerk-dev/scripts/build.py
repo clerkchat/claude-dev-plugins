@@ -276,6 +276,8 @@ def totals(rows):
 def hub_records(worktree):
     return records.records(records.hub(worktree))
 
+def hub_ids(worktree): return ids_of(hub_records(worktree))
+
 def spec_id(worktree, text): return find_entry(hub_records(worktree), text, ids.BRIEF)["id"]
 
 def progress(worktree, entries, spec=None):
@@ -373,9 +375,7 @@ def step_piece(text):
     return re.sub(r"\s+", " ", re.split(r"\bDone:", text, maxsplit=1, flags=re.I)[0]).strip(" .;,:")
 
 def step_spec(text, known):
-    for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text):
-        for brief in ids.cited(match.group(1), known, ids.BRIEF): return brief
-    return None
+    return next((brief for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text) for brief in ids.cited(match.group(1), known, ids.BRIEF)), None)
 
 def plan_step_of(worktree, step):
     """(step, its text) for a canonical id that names a step of an active plan in the hub; exits for any other."""
@@ -387,7 +387,7 @@ def plan_step_of(worktree, step):
 
 def typed_step(worktree, text):
     """plan_step_of for --step text."""
-    return plan_step_of(worktree, ids.only(text, ids_of(hub_records(worktree)), ids.PLAN))
+    return plan_step_of(worktree, ids.only(text, hub_ids(worktree), ids.PLAN))
 
 BUILDABLE = ("decision", "plan", "brief")
 BUILDABLE_KINDS = tuple(ids.KIND_OF_TYPE[rtype] for rtype in BUILDABLE)
@@ -546,7 +546,7 @@ def main():
         return
     if args.cmd == "milestone":
         step, text = typed_step(args.wt, args.step) if args.step else (None, "")
-        spec, piece = args.brief or step_spec(text, ids_of(hub_records(args.wt))), args.piece or step_piece(text)
+        spec, piece = args.brief or step_spec(text, hub_ids(args.wt)), args.piece or step_piece(text)
         if not spec or not piece: sys.exit(f"step {step} names no brief; add --brief" if step else "give --step, or --brief and --piece")
         spec = spec_id(args.wt, spec)
         plan = [name.strip() for name in args.passes.split(",") if name.strip()]
