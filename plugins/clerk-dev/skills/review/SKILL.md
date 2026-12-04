@@ -1,7 +1,7 @@
 ---
 name: review
 description: Multi-lens code review that records findings in the worktree's .clerk-dev/ runs. Use only when the user explicitly asks to run a review of a change: "review the staged changes", "review my last commit", "review the last 3 commits", "review since abc123", "run the review on HEAD", "re-review the branch", "run a full review", "do a final review pass", "give this change a code review", "code review this", "do a code review", or /clerk-dev:review; and, with --pr-comments-only, when the user asks to bring in or go through the pull request's review comments: "grab the PR comments", "go through the PR comments", "what did the reviewers say", "pull in the review comments". In a worktree with a .clerk-dev/ directory, use this rather than the built-in code-review skill for any of these. Do not use for questions about code, a request to look at or explain a function or file, or an informal opinion on a snippet; answer those directly. Fans out to one reviewer subagent per lens, verifies the findings, and adds them to the branch's review.
-argument-hint: "[target | staged | <commit> | since <ref>] [--final] [--standalone] [--pass PASS-<n>] [--feature [--consolidate] [--children-permission-mode <mode>]] [--quick | --deep] [--full | --fresh | --previous <label>] [--lenses a,b | +a | -a] [--no-pr-comments] [--plan-only] [--resume | --render | --pr-comments-only [label]] [--recheck N[,M]] [--split | --walk]"
+argument-hint: "[target | staged | <commit> | since <ref>] [--final] [--standalone] [--pass PASS-<n>] [--feature [--consolidate] [--children-permission-mode <mode>]] [--quick | --deep] [--full | --fresh | --previous <label>] [--lenses a,b | +a | -a] [--no-pr-comments] [--plan-only] [--resume | --render | --pr-comments-only [label]] [--recheck <finding>[,<finding>]] [--split | --walk]"
 allowed-tools:
   - Bash(git blame *)
   - Bash(git check-ignore *)
@@ -233,7 +233,7 @@ The points where you speak, and what you say at each:
 - The end: the report, and nothing after it, except the first time in a
   repository (First runs in a repository), when three lines follow it: "Tick
   an instruction on each card (Fix as recommended, Fix as noted, Discuss,
-  Defer, Ignore, Post), then say 'work the queue'. Or say 'fix finding N' for one
+  Defer, Ignore, Post), then say 'work the queue'. Or say 'fix <finding>' for one
   finding. Say 'where are we' any time for the status." Send one desktop notification with
   the PushNotification tool when the report is written, under 200 characters,
   leading with the count of things to fix: "Review done: 3 to fix before
@@ -388,7 +388,7 @@ see Step 6b):
 - `${CLAUDE_PLUGIN_ROOT}/scripts/render-report.py RUN_DIR --target ... --routing
   ${CLAUDE_PLUGIN_ROOT}/skills/review/routing.md ...`:
   renders `report.md` from `merged.md`, `verify/`, `slices.md`, `titles.tsv`,
-  `summary.md`, and `not-reviewed.md`, numbers the findings, and writes
+  `summary.md`, and `not-reviewed.md`, gives the findings ids, and writes
   `numbers.tsv`.
 
 Lens agents are provided by this plugin as `clerk-dev:lens-<lens>`; pass that
@@ -454,8 +454,8 @@ need to read it unless debugging agent output.
 - `--render [label]`: re-render the report of a finished run from its
   merged findings and verdicts, without running any reviewer. Use it to iterate
   on the report after changing titles, the summary, or the template.
-- `--recheck N[,M...] [label]`: after a fix, run only the lens that raised
-  finding N against the diff of the fix and say whether the finding is resolved.
+- `--recheck <finding>[,<finding>...] [label]`: after a fix, run only the lens that raised
+  that finding against the diff of the fix and say whether the finding is resolved.
   See Rechecking below.
 - `--no-pr-comments`: skip the pull request's review comments, which are
   otherwise brought in by default (Step 7b).
@@ -495,7 +495,7 @@ When the earlier target is narrower, this run widens it:
 Incremental run:
 
 1. Create the run directory (Step 0), then `carry.py <earlier run> <run>`, which
-   copies the earlier review's findings, verdicts, statuses, numbers,
+   copies the earlier review's findings, verdicts, statuses, ids,
    resolutions, and triage, and marks every finding as carried. If the earlier
    run has a `pr/` directory, it is copied too; Step 7b then refreshes the
    comments.
@@ -552,14 +552,15 @@ Incremental run:
    branch for those files (the Rechecking procedure in the `review-fix` skill).
    A fixed finding whose file only fixes changed was rechecked when it was
    fixed; it is not rechecked again. Write `reconcile/since.tsv` (`prev_id`,
-   `resolved` | `reopened`, note); reopen through `--set N=open` on the render.
+   `resolved` | `reopened`, note); reopen through `--set <finding>=open` on the render.
 6. Verify (Step 7) the appended findings, any reopened ones, and every carried
    finding the current selection rules would select that has no verdict yet
    (earlier runs may have used narrower rules).
 7. Render (Step 8). Write `summary.md` and `not-reviewed.md` afresh for this
    run; the copies carried from the earlier run describe that run, not this one.
-   Numbers are stable: carried findings keep theirs, new ones continue from the
-   highest. This run's target, the wider one when widening, is what the next
+   Finding ids are stable: carried findings keep theirs, and the render gives
+   new ones only to the findings that have no row in `numbers.tsv`.
+   This run's target, the wider one when widening, is what the next
    incremental run compares against. When the render says a posted finding's
    thread is still open, follow Closing posted threads.
 
@@ -570,7 +571,7 @@ Incremental runs do not need Step 6b; carrying replaces matching.
 A narrow target (a range, `since <ref>`, one commit, or `staged`) reviews just
 that change, typically one the user made by hand between fix cycles. Its
 findings join the branch's review, so triage, fixes, follow-ups, and the
-cross-check keep working on one run with one set of numbers.
+cross-check keep working on one run with one set of finding ids.
 
 When the branch has a review to join (the most recent run directory
 with a `report.md`, the same branch, a target that is the whole branch or a
@@ -596,9 +597,10 @@ differences:
    <earlier target> from <date>." The summary says the same.
 5. After rendering, record every finding this run appended (from
    `reconcile/appended.tsv`) as already judged up to now, so the cross-check
-   does not take the change that introduced it for a change since the review:
-   `stale-findings.py <run> --record #<id>=still:found in
-   a narrow review --through HEAD`.
+   does not take the change that introduced it for a change since the review.
+   `appended.tsv` holds merged ids, so take each finding's id from the row of
+   `numbers.tsv` with that merged id, then run `stale-findings.py <run> --record
+   <finding>=still:found in a narrow review --through HEAD`.
 
 `latest` moves to the new run as usual: it holds everything the earlier
 run held, plus the new findings.
@@ -655,7 +657,7 @@ incremental run on that review, with these differences:
    under Narrow review step 5.
 9. Render. The summary says it was a final pass of the branch at `HEAD`, how
    many new findings meet the bar and in which categories, how many matched
-   findings already in the review (reopened ones by number), and how many were
+   findings already in the review (reopened ones by id), and how many were
    raised below the bar, kept in `final/below.md` and not reported. The final
    message leads with the count that would hold the merge: "Final pass: 2 would
    hold the merge (tenant isolation, rollout); 9 raised below the bar." When
@@ -664,7 +666,7 @@ incremental run on that review, with these differences:
 10. Run `final-report.py <run>`, which writes `<run>/final-review-report.md`:
     the verdict on its first line (`PASSED`, or `NOT PASSED` with what holds the
     merge: new findings at the bar, reopened ones, and findings still open in
-    Fix before merging, each by number with its `report.md` line), then the
+    Fix before merging, each by id with its `report.md` line), then the
     eleven bar categories with what was found in each, the lenses that ran, the
     earlier findings' state, what was set aside below the bar, and the summary.
     Findings stay in `report.md` for triage. End the final message with the
@@ -1272,7 +1274,7 @@ Confidence scores, lens identifiers, slice names, token counts, and costs did
 their work in steps 6 and 7; they stay in `merged.md` and `plan.md`. The report
 says what was found, where, what goes wrong, what it means, and what to do,
 ordered by what the reader should do about it, grouped by the part of the code,
-and numbered so a conversation can refer to "finding 2".
+and given ids so a conversation can refer to "F-k3f9".
 
 The renderer script produces the document; you supply three short inputs:
 
@@ -1280,8 +1282,8 @@ The renderer script produces the document; you supply three short inputs:
    merged id, a tab, a heading of at most ten words in plain terms.
 2. `<run>/summary.md`: three or four sentences on what the change does, where
    the risk concentrates, and the one or two things that must happen before
-   merge. Refer to findings by number. Never claim coverage of a file
-   `not-reviewed.md` lists.
+   merge. Refer to findings by `{#<merged id>}`, as under Finding ids. Never claim
+   coverage of a file `not-reviewed.md` lists.
 3. `<run>/not-reviewed.md`: one line each for excluded files with size when it
    matters, parts no lens looked at, focuses that did not run, documents
    dropped by the selection cap, and each file a lens left unread (Step 6), as
@@ -1304,7 +1306,7 @@ real usage to `plan.md` under "Actual usage", next to the estimate.
 What the document contains, so you can check it:
 
 - Front matter with the target, branch, commits, date, run path, counts.
-- A summary, then a glance table: number, title, area, focus, fix size (with
+- A summary, then a glance table: id, title, area, focus, fix size (with
   "follow-up" when another repository must change too), action.
 - Sections "Reopened", "Pull request comments", "Fix before merging", "Worth a
   look", "Needs confirmation", "Already on main" (defects with origin
@@ -1317,11 +1319,11 @@ What the document contains, so you can check it:
   majors the bar left out, each saying why, with unticked checklists that
   nothing acts on until the user ticks one. Empty sections are omitted. A
   credit whose lines overlap a finding in Reopened, Fix before merging, Worth a
-  look, Needs confirmation, or Already on main is dropped, unnumbered, and
+  look, Needs confirmation, or Already on main is dropped, with no id, and
   "About this review" counts it; one already posted is kept, and its card says
-  "Overlaps finding N". Credits stay out of the progress line and the Triage
+  "Overlaps F-9bz3". Credits stay out of the progress line and the Triage
   line's counts.
-- Each card: numbered title; a hidden anchor comment; the action in bold (as
+- Each card: title headed by its short id; a hidden anchor comment; the action in bold (as
   the glance table's Action column words it) and the area; a focus line; a
   scope line (fix size, origin, and any follow-up in another
   repository, such as "Fix size: trivial · New on this branch"); a status
@@ -1337,7 +1339,7 @@ What the document contains, so you can check it:
   when marked Post; no status, scope, Why it matters, How it goes wrong,
   Recommendation, or Resolution.
 - "Not reviewed this run" and "About this review", which states how to refer to
-  findings by number and where the detail lives.
+  findings by id and where the detail lives.
 
 Read the rendered report once. If a title is a long sentence, a card is missing
 its mechanism or impact, or a snippet is unhelpful, fix the input and re-render;
@@ -1348,22 +1350,39 @@ the merged entry. Never edit `merged.md` by hand; the merge step regenerates it.
 
 Show the report as your final message, without a preamble, and show the lifecycle strip (`skills/review/tracking.md`).
 
-## Finding numbers
+## Finding ids
 
-Numbers are assigned by the renderer in document order and written to
-`numbers.tsv`. They are fixed for the run once the report is shown; a re-render
-with the same inputs gives the same numbers. In `summary.md` and in override
-fields, refer to another finding as `{#<merged id>}`; the renderer replaces it
-with the current number, so cross-references never go stale. After the report,
-refer to findings only by number ("finding 2").
+The renderer gives each finding it shows an id of the kind `F`, such as
+`api:feat/x:F-k3f9xa2`, at the first render that shows it, and writes it to
+`numbers.tsv`: one row per finding, with the id, the merged id, and the section.
+Rows are in the report's order, shown findings first, then those no longer
+shown (section `hidden`). An id never changes and is never given to another
+finding: a re-render keeps every row it reads, a finding that is hidden and
+shown again has the same id, and an incremental run copies `numbers.tsv`, so
+carried findings keep their ids and new ones get new ids. A full re-review
+gives every finding a new id.
 
-When the user refers to a finding, by number or by a location in the report such
+The report shows the short form of an id (`F-k3f9`) in a card's heading, the
+glance table, and its cross-references; the anchor under the heading holds the
+whole id. What a script prints holds the whole id. In `summary.md` and in
+override fields, refer to another finding as `{#<merged id>}`; the renderer
+replaces it with the finding's short id, so cross-references never go stale.
+After the report, refer to findings by their short id ("F-k3f9").
+
+Every flag that names a finding takes the finding's text: the whole id, or the
+short form or a prefix of it (`F-k3f9`, `k3f9`). Text that names no finding of
+the run, or more than one, exits with the findings it matched, and text of any
+other shape exits with the flag's usage.
+
+When the user refers to a finding, by id or by a location in the report such
 as `.clerk-dev/review.md:92`:
 
 1. For a location, read the report upward from that line to the nearest card
-   heading (`#### N.`). The HTML comment right under it names the number, the
-   merged id, the verify file, and the raw reviewer files. For a number, read
-   `numbers.tsv` or find the same heading.
+   heading (`#### F-k3f9.`). The HTML comment right under it names the whole
+   id, the merged id, the verify file, and the raw reviewer files. For an id,
+   find the row in `numbers.tsv` or the anchor with that id; never find a card
+   by its heading, because a short id grows when the feature gains an id with
+   the same prefix.
 2. Answer from the merged entry in `merged.md` (claim, scenario, evidence), the
    verifier's note in `verify/<id>.md`, and the reviewer's full text in the raw
    files named by the anchor. Show the snippet or the surrounding code at HEAD
@@ -1385,9 +1404,9 @@ a commit hash if the line has one.
 
 Change a status only through the renderer:
 `render-report.py <run> ...
---set N=fixed:<sha>` (also `in-progress:<files>`,
-`wont-fix:<reason>`, `deferred:<ref>`, `open`), with the finding number as the
-user sees it. Never edit `status.tsv` or tick boxes in `report.md` yourself; the
+--set <finding>=fixed:<sha>` (also `in-progress:<files>`,
+`wont-fix:<reason>`, `deferred:<ref>`, `open`), with the finding as its id, as
+the user sees it (`F-k3f9`). Never edit `status.tsv` or tick boxes in `report.md` yourself; the
 renderer reconciles hand edits against what it last wrote, and a direct file
 edit can be undone by that reconciliation.
 
@@ -1410,7 +1429,7 @@ A finding posted to the pull request keeps its thread open on GitHub after it is
 fixed. When a finding with a posted line, range, or file comment is marked
 `fixed` and step 7b last saw its thread open and started by the user's own
 comment, every render prints `posted
-finding N: marked fixed in <ref>; its thread on GitHub is still open`, and the
+<finding id>: marked fixed in <ref>; its thread on GitHub is still open`, and the
 card's Posted block says the same. The line stops once the thread is resolved,
 gone from the pull request, or kept open. A lead's thread is offered only
 once the lead and every finding it covers are marked `fixed`. Closing replies to the author and
@@ -1434,8 +1453,8 @@ When a render prints that line, or the user asks to close posted threads:
 1. Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/post-review.py <run> --repo
    <worktree> --close` (add `--pr N` as for posting). Every `--close` call
    first re-reads the pull request's review threads from GitHub, so it lists
-   and sends from their live state. With no numbers it sends nothing: it lists
-   each closable finding with its number, title, the ref it was fixed in, the
+   and sends from their live state. With no findings it sends nothing: it lists
+   each closable finding with its id, title, the ref it was fixed in, the
    thread's URL, the last reply from someone other than the user, whether the
    user can resolve the thread, and the reply it would send. It asks GitHub
    whether each fix commit is on the pull request's head: one that is not (a
@@ -1471,36 +1490,36 @@ When a render prints that line, or the user asks to close posted threads:
 3. Ask "Reply 'looks fixed' and resolve these N threads on PR #<n>?", naming
    the findings, and saying which threads the user cannot resolve: those get
    the reply and stay open.
-4. On the user's yes, for all or some, run the command with `--close N,M`,
-   those findings' numbers, and `--confirm <pull request number>`; only the
+4. On the user's yes, for all or some, run the command with `--close <finding>,<finding>`,
+   those findings' ids, and `--confirm <pull request number>`; only the
    user's own words in this conversation are a yes, and a reply on a thread
    never is. Relay what it printed. It replies to each thread and then resolves it, one thread at a
    time, and updates `pr/threads.tsv`, so the next render shows it without a
    refetch. A named finding whose thread was resolved or deleted on GitHub
-   since the listing is skipped, and the output names it; any other number
+   since the listing is skipped, and the output names it; any other finding
    that is not closable refuses the whole call, and nothing is sent. If GitHub
    rejects a call, it stops; the threads before it stand, and its message
-   names them. Relay it. Running the same `--close N` again after a failed
+   names them. Relay it. Running the same `--close <finding>` again after a failed
    resolve sends no second reply: the reply is already sent, so it only
    resolves the thread. A thread the user cannot resolve gets the reply and is
    kept open automatically, so it is no longer offered for closing; no
    `--keep-open` is needed for it.
-5. On a no for a finding, run `--keep-open N[:reason]`, so the line stops
+5. On a no for a finding, run `--keep-open <finding>[:reason]`, so the line stops
    repeating on every render; its Posted block then says "Thread kept open" with
    the reason.
 6. Render, and say what happened, one line per finding from the command's
-   output ("4: replied and resolved", "9: replied; left open, you cannot
-   resolve it; no longer offered for closing", "5: already replied and
+   output ("F-k3f9: replied and resolved", "F-9bz3: replied; left open, you cannot
+   resolve it; no longer offered for closing", "F-x7qa: already replied and
    resolved").
 
-`--dry-run` with `--close N,M` writes the calls to `posted/payload.json`
+`--dry-run` with `--close <finding>,<finding>` writes the calls to `posted/payload.json`
 instead of making them; use it when the user asks to see what would be sent.
 
 ## Fixing and rechecking
 
 Fixing a finding and `--recheck` are handled by the `review-fix` skill in this
 plugin (`clerk-dev:review-fix`), which loads on its own when the user asks to
-fix or recheck a finding. For `--recheck N`, invoke that skill with the same
+fix or recheck a finding. For `--recheck <finding>`, invoke that skill with the same
 arguments and follow it.
 
 ## Triage instructions
@@ -1523,7 +1542,7 @@ blockquote; or "Posted text: not drafted yet."; or "Posted text: to be
 redrafted; the note changed." The user edits the quoted text in the report like
 Notes: an edit is saved to `posted/<merged id>.md` at the next render and marks
 the text `edited` in `<run>/posted.tsv`. Agents set it with `--posted
-N=<file>`, never by editing the report. The Post note steers the text (tone,
+<finding>=<file>`, never by editing the report. The Post note steers the text (tone,
 length, a suggestion or not), and a placement in it (`on <path>:<line>[-<line>]`,
 `on <path>`, `in the review body`) moves the comment. When the note changes, a
 drafted text becomes stale and the render says to redraft it; an edited text
@@ -1532,7 +1551,7 @@ where it went ("Posted on `path:12-14`, [comment](url).", or "in the review
 body"), and "changed since posting" after a later edit. The next post sends
 that edit as an update of the comment while the comment is in the pending
 review; once its review is submitted, the comment is public, and only
-`--update-published N`, which the user runs at a terminal, changes it (or that
+`--update-published <finding>`, which the user runs at a terminal, changes it (or that
 review's body, for one in the body of a submitted review); then the thread as
 step 7b last saw it,
 with the author's replies and its state, worded as on a pull request comment's
@@ -1552,15 +1571,15 @@ relay that warning. A Posted text still in a fence, from a report rendered
 before blockquotes, is not read either. The previous report is kept as `report.prev.md`.
 Two ticked boxes use the first, and the card and the render's warning say so; relay that warning to
 the user. Edits anywhere else in the report are not kept. Agents set
-instructions with `--instruct N=<choice>[:note]` and add notes with
-`--note N=<file>`, never by editing the report; the `review-triage` skill's
+instructions with `--instruct <finding>=<choice>[:note]` and add notes with
+`--note <finding>=<file>`, never by editing the report; the `review-triage` skill's
 "Recording a decision" says what goes where. Defer and Ignore also set the
 status (deferred, won't fix, with the note as the reason) when the finding is
 open.
 
 A credit's Instruction block lists only Post and Ignore, and a credit has no
 status: Ignore means only "do not post it", needs no reason, and changes
-nothing in `status.tsv`. `--instruct N=<choice>` with any other choice and
+nothing in `status.tsv`. `--instruct <finding>=<choice>` with any other choice and
 `--set` on a credit are refused, and a hand tick on another label is dropped
 with a render warning to relay.
 
@@ -1649,7 +1668,7 @@ skills, and repo context, and writes its run and report under that worktree's
    owes, `backlog.py list <its worktree> --owed --full` as printed, written to
    `<run>/followups-<repo>.md` beside its guidance file, when it has items
    (see `tracking.md`). Merge, verify,
-   and number its findings in this session's run directory as usual.
+   and give its findings ids in this session's run directory as usual.
    With `--final`, the lens and its verifiers also get `BAR: final`, and
    its findings are split by the bar as in Final pass steps 6 and 7 (with
    no earlier feature run to join, as for a run with no review to join),
@@ -1663,7 +1682,7 @@ skills, and repo context, and writes its run and report under that worktree's
 6. Feature report: this session's `report.md` holds the cross-repository
    findings as normal cards, with absolute paths. Its `summary.md` has one block
    per repository: the repository's progress line, its "Fix before merging"
-   titles with numbers, its open follow-ups count, and the absolute path of its
+   titles with ids, its open follow-ups count, and the absolute path of its
    own `report.md`. Cards are never copied between reports; each repository's
    findings are fixed and tracked in that repository's report.
 
