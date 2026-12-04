@@ -179,7 +179,7 @@ class BuildOnADetachedHeadTests(BuildCommandsWithNoBranchCase):
         self.detach()
 
     def test_every_command_that_makes_an_entry_is_refused_and_writes_nothing(self):
-        self.assertMakingAnEntryIsRefused(lambda kind: ids.DETACHED.format(kind=kind))
+        self.assertMakingAnEntryIsRefused(lambda kind: ids.DETACHED_REFUSAL.format(kind=kind))
 
     def test_done_still_lands_the_handoff(self):
         self.assertStillLands()
@@ -558,7 +558,7 @@ class PassesOnADetachedHeadTests(PassCase):
         self.detach()
 
     def test_start_is_refused_and_writes_nothing(self):
-        self.assertEqual(run_script("passes", "start", self.root, "tests", "--lenses", "tests"), (1, ids.DETACHED.format(kind=ids.PASS)))
+        self.assertEqual(run_script("passes", "start", self.root, "tests", "--lenses", "tests"), (1, ids.DETACHED_REFUSAL.format(kind=ids.PASS)))
         self.assertEqual(self.log_text(), self.before)
 
     def test_end_still_ends_the_pass(self):
@@ -741,7 +741,7 @@ class DeferredOnADetachedHeadTests(TypedDeferredItemCase):
 
     def test_add_is_refused_and_writes_nothing(self):
         before = self.deferred_text()
-        self.assertEqual(run_script("deferred", *self.add_args("this session")), (1, ids.DETACHED.format(kind=ids.DEFER)))
+        self.assertEqual(run_script("deferred", *self.add_args("this session")), (1, ids.DETACHED_REFUSAL.format(kind=ids.DEFER)))
         self.assertEqual(self.deferred_text(), before)
 
     def test_close_still_closes_the_item(self):

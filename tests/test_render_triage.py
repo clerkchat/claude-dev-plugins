@@ -216,7 +216,7 @@ class WhenHeadIsDetachedTest(NewFindingCase):
         self.out = self.render_fails("--repo", repo.path)
 
     def test_exits_with_the_message_of_a_worktree_id(self):
-        self.assertIn(ids.DETACHED.format(kind=ids.F), self.out)
+        self.assertIn(ids.DETACHED_REFUSAL.format(kind=ids.F), self.out)
 
     def test_writes_nothing(self):
         self.assertNothingWritten()
@@ -982,7 +982,7 @@ class WhenARenderExitsBecauseHeadIsDetachedTest(HeldTriageCase):
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
         self.confirm(9)
         out = run_script("render-report", *self.triage_args())[1]
-        self.assertIn(ids.DETACHED.format(kind=ids.F), out)
+        self.assertIn(ids.DETACHED_REFUSAL.format(kind=ids.F), out)
 
     def test_leaves_the_edited_posted_text_unsaved(self):
         self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")

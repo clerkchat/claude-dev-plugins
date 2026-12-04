@@ -20,7 +20,6 @@ PROVENANCE = ("repo", "branch", "date", "from")
 OWN_ARGS = {IDEA: ("why", "when"), CLEANUP: ("trigger", "removes"), FOLLOWUP: ("origin", "contract", "finding")}
 SECTIONS = (("why", "Why"), ("when", "When"))
 DETAILS = {**OWN_ARGS, FOLLOWUP: ("contract", "finding", "instruction")}
-ARG_HELP = {"finding": ": the finding it came from, as F-k3f9; text that names one id of the feature is stored as that id"}
 DEFAULT_FROM = "this session"
 ITEM_FILE = re.compile(rf"{ids.BL}-(?P<number>{ids.NUMBER})\.md")
 REMOTE = "origin/"
@@ -147,16 +146,14 @@ def scoped(reader, store, kind, branch):
     if not branch: return []
     return [item for item in reader.items(store) if item.get("kind") == kind and item.get("scope") == branch]
 
-def parked(reader, include_closed=False):
+def feature_ideas(worktree, include_closed=False, reader=None):
+    reader = reader or Reader(worktree)
     hub = hub_store(reader.wt, reader.own)
     return [item for item in scoped(reader, hub, IDEA, gitutil.branch_of(hub.wt)) if include_closed or is_open(item)]
 
-def feature_ideas(worktree, include_closed=False): return parked(Reader(worktree), include_closed)
-
-def owed(reader, include_closed=False):
+def owed_followups(worktree, include_closed=False, reader=None):
+    reader = reader or Reader(worktree)
     return [item for item in scoped(reader, reader.own, FOLLOWUP, reader.own_branch) if include_closed or is_open(item)]
-
-def owed_followups(worktree, include_closed=False): return owed(Reader(worktree), include_closed)
 
 def matching(found, kind=None, scope=None, include_closed=False):
     return [item for item in found
@@ -254,11 +251,11 @@ def add(worktree, args):
     scope = args.scope or gitutil.branch_of(records.hub(worktree))
     if not scope: sys.exit("the hub's HEAD is detached; give --scope <branch>|new")
     store = target_store(worktree, args, own, scope)
-    known = records.feature_ids(worktree) if args.src or args.finding else []
+    source, finding = records.stored_ids(worktree, [args.src or DEFAULT_FROM, args.finding or ""])
     meta = {"kind": args.kind, "title": title_of(args), "status": OPEN_STATUS if args.kind == IDEA else OWED, "scope": scope,
             "repos": ", ".join(repo.strip() for repo in (args.repos or "").split(",") if repo.strip()), "area": records.slug(args.area) if args.area else "",
-            "repo": own.name, "branch": gitutil.branch_name(worktree), "date": datetime.date.today().isoformat(), "from": records.stored_id(worktree, args.src, known) if args.src else DEFAULT_FROM,
-            **{k: getattr(args, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]}, "finding": records.stored_id(worktree, args.finding, known) if args.finding else "",
+            "repo": own.name, "branch": gitutil.branch_of(worktree), "date": datetime.date.today().isoformat(), "from": source,
+            **{k: getattr(args, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]}, "finding": finding,
             "matched": matched_ref(store, args.removes)}
     return create(store, meta, body_text(args))
 
@@ -268,7 +265,7 @@ def set_status(worktree, text, status, ref=None):
     if status not in allowed: sys.exit(f"{item['id']} is {WORDS[item['kind']]}; its statuses are {', '.join(allowed)}")
     if status in OUTCOMES or status == IN_PROGRESS:
         if not ref: sys.exit(f"{status} needs --ref")
-    if status in NAMES_A_RECORD: ref = records.stored_id(worktree, ref, records.feature_ids(worktree))
+    if status in NAMES_A_RECORD: ref = records.stored_ids(worktree, [ref])[0]
     item["ref"] = ref if status == IN_PROGRESS else ""
     item["outcome"] = OUTCOMES[status].format(ref) if status in OUTCOMES else ""
     item["status"] = status
@@ -365,8 +362,8 @@ def line(item):
     return f"{item['id']} {item['kind']} {item['status']} {item.get('scope', '')}: {item.get('title', '')}" + (f"  [{'; '.join(tail)}]" if tail else "")
 
 def listing(reader, args):
-    if args.owed: return owed(reader, args.all)
-    if args.parked: return parked(reader, args.all)
+    if args.owed: return owed_followups(reader.wt, args.all, reader)
+    if args.parked: return feature_ideas(reader.wt, args.all, reader)
     if args.repo: return matching(repo_items(reader, args.repo), args.kind, args.scope, args.all)
     return read(reader, args.kind, args.scope, args.all)
 
@@ -378,7 +375,7 @@ def main():
     add_parser.add_argument("--area"); add_parser.add_argument("--from", dest="src", help=f"the record, finding, or session it came from; text that names one id of the feature is stored as that id (default: {DEFAULT_FROM})")
     add_parser.add_argument("--body", help="a file holding the body, written under the heading")
     for kind, arg_names in OWN_ARGS.items():
-        for arg in arg_names: add_parser.add_argument(f"--{arg}", help=f"{kind} only" + ARG_HELP.get(arg, ""))
+        for arg in arg_names: add_parser.add_argument(f"--{arg}", help=f"{kind} only" + (": the finding it came from, as F-k3f9; text that names one id of the feature is stored as that id" if arg == "finding" else ""))
     add_parser.add_argument("--repo", help="file into this repository's backlog, from the workspace manifest or the registry")
     list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--kind", choices=KINDS); list_parser.add_argument("--scope"); list_parser.add_argument("--all", action="store_true"); list_parser.add_argument("--repo")
     view = list_parser.add_mutually_exclusive_group()

@@ -93,7 +93,7 @@ here and no other worktrees. The default view shows the same map first.
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
-from gitutil import branch_name, branch_of, git, is_ancestor, worktrees
+from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from markdown_text import body_section, section, table_rows
 from ledgers import builder_logs, read_build, read_passes, related_worktrees
 import backlog, build, config, ids, items, lifecycle, passes, paths, records
@@ -569,10 +569,10 @@ def map_lines(here, mine, theirs):
     kind, planned = work_items(hub_dir, set(here.rows) | {here.own_repo, home}, home)
     marked = marks(mine, planned, here.own_repo)
     if not marked and not theirs: return []
-    lines = [f"{records.feature_name(hub_dir) or 'feature'} · {here.own_repo} ({branch_name(here.worktree)})"]
+    lines = [f"{records.feature_name(hub_dir) or 'feature'} · {here.own_repo} ({branch_or_head(here.worktree)})"]
     lines += [f"  {marker} {words}" + (f"  <- {note}" if note else "") for words, marker, note in marked]
     for log in theirs:
-        lines.append(f"  {log.repo} ({branch_name(log.path)}): {worktree_progress(log, kind, marks(log, planned, log.repo))}")
+        lines.append(f"  {log.repo} ({branch_or_head(log.path)}): {worktree_progress(log, kind, marks(log, planned, log.repo))}")
     return lines + counts_line(here.worktree)
 
 def map_block(lines): return ["```", *lines, "```", ""] if lines else []
@@ -1102,7 +1102,7 @@ def main():
     args = parser.parse_args()
     worktree = git(args.worktree, "rev-parse", "--show-toplevel") or os.path.realpath(args.worktree)
     run = rf.review_run(worktree, args.run)
-    branch = branch_name(worktree)
+    branch = branch_or_head(worktree)
     head = git(worktree, "rev-parse", "HEAD")
     out = []
     here = here_of(worktree)

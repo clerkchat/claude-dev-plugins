@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_ok, run_script, typed_id, write_backlog_item, write_file, write_record
+from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -13,11 +13,6 @@ import backlog
 import config
 import ids
 import records
-
-def workspace_md(hub, rows):
-    table = "".join(f"| {name} | {path} | |\n" for name, path in rows)
-    return f"Hub: {hub}\n\n| Repo | Worktree | Main |\n| --- | --- | --- |\n{table}"
-
 
 class BacklogCase(TempCase):
     def setUp(self):
@@ -32,8 +27,7 @@ class BacklogCase(TempCase):
         return wt
 
     def link_workspace(self, hub_wt, hub, rows):
-        text = workspace_md(hub, rows)
-        write_file(paths.workspace(hub_wt), text)
+        write_workspace(hub_wt, rows, hub)
         for _, wt in rows:
             if wt != hub_wt:
                 os.makedirs(paths.ledger(wt), exist_ok=True)
@@ -180,12 +174,17 @@ class AddFromTests(BacklogCase):
         self.assertEqual(self.refused("add", self.feat, "x", "--kind", "idea", "--from", "dec-k3f9"), f"dec-k3f9 names more than one id; give one of them: {other} or {self.decision}")
         self.assertFalse(os.path.exists(self.backlog_dir(self.api)))
 
+    def test_plain_text_is_stored_as_typed_when_the_hub_is_gone(self):
+        write_workspace(self.feat, [("api", self.feat), ("hub", self.path("gone"))], hub="hub")
+        item = self.followup("Handle exportId", "--scope", "new", "--from", "a chat")
+        self.assertEqual(backlog.read_item(backlog_path(self.feat, item))["from"], "a chat")
+
 
 class AddFindingTests(BacklogCase):
     def setUp(self):
         super().setUp()
         self.finding = finding_id("k3f9xa2")
-        write_file(os.path.join(paths.runs_dir(self.feat), "20261201-1432", "numbers.tsv"), f"finding\tmerged_id\tsection\n{self.finding}\t7\tfix\n")
+        write_finding_rows(os.path.join(paths.runs_dir(self.feat), "20261201-1432"), [(self.finding, 7, "fix")])
 
     def test_text_naming_one_finding_of_the_feature_is_stored_as_its_id(self):
         item = self.followup("Handle exportId", "--finding", "F-k3f9")
@@ -213,6 +212,10 @@ class AddRefusalTests(BacklogCase):
     def test_a_detached_head_files_new_work_under_a_repository_id(self):
         git(self.feat, "checkout", "-q", "--detach")
         self.assertEqual(ids.parse(self.idea("x", "--scope", "new")).home, ids.REPOSITORY)
+
+    def test_a_detached_head_files_the_item_without_a_branch(self):
+        git(self.feat, "checkout", "-q", "--detach")
+        self.assertNotIn("branch", self.meta(self.idea("x", "--scope", "new")))
 
     def test_another_kinds_fields_are_refused(self):
         out = self.refused("add", self.feat, "x", "--kind", "idea", "--removes", "y", "--origin", "a b")
@@ -307,7 +310,7 @@ class StaleWorkspaceRowTests(BacklogCase):
     def setUp(self):
         super().setUp()
         self.web = init_repo(self.path("web/web-main"), with_origin=False)
-        write_file(paths.workspace(self.feat), workspace_md("api", [("api", self.feat), ("web", self.path("web/removed"))]))
+        write_workspace(self.feat, [("api", self.feat), ("web", self.path("web/removed"))], hub="api")
 
     def test_repo_falls_through_to_the_registry(self):
         self.configure(repos=[("web", self.web.path)])
@@ -329,7 +332,7 @@ class StaleWorkspaceRowTests(BacklogCase):
 
     def test_a_list_leaves_out_a_row_that_is_not_a_checkout(self):
         os.makedirs(self.path("plain"))
-        write_file(paths.workspace(self.feat), workspace_md("api", [("api", self.feat), ("web", self.path("plain"))]))
+        write_workspace(self.feat, [("api", self.feat), ("web", self.path("plain"))], hub="api")
         item = self.idea()
         self.assertEqual(self.ids_listed("--all"), [item])
 

@@ -116,6 +116,10 @@ def write_entries(path, header, entries):
 def next_entry_id(entries):
     return max(entries, default=0) + 1
 
+def one_of(value, allowed):
+    value = str(value or "").lower().strip()
+    return value if value in allowed else ""
+
 def norm(entry):
     entry["file"] = re.sub(r"^\./", "", entry.get("file","")).strip("`")
     try: entry["confidence"] = int(re.sub(r"\D","", str(entry.get("confidence","0"))) or 0)
@@ -133,14 +137,11 @@ def norm(entry):
     entry["slices"] = {part.strip() for part in re.split(r"[,/]", entry.get("slice","whole")) if part.strip()}
     entry["evidence_all"] = [entry.get("evidence","")] if entry.get("evidence") else []
     entry["sources"] = [entry["_source"]]
-    origin = str(entry.get("origin", "")).lower().strip()
-    entry["origin"] = origin if origin in ORIGIN_RANK else ""
-    fix_size = str(entry.get("fix_size", "")).lower().strip()
-    entry["fix_size"] = fix_size if fix_size in SIZE_RANK else ""
+    entry["origin"] = one_of(entry.get("origin"), ORIGIN_RANK)
+    entry["fix_size"] = one_of(entry.get("fix_size"), SIZE_RANK)
     follow_up = str(entry.get("follow_up", "")).strip()
     entry["follow_up"] = "" if follow_up.lower() in ("", "none", "n/a") else follow_up
-    debt = str(entry.get("debt", "")).lower().strip()
-    entry["debt"] = debt if debt in DEBT_KINDS else ""
+    entry["debt"] = one_of(entry.get("debt"), DEBT_KINDS)
     saves_match = re.search(r"\d+", str(entry.get("saves", "")))
     entry["saves"] = int(saves_match.group()) if saves_match and entry["debt"] else 0
     return entry

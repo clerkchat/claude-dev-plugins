@@ -3,7 +3,7 @@ import re
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, ledger_entry, pass_id, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_record
+from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, ledger_entry, pass_id, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_finding_rows, write_record, write_workspace
 import config
 import paths
 import run_files
@@ -151,10 +151,9 @@ class WhenAFindingIdPrintedByStatusIsTypedBackTests(BlockersCase):
         self.run_dir = os.path.join(paths.runs_dir(self.repo.path), "20261202-0900")
         rows = {1: ids.worktree_id("api", "feat", ids.F, "k3f9xa2"), 2: ids.worktree_id("api", "feat", ids.F, "9bz3e1w")}
         self.write_merged(defect(1, "a.py"), defect(2, "b.py"))
-        for mid in rows:
-            self.write(f"verify/{mid}.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(*rows)
         self.write_target("branch", self.repo.git("rev-parse", "main"), self.repo.git("rev-parse", "HEAD"))
-        self.write("numbers.tsv", "finding\tmerged_id\tsection\n" + "".join(f"{finding}\t{mid}\tfix\n" for mid, finding in rows.items()))
+        write_finding_rows(self.run_dir, ((finding, mid, "fix") for mid, finding in rows.items()))
         link.link_latest(self.repo.path, self.run_dir)
         self.printed = re.findall(r"F-[0-9a-z]+", self.blockers())
 
@@ -207,17 +206,13 @@ class SettleFirstListTests(BlockersCase):
                 self.assertNotIn(f"({self.question}", out)
 
 
-def workspace_md(*rows):
-    return "| Repo | Worktree |\n| --- | --- |\n" + "".join(f"| {name} | {path} |\n" for name, path in rows)
-
-
 class BacklogStatusCase(BlockersCase):
     def setUp(self):
         super().setUp()
         self.write_workspace(("api", self.repo.path))
 
     def write_workspace(self, *rows):
-        write_file(paths.workspace(self.repo.path), workspace_md(*rows))
+        write_workspace(self.repo.path, rows)
 
     def add(self, kind, title, *extra):
         return add_backlog_item(self.repo.path, kind, title, *extra)
@@ -585,7 +580,7 @@ class WhenTheWorktreeHasNoConfigRowTests(BlockersCase):
         self.assertNotIn("name web", self.setup_gaps())
 
     def test_setup_lists_the_setup_line_once_when_a_workspace_row_names_this_worktree(self):
-        write_file(paths.workspace(self.repo.path), workspace_md(("api", self.repo.path)))
+        write_workspace(self.repo.path, [("api", self.repo.path)])
         self.assertEqual(self.setup_gaps().count(self.problem), 1)
 
     def test_every_other_focus_exits_with_the_setup_line(self):
@@ -613,7 +608,7 @@ class WhenTheHubHasNoConfigRowTests(BlockersCase):
         self.assertIn(f"- {self.problem}", self.setup_gaps())
 
     def test_setup_lists_it_once_when_a_workspace_row_names_the_hub(self):
-        write_file(paths.workspace(self.repo.path), f"Hub: {self.hub.path}\n\n" + workspace_md(("api", self.repo.path), ("hub", self.hub.path)))
+        write_workspace(self.repo.path, [("api", self.repo.path), ("hub", self.hub.path)], hub=self.hub.path)
         self.assertEqual(self.setup_gaps().count(self.problem), 1)
 
     def test_every_other_focus_exits_with_the_hubs_setup_line(self):

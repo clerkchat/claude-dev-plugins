@@ -61,9 +61,6 @@ def category_of(text):
         if key in lowered or name.lower() in lowered: return name
     return ""
 
-def card_lines(run):
-    return rf.card_headings(read(os.path.join(run, "report.md")).splitlines())
-
 def ref(cards, shown, mid, title):
     line = cards.get(mid)
     return f"{shown}. {title} (`report.md:{line}`)" if line else f"{shown}. {title}"
@@ -133,7 +130,7 @@ def verdict_line(analysis):
 def body(run, analysis, names, heading="##"):
     out = []
     if not analysis.passed:
-        cards = card_lines(run)
+        cards = rf.card_headings(read(os.path.join(run, "report.md")).splitlines())
         out += [f"{heading} What holds the merge", ""]
         for held in analysis.kept: out.append(f"- New, {held.category}: " + ref(cards, held.shown, held.mid, held.title))
         for held in analysis.reopened: out.append("- Reopened: " + ref(cards, held.shown, held.mid, held.title))

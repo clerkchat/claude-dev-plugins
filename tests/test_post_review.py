@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from helpers import SCRIPTS, SLICES, GhRunCase, RunCase, TempCase, finding_id, init_repo, match_row, merged_md, plan_md, record_id, run_ok, write_file, write_finding_rows
+from helpers import SCRIPTS, SLICES, GhRunCase, RunCase, TempCase, exit_message, finding_id, init_repo, match_row, merged_md, plan_md, record_id, run_ok, write_file, write_finding_rows
 
 sys.path.insert(0, SCRIPTS)
 import gh_api
@@ -119,9 +119,7 @@ class PostCase(GhRunCase):
         return next(c["fields"]["body"] for c in self.calls() if c.get("method") in ("POST", "PUT") and "finding" not in c)
 
     def refusal(self, *args):
-        with self.assertRaises(SystemExit) as raised:
-            self.main(*(args or ("--post", "--dry-run")))
-        return str(raised.exception)
+        return exit_message(self.main, *(args or ("--post", "--dry-run")))
 
 
 class UnwrapTest(unittest.TestCase):
@@ -1577,9 +1575,8 @@ class LiveCase(PostCase):
         return next(c.args[1]["body"] for c in self.graphql.call_args_list if c.args[1].get("path") == "src/a.py")
 
     def rejected(self):
-        with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
-            post.main([self.run_dir, "--post"])
-        return str(raised.exception)
+        with redirect_stderr(io.StringIO()):
+            return exit_message(post.main, [self.run_dir, "--post"])
 
 
 class LivePostTest(LiveCase):
@@ -2556,9 +2553,7 @@ class ReviewedPrCase(GhRunCase):
         return post.reviewed_pr("/w", self.run_dir, asked)
 
     def refusal(self, asked=None):
-        with self.assertRaises(SystemExit) as raised:
-            self.reviewed(asked)
-        return str(raised.exception)
+        return exit_message(self.reviewed, asked)
 
 
 class WhenTheRunRecordedAPullRequestTest(ReviewedPrCase):
@@ -2621,9 +2616,7 @@ class ReviewedCommitTest(GhRunCase):
 
     def test_refuses_a_hash_git_does_not_find(self):
         self.write_target("pr 7", MERGE_BASE, "0123456789")
-        with self.assertRaises(SystemExit) as raised:
-            post.reviewed_commit(self.run_dir, self.repo.path)
-        self.assertIn("target.txt names commit 0123456789, which git does not find", str(raised.exception))
+        self.assertIn("target.txt names commit 0123456789, which git does not find", exit_message(post.reviewed_commit, self.run_dir, self.repo.path))
 
 
 def reply_data(n):
@@ -2941,9 +2934,8 @@ class LiveCloseCase(CloseCase):
         return run_files.read_threads(self.run_dir)[mid]
 
     def stopped(self):
-        with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
-            post.main([self.run_dir, "--close", self.findings_of(1, 2), "--repo", self.repo.path])
-        return str(raised.exception)
+        with redirect_stderr(io.StringIO()):
+            return exit_message(post.main, [self.run_dir, "--close", self.findings_of(1, 2), "--repo", self.repo.path])
 
 
 class LiveCloseTest(LiveCloseCase):
@@ -3118,9 +3110,7 @@ class WhenThePullRequestHasMoreThreadsThanTheLimitTest(GhRunCase):
         self.addCleanup(fetch.stop)
 
     def refresh(self):
-        with self.assertRaises(SystemExit) as raised:
-            post.refresh_threads(self.run_dir, {"owner": "o", "name": "r", "pr": 7}, "/w")
-        return str(raised.exception)
+        return exit_message(post.refresh_threads, self.run_dir, {"owner": "o", "name": "r", "pr": 7}, "/w")
 
     def test_stops_naming_the_limit(self):
         self.assertIn("--close reads only the first 100 review threads of a pull request, and this one has 101 more", self.refresh())

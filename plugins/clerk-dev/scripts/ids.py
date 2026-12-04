@@ -23,7 +23,7 @@ KIND = "[A-Z]+"
 NUMBER = f"[{ALPHABET}]{{{NUMBER_LENGTH}}}"
 PARTS = rf"(?:\.(?:{KIND}-)?[0-9]+)*"
 
-DETACHED = "HEAD is detached, so a {kind} id has no branch to be written under; check out a branch, then run this again"
+DETACHED_REFUSAL = "HEAD is detached, so a {kind} id has no branch to be written under; check out a branch, then run this again"
 
 class Part(NamedTuple):
     kind: str
@@ -80,7 +80,7 @@ def _named(repo):
     return repo
 
 def _checked_out(branch, kind):
-    if not branch: sys.exit(DETACHED.format(kind=kind))
+    if not branch: sys.exit(DETACHED_REFUSAL.format(kind=kind))
     return branch
 
 def repository_id(repo, kind, number): return _built(Id(_named(repo), "", kind, number))
@@ -94,6 +94,23 @@ def part(canonical, number, kind=""):
     return _built(parsed._replace(parts=(*parsed.parts, Part(kind, str(number)))))
 
 def local(canonical): return _local(_parsed(canonical))
+
+def top_level(canonical):
+    """A canonical id without its parts, or None for any other text."""
+    parsed = parse(canonical)
+    return render(parsed._replace(parts=())) if parsed else None
+
+def part_kinds(parsed): return tuple(part.kind for part in parsed.parts)
+
+def last_number(parsed): return int(parsed.parts[-1].number)
+
+STEP_PARTS, CHECK_PARTS, CHECK_QUESTION_PARTS, SURVEY_QUESTION_PARTS = ("",), (CHECK,), (CHECK, Q), (Q,)
+
+def step_number(canonical):
+    """The number of an id that is one numbered part of a record (a plan step, a
+    requirement), or None for any other text."""
+    parsed = parse(canonical)
+    return last_number(parsed) if parsed and part_kinds(parsed) == STEP_PARTS else None
 
 def record_file(local_name, rtype, slug): return f"{local_name}-{rtype}-{slug}.md"
 
@@ -132,7 +149,7 @@ def cited(text, known, *kinds):
         if len(named) == 1: found += named
     return found
 
-def _top_level(canonical):
+def _parsed_top_level(canonical):
     parsed = _parsed(canonical)
     if parsed.parts: raise ValueError(f"{canonical!r} is not a top-level id")
     return parsed
@@ -141,7 +158,7 @@ def _known(known): return _held(tuple(known))
 
 # Callers ask once per id mention with the same known, so it is parsed once.
 @functools.lru_cache(maxsize=16)
-def _held(known): return frozenset(_top_level(canonical) for canonical in known)
+def _held(known): return frozenset(_parsed_top_level(canonical) for canonical in known)
 
 def short(canonical, known):
     parsed = _parsed(canonical)

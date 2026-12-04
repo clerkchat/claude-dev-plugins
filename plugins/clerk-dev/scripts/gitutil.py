@@ -13,7 +13,7 @@ def git(worktree, *args, check=False, input=None):
     if check and result.returncode != 0: sys.exit(git_failure(worktree, args, result))
     return result.stdout.strip() if result.returncode == 0 else ""
 
-def branch_name(worktree): return git(worktree, "rev-parse", "--abbrev-ref", "HEAD")
+def branch_or_head(worktree): return git(worktree, "rev-parse", "--abbrev-ref", "HEAD")
 
 def branch_of(worktree): return git(worktree, "symbolic-ref", "--short", "-q", "HEAD")
 

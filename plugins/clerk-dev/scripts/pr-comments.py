@@ -31,11 +31,11 @@ pr/approvals.tsv, rewritten on each import, for the report's "Approved by" line.
 """
 import argparse, datetime, json, os, re, sys
 from collections import Counter, namedtuple
-from records import load_script
 from gh_api import graphql, pr_number, repo_owner_name
+import reconcile as reconcile_script
 import run_files as rf
 
-reconcile_script = load_script("reconcile.py"); mf = reconcile_script.mf
+mf = reconcile_script.mf
 
 THREAD_LIMIT = 100
 REVIEW_LIMIT = 100

@@ -212,23 +212,6 @@ def read_ledger(path, entry_re, new_entry, read_line, noun="entry"):
 
 def ids_of(entries): return [entry["id"] for entry in entries]
 
-def top_level(canonical):
-    """A canonical id without its parts, or None for any other text."""
-    parsed = ids.parse(canonical)
-    return ids.render(parsed._replace(parts=())) if parsed else None
-
-def part_kinds(parsed): return tuple(part.kind for part in parsed.parts)
-
-def last_number(parsed): return int(parsed.parts[-1].number)
-
-STEP_PARTS, CHECK_PARTS, CHECK_QUESTION_PARTS, SURVEY_QUESTION_PARTS = ("",), (ids.CHECK,), (ids.CHECK, ids.Q), (ids.Q,)
-
-def step_number(canonical):
-    """The number of an id that is one numbered part of a record (a plan step, a
-    requirement), or None for any other text."""
-    parsed = ids.parse(canonical)
-    return last_number(parsed) if parsed and part_kinds(parsed) == STEP_PARTS else None
-
 def ref_order(record_list):
     """A sort key over a canonical id that names a record or one of its parts:
     its record's place in record_list, a record before its parts, and an id whose
@@ -260,7 +243,7 @@ def record_file_problems(hub_dir):
 
 def record_for(record_list, canonical):
     """The record a canonical id names, itself or through one of its parts, or None."""
-    return entry_with_id(record_list, top_level(canonical))
+    return entry_with_id(record_list, ids.top_level(canonical))
 
 def entry_with_id(entries, entry_id):
     return next((entry for entry in entries if entry["id"] == entry_id), None)
@@ -278,6 +261,11 @@ def next_id(worktree, kind):
     """A new id for an entry of a worktree's ledger. It exits when the worktree
     has no row in the config or no branch, so call it before anything is written."""
     return ids.worktree_id(config.repo_of(worktree).name, gitutil.branch_of(worktree), kind, ids.new_number())
+
+def next_feature_id(hub_dir, kind):
+    """A new id for an entry of a feature's ledger, under the hub's branch. It
+    exits when the hub has no branch, so call it before anything is written."""
+    return ids.feature_id(gitutil.branch_of(hub_dir), kind, ids.new_number())
 
 def find(hub_dir, text): return find_entry(records(hub_dir), text, *RECORD_KINDS)
 
@@ -337,7 +325,7 @@ def check_of_file(filename, record_ids):
     None for any other file."""
     local_name = ids.check_from_file(filename)
     found = ids.resolve(local_name, record_ids) if local_name else []
-    return found[0] if len(found) == 1 and part_kinds(ids.parse(found[0])) == CHECK_PARTS else None
+    return found[0] if len(found) == 1 and ids.part_kinds(ids.parse(found[0])) == ids.CHECK_PARTS else None
 
 def is_survey(meta):
     """Whether a file of the checks directory is a survey: its header holds a
@@ -639,9 +627,9 @@ def misplaced_steps(record):
 
 def plan_step(hub_dir, step):
     """(the plan a canonical step id names, the step's text), each None when the hub has none."""
-    record = record_for(records(hub_dir), step) if step_number(step) is not None else None
+    record = record_for(records(hub_dir), step) if ids.step_number(step) is not None else None
     plan = record if record and record.get("type") == "plan" else None
-    return plan, plan_steps(plan).get(step_number(step)) if plan else None
+    return plan, plan_steps(plan).get(ids.step_number(step)) if plan else None
 
 def plan_pieces(hub_dir):
     """{code: name} of the plan's pieces, from the overview's Plan table, whose
@@ -674,28 +662,28 @@ def gloss_record(lookup, canonical, parsed):
 
 def gloss_ref(lookup, canonical, parsed):
     build_script = load_script("build.py")
-    rid, number = top_level(canonical), last_number(parsed)
+    rid, number = ids.top_level(canonical), ids.last_number(parsed)
     _, items = build_script.spec_requirements(lookup.hub_dir, rid)
     _, step = plan_step(lookup.hub_dir, canonical)
     if items and number in items: return f"requirement of {rid}: {build_script.label(items[number])}"
     if step is not None: return f"step {number} of plan {rid}: {build_script.step_piece(step)}"
 
 def gloss_check(lookup, canonical, parsed):
-    rid = top_level(canonical)
-    question = last_number(parsed) if part_kinds(parsed) == CHECK_QUESTION_PARTS else None
+    rid = ids.top_level(canonical)
+    question = ids.last_number(parsed) if ids.part_kinds(parsed) == ids.CHECK_QUESTION_PARTS else None
     return check_gloss(lookup.hub_dir, ids.part(rid, parsed.parts[0].number, ids.CHECK), question, lambda _: f"design check of {rid}", lambda _, text: f"design question: {text}")
 
-GLOSS_BY_PARTS = {(): gloss_record, STEP_PARTS: gloss_ref, CHECK_PARTS: gloss_check, CHECK_QUESTION_PARTS: gloss_check}
+GLOSS_BY_PARTS = {(): gloss_record, ids.STEP_PARTS: gloss_ref, ids.CHECK_PARTS: gloss_check, ids.CHECK_QUESTION_PARTS: gloss_check}
 
 def gloss_of_record(lookup, canonical, parsed):
-    gloss_parts = GLOSS_BY_PARTS.get(part_kinds(parsed))
+    gloss_parts = GLOSS_BY_PARTS.get(ids.part_kinds(parsed))
     return gloss_parts(lookup, canonical, parsed) if gloss_parts else None
 
 def gloss_survey(lookup, canonical, parsed):
-    if part_kinds(parsed) not in ((), SURVEY_QUESTION_PARTS): return None
-    question = last_number(parsed) if parsed.parts else None
+    if ids.part_kinds(parsed) not in ((), ids.SURVEY_QUESTION_PARTS): return None
+    question = ids.last_number(parsed) if parsed.parts else None
     survey_of = lambda file_path: f"survey of {survey_target(open(file_path, encoding='utf-8').read())}"
-    return check_gloss(lookup.hub_dir, top_level(canonical), question, survey_of, lambda file_path, text: f"item {question} of {survey_of(file_path)}: {text}")
+    return check_gloss(lookup.hub_dir, ids.top_level(canonical), question, survey_of, lambda file_path, text: f"item {question} of {survey_of(file_path)}: {text}")
 
 def ledger_home(lookup, parsed):
     """The worktree whose ledger holds an entry: the worktree of the feature whose
@@ -749,7 +737,7 @@ class Named(NamedTuple):
 
 def name_of(lookup, pieces, raw):
     token = raw.strip().rstrip(",.;:")
-    found = [canonical for canonical in ids.resolve(token, lookup.known) if top_level(canonical) in lookup.known]
+    found = [canonical for canonical in ids.resolve(token, lookup.known) if ids.top_level(canonical) in lookup.known]
     parsed = ids.parse(found[0]) if len(found) == 1 else None
     gloss_kind = GLOSS_BY_KIND.get(parsed.kind) if parsed else None
     name = None
@@ -1011,7 +999,7 @@ def successor(recs, rid):
     return rid
 
 def step_built(build_script, ref, text, built, recs, known):
-    named = [successor(recs, mention) for mention in ids.cited(build_script.step_piece(text), known, *RECORD_KINDS) if mention == top_level(mention)]
+    named = [successor(recs, mention) for mention in ids.cited(build_script.step_piece(text), known, *RECORD_KINDS) if mention == ids.top_level(mention)]
     return ref in built.records or (bool(named) and all(named_ref in built.specs or named_ref in built.records for named_ref in named))
 
 def steps_built(hub_dir, record, built):
@@ -1131,7 +1119,7 @@ def start_feature(worktree, name, summary=""):
 
 def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=None):
     hub_dir = hub(worktree)
-    record_id = ids.feature_id(gitutil.branch_of(hub_dir), ids.KIND_OF_TYPE[rtype], ids.new_number())
+    record_id = next_feature_id(hub_dir, ids.KIND_OF_TYPE[rtype])
     old = find(hub_dir, supersedes) if supersedes else None
     parts, cited = stored_sources(worktree, src, records(hub_dir))
     area = area if area is not None else inherited_area(old, cited)

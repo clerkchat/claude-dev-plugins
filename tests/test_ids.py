@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime, timedelta, timezone, tzinfo
 from unittest import mock
 
-from helpers import SCRIPTS, run_ok, run_script
+from helpers import SCRIPTS, exit_message, run_ok, run_script
 
 sys.path.insert(0, SCRIPTS)
 import ids
@@ -57,14 +57,6 @@ NOT_IDS = {
     "no text": None,
 }
 HOMES = {"repository": ("web-app", ""), "feature": ("", "feat/x"), "worktree": ("web-app", "feat/x"), None: ("", "")}
-
-
-def exit_message(call, *arguments):
-    try:
-        call(*arguments)
-    except SystemExit as refused:
-        return refused.code
-    raise AssertionError(f"{call.__name__}{arguments} did not exit")
 
 
 class ParseTests(unittest.TestCase):
@@ -211,9 +203,9 @@ class NumberTests(unittest.TestCase):
     def test_the_alphabet_is_the_digits_and_lowercase_letters_without_i_l_o_u(self):
         self.assertEqual(sorted(ids.ALPHABET), sorted(set(string.digits + string.ascii_lowercase) - set("ilou")))
 
-    def test_a_number_is_seven_characters_of_the_alphabet(self):
+    def test_a_number_is_number_length_characters_of_the_alphabet(self):
         numbers = [ids.new_number() for _ in range(200)]
-        self.assertEqual([number for number in numbers if not re.fullmatch(f"[{ids.ALPHABET}]{{7}}", number)], [])
+        self.assertEqual([number for number in numbers if not re.fullmatch(ids.NUMBER, number)], [])
 
     def test_each_character_is_drawn_with_secrets(self):
         with mock.patch.object(ids.secrets, "choice", side_effect="x7qa4tn") as draw:
@@ -274,7 +266,7 @@ class IsCreatedTests(unittest.TestCase):
 class NewCommandTests(unittest.TestCase):
     def test_it_prints_the_kind_with_a_number_then_the_created_time(self):
         printed = run_ok("ids", "new", "SURVEY")
-        self.assertRegex(printed, rf"\ASURVEY-[{ids.ALPHABET}]{{7}}\ncreated: \d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{{3}}Z\Z")
+        self.assertRegex(printed, rf"\ASURVEY-{ids.NUMBER}\ncreated: \d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{{3}}Z\Z")
 
     def test_a_kind_that_is_not_capital_letters_is_refused(self):
         for kind in ("survey", "Survey", "SURVEY-1", "S2", ""):

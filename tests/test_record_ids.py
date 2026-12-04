@@ -9,6 +9,7 @@ from helpers import (
     check_path,
     created,
     deferred_id,
+    exit_message,
     feature_md_link,
     finding_id,
     ledger_entry,
@@ -25,9 +26,11 @@ from helpers import (
     write_backlog_item,
     write_check,
     write_file,
+    write_finding_rows,
     write_log,
     write_record,
     write_survey,
+    write_workspace,
 )
 import build
 import ids
@@ -40,11 +43,6 @@ BRIEF_BODY = "## Requirements\n\n1. One thing.\n2. Two things.\n"
 CHECK = "# Design check\n\nChecked 2026-12-01: {record}.\n\n- [ ] Q-1. Which store holds it?\n  - Weight: settle-first\n"
 SURVEY = "# Survey: src/export\n\nSurveyed 2026-12-01: src/export. For: none. Lenses: naming.\n"
 NO_ID = "names no id of this feature"
-
-
-def write_workspace(worktree, rows, hub="api"):
-    table = "".join(f"| {name} | {path} |\n" for name, path in rows)
-    write_file(paths.workspace(worktree), f"Hub: {hub}\n\n| Repo | Worktree |\n| --- | --- |\n{table}")
 
 
 class HubCase(TempCase):
@@ -181,7 +179,7 @@ class WhenTheHubsHeadIsDetachedTests(HubCase):
         self.refusal = self.refused("new", "decision", "Push", "--supersedes", self.old)
 
     def test_a_new_record_is_refused_saying_head_is_detached(self):
-        self.assertEqual(self.refusal, ids.DETACHED.format(kind=ids.DEC))
+        self.assertEqual(self.refusal, ids.DETACHED_REFUSAL.format(kind=ids.DEC))
 
     def test_no_record_is_written(self):
         self.assertEqual(self.listed(), [self.old])
@@ -314,7 +312,7 @@ class FeatureIdsCase(HubCase):
         self.web = self.registered_repo("web", with_origin=False)
         self.web.git("checkout", "-q", "-b", "feat/x")
         for worktree in (self.root, self.web.path):
-            write_workspace(worktree, [("api", self.root), ("web", self.web.path)])
+            write_workspace(worktree, [("api", self.root), ("web", self.web.path)], hub="api")
 
 
 class FeatureIdsTests(FeatureIdsCase):
@@ -344,7 +342,7 @@ class FeatureIdsTests(FeatureIdsCase):
         self.assertLessEqual({own, other}, set(records.feature_ids(self.root)))
 
     def write_finding_rows(self, worktree, finding):
-        write_file(os.path.join(paths.runs_dir(worktree), "20261201-1432", "numbers.tsv"), f"finding\tmerged_id\tsection\n{finding}\t7\tfix\n")
+        write_finding_rows(os.path.join(paths.runs_dir(worktree), "20261201-1432"), [(finding, 7, "fix")])
 
     def test_holds_the_finding_ids_of_this_worktrees_runs(self):
         self.write_finding_rows(self.root, finding_id("k3f9xa2"))
@@ -483,7 +481,7 @@ class WhenTheCitedWorktreeIsGoneTests(AnotherWorktreesLedgerCase):
     def setUp(self):
         super().setUp()
         self.stored = f"{self.handoff} (Export dialog)"
-        write_workspace(self.root, [("api", self.root)])
+        write_workspace(self.root, [("api", self.root)], hub="api")
 
     def test_the_stored_title_still_names_it(self):
         self.assertEqual(records.displayed(self.root, f"From {self.stored}."), f"From {self.stored}.")
@@ -501,7 +499,7 @@ class AnotherWorktreeOfTheHubsRepositoryCase(HubCase):
         super().setUp()
         self.part2 = self.path("api-part2")
         self.repo.git("worktree", "add", "-q", "-b", "feat/x-part2", self.part2)
-        write_workspace(self.part2, [("api", self.root)])
+        write_workspace(self.part2, [("api", self.root)], hub="api")
         self.handoff = build_id("9bz3e1w")
         write_log(self.root, ledger_entry(self.handoff, "Wire it", 1, Status="handed-off"))
 
@@ -522,7 +520,7 @@ class FindingNameCase(FeatureIdsCase):
 
     def write_run(self, worktree, label, title, finding=None):
         run = os.path.join(paths.runs_dir(worktree), label)
-        write_file(os.path.join(run, "numbers.tsv"), f"finding\tmerged_id\tsection\n{finding or self.finding}\t7\tfix\n")
+        write_finding_rows(run, [(finding or self.finding, 7, "fix")])
         write_file(os.path.join(run, "merged.md"), merged_md(f"- id: 7\n  lens: tests\n  severity: minor\n  file: a.py\n  line: 1\n  title: {title}\n"))
         return run
 
@@ -566,7 +564,7 @@ class WhenTheRunsFindingsCannotBeReadTests(FindingNameCase):
 
 class WhenAWorkspaceRowCannotBeReadTests(FeatureIdsCase):
     def write_rows(self, worktree):
-        write_workspace(self.root, [("api", self.root), ("web", worktree)])
+        write_workspace(self.root, [("api", self.root), ("web", worktree)], hub="api")
 
     def test_a_worktree_that_is_gone_adds_no_ids(self):
         self.write_rows(self.path("removed"))
@@ -588,7 +586,7 @@ class WhenTheHubIsNamedThroughASymlinkTests(HubCase):
         self.decision = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
         self.link = self.path("api-link")
         os.symlink(self.root, self.link)
-        write_workspace(self.root, [("api", self.root)])
+        write_workspace(self.root, [("api", self.root)], hub="api")
         write_log(self.root, ledger_entry(build_id("9bz3e1w"), "Poll", 2, Record=self.decision, Status="done", Commit="abc1234"))
 
     def test_the_build_log_counts_the_hubs_commits_once(self):
@@ -913,23 +911,18 @@ class ShortFormsInProseTests(TypedIdCase):
         write_record(self.root, "d3s1gn0", "design", "Shape", at=10, body="## Shape\n\nCites " + ", ".join(ids.short(decision, records.feature_ids(self.root)) for decision in later) + ".")
         self.assertEqual([suggestion for suggestion in records.suggestions(self.root) if design in suggestion], [])
 
-    def refusal(self, find, *args):
-        with self.assertRaises(SystemExit) as raised:
-            find(*args)
-        return raised.exception.code
-
     def finds(self, typed):
         return ((records.find, self.root, typed(record_id("decision", 9))), (build.find, [], typed(build_id(9))),
                 (passes.find, [], typed(pass_id(9))), (items.find, [], typed(deferred_id(9))))
 
     def test_every_find_refuses_text_that_names_no_id_the_same_way(self):
-        refusals = {self.refusal(find, entries, text).replace(text, "<text>") for find, entries, text in self.finds(ids.local)}
+        refusals = {exit_message(find, entries, text).replace(text, "<text>") for find, entries, text in self.finds(ids.local)}
         self.assertEqual(refusals, {"<text> names no id of this feature; type an id outside it whole, with its repository and branch"})
 
     def test_every_find_refuses_a_whole_id_it_does_not_hold_as_not_found(self):
         for find, entries, missing in self.finds(str):
             with self.subTest(missing=missing):
-                self.assertEqual(self.refusal(find, entries, missing), f"{missing} not found")
+                self.assertEqual(exit_message(find, entries, missing), f"{missing} not found")
 
 
 class ShortenTests(unittest.TestCase):

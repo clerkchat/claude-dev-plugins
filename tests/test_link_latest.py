@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 
-from helpers import SCRIPTS, RenderRunCase, TempCase, defect
+from helpers import SCRIPTS, RenderRunCase, TempCase, defect, exit_message
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -42,9 +42,7 @@ class LinkLatestCase(TempCase):
         return os.path.lexists(paths.review_link(self.worktree, feature))
 
     def refusal(self, run):
-        with self.assertRaises(SystemExit) as raised:
-            link.link_latest(self.worktree, run)
-        return str(raised.exception)
+        return exit_message(link.link_latest, self.worktree, run)
 
 
 class WhenTheRunHasNoReportYetTest(LinkLatestCase):
@@ -169,7 +167,7 @@ class RenderLinkCase(RenderRunCase):
         self.worktree = self.path("wt")
         self.run_dir = paths.run(self.worktree, self.LABEL)
         self.write_merged(defect(7, "a.py"))
-        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(7)
 
     def review_link(self, feature=False):
         return paths.review_link(self.worktree, feature)

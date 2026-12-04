@@ -122,6 +122,23 @@ def write_finding_rows(run, rows):
     run_files.write_number_rows(run, {finding: {"merged_id": str(mid), "section": section} for finding, mid, section in rows})
 
 
+def workspace_md(rows, hub=None):
+    table = "".join(f"| {name} | {path} |\n" for name, path in rows)
+    return (f"Hub: {hub}\n\n" if hub else "") + f"| Repo | Worktree |\n| --- | --- |\n{table}"
+
+
+def write_workspace(worktree, rows, hub=None):
+    write_file(paths.workspace(worktree), workspace_md(rows, hub))
+
+
+def exit_message(call, *arguments, **keywords):
+    try:
+        call(*arguments, **keywords)
+    except SystemExit as refused:
+        return refused.code
+    raise AssertionError(f"{call.__name__}{arguments} did not exit")
+
+
 CONFIRMED_VERDICT = "verdict: confirmed | confidence: 90 | severity: major"
 FIXTURE_REPO, FIXTURE_BRANCH = "api", "feat/x"
 FIXTURE_DAY = datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc)

@@ -69,7 +69,7 @@ Entry format:
 """
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-from records import entry_with_id, find_entry, ids_of, next_id, plural, read_ledger, step_number, top_level, write_atomic
+from records import entry_with_id, find_entry, ids_of, next_id, plural, read_ledger, write_atomic
 from markdown_text import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
 import ids, passes, paths, records
@@ -175,7 +175,7 @@ def requirement_number(spec, text):
     text for its id. A number is read first, so it is never taken for the start
     of an id's number."""
     if text.isdecimal(): return int(text)
-    named = {step_number(ref) for ref in ids.resolve(text, [spec] if spec else [], ids.BRIEF) if top_level(ref) == spec} - {None}
+    named = {ids.step_number(ref) for ref in ids.resolve(text, [spec] if spec else [], ids.BRIEF) if ids.top_level(ref) == spec} - {None}
     if len(named) != 1: sys.exit(f"{text!r} is not a requirement of {spec or 'this entry, which has no brief'}; give the requirement's number, such as 4")
     return named.pop()
 
@@ -366,14 +366,14 @@ def step_piece(text):
     return re.sub(r"\s+", " ", re.split(r"\bDone:", text, maxsplit=1, flags=re.I)[0]).strip(" .;,:")
 
 def step_spec(text, known):
-    return next((top_level(brief) for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text) for brief in ids.cited(match.group(1), known, ids.BRIEF)), None)
+    return next((ids.top_level(brief) for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text) for brief in ids.cited(match.group(1), known, ids.BRIEF)), None)
 
 def plan_step_of(worktree, step):
     """(step, its text) for a canonical id that names a step of an active plan in the hub; exits for any other."""
     record, text = records.plan_step(records.hub(worktree), step)
-    if not record: sys.exit(f"{top_level(step)} is not a plan record in the hub" if step_number(step) is not None else f"{step} is not a plan step, which is a plan's id and the step's number, such as PLAN-k3f9.2")
+    if not record: sys.exit(f"{ids.top_level(step)} is not a plan record in the hub" if ids.step_number(step) is not None else f"{step} is not a plan step, which is a plan's id and the step's number, such as PLAN-k3f9.2")
     if record.get("status") != "active": sys.exit(f"plan {record['id']} is {record.get('status')}" + (f" (by {record['superseded_by']})" if record.get("superseded_by") else "") + "; use a step of the active plan")
-    if text is None: sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {step_number(step)}")
+    if text is None: sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {ids.step_number(step)}")
     return step, text
 
 BUILDABLE = ("decision", "plan", "brief")
@@ -382,7 +382,7 @@ BUILDABLE_KINDS = tuple(ids.KIND_OF_TYPE[rtype] for rtype in BUILDABLE)
 def buildable(worktree, text):
     record_list = hub_records(worktree)
     ref = ids.only(text, ids_of(record_list), *BUILDABLE_KINDS)
-    if ref != top_level(ref):
+    if ref != ids.top_level(ref):
         step, step_text = plan_step_of(worktree, ref)
         return step, None, step_piece(step_text)
     record = entry_with_id(record_list, ref)
