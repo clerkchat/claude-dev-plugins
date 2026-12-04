@@ -164,22 +164,11 @@ class CreditInstructTest(CreditCase):
         self.assertEqual(self.instruction(9)["choice"], "post")
 
     def test_refuses_another_choice_naming_the_two(self):
-        self.assertIn("is a credit: use N=post[:note], N=ignore[:note], N=none", self.render_fails("--instruct", f"{self.flag_id(9)}=fix"))
+        self.assertIn(f"{self.finding_name(9)} is a credit: use <finding>=post[:note], <finding>=ignore[:note], <finding>=none",
+                      self.render_fails("--instruct", f"{self.flag_id(9)}=fix"))
 
-    def test_refuses_a_status(self):
-        self.assertIn("is a credit, which has no status", self.render_fails("--set", f"{self.flag_id(9)}=fixed:abc1234"))
-
-
-class CreditNamedByItsMergedIdTest(CreditCase):
-    def setUp(self):
-        super().setUp()
-        self.render()
-
-    def test_refuses_a_status_naming_the_credit_by_its_number(self):
-        self.assertIn(f"{self.finding_name(9)} is a credit, which has no status", self.render_fails("--set", "#9=fixed:abc1234"))
-
-    def test_refuses_another_choice_naming_the_credit_by_its_number(self):
-        self.assertIn(f"{self.finding_name(9)} is a credit: use", self.render_fails("--instruct", "#9=fix"))
+    def test_refuses_a_status_by_its_id(self):
+        self.assertIn(f"{self.finding_name(9)} is a credit, which has no status", self.render_fails("--set", f"{self.flag_id(9)}=fixed:abc1234"))
 
 
 class CreditIgnoreTest(CreditCase):
@@ -222,7 +211,7 @@ class CreditTickTest(CreditCase):
 
     def test_drops_a_tick_on_another_label_with_a_warning(self):
         self.edit_report("- [ ] Post\n- [ ] Ignore", "- [ ] Post\n- [ ] Ignore\n- [x] Discuss")
-        self.assertIn("merged id 9 is a credit; dropped the tick on Discuss: only Post and Ignore apply", self.render())
+        self.assertIn(f"{self.finding_name(9)} is a credit; dropped the tick on Discuss: only Post and Ignore apply", self.render())
 
     def test_leaves_the_instruction_unset_after_the_dropped_tick(self):
         self.edit_report("- [ ] Post\n- [ ] Ignore", "- [ ] Post\n- [ ] Ignore\n- [x] Discuss")
@@ -690,6 +679,20 @@ class WhenTheFinalRunIsInAWorktreesRunsTest(FinalReportCardLineCase):
     def test_names_the_finding_by_its_short_id_title_and_heading_line(self):
         self.write("report.md", "# Review\n\n" + self.card_text(7))
         self.assertEqual(self.still_open(), "- Still open: F-0000. merged 7 (`report.md:3`)")
+
+
+class FinalReportOrderTest(RunCase):
+    """Merged id 8 is shown first, and merged id 7, shown second, has the id that sorts first."""
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"), defect(8, "b.py"))
+        self.ids = self.write_number_rows([("k3f9xa2", 8, "fix"), ("9bz3e1w", 7, "fix")])
+        self.write_target("branch", "a" * 40, "b" * 40)
+
+    def test_lists_the_open_findings_in_report_order(self):
+        run_ok("final-report", self.run_dir)
+        still_open = [line.removeprefix("- Still open: ").split(". ", 1)[0] for line in self.read("final-review-report.md").splitlines() if line.startswith("- Still open")]
+        self.assertEqual(still_open, [self.ids[8], self.ids[7]])
 
 
 class FinalVerdictTest(RunCase):

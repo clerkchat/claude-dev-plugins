@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime, json, os, re, shlex, subprocess, sys
 from typing import NamedTuple
-import old_ids as ids
+import ids
 import gh_api
 from gitutil import is_ancestor
 import run_files as rf
@@ -23,14 +23,12 @@ SUGGESTION = re.compile(r"^(\s*(?:`{3,}|~{3,}))suggestion\b", re.M)
 LINE_KINDS = ("line", "range")
 PULL_URL = re.compile(r"/([^/\s]+)/([^/\s]+)/pull/(\d+)/?$")
 TARGET_PR = re.compile(r"^(?:pr\s*)?#?(\d+)$", re.I)
-RECORD_ID = re.compile(r"(?<![\w-])(?:" + "|".join(sorted((re.escape(lead) for lead in (*ids.RECORD_LEADS.values(), *ids.ITEM_LEADS.values(), ids.SURVEY_LEAD)
-                                                           if lead.endswith("-")), key=len, reverse=True)) + r")\d+\b")
 INTERNAL = [("a .clerk-dev path", re.compile(r"\.clerk-dev\b")),
             ("a home-directory path", re.compile(r"(?<![\w.])(?:~|/Users/[^/\s`]+|/home/[^/\s`]+)/")),
-            ("a record id", RECORD_ID),
+            ("a plugin id", re.compile(ids.pattern())),
             ("a confidence", re.compile(r"\bconfidence\b", re.I)),
             ("a lens", re.compile(r"\blens(?:es)?\b", re.I)),
-            ("a finding number", re.compile(r"\bfindings?\s+#?\d+|\bmerged id\b", re.I)),
+            ("a merged id", re.compile(r"\bmerged id\b", re.I)),
             ("a run label", re.compile(r"\b\d{8}-\d{4}\b"))]
 SECRETS = [("a private key", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
            ("a GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,})")),
@@ -226,10 +224,10 @@ def findings(run):
     return {entry["id"]: entry for entry in rf.read_findings(run)}
 
 def item_head(mid, nums, found, titles):
-    return {"id": mid, "number": rf.number_of(mid, nums), "title": rf.title_of(found[mid], titles) if mid in found else "(not in merged.md)"}
+    return {"id": mid, "number": rf.numbered(mid, nums), "title": rf.title_of(found[mid], titles) if mid in found else "(not in merged.md)"}
 
 def named(item):
-    return rf.finding_word(item["number"])
+    return item["number"]
 
 def refuse_problems(outcome, problems):
     blocked = [f"{name}: {problem}" for name, problem in problems if problem]
@@ -319,7 +317,8 @@ def place_item(planning, mid, entry, row, note, gone):
     if entry is None:
         return None, None, "it is not in merged.md", "new"
     if rf.mf.is_credit(entry) and planning.sections.get(mid) != "credit":
-        return None, None, f"it is a credit the report no longer shows; clear its Post with --instruct #{mid}=none", "new"
+        clear = f"; clear its Post with --instruct {planning.nums[mid]}=none" if mid in planning.nums else ""
+        return None, None, f"it is a credit the report no longer shows{clear}", "new"
     where, fallback, problem = resolve(entry, note, planning.ctx["files"], planning.hunks, lines_now_for(planning.run, mid, note, planning.repo, planning.reviewed))
     return where, fallback, problem, "new"
 
@@ -327,13 +326,13 @@ def lead_problem(planning, mid, lead):
     row = planning.rows.get(lead, {})
     if rf.has_comment(row) and on_github(row, planning.ctx): return None
     named_lead = rf.numbered(lead, planning.nums)
-    unmark = f"mark it Post or --ungroup {rf.number_of(mid, planning.nums)}"
+    unmark = f"mark it Post or --ungroup {rf.numbered(mid, planning.nums)}"
     if planning.ins.get(lead, {}).get("choice") != "post": return f"its lead, {named_lead}, is not marked Post; {unmark}"
-    if lead not in planning.found: return f"its lead, {named_lead}, is not in merged.md; --ungroup {rf.number_of(mid, planning.nums)}"
+    if lead not in planning.found: return f"its lead, {named_lead}, is not in merged.md; --ungroup {rf.numbered(mid, planning.nums)}"
     return None
 
 def covered_item(planning, mid, lead):
-    return {**item_head(mid, planning.nums, planning.found, planning.titles), "action": "covered", "lead": rf.number_of(lead, planning.nums),
+    return {**item_head(mid, planning.nums, planning.found, planning.titles), "action": "covered", "lead": rf.numbered(lead, planning.nums),
             "problem": lead_problem(planning, mid, lead), "warnings": [], "published": False, "existing": None}
 
 def plan_item(planning, mid):
@@ -573,7 +572,7 @@ def send(call, results, repo):
     return gh_api.rest(call["method"], call["path"], resolve_refs(call.get("fields", {}), results), repo)
 
 def finding_name(call, items):
-    return rf.finding_word(items.get(call.get('finding'), {}).get('number', call.get('finding')))
+    return items.get(call.get("finding"), {}).get("number") or rf.numbered(call.get("finding"), {})
 
 def row_url(call, items):
     return items.get(call.get("finding"), {}).get("row", {}).get("url", "")
@@ -770,7 +769,7 @@ def update_line(item):
 def item_lines(item):
     out = [f"{named(item)}: {item['title']}"]
     if item["action"] == "covered":
-        return out + [f"  covered by {rf.finding_word(item['lead'])}"] + ([f"  cannot post: {item['problem']}"] if item["problem"] else [])
+        return out + [f"  covered by {item['lead']}"] + ([f"  cannot post: {item['problem']}"] if item["problem"] else [])
     anchor = item["anchor"]
     if anchor: out.append(f"  anchor: " + ("review body" if anchor["kind"] == "body" else f"{anchor['path']}" + (f":{rf.line_span(anchor['line'], anchor['end_line'])}" if anchor["line"] else "")) + f" ({anchor['kind']})")
     if item["gone"]: out.append(f"  {item['gone']}")
@@ -874,7 +873,7 @@ def refuse_split_bodies(held, picked):
 
 def picked_published(run, spec, held):
     nums, by_id = rf.read_numbers(run), {item["id"]: item for item in held}
-    picked = picked_ids(spec, nums, "--update-published")
+    picked = picked_ids(spec, nums, "--update-published", run)
     refused = [rf.numbered(mid, nums) for mid in picked if mid not in by_id]
     if refused: sys.exit("nothing sent; not a published comment changed since posting: " + ", ".join(refused))
     return [item for item in held if item["id"] in picked]
@@ -1016,14 +1015,14 @@ def settled_threads(run, mids):
     threads = rf.posted_threads(run, rf.read_posted(run))
     return {mid: SETTLED[threads[mid]["state"]] for mid in mids if threads.get(mid, {}).get("state") in SETTLED}
 
-def picked_ids(spec, nums, flag):
-    picked = dict.fromkeys(rf.finding_id(token.strip(), nums) for token in spec.split(",") if token.strip())
-    if not picked: sys.exit(f"bad {flag} {spec!r}; use {flag} N[,M]")
-    return rf.in_number_order(picked, nums)
+def picked_ids(spec, nums, flag, run):
+    texts = rf.finding_texts(spec.strip())
+    if not texts: sys.exit(f"bad {flag} {spec!r}; use {flag} <finding>[,<finding>]")
+    return rf.in_number_order(dict.fromkeys(rf.finding_id(text, nums, run) for text in texts), nums)
 
 def chosen(run, spec, items):
     nums, by_id = rf.read_numbers(run), {item["id"]: item for item in items}
-    picked = picked_ids(spec, nums, "--close")
+    picked = picked_ids(spec, nums, "--close", run)
     settled = settled_threads(run, [mid for mid in picked if mid not in by_id])
     refused = [rf.numbered(mid, nums) for mid in picked if mid not in by_id and mid not in settled]
     if refused: sys.exit("nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): " + ", ".join(refused))
@@ -1116,9 +1115,9 @@ KEEP_SPEC = re.compile(rf"^({rf.FINDING_REF})(?::(.*))?$", re.S)
 
 def keep_open(run, spec):
     match = KEEP_SPEC.match(spec.strip())
-    if not match: sys.exit(f"bad --keep-open {spec!r}; use N[:reason]")
+    if not match: sys.exit(f"bad --keep-open {spec!r}; use <finding>[:<reason>]")
     nums = rf.read_numbers(run)
-    mid = rf.finding_id(match.group(1), nums)
+    mid = rf.finding_id(match.group(1), nums, run)
     if not rf.has_thread(rf.read_posted(run).get(mid, {})): sys.exit(f"{rf.numbered(mid, nums)} has no posted thread to keep open")
     record_kept(run, mid, match.group(2) or "")
     print(f"{rf.numbered(mid, nums)}: its thread is kept open; it is no longer offered for closing", file=sys.stderr)
@@ -1161,9 +1160,9 @@ def redraft_lead(run, grouped, lead):
 
 def group(run, spec):
     match = GROUP_SPEC.match(spec.strip())
-    if not match: sys.exit(f"bad --group {spec!r}; use LEAD:M[,N]")
+    if not match: sys.exit(f"bad --group {spec!r}; use <lead>:<finding>[,<finding>]")
     grouped = grouping(run)
-    lead, members = rf.finding_id(match.group(1), grouped.nums), picked_ids(match.group(2), grouped.nums, "--group")
+    lead, members = rf.finding_id(match.group(1), grouped.nums, run), picked_ids(match.group(2), grouped.nums, "--group", run)
     refuse_problems("nothing recorded", [(rf.numbered(lead, grouped.nums), group_problem(grouped, lead, lead)),
                                          *((rf.numbered(mid, grouped.nums), member_problem(grouped, lead, mid)) for mid in members)])
     rf.write_groups(run, {**grouped.groups, **{mid: {"lead": str(lead), "date": today()} for mid in members}})
@@ -1172,7 +1171,7 @@ def group(run, spec):
 
 def ungroup(run, spec):
     nums, groups = rf.read_numbers(run), rf.read_groups(run)
-    picked, leads = picked_ids(spec, nums, "--ungroup"), rf.members_of(groups)
+    picked, leads = picked_ids(spec, nums, "--ungroup", run), rf.members_of(groups)
     loose = [rf.numbered(mid, nums) for mid in picked if mid not in groups and mid not in leads]
     if loose: sys.exit("nothing removed; not in a group: " + ", ".join(loose))
     freed = {member: rf.lead_of(groups, member) for mid in picked for member in leads.get(mid, [mid])}
@@ -1202,22 +1201,22 @@ def answer_parts(text):
     lines, parts, index = text.split("\n"), [], 0
     while (index := skip_blank(lines, index)) < len(lines):
         head = DRAFT_HEAD.match(lines[index])
-        if not head: refuse_answer(index, "a heading `## <number>: <form>` was expected")
-        number, said = head.groups()
+        if not head: refuse_answer(index, "a heading `## <finding>: <form>` was expected")
+        finding, said = head.groups()
         missing = NOT_DRAFTED.match(said)
-        if missing: parts.append((number, None, missing.group(1))); index += 1; continue
+        if missing: parts.append((finding, None, missing.group(1))); index += 1; continue
         if not DRAFT_FORM.match(said): refuse_answer(index, f"{said!r} is not comment, question, or suggestion")
         start = index
         index, draft = fenced_draft(lines, skip_blank(lines, index + 1))
-        if not draft.strip(): refuse_answer(start, f"the draft of {rf.finding_word(number)} is empty")
-        parts.append((number, said, draft))
+        if not draft.strip(): refuse_answer(start, f"the draft of {finding} is empty")
+        parts.append((finding, said, draft))
     return parts
 
 def checked_drafts(run, nums, parts):
     instructions, groups, seen = rf.read_instructions(run), rf.read_groups(run), set()
     out = []
-    for number, form, text in parts:
-        mid = rf.finding_id(number, nums)
+    for finding, form, text in parts:
+        mid = rf.finding_id(finding, nums, run)
         if instructions.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; {rf.numbered(mid, nums)} is not marked Post")
         if covered := rf.covered_refusal(groups, mid, nums): sys.exit(f"nothing saved; {covered}")
         if mid in seen: sys.exit(f"nothing saved; {rf.numbered(mid, nums)} is answered twice")
@@ -1233,7 +1232,7 @@ def save_drafts(run, answer):
     for mid, form, said in checked_drafts(run, nums, parts):
         if form is None: print(f"{rf.numbered(mid, nums)}: not drafted: {said}", file=sys.stderr); continue
         rf.write_text(rf.draft_path(run, mid), said.strip("\n") + "\n")
-        print(f"{rf.number_of(mid, nums)}={rf.draft_path(run, mid)}")
+        print(f"{rf.numbered(mid, nums)}={rf.draft_path(run, mid)}")
         print(f"{rf.numbered(mid, nums)}: {form}", file=sys.stderr)
 
 def main(argv=None):
@@ -1245,26 +1244,26 @@ def main(argv=None):
                         help="submit the pending review with this verdict; approve, request-changes, and comment on a pending review "
                              "that holds drafts of your own or text that drew a warning ask you to type the pull request number at a terminal, "
                              "or take it as --confirm PR")
-    action.add_argument("--close", nargs="?", const="", metavar="N[,M]",
+    action.add_argument("--close", nargs="?", const="", metavar="<finding>[,<finding>]",
                         help="list the posted findings marked fixed whose threads are still open; "
-                             "with numbers, reply and resolve those threads once you type the pull request number at a terminal")
-    action.add_argument("--update-published", metavar="N[,M]",
+                             "with findings, reply and resolve their threads once you type the pull request number at a terminal")
+    action.add_argument("--update-published", metavar="<finding>[,<finding>]",
                         help="send the changed text of these findings' comments that GitHub already shows (in a submitted review) "
                              "once you type the pull request number at a terminal; --post never changes them")
-    action.add_argument("--keep-open", metavar="N[:REASON]", help="stop offering finding N's thread for closing")
-    action.add_argument("--group", metavar="LEAD:M[,N]",
-                        help="record that findings M and N are covered by the comment of finding LEAD, which is drafted and posted for them all")
-    action.add_argument("--ungroup", metavar="N[,M]", help="take these findings out of their groups; naming a lead dissolves its group")
+    action.add_argument("--keep-open", metavar="<finding>[:<reason>]", help="stop offering the finding's thread for closing")
+    action.add_argument("--group", metavar="<lead>:<finding>[,<finding>]",
+                        help="record that the findings are covered by the comment of the lead finding, which is drafted and posted for them all")
+    action.add_argument("--ungroup", metavar="<finding>[,<finding>]", help="take these findings out of their groups; naming a lead dissolves its group")
     action.add_argument("--render-body", action="store_true",
                         help="write how the change was reviewed into posted/review.md below the text already there, replacing what an earlier run wrote")
     action.add_argument("--save-drafts", metavar="FILE",
-                        help="save the post-drafter's answer in FILE as posted/draft-<merged id>.md, one per Post-marked finding; print N=<path> for each")
+                        help="save the post-drafter's answer in FILE as posted/draft-<merged id>.md, one per Post-marked finding, from headings `## <finding>: <form>`; print <finding id>=<path> for each")
     parser.add_argument("--confirm", type=int, metavar="PR",
                     help="the pull request number, given in place of typing it at a terminal, once the user has said yes to this step")
     parser.add_argument("--dry-run", action="store_true", help="write the calls to <run>/posted/payload.json instead of making them")
     args = parser.parse_args(argv)
     if args.dry_run and not (args.post or args.submit or args.close or args.update_published):
-        parser.error("--dry-run goes with --post, --submit, --close N, or --update-published N")
+        parser.error("--dry-run goes with --post, --submit, --close <finding>, or --update-published <finding>")
     if args.keep_open is not None: return keep_open(args.run, args.keep_open)
     if args.group: return group(args.run, args.group)
     if args.ungroup: return ungroup(args.run, args.ungroup)

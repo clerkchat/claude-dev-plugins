@@ -12,11 +12,11 @@ caller's job.
 
 Usage:
   stale-findings.py RUN [--repo .] [--queued]
-      Candidates, as TSV: number, merged_id, instruction, file, commits
+      Candidates, as TSV: finding, merged_id, instruction, file, commits
       (short shas, oldest first), labels (follow-up ids those commits closed).
       --queued keeps only findings marked fix, noted, or discuss.
   stale-findings.py RUN --open-in FILE [FILE ...]
-      Open findings that point at any of the given files, as TSV: number,
+      Open findings that point at any of the given files, as TSV: finding,
       merged_id, instruction, file, line, claim. For a builder that wants to
       know which findings sit in the code it is about to change.
   stale-findings.py RUN --delta [--repo .]
@@ -25,10 +25,12 @@ Usage:
       narrow (read by a narrow review), merge, format (layout only), or
       unreviewed. Only the unreviewed ones are new to every review; an
       incremental review reads those, and the fixes wait for the final pass.
-  stale-findings.py RUN --record ID=VERDICT[:NOTE] [...] --through SHA
+  stale-findings.py RUN --record <finding>=VERDICT[:NOTE] [...] --through SHA
       Remember a judgment (still, resolved, or changed) in RUN/stale.tsv, so
-      the commits up to SHA are not offered for that finding again. ID is a
-      finding number, or #<merged id>.
+      the commits up to SHA are not offered for that finding again. <finding>
+      is a finding's id, whole or typed as a prefix of its number (F-k3f9).
+
+Rows are in the report's order, and the finding column holds the whole id.
 
 Open means a status other than fixed, wont-fix, or deferred, and an
 instruction other than defer or ignore.
@@ -49,8 +51,7 @@ def load_findings(run):
 def state(run):
     status = rf.read_status(run)
     instr = {mid: instruction["choice"] for mid, instruction in rf.read_instructions(run).items()}
-    numbers = {mid: str(number) for mid, number in rf.read_numbers(run).items()}
-    return status, instr, numbers
+    return status, instr, rf.read_numbers(run)
 
 def plain_choice(instr, mid):
     return re.sub(r"\(.*\)$", "", instr.get(mid, ""))
@@ -59,7 +60,7 @@ def is_open(mid, status, instr):
     return rf.status_of(status, mid) not in rf.CLOSED_STATUSES and plain_choice(instr, mid) not in CLOSED_CHOICE
 
 def open_findings(findings, status, instr, numbers):
-    """Merged ids of the numbered findings that are still open, in findings order."""
+    """Merged ids of the findings with a row that are still open, in findings order."""
     return [mid for mid in findings if mid in numbers and is_open(mid, status, instr)]
 
 def open_by_number(findings, status, instr, numbers):
@@ -69,7 +70,7 @@ def open_count(run):
     return len(open_findings(load_findings(run), *state(run)))
 
 def unmarked_findings(findings, status, instr, numbers, sections):
-    """Merged ids of open, numbered findings with no choice yet, in a report section to triage."""
+    """Merged ids of open findings with a row and no choice yet, in a report section to triage."""
     return [mid for mid in open_findings(findings, status, instr, numbers)
             if not plain_choice(instr, mid) and sections.get(mid) in rf.TRIAGE_SECTIONS]
 
@@ -180,7 +181,7 @@ def through_map(run):
 
 def candidates(run, repo, queued=False):
     """(reviewed commit, rows): one row per open finding whose file a commit
-    since the review touched, as (number, merged_id, instruction, file,
+    since the review touched, as (finding, merged_id, instruction, file,
     commits, follow-up labels). Exits when the reviewed commit is not an
     ancestor of HEAD."""
     findings = load_findings(run)
@@ -207,7 +208,7 @@ def candidates(run, repo, queued=False):
 
 def cmd_candidates(args, run, repo):
     reviewed, rows = candidates(run, repo, args.queued)
-    print("number\tmerged_id\tinstruction\tfile\tcommits\tlabels")
+    print("finding\tmerged_id\tinstruction\tfile\tcommits\tlabels")
     for row in rows: print("\t".join(row))
     print(f"{len(rows)} open findings with code changed since {reviewed[:9]}", file=sys.stderr)
 
@@ -215,7 +216,7 @@ def cmd_open_in(args, run, repo):
     findings = load_findings(run)
     status, instr, numbers = state(run)
     wanted = {os.path.normpath(path) for path in args.open_in}
-    print("number\tmerged_id\tinstruction\tfile\tline\tclaim")
+    print("finding\tmerged_id\tinstruction\tfile\tline\tclaim")
     for mid in open_by_number(findings, status, instr, numbers):
         entry = findings[mid]
         file = os.path.normpath(str(entry.get("file", "")).strip() or ".")
@@ -233,8 +234,8 @@ def cmd_record(args, run, repo):
     for spec in args.record:
         match = re.match(rf"^({rf.FINDING_REF})=([a-z]+)(?::(.*))?$", spec.strip())
         if not match or match.group(2) not in VERDICTS:
-            sys.exit(f"bad --record {spec!r}; use N=still, N=resolved:<note>, N=changed:<note>")
-        mid = rf.finding_id(match.group(1), numbers)
+            sys.exit(f"bad --record {spec!r}; use <finding>=still, <finding>=resolved:<note>, <finding>=changed:<note>")
+        mid = rf.finding_id(match.group(1), numbers, run)
         rows[mid] = dict(through=sha, verdict=match.group(2), note=match.group(3) or "", date=today)
     rf.write_keyed(path, STALE_FIELDS, rows)
     print(f"recorded {len(args.record)} in {path}")
@@ -244,7 +245,7 @@ def main():
     parser.add_argument("run"); parser.add_argument("--repo", default=".")
     parser.add_argument("--queued", action="store_true")
     parser.add_argument("--open-in", nargs="+", metavar="FILE")
-    parser.add_argument("--record", action="append", default=[], metavar="ID=VERDICT[:NOTE]")
+    parser.add_argument("--record", action="append", default=[], metavar="<finding>=VERDICT[:NOTE]")
     parser.add_argument("--through", metavar="SHA")
     parser.add_argument("--delta", action="store_true")
     args = parser.parse_args()

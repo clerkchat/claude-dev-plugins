@@ -130,7 +130,7 @@ class SeedLooseLineMatchTest(SeedOtherFindingCase):
         self.assertFalse(os.path.exists(os.path.join(self.cur, "posted", "close-1.md")))
 
     def test_names_the_posted_finding_left_behind(self):
-        self.assertIn(f"; 1 posted findings matched only loosely, so their postings were not carried ({self.finding_name(7)} with #1); "
+        self.assertIn(f"; 1 posted findings matched only loosely, so their postings were not carried ({self.finding_name(7)} with the finding with merged id 1); "
                       "their threads come in as pull request comments", self.out)
 
 

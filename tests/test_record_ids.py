@@ -11,6 +11,7 @@ from helpers import (
     created,
     deferred_id,
     feature_md_link,
+    finding_id,
     ledger_entry,
     milestone_id,
     pass_id,
@@ -327,6 +328,26 @@ class FeatureIdsTests(FeatureIdsCase):
         own, other = write_backlog_item(self.root, "k3f9xa2"), write_backlog_item(self.web.path, "k3f9xa2", repo="web")
         self.assertLessEqual({own, other}, set(records.feature_ids(self.root)))
 
+    def write_finding_rows(self, worktree, finding):
+        write_file(os.path.join(paths.runs_dir(worktree), "20261201-1432", "numbers.tsv"), f"finding\tmerged_id\tsection\n{finding}\t7\tfix\n")
+
+    def test_holds_the_finding_ids_of_this_worktrees_runs(self):
+        self.write_finding_rows(self.root, finding_id("k3f9xa2"))
+        self.assertIn(finding_id("k3f9xa2"), records.feature_ids(self.root))
+
+    def test_holds_the_finding_ids_of_the_hubs_runs(self):
+        self.write_finding_rows(self.root, finding_id("k3f9xa2"))
+        self.assertIn(finding_id("k3f9xa2"), records.feature_ids(self.web.path))
+
+    def test_holds_the_finding_ids_of_a_workspace_rows_runs(self):
+        finding = ids.worktree_id("web", "feat/x", ids.F, "9bz3e1w")
+        self.write_finding_rows(self.web.path, finding)
+        self.assertIn(finding, records.feature_ids(self.root))
+
+    def test_this_worktrees_unreadable_numbers_tsv_adds_nothing_and_stops_nothing(self):
+        self.write_finding_rows(self.root, "12")
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
+
     def test_another_worktrees_unreadable_ledger_adds_nothing_and_stops_nothing(self):
         undated = self.web_build_id("m3f9xa2")
         write_log(self.web.path, ledger_entry(undated, "Wire it", 1).replace("  - Created:", "  - Made:"))
@@ -630,6 +651,8 @@ class BoundaryTests(unittest.TestCase):
     REACHED_BY_STATUS = ("DESIGN_CHECK", "OPEN_ITEMS", "ID_RE", "brief_open_items", "load_script", "open_checks", "open_questions",
                          "plural", "plural_s", "settle_refs", "started", "workspace_rows")
     READ_OLD_FORMS = ("resolver", "cited_as", "types_of", "record_id")
+    # Spelled in two parts so that no file of the plugin or its tests names the deleted module.
+    OLD_ID_MODULE = "old" + "_ids"
 
     def imports_it(self, name, pattern):
         with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
@@ -645,11 +668,11 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual([name for name in self.READ_OLD_FORMS if hasattr(records, name)], [])
 
     def test_the_moved_scripts_and_config_import_the_id_module(self):
-        moved = ("records.py", "items.py", "build.py", "passes.py", "deferred.py", "config.py")
+        moved = ("records.py", "items.py", "build.py", "passes.py", "deferred.py", "config.py", "post-review.py")
         self.assertEqual([name for name in moved if not self.imports_it(name, r"^import .*\bids\b")], [])
 
-    def test_only_the_scripts_that_have_not_moved_import_the_old_id_module(self):
-        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and self.imports_it(name, r"^(?:import|from) .*\bold_ids\b")), ["post-review.py"])
+    def test_no_script_imports_the_old_id_module(self):
+        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and self.imports_it(name, rf"^(?:import|from) .*\b{self.OLD_ID_MODULE}\b")), [])
 
 
 if __name__ == "__main__":

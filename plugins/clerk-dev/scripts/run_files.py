@@ -477,29 +477,20 @@ def write_groups(run, rows):
 def lead_of(groups, mid):
     return merged_key(groups[mid]["lead"]) if mid in groups else None
 
-def number_of(mid, nums):
+def numbered(mid, nums):
     return nums.get(mid) or f"the finding with merged id {mid}"
 
 def in_number_order(mids, nums):
     position = {mid: i for i, mid in enumerate(nums)}
     return sorted(mids, key=lambda mid: position.get(mid, len(position)))
 
-def finding_word(finding):
-    return finding
-
 def findings_word(findings):
     return f"findings {', '.join(findings)}"
-
-def numbered(mid, nums):
-    return finding_word(number_of(mid, nums))
-
-def previous_numbered(mid, previous_nums):
-    return numbered(mid, previous_nums)
 
 def covered_refusal(groups, mid, nums):
     lead = lead_of(groups, mid)
     if lead is None: return None
-    return f"{numbered(mid, nums)} is covered by {numbered(lead, nums)}; draft it under {number_of(lead, nums)}"
+    return f"{numbered(mid, nums)} is covered by {numbered(lead, nums)}; draft it under {numbered(lead, nums)}"
 
 def members_of(groups):
     leads = {}
@@ -557,6 +548,12 @@ def read_sections(run):
 def write_number_rows(run, rows):
     write_keyed(numbers_path(run), NUMBER_FIELDS, rows, header="finding", order=list)
 
+def finding_ids_in_runs(worktree):
+    """The finding ids of every run of worktree; a run whose numbers.tsv cannot be read adds none."""
+    runs = paths.runs_dir(worktree)
+    labels = sorted(os.listdir(runs)) if os.path.isdir(runs) else []
+    return list(dict.fromkeys(finding for label in labels for finding, _, _ in records.readable(number_rows, os.path.join(runs, label))))
+
 def report_shortener(worktree, finding_ids):
     """How a report shows a finding id: short among the feature ids of worktree
     and finding_ids, or whole when the feature ids cannot be gathered."""
@@ -564,13 +561,20 @@ def report_shortener(worktree, finding_ids):
     except (SystemExit, OSError): known = None
     return (lambda finding: finding) if known is None else (lambda finding: ids.short(finding, known))
 
-FINDING_REF = rf"(?:#?\d+|{ids.pattern(ids.F)})"
+# A typed word has no slots: a slot's ":" cannot be told from a flag's own separator.
+FINDING_REF = rf"(?:{ids.pattern(ids.F)}|[0-9A-Za-z]+(?:-[0-9A-Za-z]+)?)"
 
-def finding_id(spec, nums):
-    if spec.startswith("#"): return int(spec[1:])
+def finding_texts(text):
+    """The finding texts of a comma-separated list, or None when it is not one.
+    A canonical id is matched whole, since its branch slot may hold a comma."""
+    return re.findall(FINDING_REF, text) if re.fullmatch(rf"{FINDING_REF}(?:,{FINDING_REF})*", text) else None
+
+def finding_id(text, nums, run):
     by_finding = {finding: mid for mid, finding in nums.items()}
-    if spec not in by_finding: sys.exit(f"finding {spec} not in numbers.tsv")
-    return by_finding[spec]
+    found = [finding for finding in ids.resolve(text, by_finding, ids.F) if finding in by_finding]
+    if not found: sys.exit(f"{text} names no finding of this run; its findings are in {numbers_path(run)}")
+    if len(found) > 1: sys.exit(f"{text} names more than one finding; give one of them: {' or '.join(found)}")
+    return by_finding[found[0]]
 
 def reconcile_path(run, name):
     return os.path.join(run, "reconcile", name)

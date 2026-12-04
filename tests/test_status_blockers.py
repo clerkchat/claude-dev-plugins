@@ -830,7 +830,7 @@ class CloseCase(PostQueueCase):
 
 class CloseStepTests(CloseCase):
     def test_names_the_fixed_findings_with_an_open_thread(self):
-        self.assertIn(f"Close the posted thread of finding {self.flag_id(1)}; see Closing posted threads in the `review` skill.", self.full_status())
+        self.assertIn(f"Close the posted thread of {self.flag_id(1)}; see Closing posted threads in the `review` skill.", self.full_status())
 
     def test_names_nothing_when_no_thread_is_open(self):
         self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\n")
@@ -847,7 +847,7 @@ class WhenAGroupHoldsAnOpenMemberTest(CloseCase):
 
     def test_names_the_lead_once_every_member_is_fixed(self):
         self.write_status({1: ("fixed", "abc"), 2: ("fixed", "abc"), 3: ("fixed", "abc")})
-        self.assertIn(f"Close the posted thread of finding {self.flag_id(1)};", self.full_status())
+        self.assertIn(f"Close the posted thread of {self.flag_id(1)};", self.full_status())
 
 
 class CreditsInStatusTests(PostQueueCase):
@@ -905,6 +905,26 @@ class CurrentRunNamingTests(RunNamingCase):
 
     def test_preflight_names_review_md(self):
         self.assertIn("- Latest run: `.clerk-dev/review.md` of branch", run_ok("preflight", self.repo.path))
+
+
+class WhenTheLatestRunIsInTheRunsDirectoryTests(RunNamingCase):
+    """Merged id 2 is shown first, and merged id 1, shown second, has the id that sorts first."""
+    def setUp(self):
+        super().setUp()
+        self.write_run({1: "fix", 2: "fix"})
+        self.write_number_rows([("k3f9xa2", 2, "fix"), ("9bz3e1w", 1, "fix")])
+
+    def test_lists_the_unmarked_findings_by_their_short_ids_in_report_order(self):
+        self.assertIn("- unmarked in Fix before merging: 2 (F-k3f9, F-9bz3)", self.full_status())
+
+    def test_blockers_list_the_findings_to_fix_by_their_short_ids_in_report_order(self):
+        self.assertIn("**Findings to fix before merging:** 2 (F-k3f9, F-9bz3)", self.blockers())
+
+    def test_names_the_thread_to_close_by_its_short_id(self):
+        self.write("posted.tsv", POSTED_HEADER + "2\tposted\t\t\tT2\t2\t\ta.py\t1\t1\tRIGHT\tline\t\n")
+        self.write_status({2: ("fixed", "abc")})
+        self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\tby_viewer\n2\t2\tT2\topen\t0\t1\t1\t\td\t1\n")
+        self.assertIn("Close the posted thread of F-k3f9; see", self.full_status())
 
 
 class WhenALaterRunIsCurrentTests(RunNamingCase):

@@ -20,6 +20,7 @@ PROVENANCE = ("repo", "branch", "date", "from")
 OWN_ARGS = {IDEA: ("why", "when"), CLEANUP: ("trigger", "removes"), FOLLOWUP: ("origin", "contract", "finding")}
 SECTIONS = (("why", "Why"), ("when", "When"))
 DETAILS = {**OWN_ARGS, FOLLOWUP: ("contract", "finding", "instruction")}
+ARG_HELP = {"finding": ": the finding it came from, as F-k3f9; text that names one id of the feature is stored as that id"}
 DEFAULT_FROM = "this session"
 ITEM_FILE = re.compile(rf"{ids.BL}-(?P<number>{ids.NUMBER})\.md")
 REMOTE = "origin/"
@@ -253,10 +254,12 @@ def add(worktree, args):
     scope = args.scope or gitutil.branch_of(records.hub(worktree))
     if not scope: sys.exit("the hub's HEAD is detached; give --scope <branch>|new")
     store = target_store(worktree, args, own, scope)
+    known = records.feature_ids(worktree) if args.src or args.finding else []
     meta = {"kind": args.kind, "title": title_of(args), "status": OPEN_STATUS if args.kind == IDEA else OWED, "scope": scope,
             "repos": ", ".join(repo.strip() for repo in (args.repos or "").split(",") if repo.strip()), "area": records.slug(args.area) if args.area else "",
-            "repo": own.name, "branch": gitutil.branch_name(worktree), "date": datetime.date.today().isoformat(), "from": records.stored_id(args.src, records.feature_ids(worktree)) if args.src else DEFAULT_FROM,
-            **{k: getattr(args, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]}, "matched": matched_ref(store, args.removes)}
+            "repo": own.name, "branch": gitutil.branch_name(worktree), "date": datetime.date.today().isoformat(), "from": records.stored_id(args.src, known) if args.src else DEFAULT_FROM,
+            **{k: getattr(args, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]}, "finding": records.stored_id(args.finding, known) if args.finding else "",
+            "matched": matched_ref(store, args.removes)}
     return create(store, meta, body_text(args))
 
 def set_status(worktree, text, status, ref=None):
@@ -375,7 +378,7 @@ def main():
     add_parser.add_argument("--area"); add_parser.add_argument("--from", dest="src", help=f"the record, finding, or session it came from; text that names one id of the feature is stored as that id (default: {DEFAULT_FROM})")
     add_parser.add_argument("--body", help="a file holding the body, written under the heading")
     for kind, arg_names in OWN_ARGS.items():
-        for arg in arg_names: add_parser.add_argument(f"--{arg}", help=f"{kind} only")
+        for arg in arg_names: add_parser.add_argument(f"--{arg}", help=f"{kind} only" + ARG_HELP.get(arg, ""))
     add_parser.add_argument("--repo", help="file into this repository's backlog, from the workspace manifest or the registry")
     list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--kind", choices=KINDS); list_parser.add_argument("--scope"); list_parser.add_argument("--all", action="store_true"); list_parser.add_argument("--repo")
     view = list_parser.add_mutually_exclusive_group()

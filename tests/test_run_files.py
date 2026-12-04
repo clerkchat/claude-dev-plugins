@@ -5,10 +5,11 @@ import unittest
 from contextlib import redirect_stderr
 from unittest import mock
 
-from helpers import SCRIPTS, PLAN, SLICES, RunCase, TempCase, build_id, defect, finding_id, init_repo, merged_md, plan_md
+from helpers import SCRIPTS, PLAN, SLICES, RunCase, TempCase, build_id, defect, finding_id, init_repo, merged_md, plan_md, write_file
 
 sys.path.insert(0, SCRIPTS)
 import ids
+import paths
 import run_files
 
 
@@ -202,6 +203,38 @@ class FindingNameTest(unittest.TestCase):
 
     def test_orders_a_finding_without_a_row_last(self):
         self.assertEqual(run_files.in_number_order([6, 7, 8], self.NUMBERS), [8, 7, 6])
+
+
+class FindingTextsTest(unittest.TestCase):
+    def test_splits_a_list_on_its_commas(self):
+        self.assertEqual(run_files.finding_texts("F-k3f9,9bz3"), ["F-k3f9", "9bz3"])
+
+    def test_keeps_a_whole_id_whose_branch_holds_a_comma(self):
+        whole = ids.worktree_id("api", "feat/a,b", ids.F, "9bz3e1w")
+        self.assertEqual(run_files.finding_texts(f"k3f9,{whole}"), ["k3f9", whole])
+
+    def test_reads_a_merged_id_after_a_hash_as_no_list(self):
+        self.assertIsNone(run_files.finding_texts("#7"))
+
+
+class WhenAWorktreeHasRunsTest(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.worktree = self.path("api")
+        self.runs = paths.runs_dir(self.worktree)
+
+    def write_rows(self, label, *findings):
+        write_file(os.path.join(self.runs, label, "numbers.tsv"), "finding\tmerged_id\tsection\n" + "".join(f"{finding}\t{mid}\tfix\n" for mid, finding in enumerate(findings, 1)))
+
+    def test_gives_the_finding_ids_of_every_run_once(self):
+        self.write_rows("20261201-1432", finding_id(1), finding_id(2))
+        self.write_rows("20261202-0900", finding_id(2), finding_id(3))
+        self.assertEqual(run_files.finding_ids_in_runs(self.worktree), [finding_id(1), finding_id(2), finding_id(3)])
+
+    def test_skips_a_run_whose_numbers_tsv_cannot_be_read(self):
+        self.write_rows("20261201-1432", finding_id(1))
+        write_file(os.path.join(self.runs, "20261202-0900", "numbers.tsv"), "number\tmerged_id\tsection\n12\t7\tfix\n")
+        self.assertEqual(run_files.finding_ids_in_runs(self.worktree), [finding_id(1)])
 
 
 class ThreadRowsTest(RunCase):

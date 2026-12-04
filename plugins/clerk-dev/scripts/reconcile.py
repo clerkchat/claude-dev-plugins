@@ -250,15 +250,16 @@ def seed_postings(prev, cur, pairs):
     return len(seeded), left_behind
 
 def lost_line(lost, pnum):
-    names = ", ".join(rf.previous_numbered(pid, pnum) for pid in lost)
+    names = ", ".join(rf.numbered(pid, pnum) for pid in rf.in_number_order(lost, pnum))
     return f"{len(lost)} posted findings not found again ({names}); their threads come in as pull request comments"
 
 def group_left_line(left_behind, groups, pnum):
-    names = ", ".join(f"{rf.previous_numbered(pid, pnum)} under {rf.previous_numbered(rf.lead_of(groups, pid), pnum)}" for pid in left_behind)
+    names = ", ".join(f"{rf.numbered(pid, pnum)} under {rf.numbered(rf.lead_of(groups, pid), pnum)}" for pid in rf.in_number_order(left_behind, pnum))
     return f"{len(left_behind)} group{'s' if len(left_behind) > 1 else ''} left behind ({names})"
 
-def loose_line(loose, pnum):
-    names = ", ".join(f"{rf.previous_numbered(pid, pnum)} with #{cid}" for pid, cid in loose)
+def loose_line(loose, pnum, cnum):
+    current_of = dict(loose)
+    names = ", ".join(f"{rf.numbered(pid, pnum)} with {rf.numbered(current_of[pid], cnum)}" for pid in rf.in_number_order(current_of, pnum))
     return (f"{len(loose)} posted findings matched only loosely, so their postings were not carried ({names}); "
             "their threads come in as pull request comments")
 
@@ -295,7 +296,7 @@ def seed(prev, cur, label, pnum):
     lost = [pid for pid, row in sorted(prev_posted.items()) if rf.has_thread(row) and pid not in matched]
     loose = [(pid, cid) for pid, cid in pairs if pid in prev_posted and (pid, cid) not in confident]
     print(f"seeded {carried} statuses" + (f" and {seeded_posted} posted findings" if seeded_posted else "") + f" from {label}"
-          + (f"; {lost_line(lost, pnum)}" if lost else "") + (f"; {loose_line(loose, pnum)}" if loose else "")
+          + (f"; {lost_line(lost, pnum)}" if lost else "") + (f"; {loose_line(loose, pnum, rf.read_numbers(cur))}" if loose else "")
           + (f"; {group_left_line(left_behind, rf.read_groups(prev), pnum)}" if left_behind else ""), file=sys.stderr)
 
 def judged_same(path):

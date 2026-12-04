@@ -723,7 +723,8 @@ def feature_ids(worktree):
     """The canonical top-level ids of the reader's feature: the hub's records and
     surveys; the build log, pass log, and deferred list of this worktree, of the
     hub, and of each worktree the workspace's rows name; and the backlog ids of
-    the feature's stores. Only this worktree's own ledgers stop the read."""
+    the feature's stores; and the finding ids of the runs of those worktrees. Only
+    this worktree's own ledgers stop the read."""
     hub_dir = hub(worktree)
     record_list = records(hub_dir)
     surveys = [check_id for check_id in check_files(hub_dir, record_list).ids if not ids.parse(check_id).parts]
@@ -732,8 +733,10 @@ def feature_ids(worktree):
     others = dict.fromkeys(path for path in (os.path.realpath(hub_dir), *workspace_rows(worktree).values()) if path != here)
     entries = [entry for read, path_of in readers for entry in read(path_of(worktree))]
     entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
+    import run_files  # imported here because run_files imports this module
+    findings = [finding for path in (here, *others) for finding in readable(run_files.finding_ids_in_runs, path)]
     backlog_script = backlog_mod()
-    return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree))
+    return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree)) + findings
 
 def stored_id(text, known):
     """Typed text as a field stores it: the one id of known it names, or the text

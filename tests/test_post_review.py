@@ -9,10 +9,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from helpers import SCRIPTS, SLICES, GhRunCase, RunCase, TempCase, init_repo, merged_md, plan_md, run_ok, write_file
+from helpers import SCRIPTS, SLICES, GhRunCase, RunCase, TempCase, finding_id, init_repo, merged_md, plan_md, record_id, run_ok, write_file
 
 sys.path.insert(0, SCRIPTS)
 import gh_api
+import ids
 import records
 import run_files
 
@@ -339,12 +340,15 @@ class ShownCreditTest(CreditCase):
 
 
 class CreditTheReportDroppedTest(CreditCase):
-    def test_refuses_a_credit_never_numbered(self):
-        self.assertIn("the finding with merged id 6: it is a credit the report no longer shows; clear its Post with --instruct #6=none", self.refusal())
+    def test_refuses_a_credit_never_shown_by_its_merged_id(self):
+        self.assertIn("the finding with merged id 6: it is a credit the report no longer shows", self.refusal())
 
-    def test_refuses_a_credit_numbered_before_and_now_hidden(self):
+    def test_offers_no_flag_for_a_credit_never_shown(self):
+        self.assertNotIn("--instruct", self.refusal())
+
+    def test_refuses_a_credit_shown_before_and_now_hidden_naming_the_flag_that_clears_it(self):
         self.number_credit("hidden")
-        self.assertIn(f"{self.finding_name(6)}: it is a credit the report no longer shows", self.refusal())
+        self.assertIn(f"{self.finding_name(6)}: it is a credit the report no longer shows; clear its Post with --instruct {self.flag_id(6)}=none", self.refusal())
 
     def test_skips_one_already_posted(self):
         self.posted_row(6)
@@ -525,8 +529,8 @@ class SuspectRunWarningTest(PostCase):
 
 
 class InternalMaterialWarningTest(PostCase):
-    CASES = {".clerk-dev/latest/merged.md": "a .clerk-dev path", "~/code/x": "a home-directory path", "DEC-17": "a record id",
-             "confidence 90": "a confidence", "the security lens": "a lens", "finding 12": "a finding number",
+    CASES = {".clerk-dev/latest/merged.md": "a .clerk-dev path", "~/code/x": "a home-directory path", record_id("decision", "x7qa4tn"): "a plugin id",
+             finding_id("k3f9xa2"): "a plugin id", "confidence 90": "a confidence", "the security lens": "a lens", "merged id 7": "a merged id",
              "20261105-1200-branch": "a run label"}
 
     def test_warns_on_each_kind_in_the_preview(self):
@@ -534,6 +538,10 @@ class InternalMaterialWarningTest(PostCase):
             with self.subTest(text):
                 self.mark(1, text=f"Look at {text} here.")
                 self.assertIn(f"warning: the text names {what}", self.main())
+
+    def test_no_longer_warns_on_the_word_finding_and_a_number(self):
+        self.mark(1, text="Look at finding 12 here.")
+        self.assertNotIn("warning: the text names", self.main())
 
     def test_still_posts_the_text(self):
         self.mark(1, text="Per DEC-17 this breaks.")
@@ -777,8 +785,9 @@ class GroupRefusalTest(GroupCase):
 
     def test_refuses_a_credit(self):
         self.write_merged(*(finding(m, *f) for m, f in FINDINGS.items()), CREDIT)
+        self.write_numbers({**dict.fromkeys(FINDINGS, "fix"), 6: "credit"})
         self.mark(6)
-        self.assertIn("the finding with merged id 6: it is a credit", self.refusal("--group", f"{self.flag_id(1)}:#6"))
+        self.assertIn(f"{self.finding_name(6)}: it is a credit", self.refusal("--group", f"{self.flag_id(1)}:{self.flag_id(6)}"))
 
     def test_refuses_a_member_of_another_group(self):
         self.group(1, 2)
@@ -830,6 +839,33 @@ class UngroupTest(GroupCase):
     def test_lists_the_findings_in_no_group_in_report_order(self):
         self.write_numbers_backwards(dict.fromkeys(FINDINGS, "fix"))
         self.assertIn(f"not in a group: {self.finding_name(5)}, {self.finding_name(4)}", self.refusal("--ungroup", self.flag_ids(4, 5)))
+
+
+class TypedFindingCase(PostCase):
+    """Merged id 2 is shown first, and merged id 1, shown second, has the id that sorts first."""
+    def setUp(self):
+        super().setUp()
+        self.ids = self.write_number_rows([("x7qa4tn", 2, "fix"), ("9bz3e1w", 1, "fix"), *((f"{mid}aaaaaa", mid, "fix") for mid in (3, 4, 5))])
+        self.mark(1); self.mark(2)
+
+
+class TypedFindingTest(TypedFindingCase):
+    def test_previews_the_findings_in_report_order(self):
+        out = self.main()
+        self.assertLess(out.index(f"{self.ids[2]}: "), out.index(f"{self.ids[1]}: "))
+
+    def test_groups_the_findings_its_typed_ids_name(self):
+        self.main("--group", "F-x7qa:9bz3")
+        self.assertEqual({mid: row["lead"] for mid, row in run_files.read_groups(self.run_dir).items()}, {1: "2"})
+
+    def test_ungroup_refuses_a_merged_id_after_a_hash_with_the_usage(self):
+        self.assertEqual(self.refusal("--ungroup", "#1"), "bad --ungroup '#1'; use --ungroup <finding>[,<finding>]")
+
+    def test_keep_open_refuses_a_merged_id_after_a_hash_with_the_usage(self):
+        self.assertEqual(self.refusal("--keep-open", "#1"), "bad --keep-open '#1'; use <finding>[:<reason>]")
+
+    def test_refuses_text_that_names_no_finding(self):
+        self.assertEqual(self.refusal("--ungroup", "F-zzzz"), f"F-zzzz names no finding of this run; its findings are in {self.run_dir}/numbers.tsv")
 
 
 class WhenTheLeadHasADraftedTextTest(GroupCase):
@@ -1994,31 +2030,28 @@ class WhenTheAnswerBreaksTheShapeTest(SaveDraftsCase):
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "posted", "draft-1.md")))
 
 
-class WhenTheAnswerNamesAFindingByItsMergedIdTest(SaveDraftsCase):
-    def setUp(self):
-        super().setUp()
-        self.write_numbers_backwards(dict.fromkeys(FINDINGS, "fix"))
-
+class WhenTheAnswerNamesAFindingByItsLocalNameTest(SaveDraftsCase):
     def answer_name(self, mid):
-        return f"#{mid}"
+        return ids.local(self.flag_id(mid))
 
-    def test_prints_the_posted_spec_under_its_number(self):
+    def test_prints_the_posted_spec_under_its_whole_id(self):
         out = self.save(self.answer_part(1, "comment", "One."))
         self.assertEqual(out.splitlines(), [f"{self.flag_id(1)}={self.run_dir}/posted/draft-1.md"])
 
-    def test_names_the_form_by_its_number(self):
+    def test_names_the_form_by_its_whole_id(self):
         self.save(self.answer_part(1, "comment", "One."))
         self.assertIn(f"{self.finding_name(1)}: comment", self.err)
 
-    def test_says_why_it_was_not_drafted_by_its_number(self):
-        self.save(self.answer_part(3, "not drafted: the card gives no fix"))
-        self.assertIn(f"{self.finding_name(3)}: not drafted: the card gives no fix", self.err)
+    def test_refuses_a_finding_answered_twice_under_two_names(self):
+        self.assertIn(f"{self.finding_name(1)} is answered twice", self.refused(self.answer_part(1, "comment", "One."), f"## {self.flag_id(1)}: comment\n\n````\nAgain.\n````"))
 
-    def test_refuses_a_finding_not_marked_post_by_its_number(self):
-        self.assertIn(f"{self.finding_name(2)} is not marked Post", self.refused(self.answer_part(2, "comment", "Two.")))
 
-    def test_refuses_a_finding_answered_twice_by_its_number(self):
-        self.assertIn(f"{self.finding_name(1)} is answered twice", self.refused(self.answer_part(1, "comment", "One."), self.answer_part(1, "comment", "Again.")))
+class WhenTheAnswerNamesAFindingByItsMergedIdTest(SaveDraftsCase):
+    def answer_name(self, mid):
+        return f"#{mid}"
+
+    def test_refuses_the_heading(self):
+        self.assertIn("line 1 of the answer: a heading `## <finding>: <form>` was expected", self.refused(self.answer_part(1, "comment", "One.")))
 
 
 class GroupedSaveDraftsTest(SaveDraftsCase):

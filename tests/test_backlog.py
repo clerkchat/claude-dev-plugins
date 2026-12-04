@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, git, init_repo, record_id, run_ok, run_script, typed_id, write_backlog_item, write_file, write_record
+from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_ok, run_script, typed_id, write_backlog_item, write_file, write_record
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -179,6 +179,17 @@ class AddFromTests(BacklogCase):
         other = write_record(self.feat, "k3f9b00", "decision", "Push the export", at=2)
         self.assertEqual(self.refused("add", self.feat, "x", "--kind", "idea", "--from", "dec-k3f9"), f"dec-k3f9 names more than one id; give one of them: {other} or {self.decision}")
         self.assertFalse(os.path.exists(self.backlog_dir(self.api)))
+
+
+class AddFindingTests(BacklogCase):
+    def setUp(self):
+        super().setUp()
+        self.finding = finding_id("k3f9xa2")
+        write_file(os.path.join(paths.runs_dir(self.feat), "20261201-1432", "numbers.tsv"), f"finding\tmerged_id\tsection\n{self.finding}\t7\tfix\n")
+
+    def test_text_naming_one_finding_of_the_feature_is_stored_as_its_id(self):
+        item = self.followup("Handle exportId", "--finding", "F-k3f9")
+        self.assertEqual(self.meta(item)["finding"], self.finding)
 
 
 class ExclusiveCreateTests(BacklogCase):

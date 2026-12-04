@@ -146,6 +146,23 @@ class WhenAFindingWasInThePreviousReviewTest(RenderCase):
         self.assertIn(f"- Gone ({self.shown_id(finding_id('9bz3e1w'))} there, z.py:1)", self.report())
 
 
+class WhenThePreviousRunIsInTheRunsDirectoryTest(RenderRunCase):
+    def setUp(self):
+        super().setUp()
+        repo = self.registered_repo("web", with_origin=False)
+        repo.git("checkout", "-q", "-b", FIXTURE_BRANCH)
+        self.previous = ids.worktree_id("web", FIXTURE_BRANCH, ids.F, "k3f9xa2")
+        write_file(os.path.join(paths.run(repo.path, "20261130-0900"), "numbers.tsv"), f"finding\tmerged_id\tsection\n{self.previous}\t3\tfix\n")
+        self.write_merged(defect(7, "a.py"))
+        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.write("reconcile/previous.txt", "20261130-0900\n")
+        self.write("reconcile/matches.tsv", f"cur_id\tprev_id\thow\tprev_finding\tprev_status\tprev_ref\n7\t3\tline\t{self.previous}\tfixed\tabc1234\n")
+        self.render("--repo", repo.path)
+
+    def test_names_the_previous_finding_by_its_short_id(self):
+        self.assertIn("Reopened: F-k3f9 in the previous review was marked fixed in abc1234", self.card(7))
+
+
 class FeatureRunCase(RenderRunCase):
     def setUp(self):
         super().setUp()
@@ -188,7 +205,7 @@ class WhenHeadIsDetachedTest(NewFindingCase):
         super().setUp()
         repo = self.registered_repo("detached", with_origin=False)
         repo.git("checkout", "-q", "--detach")
-        self.out = self.render_fails("--repo", repo.path, "--set", "#7=fixed")
+        self.out = self.render_fails("--repo", repo.path)
 
     def test_exits_with_the_message_of_a_worktree_id(self):
         self.assertIn(ids.DETACHED.format(kind=ids.F), self.out)
@@ -240,22 +257,63 @@ class SetTest(RenderCase):
         self.render("--set", f"{self.flag_id(8)}=wont-fix:not ours")
         self.assertEqual(self.status(8)["ref"], "not ours")
 
-    def test_sets_a_status_by_merged_id(self):
-        self.render("--set", "#7=deferred:later")
-        self.assertEqual(self.status(7)["status"], "deferred")
+    def test_rejects_a_merged_id_after_a_hash_with_the_usage(self):
+        self.assertIn("bad --set '#7=fixed'; use <finding>=fixed:<sha>, <finding>=wont-fix:<reason>,", self.render_fails("--set", "#7=fixed"))
 
-    def test_rejects_a_number_not_in_numbers_tsv(self):
-        self.assertIn("finding 9 not in numbers.tsv", self.render_fails("--set", "9=fixed"))
+
+class FindingTextCase(RenderRunCase):
+    """A run whose rows hold handwritten ids, so that typed text has a known match."""
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
+        for mid in (7, 8, 9):
+            self.write(f"verify/{mid}.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.ids = self.write_number_rows([("k3f9xa2", 7, "fix"), ("k3fq2bz", 8, "fix"), ("12bz3e1", 9, "fix")])
+        self.render()
+
+    def fixed_after_setting(self, text):
+        self.render("--set", f"{text}=fixed:abc1234")
+        return [mid for mid in (7, 8, 9) if (self.status(mid) or {}).get("status") == "fixed"]
+
+
+class FindingTextTest(FindingTextCase):
+    def test_takes_the_whole_id(self):
+        self.assertEqual(self.fixed_after_setting(self.ids[7]), [7])
+
+    def test_takes_the_kind_and_a_prefix_of_the_number(self):
+        self.assertEqual(self.fixed_after_setting("F-k3f9"), [7])
+
+    def test_takes_a_prefix_of_the_number_alone(self):
+        self.assertEqual(self.fixed_after_setting("k3f9"), [7])
+
+    def test_takes_the_kind_in_any_case(self):
+        self.assertEqual(self.fixed_after_setting("f-k3f9"), [7])
+
+    def test_takes_the_kind_without_its_dash(self):
+        self.assertEqual(self.fixed_after_setting("Fk3f9xa2"), [7])
+
+    def test_reads_a_decimal_number_as_a_prefix_of_the_number(self):
+        self.assertEqual(self.fixed_after_setting("12"), [9])
+
+    def test_refuses_text_that_names_no_finding(self):
+        self.assertIn(f"F-zzzz names no finding of this run; its findings are in {self.run_dir}/numbers.tsv", self.render_fails("--set", "F-zzzz=fixed"))
+
+    def test_refuses_text_that_names_several_findings_listing_them(self):
+        self.assertIn(f"k3f names more than one finding; give one of them: {self.ids[7]} or {self.ids[8]}", self.render_fails("--set", "k3f=fixed"))
+
+    def test_refuses_a_slot_with_a_number_prefix_with_the_usage(self):
+        self.assertIn("bad --set", self.render_fails("--set", f"{FIXTURE_REPO}:{FIXTURE_BRANCH}:F-k3f9=fixed"))
+
+    def test_writes_nothing_when_it_refuses(self):
+        before = self.read("status.tsv")
+        self.render_fails("--set", f"{self.ids[7]}=fixed:abc1234", "--set", "F-zzzz=fixed")
+        self.assertEqual(self.read("status.tsv"), before)
 
 
 class InstructTest(RenderCase):
     def test_sets_the_choice_and_note_by_finding_id(self):
         self.render("--instruct", f"{self.flag_id(8)}=noted:keep it short")
         self.assertEqual((self.instruction(8)["choice"], self.instruction(8)["note"]), ("noted", "keep it short"))
-
-    def test_sets_the_choice_by_merged_id(self):
-        self.render("--instruct", "#7=discuss")
-        self.assertEqual(self.instruction(7)["choice"], "discuss")
 
     def test_keeps_the_picked_alternative_of_a_fix(self):
         self.render("--instruct", f"{self.flag_id(7)}=fix(a, b)")
@@ -272,15 +330,16 @@ class InstructTest(RenderCase):
 
     def test_rejects_an_unknown_choice_with_the_usage(self):
         self.assertIn(
-            "use N=fix[:note], N=fix(a)[:note], N=noted[:note], N=discuss[:note], N=defer[:ref], N=ignore[:reason], N=post[:note], N=none",
+            "use <finding>=fix[:note], <finding>=fix(a)[:note], <finding>=noted[:note], <finding>=discuss[:note], <finding>=defer[:ref], "
+            "<finding>=ignore[:reason], <finding>=post[:note], <finding>=none",
             self.render_fails("--instruct", f"{self.flag_id(7)}=maybe"),
         )
 
     def test_rejects_an_alternative_on_another_choice(self):
         self.assertIn("bad --instruct", self.render_fails("--instruct", f"{self.flag_id(7)}=discuss(a)"))
 
-    def test_rejects_a_number_not_in_numbers_tsv(self):
-        self.assertIn("finding 9 not in numbers.tsv", self.render_fails("--instruct", "9=fix"))
+    def test_rejects_an_id_not_in_numbers_tsv(self):
+        self.assertIn(f"{finding_id('zzzzzzz')} names no finding of this run", self.render_fails("--instruct", f"{finding_id('zzzzzzz')}=fix"))
 
     def test_counts_each_choice_in_the_triage_line(self):
         self.render("--instruct", f"{self.flag_id(7)}=noted", "--instruct", f"{self.flag_id(8)}=defer")
@@ -357,16 +416,12 @@ class NoteTest(RenderCase):
         self.render("--note", f"{self.flag_id(8)}={self.note}")
         self.assertEqual(self.instruction(8)["text"], "Prefer the shared helper.")
 
-    def test_appends_to_the_notes_by_merged_id(self):
-        self.render("--note", f"#7={self.note}")
-        self.assertEqual(self.instruction(7)["text"], "Prefer the shared helper.")
-
     def test_appends_a_second_note_as_a_paragraph(self):
         self.render("--note", f"{self.flag_id(7)}={self.note}", "--note", f"{self.flag_id(7)}={self.note}")
         self.assertEqual(self.instruction(7)["text"], "Prefer the shared helper.\n\nPrefer the shared helper.")
 
-    def test_rejects_a_number_not_in_numbers_tsv(self):
-        self.assertIn("finding 9 not in numbers.tsv", self.render_fails("--note", f"9={self.note}"))
+    def test_rejects_an_id_not_in_numbers_tsv(self):
+        self.assertIn(f"{finding_id('zzzzzzz')} names no finding of this run", self.render_fails("--note", f"{finding_id('zzzzzzz')}={self.note}"))
 
 
 class FencedNoteTest(RenderCase):
@@ -615,10 +670,6 @@ class PostedBlockTest(PostCase):
 class PostedFlagTest(PostCase):
     def test_writes_the_posted_text(self):
         self.render("--posted", f"{self.flag_id(7)}={self.draft}")
-        self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")
-
-    def test_takes_a_merged_id(self):
-        self.render("--posted", f"#7={self.draft}")
         self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")
 
     def test_records_it_as_drafted_with_the_note_it_followed(self):
@@ -1241,6 +1292,12 @@ class WhenAnIncrementalRunAppendsAFindingTest(CarryIdsCase):
     def test_adds_one_row_for_the_appended_finding(self):
         self.assertEqual(list(run_files.read_numbers(self.cur)), [7, 8, 9])
 
+    def test_sets_the_appended_findings_status_by_the_short_id_the_report_printed(self):
+        lines = self.report().split("\n")
+        printed = lines[run_files.card_headings(lines)[9] - 1].removeprefix("#### ").split(". ", 1)[0]
+        self.render("--set", f"{printed}=fixed:abc1234")
+        self.assertEqual(self.status(9)["status"], "fixed")
+
 
 class CarryFromAnUnconvertedRunTest(RunCase):
     def setUp(self):
@@ -1337,7 +1394,7 @@ class ChoicesTest(unittest.TestCase):
         self.assertIsNone(render.instruct_re(TWO_CHOICES).match("1=fix"))
 
     def test_words_the_usage_from_the_given_choices(self):
-        self.assertEqual(render.instruct_usage(TWO_CHOICES), "N=post[:note], N=ignore[:reason], N=none")
+        self.assertEqual(render.instruct_usage(TWO_CHOICES), "<finding>=post[:note], <finding>=ignore[:reason], <finding>=none")
 
 
 class FenceAroundTest(unittest.TestCase):

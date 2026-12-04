@@ -45,9 +45,11 @@ history line on every card that matches an earlier finding.
 RUN_DIR/resolution/<merged id>.md, when present, renders as a "Resolution"
 subsection at the end of the card: what was done and how it differed from
 the recommendation.
---set N=STATUS[:REF] changes a status by finding number (#<id> for a merged
-id) and wins over everything else in that render. A checkbox in report.md
-counts as a hand edit only when it differs from the line last rendered for
+--set <finding>=STATUS[:REF] changes a finding's status and wins over
+everything else in that render. A flag names a finding by its whole id, or
+typed as a prefix of its number ("F-k3f9", "k3f9") among the rows of the run's
+numbers.tsv. A checkbox in report.md counts as a hand edit only when it
+differs from the line last rendered for
 that finding (rendered-status.tsv), so a report that predates a status change
 never reverts it. --routing defaults to the plugin's own routing.md.
 RUN_DIR/status.tsv (merged id, status, ref, date) records what was done
@@ -62,7 +64,7 @@ that render's snapshots under RUN_DIR/.render/<generation>/, so a report
 saved from an editor buffer opened before a later render only contributes the
 lines actually changed in it. The previous report is kept as report.prev.md. Two ticked instructions use the first and say so on
 the card. A "Notes:" line under each checklist holds free text
-(RUN_DIR/notes/<merged id>.md) that survives renders; --note N=FILE appends a
+(RUN_DIR/notes/<merged id>.md) that survives renders; --note <finding>=FILE appends a
 paragraph to it without touching the report. "Fix as noted" means: fix it,
 following the Notes, which replace the card's recommendation. "Fix as
 recommended (a)" (or "(a, c)") picks labeled alternatives of a recommendation;
@@ -304,9 +306,6 @@ def report_id(finding):
 
 def report_name(mid):
     return report_id(FINDING_IDS[mid]) if mid in FINDING_IDS else NOT_IN_REPORT
-
-def previous_report_name(prev_finding):
-    return report_id(prev_finding)
 
 def credit_body(entry, verdict, repo, head):
     out = [f"Overlaps {report_name(entry['_overlaps'])}.", ""] if entry.get("_overlaps") in IDNUM else []
@@ -552,7 +551,7 @@ def thread_lines(replies, state_words):
 def history_line(entry):
     match = RECON["matches"].get(entry["id"])
     if not match or match.get("how") == "carried": return ""
-    where = f"{previous_report_name(match['prev_finding'])} in the previous review" if match["prev_finding"] else "the previous review"
+    where = f"{report_id(match['prev_finding'])} in the previous review" if match["prev_finding"] else "the previous review"
     if match["prev_status"] == "fixed":
         line = f"Reopened: {where} was marked fixed" + (f" in {match['prev_ref']}" if match["prev_ref"] else "")
         if match.get("cause"):
@@ -594,9 +593,9 @@ INSTRUCT_RE = instruct_re(CHOICES)
 def instruct_usage(choices=CHOICES):
     forms = []
     for choice in choices:
-        forms.append(f"N={choice.key}[:{choice.note}]")
-        if choice.options: forms.append(f"N={choice.key}(a)[:{choice.note}]")
-    return ", ".join(forms + ["N=none"])
+        forms.append(f"<finding>={choice.key}[:{choice.note}]")
+        if choice.options: forms.append(f"<finding>={choice.key}(a)[:{choice.note}]")
+    return ", ".join(forms + ["<finding>=none"])
 
 def instruct_help(choices=CHOICES):
     keys = [choice.key + (f", {choice.key}(a) for one labeled alternative" if choice.options else "") for choice in choices]
@@ -639,12 +638,12 @@ def is_moved(mid):
 def check_posted_anchors():
     for mid in sorted(POSTED):
         if is_moved(mid) and not is_stale(mid):
-            print(f"{finding_named(mid, IDNUM)}: code moved since drafting; redraft the posted text", file=sys.stderr)
+            print(f"{finding_named(mid, FINDING_IDS)}: code moved since drafting; redraft the posted text", file=sys.stderr)
 
 def check_posted_notes():
     for mid in sorted(POSTED):
         if choice_of(mid) != "post" or not note_changed(mid): continue
-        name = finding_named(mid, IDNUM)
+        name = finding_named(mid, FINDING_IDS)
         if POSTED[mid]["state"] == "edited":
             print(f"warning: {name}: note changed after its posted text was edited; the edit stands", file=sys.stderr)
             POSTED[mid]["note"] = INSTR[mid]["note"]
@@ -820,17 +819,17 @@ def import_instruction_edits(run, cards, ins, today):
     hand edit only when it differs from what the renderer last wrote
     (rendered-instructions.tsv), so a stale report never undoes a change made
     through --instruct. Returns the changed ids."""
-    snap = read_snapshot(run, "rendered-instructions.tsv")
+    snap, nums = read_snapshot(run, "rendered-instructions.tsv"), read_numbers(run)
     changed = set()
     for mid, blocks in cards.items():
         lines, text = instruction_fields(blocks.get("Instruction", []))
         if not lines or snap.get(mid) == snapshot_key(lines, text): continue
         ticked, note, option, refused = ticked_instruction(lines, choices_for(mid))
         if refused:
-            print(f"warning: finding with merged id {mid} is a credit; dropped the tick on {', '.join(refused)}: only {choice_labels(CREDIT_CHOICES)} apply", file=sys.stderr)
+            print(f"warning: {finding_named(mid, nums)} is a credit; dropped the tick on {', '.join(refused)}: only {choice_labels(CREDIT_CHOICES)} apply", file=sys.stderr)
         choice, also = (ticked or [""])[0], ",".join(ticked[1:])
         if also:
-            print(f"warning: finding with merged id {mid} has {len(ticked)} instructions ticked; using {choice}", file=sys.stderr)
+            print(f"warning: {finding_named(mid, nums)} has {len(ticked)} instructions ticked; using {choice}", file=sys.stderr)
         cur = ins.get(mid, {})
         if cur.get("choice", "") != choice or cur.get("note", "") != note or cur.get("also", "") != also or cur.get("option", "") != option or flat(cur.get("text", "")) != flat(text):
             ins[mid] = {"choice": choice, "note": note, "date": today, "also": also, "option": option, "text": text}; changed.add(mid)
@@ -887,8 +886,8 @@ def wrap_markdown(text, width):
 
 def file_spec(flag, spec, nums):
     match = re.match(rf"^({FINDING_REF})=(.+)$", spec.strip())
-    if not match or not os.path.exists(match.group(2)): sys.exit(f"bad {flag} {spec!r}; use N=<path of a text file>")
-    return finding_id(match.group(1), nums), open(match.group(2), encoding="utf-8").read()
+    if not match or not os.path.exists(match.group(2)): sys.exit(f"bad {flag} {spec!r}; use <finding>=<path of a text file>")
+    return finding_id(match.group(1), nums, RUN), open(match.group(2), encoding="utf-8").read()
 
 def posted_draft(spec, nums):
     mid, text = file_spec("--posted", spec, nums)
@@ -910,13 +909,13 @@ def parse_args():
     parser.add_argument("--summary"); parser.add_argument("--not-reviewed"); parser.add_argument("--out"); parser.add_argument("--date", default="")
     parser.add_argument("--files", default=""); parser.add_argument("--parts", default=""); parser.add_argument("--focuses", default="")
     parser.add_argument("--wrap", type=int, default=80, help="wrap prose at this width; 0 disables")
-    parser.add_argument("--instruct", action="append", default=[], metavar="N=CHOICE[:NOTE]", help=instruct_help())
-    parser.add_argument("--note", action="append", default=[], metavar="N=FILE",
-                    help="append the text of FILE as a new paragraph to finding N's Notes (#<id> for a merged id)")
-    parser.add_argument("--posted", action="append", default=[], metavar="N=FILE",
-                    help="use the text of FILE as finding N's posted text (#<id> for a merged id)")
-    parser.add_argument("--set", action="append", default=[], metavar="N=STATUS[:REF]",
-                    help="set a status by finding number (or #<merged id>): fixed, in-progress, wont-fix, deferred, open")
+    parser.add_argument("--instruct", action="append", default=[], metavar="<finding>=CHOICE[:NOTE]", help=instruct_help())
+    parser.add_argument("--note", action="append", default=[], metavar="<finding>=FILE",
+                    help="append the text of FILE as a new paragraph to the finding's Notes")
+    parser.add_argument("--posted", action="append", default=[], metavar="<finding>=FILE",
+                    help="use the text of FILE as the finding's posted text")
+    parser.add_argument("--set", action="append", default=[], metavar="<finding>=STATUS[:REF]",
+                    help="set a finding's status: fixed, in-progress, wont-fix, deferred, open")
     return parser.parse_args()
 
 def load_credits(entries):
@@ -947,9 +946,9 @@ def write_triage(run):
 def status_spec(spec, nums):
     match = re.match(rf"^({FINDING_REF})=([a-z-]+)(?::(.*))?$", spec.strip())
     if not match or match.group(2) not in STATUS_WORDS:
-        sys.exit(f"bad --set {spec!r}; use N=fixed:<sha>, N=wont-fix:<reason>, N=deferred:<ref>, N=in-progress:<files>, N=open")
-    mid = finding_id(match.group(1), nums)
-    if mid in CREDITS: sys.exit(f"bad --set {spec!r}; {finding_named(mid, nums)} is a credit, which has no status")
+        sys.exit(f"bad --set {spec!r}; use <finding>=fixed:<sha>, <finding>=wont-fix:<reason>, <finding>=deferred:<ref>, <finding>=in-progress:<files>, <finding>=open")
+    mid = finding_id(match.group(1), nums, RUN)
+    if mid in CREDITS: sys.exit(f"{finding_named(mid, nums)} is a credit, which has no status")
     return mid, match.group(2), (match.group(3) or "").strip()
 
 def apply_statuses(repo, statuses, today):
@@ -960,7 +959,7 @@ def apply_statuses(repo, statuses, today):
 def instruct_spec(spec, nums):
     match = INSTRUCT_RE.match(spec.strip())
     if not match or (match.group(3) and not takes_option(match.group(2))): sys.exit(f"bad --instruct {spec!r}; use {instruct_usage()}")
-    mid = finding_id(match.group(1), nums)
+    mid = finding_id(match.group(1), nums, RUN)
     if match.group(2) != "none" and not any(choice.key == match.group(2) for choice in choices_for(mid)):
         sys.exit(f"bad --instruct {spec!r}; {finding_named(mid, nums)} is a credit: use {instruct_usage(CREDIT_CHOICES)}")
     return mid, "" if match.group(2) == "none" else match.group(2), (match.group(4) or "").strip(), split_option("x" + (match.group(3) or ""))[1]
@@ -990,12 +989,12 @@ def apply_instructions(instructions, notes, today):
     mirror_decisions({set_instruction(instruction, today) for instruction in instructions}, today)
     for mid, add in notes: add_note(mid, add)
 
-def warn_unlabeled_options(merged):
+def warn_unlabeled_options(merged, nums):
     for entry in merged:
         opt = INSTR.get(entry["id"], {}).get("option", "") if takes_option(choice_of(entry["id"])) else ""
         missing = [option for option in opt.split(",") if option and option not in recommendation_options(entry.get("fix", ""))]
         if missing:
-            print(f"warning: finding with merged id {entry['id']} picks ({', '.join(missing)}), which its recommendation does not label", file=sys.stderr)
+            print(f"warning: {finding_named(entry['id'], nums)} picks ({', '.join(missing)}), which its recommendation does not label", file=sys.stderr)
 
 def pr_links(merged):
     ids, links = {entry["id"] for entry in merged}, {}
@@ -1155,11 +1154,11 @@ def since_lines(numbered, routed):
              f"- Previously declined and raised again: {len(routed['declined']) + answered}" + (f", of which {answered} with evidence that may answer the reason" if answered else ""),
              ""]
     if resolved:
-        lines += ["Resolved since the previous review:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_finding'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in resolved] + [""]
+        lines += ["Resolved since the previous review:", ""] + [code_spans(f"- {previous['title']} ({report_id(previous['prev_finding'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in resolved] + [""]
     if unchecked:
-        lines += ["Marked fixed and not found again, but not yet rechecked:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_finding'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in unchecked] + [""]
+        lines += ["Marked fixed and not found again, but not yet rechecked:", ""] + [code_spans(f"- {previous['title']} ({report_id(previous['prev_finding'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in unchecked] + [""]
     if notfound:
-        lines += ["Open in the previous review and not found this time; confirm before closing:", ""] + [code_spans(f"- {previous['title']} ({previous_report_name(previous['prev_finding'])} there, {previous['location']})") for previous in notfound] + [""]
+        lines += ["Open in the previous review and not found this time; confirm before closing:", ""] + [code_spans(f"- {previous['title']} ({report_id(previous['prev_finding'])} there, {previous['location']})") for previous in notfound] + [""]
     return ["## Since the previous review", ""] + lines
 
 def approval_lines():
@@ -1240,7 +1239,7 @@ def report_closable(run):
     global CLOSABLE, KEPT_OPEN
     CLOSABLE, KEPT_OPEN = closable(run), read_kept_open(run)
     for mid, closable_item in CLOSABLE.items():
-        print(f"posted {finding_named(mid, IDNUM)}: {still_open(closable_item.status)}", file=sys.stderr)
+        print(f"posted {finding_named(mid, FINDING_IDS)}: {still_open(closable_item.status)}", file=sys.stderr)
 
 def main():
     args = parse_args()
@@ -1256,7 +1255,7 @@ def main():
     apply_statuses(args.repo, flags.statuses, today)
     apply_instructions(flags.instructions, flags.notes, today)
     for mid, text in flags.drafts: record_posted(mid, text, "drafted", today)
-    warn_unlabeled_options(merged)
+    warn_unlabeled_options(merged, nums)
     RECON, PR_LINKS, THREADS, APPROVALS = read_reconcile(args.run), pr_links(merged), posted_threads(args.run, POSTED), read_approvals(args.run)
     routed, unverified, rejected, hidden_minor = route_findings(merged, verdicts, args)
     overlapping = drop_overlapping_credits(routed)

@@ -981,7 +981,7 @@ def pass_step(worktree, entry):
     if status == "ended" and entry["f"].get("Note") != "no commits": return f"Check pass {entry['id']}: \"check the pass\"."
     if status != "checked": return None
     label, left = passes.check_findings(worktree, entry) or ("", 0)
-    return f"Triage pass {entry['id']}'s {plural(left, 'open finding')}: \"work the queue {label}\", or `fix N {label}`." if left else None
+    return f"Triage pass {entry['id']}'s {plural(left, 'open finding')}: \"work the queue {label}\", or `fix <finding> {label}`." if left else None
 
 def passes_section(worktree, out):
     passes, perr = read_passes(worktree)
@@ -1029,7 +1029,7 @@ def findings_section(worktree, run, review, open_items, head, out):
     if discuss: steps.append(f"Decide the finding{plural_s(discuss)} marked for discussion ({len(discuss)}): \"go through the discussions\".")
     if post: steps.append(f"Post the finding{plural_s(post)} marked to post ({len(post)}): \"post the review\".")
     closable = numbers_in_order((mid for mid in rf.closable(run) if mid in numbers), numbers)
-    if closable: steps.append(f"Close the posted thread{plural_s(closable)} of finding{plural_s(closable)} {number_list(closable)}; see Closing posted threads in the `review` skill.")
+    if closable: steps.append(f"Close the posted thread{plural_s(closable)} of {number_list(closable)}; see Closing posted threads in the `review` skill.")
     if inprog: steps.append(f"Look at the fixes left in progress: {', '.join(inprog)}.")
     # Fixes are rechecked one finding at a time, never re-reviewed as a
     # branch; once triage is done, the final pass reads them all together.
