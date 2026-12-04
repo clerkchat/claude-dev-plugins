@@ -1,9 +1,6 @@
-import contextlib
-import io
 import os
 import sys
 import unittest
-from unittest import mock
 
 from helpers import FIXTURE_BRANCH, FIXTURE_REPO, SCRIPTS, RenderRunCase, RunCase, defect, finding_id, init_repo, merged_md, run_ok, run_script, write_file
 
@@ -969,11 +966,12 @@ class WhenARenderCompletesTest(HeldTriageCase):
 class WhenARenderExitsWhileLayingOutTheReportTest(HeldTriageCase):
     def setUp(self):
         super().setUp()
-        script = records.load_script("render-report.py")
-        with (mock.patch.object(sys, "argv", ["render-report.py", *self.triage_args()]),
-              mock.patch.object(script, "number_sections", side_effect=SystemExit("stopped while laying out the report")),
-              contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit)):
-            script.main()
+        self.repo = self.registered_repo("detached", with_origin=False)
+        self.repo.git("checkout", "-q", "--detach")
+        self.fix = self.repo.git("rev-parse", "HEAD")
+        self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
+        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.assertIn(ids.DETACHED.format(kind=ids.F), run_script("render-report", *self.triage_args())[1])
 
     def test_leaves_the_edited_posted_text_unsaved(self):
         self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")
@@ -1273,6 +1271,38 @@ class CarryIdsCase(RenderCase):
 class CarryIdsTest(CarryIdsCase):
     def test_names_each_carried_finding_by_its_id_as_the_previous_finding(self):
         self.assertEqual(run_files.read_matches(self.cur)[7]["prev_finding"], self.ids[7])
+
+
+class WhenThreeIncrementalRunsFollowEachOtherTest(RenderCase):
+    def setUp(self):
+        super().setUp()
+        self.first = run_files.read_numbers(self.run_dir)
+        self.second = self.next_run("second", "y.py", 9)
+        self.third = self.next_run("third", "z.py", 10)
+
+    def next_run(self, name, path, appended):
+        run = self.path(name)
+        run_ok("carry", self.run_dir, run)
+        self.run_dir = run
+        delta, judged = self.path(f"{name}-delta.md"), self.path(f"{name}-judged.tsv")
+        write_file(delta, merged_md(defect(1, path)))
+        write_file(judged, "new_id\tcarried_id\tverdict\n")
+        run_ok("reconcile", "--append", delta, run, "--judged", judged)
+        self.write(f"verify/{appended}.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.render()
+        return run_files.read_numbers(run)
+
+    def test_keeps_the_ids_of_the_first_runs_findings_in_the_second_run(self):
+        self.assertEqual({mid: self.second[mid] for mid in self.first}, self.first)
+
+    def test_keeps_the_ids_of_the_first_runs_findings_in_the_third_run(self):
+        self.assertEqual({mid: self.third[mid] for mid in self.first}, self.first)
+
+    def test_keeps_the_id_of_the_second_runs_finding_in_the_third_run(self):
+        self.assertEqual(self.third[9], self.second[9])
+
+    def test_gives_every_finding_its_own_id(self):
+        self.assertEqual(len(set(self.third.values())), 4)
 
 
 class WhenAnIncrementalRunAppendsAFindingTest(CarryIdsCase):

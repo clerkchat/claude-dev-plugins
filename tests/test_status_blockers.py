@@ -6,10 +6,11 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, drop_backlog_title, ids, init_repo, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_record
+from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_record
 import backlog
 import config
 import paths
+import run_files
 import status
 
 link = records.load_script("link-latest.py")
@@ -143,6 +144,31 @@ class WhenAnotherRunsNumbersTsvCannotBeReadTests(BlockersCase):
         self.write_other_run("")
         with open(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000", "numbers.tsv"), "wb") as f: f.write(b"\xff\xfe")
         self.assertIn("Nothing blocking.", self.blockers())
+
+
+class WhenAFindingIdPrintedByStatusIsTypedBackTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.run_dir = os.path.join(paths.runs_dir(self.repo.path), "20261202-0900")
+        rows = {1: ids.worktree_id("api", "feat", ids.F, "k3f9xa2"), 2: ids.worktree_id("api", "feat", ids.F, "9bz3e1w")}
+        self.write_merged(defect(1, "a.py"), defect(2, "b.py"))
+        for mid in rows:
+            self.write(f"verify/{mid}.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.write_target("branch", self.repo.git("rev-parse", "main"), self.repo.git("rev-parse", "HEAD"))
+        self.write("numbers.tsv", "finding\tmerged_id\tsection\n" + "".join(f"{finding}\t{mid}\tfix\n" for mid, finding in rows.items()))
+        link.link_latest(self.repo.path, self.run_dir)
+        self.printed = re.findall(r"F-[0-9a-z]+", self.blockers())
+
+    def test_status_prints_each_finding_by_a_short_id(self):
+        self.assertEqual(self.printed, ["F-k3f9", "F-9bz3"])
+
+    def test_render_report_sets_the_status_of_the_finding_it_names(self):
+        run_ok("render-report", self.run_dir, "--target", "t", "--repo", self.repo.path, "--set", f"{self.printed[1]}=fixed:abc1234")
+        self.assertEqual({mid: row["status"] for mid, row in run_files.read_status(self.run_dir).items()}, {2: "fixed"})
+
+    def test_stale_findings_records_the_judgment_of_the_finding_it_names(self):
+        run_ok("stale-findings", self.run_dir, "--repo", self.repo.path, "--record", f"{self.printed[1]}=still", "--through", "HEAD")
+        self.assertEqual(list(run_files.read_keyed(os.path.join(self.run_dir, "stale.tsv"), ("through", "verdict", "note", "date"))), [2])
 
 
 class ShortIdCase(BlockersCase):
