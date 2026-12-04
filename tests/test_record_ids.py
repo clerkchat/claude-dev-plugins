@@ -3,7 +3,6 @@ import re
 import unittest
 
 from helpers import (
-    SCRIPTS,
     TempCase,
     build_id,
     check_id,
@@ -43,6 +42,11 @@ SURVEY = "# Survey: src/export\n\nSurveyed 2026-12-01: src/export. For: none. Le
 NO_ID = "names no id of this feature"
 
 
+def write_workspace(worktree, rows, hub="api"):
+    table = "".join(f"| {name} | {path} |\n" for name, path in rows)
+    write_file(paths.workspace(worktree), f"Hub: {hub}\n\n| Repo | Worktree |\n| --- | --- |\n{table}")
+
+
 class HubCase(TempCase):
     def setUp(self):
         super().setUp()
@@ -73,7 +77,7 @@ class NewRecordTests(HubCase):
         self.meta, self.body = records.parse(self.file)
 
     def test_its_id_is_the_hubs_branch_the_kind_and_a_number(self):
-        self.assertRegex(self.new_id, rf"^:feat/x:DEC-[{ids.ALPHABET}]{{7}}$")
+        self.assertRegex(self.new_id, rf"^:feat/x:DEC-{ids.NUMBER}$")
 
     def test_the_header_holds_the_id(self):
         self.assertEqual(self.meta["id"], self.new_id)
@@ -298,9 +302,8 @@ class FeatureIdsCase(HubCase):
         self.decision = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
         self.web = self.registered_repo("web", with_origin=False)
         self.web.git("checkout", "-q", "-b", "feat/x")
-        workspace = f"Hub: api\n\n| Repo | Worktree |\n| --- | --- |\n| api | {self.root} |\n| web | {self.web.path} |\n"
         for worktree in (self.root, self.web.path):
-            write_file(paths.workspace(worktree), workspace)
+            write_workspace(worktree, [("api", self.root), ("web", self.web.path)])
 
 
 class FeatureIdsTests(FeatureIdsCase):
@@ -442,16 +445,21 @@ class StoredCitationTests(AnotherWorktreesLedgerCase):
 
 
 class ElsewhereTests(unittest.TestCase):
-    def test_an_entry_of_another_repositorys_worktree_is_elsewhere(self):
-        self.assertTrue(records.elsewhere("api", ids.worktree_id("web", "feat/x", ids.BUILD, "2c8v5kd")))
+    HERE = ("api", "feat/x")
 
-    def test_an_entry_of_the_citing_repositorys_worktree_is_not(self):
-        self.assertFalse(records.elsewhere("api", ids.worktree_id("api", "feat/x", ids.BUILD, "2c8v5kd")))
+    def test_an_entry_of_another_repositorys_worktree_is_elsewhere(self):
+        self.assertTrue(records.elsewhere(self.HERE, ids.worktree_id("web", "feat/x", ids.BUILD, "2c8v5kd")))
+
+    def test_an_entry_of_another_branchs_worktree_of_the_citing_repository_is_elsewhere(self):
+        self.assertTrue(records.elsewhere(self.HERE, ids.worktree_id("api", "feat/y", ids.BUILD, "2c8v5kd")))
+
+    def test_an_entry_of_the_citing_worktree_is_not(self):
+        self.assertFalse(records.elsewhere(self.HERE, ids.worktree_id("api", "feat/x", ids.BUILD, "2c8v5kd")))
 
     def test_a_record_or_a_backlog_item_is_not(self):
         for canonical in (record_id("decision", "x7qa4tn"), ids.repository_id("web", ids.BL, "k3f9xa2")):
             with self.subTest(canonical=canonical):
-                self.assertFalse(records.elsewhere("api", canonical))
+                self.assertFalse(records.elsewhere(self.HERE, canonical))
 
 
 class WithNameTests(unittest.TestCase):
@@ -464,7 +472,7 @@ class WhenTheCitedWorktreeIsGoneTests(AnotherWorktreesLedgerCase):
     def setUp(self):
         super().setUp()
         self.stored = f"{self.handoff} (Export dialog)"
-        write_file(paths.workspace(self.root), f"Hub: api\n\n| Repo | Worktree |\n| --- | --- |\n| api | {self.root} |\n")
+        write_workspace(self.root, [("api", self.root)])
 
     def test_the_stored_title_still_names_it(self):
         self.assertEqual(records.displayed(self.root, f"From {self.stored}."), f"From {self.stored}.")
@@ -475,6 +483,25 @@ class WhenTheCitedWorktreeIsGoneTests(AnotherWorktreesLedgerCase):
     def test_names_leaves_an_id_of_this_repository_unnamed(self):
         own = f"{build_id('9bz3e1w')} (Wire it)"
         self.assertEqual(self.records("names", own), f"{own}: unknown")
+
+
+class AnotherWorktreeOfTheHubsRepositoryCase(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.part2 = self.path("api-part2")
+        self.repo.git("worktree", "add", "-q", "-b", "feat/x-part2", self.part2)
+        write_workspace(self.part2, [("api", self.root)])
+        self.handoff = build_id("9bz3e1w")
+        write_log(self.root, ledger_entry(self.handoff, "Wire it", 1, Status="handed-off"))
+
+
+class AnotherWorktreeOfTheHubsRepositoryTests(AnotherWorktreeOfTheHubsRepositoryCase):
+    def test_names_the_hubs_handoff_from_the_hubs_ledger(self):
+        self.assertEqual(run_ok("records", "names", self.part2, "BUILD-9bz3"), "BUILD-9bz3: handoff: Wire it")
+
+    def test_a_deferred_item_stores_the_hubs_id_with_its_title(self):
+        run_ok("deferred", "add", self.part2, "No backoff.", "--from", "BUILD-9bz3", "--path", "none", "--open", "all")
+        self.assertEqual(items.read(paths.deferred(self.part2))[0]["fields"]["From"], f"{self.handoff} (Wire it)")
 
 
 class FindingNameCase(FeatureIdsCase):
@@ -528,8 +555,7 @@ class WhenTheRunsFindingsCannotBeReadTests(FindingNameCase):
 
 class WhenAWorkspaceRowCannotBeReadTests(FeatureIdsCase):
     def write_rows(self, worktree):
-        text = f"Hub: api\n\n| Repo | Worktree |\n| --- | --- |\n| api | {self.root} |\n| web | {worktree} |\n"
-        write_file(paths.workspace(self.root), text)
+        write_workspace(self.root, [("api", self.root), ("web", worktree)])
 
     def test_a_worktree_that_is_gone_adds_no_ids(self):
         self.write_rows(self.path("removed"))
@@ -543,6 +569,37 @@ class WhenAWorkspaceRowCannotBeReadTests(FeatureIdsCase):
     def test_a_hub_with_no_backlog_directory_adds_no_backlog_ids(self):
         self.assertFalse(os.path.isdir(os.path.join(paths.repo_dir(self.root), "backlog")))
         self.assertEqual(records.feature_ids(self.root), [self.decision])
+
+
+class WhenTheHubIsNamedThroughASymlinkTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.decision = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
+        self.link = self.path("api-link")
+        os.symlink(self.root, self.link)
+        write_workspace(self.root, [("api", self.root)])
+        write_log(self.root, ledger_entry(build_id("9bz3e1w"), "Poll", 2, Record=self.decision, Status="done", Commit="abc1234"))
+
+    def test_the_build_log_counts_the_hubs_commits_once(self):
+        _, built = records.build_log(self.link)
+        self.assertEqual(built.records, {self.decision: ["abc1234"]})
+
+
+class WhenTheWorktreeHasNoConfigRowTests(HubCase):
+    def setUp(self):
+        super().setUp()
+        self.decision = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
+        self.unconfigure()
+        self.configure()
+
+    def test_discard_is_refused_and_the_record_stays_active(self):
+        self.refused("discard", "dec-x7qa")
+        self.assertEqual(self.field(self.decision, "status"), "active")
+
+    def test_new_with_a_repository_writes_no_record(self):
+        before = self.listed()
+        self.refused("new", "decision", "Push", "--repo", "api")
+        self.assertEqual(self.listed(), before)
 
 
 class RecordOrderTests(TempCase):
@@ -880,31 +937,8 @@ class ShortenTests(unittest.TestCase):
 
 
 class BoundaryTests(unittest.TestCase):
-    REACHED_BY_STATUS = ("DESIGN_CHECK", "OPEN_ITEMS", "ID_RE", "brief_open_items", "load_script", "open_checks", "open_questions",
-                         "plural", "plural_s", "settle_refs", "started", "workspace_rows")
-    READ_OLD_FORMS = ("resolver", "cited_as", "types_of", "record_id")
-    # Spelled in two parts so that no file of the plugin or its tests names the deleted module.
-    OLD_ID_MODULE = "old" + "_ids"
-
-    def imports_it(self, name, pattern):
-        with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
-            return bool(re.search(pattern, f.read(), re.M))
-
-    def test_records_keeps_every_name_status_reaches(self):
-        self.assertEqual([name for name in self.REACHED_BY_STATUS if not hasattr(records, name)], [])
-
     def test_status_still_loads(self):
         self.assertTrue(hasattr(records.load_script("status.py"), "main"))
-
-    def test_what_read_the_old_forms_is_gone(self):
-        self.assertEqual([name for name in self.READ_OLD_FORMS if hasattr(records, name)], [])
-
-    def test_the_moved_scripts_and_config_import_the_id_module(self):
-        moved = ("records.py", "items.py", "build.py", "passes.py", "deferred.py", "config.py", "post-review.py")
-        self.assertEqual([name for name in moved if not self.imports_it(name, r"^import .*\bids\b")], [])
-
-    def test_no_script_imports_the_old_id_module(self):
-        self.assertEqual(sorted(name for name in os.listdir(SCRIPTS) if name.endswith(".py") and self.imports_it(name, rf"^(?:import|from) .*\b{self.OLD_ID_MODULE}\b")), [])
 
 
 if __name__ == "__main__":

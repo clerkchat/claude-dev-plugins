@@ -502,12 +502,17 @@ class InABareRepositoryLayout(SpinUpCase):
 
 
 class FromAFeatureWorktree(SpinUpCase):
+    def setUp(self):
+        super().setUp()
+        self.feature = self.path("api/feat/other")
+        self.api.git("worktree", "add", "-q", "-b", "feat/other", self.feature)
+
     def test_places_the_new_worktree_beside_the_main_checkout(self):
-        item = self.idea()
-        feature = self.path("api/feat/other")
-        self.api.git("worktree", "add", "-q", "-b", "feat/other", feature)
-        self.create("feat/x", item, wt=feature)
+        self.create("feat/x", self.idea(), wt=self.feature)
         self.assertEqual(git(self.path("api/feat/x"), "rev-parse", "--abbrev-ref", "HEAD"), "feat/x")
+
+    def test_where_with_its_own_repository_targets_this_worktree(self):
+        self.assertEqual(self.where("feat/x", "--repo", "api", wt=self.feature)["repo"], f"api ({self.feature})")
 
 
 class WithSeveralItems(SpinUpCase):

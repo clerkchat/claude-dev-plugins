@@ -27,8 +27,8 @@ Item format:
     - Added: 2026-12-01
     - Status: open
 """
-import argparse, datetime, sys
-from records import feature_ids, in_order, load_script, next_id, stored_id
+import argparse, datetime
+from records import in_order, load_script, next_id, stored_ids
 import ids, paths
 
 items = load_script("items.py")
@@ -79,7 +79,7 @@ def main():
         iid = next_id(args.wt, ids.DEFER)
     paths.ensure(args.wt); path = paths.deferred(args.wt); deferred_items = read(path)
     if args.cmd == "add":
-        add(deferred_items, iid, args.text, stored_id(args.wt, args.src, feature_ids(args.wt)), args.instruction, **{field: getattr(args, field) for field in EXTRAS})
+        add(deferred_items, iid, args.text, stored_ids(args.wt, [args.src])[0], args.instruction, **{field: getattr(args, field) for field in EXTRAS})
         write(path, deferred_items); print(f"{iid} added to {path}")
     elif args.cmd == "list":
         for item in deferred_items:

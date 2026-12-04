@@ -190,6 +190,26 @@ def in_order(path, entries, created_of):
     if repeated: sys.exit(f"{path}: {repeated} is the id of more than one entry; give each entry its own id by hand, nothing was written")
     return sorted(entries, key=lambda entry: order(created_of(entry), entry["id"]))
 
+def read_ledger(path, entry_re, new_entry, read_line, noun="entry"):
+    """The entries of a ledger file in order, read strictly: new_entry makes an
+    entry from an entry_re match, and read_line(entry, line) reads a line under
+    it, returning False for a line it does not recognize, which stops the read.
+    Prose before the first entry is the header."""
+    if not os.path.exists(path): return []
+    entries, cur = [], None
+    with open(path, encoding="utf-8") as f: lines = f.readlines()
+    for number, raw in enumerate(lines, 1):
+        line = raw.rstrip("\n")
+        if not line.strip(): continue
+        match = entry_re.match(line)
+        if match:
+            cur = new_entry(match); entries.append(cur); continue
+        if cur is None:
+            if line.startswith("#") or not line.startswith((" ", "-")): continue
+            sys.exit(f"{path}:{number}: unrecognized line before the first {noun}: {line!r}")
+        if not read_line(cur, line): sys.exit(f"{path}:{number}: unrecognized line in {cur['id']}: {line!r}; fix it by hand, nothing was written")
+    return in_order(path, entries, lambda entry: entry["f"].get("Created"))
+
 def ids_of(entries): return [entry["id"] for entry in entries]
 
 def top_level(canonical):
@@ -288,11 +308,11 @@ def survey_target(text):
     match = re.search(r"^# Survey:\s*(.+)$", text, re.M)
     return match.group(1).strip() if match else "unnamed target"
 
-def check_gloss(hub_dir, check_id, question_number, whole, item):
+def check_gloss(hub_dir, check_id, number, whole, item):
     path = check_path(hub_dir, check_id)
     if not os.path.exists(path): return None
-    if question_number is None: return whole(path)
-    found = question_in(path, question_number)
+    if number is None: return whole(path)
+    found = question_in(path, number)
     return item(path, found["text"]) if found else None
 
 def records_cell(check): return ", ".join(check["records"]) or ("paths" if check["kind"] == SURVEY else "")
@@ -643,7 +663,7 @@ def load_script(name):
 class Lookup(NamedTuple):
     hub_dir: str
     here: str
-    repo: str
+    slots: tuple
     record_list: list
     known: frozenset
 
@@ -678,9 +698,13 @@ def gloss_survey(lookup, canonical, parsed):
     return check_gloss(lookup.hub_dir, top_level(canonical), question, survey_of, lambda file_path, text: f"item {question} of {survey_of(file_path)}: {text}")
 
 def ledger_home(lookup, parsed):
-    """The worktree whose ledger holds an entry: this one when the id's repo slot
-    is this repository, else the workspace row of that name, or None."""
-    return lookup.here if parsed.repo == lookup.repo else workspace_rows(lookup.here).get(parsed.repo)
+    """The worktree whose ledger holds an entry: the worktree of the feature whose
+    repository and branch are the id's, else the workspace row of the id's
+    repository, or None."""
+    slots = (parsed.repo, parsed.branch)
+    if slots == lookup.slots: return lookup.here
+    same = next((worktree for worktree in feature_worktrees(lookup.here) if readable(slots_of, worktree) == slots), None)
+    return same or workspace_rows(lookup.here).get(parsed.repo)
 
 def ledger_entry(lookup, canonical, parsed, read, path_of=lambda worktree: worktree):
     home = ledger_home(lookup, parsed)
@@ -741,7 +765,7 @@ def stored_name_of(lookup, token):
     """The id and the name a field stored for an id of another worktree, from the
     token "<id> (<name>)" taken whole, for when that worktree's ledger is gone."""
     stored = re.fullmatch(rf"({ids.pattern()}) \((.+)\)", token)
-    if not stored or not elsewhere(lookup.repo, stored[1]): return [], None
+    if not stored or not elsewhere(lookup.slots, stored[1]): return [], None
     return [stored[1]], stored[2]
 
 def title_in(name):
@@ -785,24 +809,35 @@ def stored_id(worktree, text, known):
     readable once that worktree is gone."""
     if not ids.resolve(text, known): return text
     found = ids.only(text, known)
-    name = names(worktree, [found], known)[0].name if elsewhere(config.repo_of(worktree).name, found) else None
+    name = names(worktree, [found], known)[0].name if elsewhere(slots_of(worktree), found) else None
     return with_name(found, title_in(name)) if name else found
+
+def stored_ids(worktree, texts):
+    """Each typed text as stored_id stores it. The feature's ids are read only
+    when a text could name an id, so plain text such as "this session" needs no
+    hub."""
+    known = feature_ids(worktree) if any(ids.TYPED.fullmatch(text) for text in texts) else ()
+    return [stored_id(worktree, text, known) for text in texts]
 
 def with_name(canonical, title):
     """A citation as a field stores it with the cited id's name."""
     return f"{canonical} ({title})"
 
-def elsewhere(repo_name, canonical):
-    """Whether a canonical id, cited from a worktree of the repository repo_name,
-    is an entry of another worktree's ledger or runs."""
+def slots_of(worktree):
+    """(repository, branch) of a worktree: the slots of the ids its ledgers write."""
+    return config.repo_of(worktree).name, gitutil.branch_of(worktree)
+
+def elsewhere(slots, canonical):
+    """Whether a canonical id, cited from the worktree with slots, is an entry of
+    another worktree's ledger or runs."""
     parsed = ids.parse(canonical)
-    return parsed.home == ids.WORKTREE and parsed.repo != repo_name
+    return parsed.home == ids.WORKTREE and (parsed.repo, parsed.branch) != slots
 
 def names(worktree, wanted, known):
     """One Named per wanted token: the token, the ids of known it names, and its
     name, which is None unless it names one id that has one."""
     hub_dir = hub(worktree)
-    lookup = Lookup(hub_dir, os.path.abspath(worktree), config.repo_of(worktree).name, records(hub_dir), frozenset(known))
+    lookup = Lookup(hub_dir, os.path.abspath(worktree), slots_of(worktree), records(hub_dir), frozenset(known))
     pieces = plan_pieces(hub_dir)
     return [name_of(lookup, pieces, raw) for raw in wanted]
 
@@ -818,6 +853,46 @@ ID_RE = re.compile(rf"({ids.prose_pattern()})('s)?")
 def cut(text, limit):
     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
+class Gloss(NamedTuple):
+    after_mention: str
+    title: str
+    after_list_item: str
+
+NO_GLOSS = Gloss("", "", "")
+
+def canonical_mentions(matches, known):
+    """{mention: the canonical id it cites} for the id matches that cite one of known."""
+    canonical_of = {}
+    for mention in dict.fromkeys(match.group(1) for match in matches):
+        cited = ids.cited(mention, known)
+        if cited: canonical_of[mention] = cited[0]
+    return canonical_of
+
+def gloss_names(worktree, canonicals, known, limit):
+    """{canonical: Gloss} for each of the ids that has a name."""
+    glosses = {}
+    for entry in names(worktree, canonicals, known) if canonicals else []:
+        if entry.name is None: continue
+        name = shorten(entry.name, known)
+        glosses[entry.token] = Gloss(cut(name, limit), name.partition(": ")[2][:20], cut(title_in(name), limit))
+    return glosses
+
+def line_around(text, match):
+    return text[:match.start()].rsplit("\n", 1)[-1], text[match.end():].split("\n", 1)[0]
+
+def already_glossed(text, match, title):
+    before, after = text[:match.start()], text[match.end():]
+    named = title and after.lstrip(":").startswith(" " + title)
+    return named or (after.startswith(" (") and not after.startswith(" (new)")) or (before.endswith("(") and after.startswith(")"))
+
+def in_quotes(text, match):
+    before, _ = line_around(text, match)
+    return before.count('"') % 2 == 1 or before.count("`") % 2 == 1
+
+def is_list_item(text, match):
+    before, after = line_around(text, match)
+    return re.fullmatch(r"\s*- ", before) and not after
+
 def gloss(worktree, text, known, limit=50):
     """The text with every id it cites in its short form and each one's first
     plain mention followed by its short name, so text shown to the user never
@@ -826,39 +901,18 @@ def gloss(worktree, text, known, limit=50):
     inside quotes, which are things to type. An id that is the whole of a list
     item ("- <id>") is followed by its title every time, as "- <id>: <title>"."""
     found = list(ID_RE.finditer(text))
-    canonical_of = {}
-    for mention in dict.fromkeys(match.group(1) for match in found):
-        cited = ids.cited(mention, known)
-        if cited: canonical_of[mention] = cited[0]
-    glosses, titles, listed = {}, {}, {}
-    for entry in names(worktree, list(dict.fromkeys(canonical_of.values())), known) if canonical_of else []:
-        if entry.name is None: continue
-        name = shorten(entry.name, known)
-        glosses[entry.token] = cut(name, limit)
-        titles[entry.token] = name.partition(": ")[2][:20]
-        listed[entry.token] = cut(title_in(name), limit)
-    def glossed(match, canonical):
-        before, after = text[:match.start()], text[match.end():]
-        named = titles.get(canonical) and after.lstrip(":").startswith(" " + titles[canonical])
-        return named or (after.startswith(" (") and not after.startswith(" (new)")) or (before.endswith("(") and after.startswith(")"))
-    def line_of(match):
-        return text[:match.start()].rsplit("\n", 1)[-1], text[match.end():].split("\n", 1)[0]
-    def quoted(match):
-        before, _ = line_of(match)
-        return before.count('"') % 2 == 1 or before.count("`") % 2 == 1
-    def list_item(match):
-        before, after = line_of(match)
-        return re.fullmatch(r"\s*- ", before) and not after
-    done = {canonical_of[match.group(1)] for match in found if match.group(1) in canonical_of and glossed(match, canonical_of[match.group(1)])}
+    canonical_of = canonical_mentions(found, known)
+    glosses = gloss_names(worktree, list(dict.fromkeys(canonical_of.values())), known, limit)
+    done = {canonical_of[match.group(1)] for match in found if match.group(1) in canonical_of and already_glossed(text, match, glosses.get(canonical_of[match.group(1)], NO_GLOSS).title)}
     def sub(match):
         canonical = canonical_of.get(match.group(1))
         if canonical is None: return match.group(0)
         shown = ids.short(canonical, known) + (match.group(2) or "")
-        if canonical not in glosses or quoted(match): return shown
-        if list_item(match):
-            done.add(canonical); return f"{shown}: {listed[canonical]}"
+        if canonical not in glosses or in_quotes(text, match): return shown
+        if is_list_item(text, match):
+            done.add(canonical); return f"{shown}: {glosses[canonical].after_list_item}"
         if canonical in done: return shown
-        done.add(canonical); return f"{shown} ({glosses[canonical]})"
+        done.add(canonical); return f"{shown} ({glosses[canonical].after_mention})"
     return ID_RE.sub(sub, text)
 
 def shorten(text, known):
@@ -928,7 +982,7 @@ def build_log(hub_dir):
     record_list = records(hub_dir)
     hub_repo = row_named(repos, hub_dir) or config.repo_of(hub_dir).name
     repo_at = {}
-    for repo, worktree in [(hub_repo, hub_dir), *repos.items()]: repo_at.setdefault(worktree, repo)
+    for repo, worktree in [(hub_repo, os.path.realpath(hub_dir)), *repos.items()]: repo_at.setdefault(worktree, repo)
     for worktree, repo in repo_at.items():
         if not os.path.isdir(worktree) or not os.access(worktree, os.R_OK | os.X_OK):
             built.unread.append(repo); lines.append(f"{repo}: (worktree {worktree} {'cannot be read' if os.path.isdir(worktree) else 'does not exist'}; its build log is not counted)"); continue
@@ -1045,10 +1099,10 @@ def area_for(worktree, text):
     if names(worktree, [ref], known)[0].name is None: sys.exit(f"{text} is not a record, requirement, or design question in this feature")
     return record_for(record_list, ref).get("area", "")
 
-def stored_sources(worktree, text, known, record_list):
+def stored_sources(worktree, text, record_list):
     """(the parts of --from text as stored, the records they cite): one part per
-    comma, each stored as stored_id gives it."""
-    parts = [stored_id(worktree, part.strip(), known) for part in text.split(",") if part.strip()] if text else []
+    comma, each stored as stored_ids gives it."""
+    parts = stored_ids(worktree, [part.strip() for part in text.split(",") if part.strip()] if text else [])
     cited = [entry_with_id(record_list, part) for part in parts]
     return parts, [record for record in cited if record]
 
@@ -1075,7 +1129,7 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
     hub_dir = hub(worktree)
     record_id = ids.feature_id(gitutil.branch_of(hub_dir), ids.KIND_OF_TYPE[rtype], ids.new_number())
     old = find(hub_dir, supersedes) if supersedes else None
-    parts, cited = stored_sources(worktree, src, feature_ids(worktree) if src else (), records(hub_dir))
+    parts, cited = stored_sources(worktree, src, records(hub_dir))
     area = area if area is not None else inherited_area(old, cited)
     meta = {"id": record_id, "created": ids.created(), "type": rtype, "title": title.rstrip("."), "date": datetime.date.today().isoformat(),
             "repo": repo or config.repo_of(worktree).name, "area": slug(area) if area else "",
@@ -1087,6 +1141,8 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
     if old: set_fields(old, status="superseded", superseded_by=meta["id"])
     concatenate(hub_dir, worktree)
     return meta, path
+
+WRITES_THEN_INDEXES = ("start", "new", "discard", "reactivate", "tag", "rename-area", "stamp-overview")
 
 def main():
     parser = argparse.ArgumentParser()
@@ -1120,6 +1176,8 @@ def main():
         else: sys.stdout.write(text)
         return
     hub_dir = hub(args.wt)
+    # concatenate exits on a worktree with no config row, so look it up before a record changes.
+    if args.cmd in WRITES_THEN_INDEXES: config.repo_of(args.wt)
     if args.cmd == "start":
         print(start_feature(args.wt, args.name, args.summary)); return
     if not started(hub_dir):

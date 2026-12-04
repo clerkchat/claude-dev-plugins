@@ -43,9 +43,9 @@ Entry format:
     - Check: pass-p3-1016; ran edge-cases, error-handling; edge-cases 2, error-handling 0
     - Note: log item 3 once the timeout test passes   (the next-step note of an open pass; status shows it)
 """
-import argparse, datetime, os, re, subprocess, sys
-from records import PLUGIN_ROOT, feature_ids, find_entry, in_order, load_script, next_id, plugin_version, stored_id, write_atomic
-from gitutil import git, is_ancestor
+import argparse, datetime, os, re, sys
+from records import PLUGIN_ROOT, find_entry, load_script, next_id, plugin_version, read_ledger, stored_ids, write_atomic
+from gitutil import git, git_run, is_ancestor
 import ids, paths
 import run_files as rf
 
@@ -62,26 +62,24 @@ FIELD_RE = re.compile(r"^  - (" + "|".join(FIELDS) + r"): ?(.*)$")
 ITEMS_RE = re.compile(r"^  - Items:\s*$")
 ITEM_RE = re.compile(r"^    - \[( |x|-)\] (\d+)\. (.+)$")
 
+def new_pass(match): return {"id": match.group(2), "title": match.group(3), "f": {}, "items": [], "in_items": False}
+
+def read_line(entry, line):
+    """Reads a line of a pass: the Items heading, an item under it, or a field."""
+    if ITEMS_RE.match(line):
+        entry["in_items"] = True; return True
+    match = ITEM_RE.match(line)
+    if match and entry["in_items"]:
+        entry["items"].append({"mark": match.group(1), "n": int(match.group(2)), "text": match.group(3)}); return True
+    match = FIELD_RE.match(line)
+    if match:
+        entry["f"][match.group(1)] = match.group(2).strip(); entry["in_items"] = False; return True
+    return False
+
 def read(path):
-    if not os.path.exists(path): return []
-    passes, cur, in_items = [], None, False
-    for number, raw in enumerate(open(path, encoding="utf-8"), 1):
-        line = raw.rstrip("\n")
-        if not line.strip(): continue
-        match = ENTRY_RE.match(line)
-        if match:
-            cur = {"id": match.group(2), "title": match.group(3), "f": {}, "items": []}; passes.append(cur); in_items = False; continue
-        if cur is None:
-            if line.startswith("#") or not line.startswith((" ", "-")): continue  # header prose
-            sys.exit(f"{path}:{number}: unrecognized line before the first pass: {line!r}")
-        if ITEMS_RE.match(line): in_items = True; continue
-        match = ITEM_RE.match(line)
-        if match and in_items:
-            cur["items"].append({"mark": match.group(1), "n": int(match.group(2)), "text": match.group(3)}); continue
-        match = FIELD_RE.match(line)
-        if match: cur["f"][match.group(1)] = match.group(2).strip(); in_items = False; continue
-        sys.exit(f"{path}:{number}: unrecognized line in {cur['id']}: {line!r}; fix it by hand, nothing was written")
-    return in_order(path, passes, lambda entry: entry["f"].get("Created"))
+    passes = read_ledger(path, ENTRY_RE, new_pass, read_line, noun="pass")
+    for entry in passes: del entry["in_items"]
+    return passes
 
 def write(path, passes):
     out = [HEADER]
@@ -98,12 +96,12 @@ def write(path, passes):
 def find(passes, pid): return find_entry(passes, pid, ids.PASS)
 
 def dirty(worktree, leave_out=()):
-    lines = subprocess.run(["git", "-C", worktree, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.splitlines()
+    lines = git_run(worktree, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
     files = [line[3:].split(" -> ")[-1] for line in lines]
     return [file for file in files if file not in leave_out]
 
 def plugin_stamp():
-    sha = subprocess.run(["git", "-C", PLUGIN_ROOT, "log", "-1", "--format=%h", "--", "agents"], capture_output=True, text=True).stdout.strip()
+    sha = git(PLUGIN_ROOT, "log", "-1", "--format=%h", "--", "agents")
     version = plugin_version()
     return sha or (f"v{version}" if version else "unknown")
 
@@ -161,7 +159,7 @@ def main():
         if open_ids: sys.exit(f"{', '.join(open_ids)} still open; end or abandon it first")
         dirty_files = dirty(args.wt, args.leave_out)
         if dirty_files: sys.exit("tracked files have uncommitted changes: " + ", ".join(dirty_files) + "\ncommit them, or name them with --leave-out to keep them out of this pass")
-        piece = stored_id(args.wt, args.piece, feature_ids(args.wt)) if args.piece else ""
+        piece = stored_ids(args.wt, [args.piece])[0] if args.piece else ""
         lenses = ", ".join(lens.strip() for lens in args.lenses.split(",") if lens.strip())
         title = f"{args.focus} on {piece}" if piece else args.focus
         passes.append({"id": pid, "title": title, "items": [], "f": {

@@ -55,6 +55,9 @@ class LedgerCase(TempCase):
     def detach(self):
         self.repo.git("checkout", "-q", "--detach")
 
+    def lose_the_hub(self):
+        write_file(paths.workspace(self.root), f"Hub: gone\n\n| Repo | Worktree |\n| --- | --- |\n| gone | {self.path('removed-hub')} |\n")
+
     def unlist(self):
         self.unconfigure()
         self.configure()
@@ -66,7 +69,7 @@ class NewHandoffTests(LedgerCase):
         self.entry = self.repo.logged("add", "Wire it", "--brief", self.brief, "--reqs", "1")
 
     def test_its_id_is_the_repository_the_branch_the_kind_and_a_number(self):
-        self.assertRegex(self.entry, rf"^api:feat/x:BUILD-[{ids.ALPHABET}]{{7}}$")
+        self.assertRegex(self.entry, rf"^api:feat/x:BUILD-{ids.NUMBER}$")
 
     def test_it_holds_the_time_it_was_made(self):
         self.assertTrue(ids.is_created(self.repo.field(self.entry, "Created")))
@@ -117,6 +120,16 @@ class NewMilestoneTests(LedgerCase):
 
     def test_it_holds_the_time_it_was_made(self):
         self.assertTrue(ids.is_created(self.repo.field(self.milestone, "Created")))
+
+
+class WhenTheMilestonesStepCitesARequirementOfTheBriefTests(LedgerCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.root, "m8n2p4q", "plan", "Second plan", body="1. Core harness, brief BRIEF-4tn8.3 to .5. Done: tests pass.", at=4)
+        self.milestone = self.repo.logged("milestone", "--step", "plan-m8n2.1", "--passes", "prep")
+
+    def test_its_brief_is_the_brief_of_the_requirement(self):
+        self.assertEqual(self.repo.field(self.milestone, "Brief"), self.brief)
 
 
 class InAnotherWorktreeOfTheFeatureTests(LedgerCase):
@@ -319,6 +332,9 @@ class CoveredRequirementsTests(LedgerCase):
     def test_keeps_a_note_that_holds_a_comma_and_a_colon(self):
         self.assertEqual(self.covered("4:partial: no retry, yet: later"), "4 partial (no retry, yet: later), 5 done")
 
+    def test_keeps_a_note_that_holds_a_comma_and_a_word_marked_done(self):
+        self.assertEqual(self.covered("4:partial: retry missing, backoff: done"), "4 partial (retry missing, backoff: done), 5 done")
+
     def test_refuses_text_that_names_no_requirement_and_leaves_the_handoff_open(self):
         code, out = self.repo.build("done", self.entry, "--commit", self.commit, "--covered", "dec-x7qa.4:done")
         self.assertIn("'dec-x7qa.4' is not a requirement", out)
@@ -455,7 +471,7 @@ class StartingAPassTests(PassCase):
         self.pass_id = printed_id(self.passes("start", "edge-cases", "--lenses", "edge-cases", "--piece", "brief-4tn8"))
 
     def test_its_id_is_the_repository_the_branch_the_kind_and_a_number(self):
-        self.assertRegex(self.pass_id, rf"^api:feat/x:PASS-[{ids.ALPHABET}]{{7}}$")
+        self.assertRegex(self.pass_id, rf"^api:feat/x:PASS-{ids.NUMBER}$")
 
     def test_it_holds_the_time_it_was_made(self):
         self.assertTrue(ids.is_created(self.only_pass()["f"]["Created"]))
@@ -481,6 +497,16 @@ class PieceTextTests(PassCase):
         other = write_record(self.root, "4tn9000", "brief", "Another brief", at=4)
         self.assertIn(f"{self.brief} or {other}", self.refused("start", "edge-cases", "--lenses", "edge-cases", "--piece", "brief-4tn"))
         self.assertFalse(os.path.exists(paths.passes(self.root)))
+
+
+class PieceTextWhenTheHubIsGoneTests(PassCase):
+    def setUp(self):
+        super().setUp()
+        self.lose_the_hub()
+
+    def test_text_that_names_no_id_is_stored_as_typed(self):
+        self.passes("start", "edge-cases", "--lenses", "edge-cases", "--piece", "the export job")
+        self.assertEqual(self.only_pass()["f"]["Piece"], "the export job")
 
 
 class TypedPassTests(PassCase):
@@ -579,7 +605,7 @@ class AddingADeferredItemTests(DeferredCase):
         self.item_id = self.add("PASS-7qm2.1")
 
     def test_its_id_is_the_repository_the_branch_the_kind_and_a_number(self):
-        self.assertRegex(self.item_id, rf"^api:feat/x:DEFER-[{ids.ALPHABET}]{{7}}$")
+        self.assertRegex(self.item_id, rf"^api:feat/x:DEFER-{ids.NUMBER}$")
 
     def test_it_holds_the_time_it_was_made(self):
         self.assertTrue(ids.is_created(self.only_item()["fields"]["Created"]))
@@ -598,6 +624,16 @@ class DeferredSourceTests(DeferredCase):
         code, out = run_script("deferred", *self.add_args("pass-7qm"))
         self.assertIn(f"{pass_id('7qm2c0d')} or {pass_id('7qm3000')}", out)
         self.assertFalse(os.path.exists(paths.deferred(self.root)))
+
+
+class DeferredSourceWhenTheHubIsGoneTests(DeferredCase):
+    def setUp(self):
+        super().setUp()
+        self.lose_the_hub()
+
+    def test_text_that_names_no_id_is_stored_as_typed(self):
+        self.add("this session")
+        self.assertEqual(self.only_item()["fields"]["From"], "this session")
 
 
 class TypedDeferredItemCase(DeferredCase):

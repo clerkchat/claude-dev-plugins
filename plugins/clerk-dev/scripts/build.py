@@ -68,7 +68,7 @@ Entry format:
 """
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-from records import entry_with_id, find_entry, ids_of, in_order, next_id, plural, step_number, top_level, write_atomic
+from records import entry_with_id, find_entry, ids_of, next_id, plural, read_ledger, step_number, top_level, write_atomic
 from markdown_text import section
 from gitutil import git, git_failure, git_run, is_ancestor, remote_main
 import ids, passes, paths, records
@@ -129,25 +129,15 @@ def off_branch(worktree, full):
     if not base: return ""
     return "it is on the main branch, older than this branch's base" if is_ancestor(worktree, full, base) else "it is a merge commit, which the branch's own commits leave out"
 
-def read(path):
-    if not os.path.exists(path): return []
-    out, cur = [], None
-    with open(path, encoding="utf-8") as f: lines = f.readlines()
-    for number, raw in enumerate(lines, 1):
-        line = raw.rstrip("\n")
-        if not line.strip(): continue
-        match = ENTRY_RE.match(line)
-        if match:
-            cur = blank_entry(match.group(2), match.group(3)); out.append(cur); continue
-        if cur is None:
-            if line.startswith("#") or not line.startswith((" ", "-")): continue
-            sys.exit(f"{path}:{number}: unrecognized line before the first entry: {line!r}")
-        match = FIELD_RE.match(line)
-        if not match: sys.exit(f"{path}:{number}: unrecognized line in {cur['id']}: {line!r}; fix it by hand, nothing was written")
-        name, value = OLD_FIELDS.get(match.group(1), match.group(1)), match.group(2).strip()
-        if name in REPEATABLE: cur["multi"][name].append(value)
-        else: cur["f"][name] = OLD_STATES.get(value, value) if name == "Status" else value
-    return in_order(path, out, lambda entry: entry["f"].get("Created"))
+def read_field(entry, line):
+    match = FIELD_RE.match(line)
+    if not match: return False
+    name, value = OLD_FIELDS.get(match.group(1), match.group(1)), match.group(2).strip()
+    if name in REPEATABLE: entry["multi"][name].append(value)
+    else: entry["f"][name] = OLD_STATES.get(value, value) if name == "Status" else value
+    return True
+
+def read(path): return read_ledger(path, ENTRY_RE, lambda match: blank_entry(match.group(2), match.group(3)), read_field)
 
 def write(path, entries):
     out = [HEADER]
@@ -198,7 +188,7 @@ COVERED_RE = re.compile(r"(.+?)\s*:\s*(done|partial)\s*(?::\s*(.*))?")
 def parse_covered(spec, text):
     """{requirement: (state, note)} from --covered text such as "4:done,5:partial: what is missing"."""
     covered = {}
-    for part in re.split(r",(?=[^,]*:\s*(?:done|partial)\b)", text):
+    for part in re.split(r",(?=\s*(?:[^,\s]*\.)?\d+\s*:\s*(?:done|partial)\b)", text):
         match = COVERED_RE.fullmatch(part.strip())
         if not match: sys.exit(f"cannot read {part!r} in --covered; use \"4:done,5:partial: what is missing\"")
         covered[requirement_number(spec, match.group(1).strip())] = (match.group(2), (match.group(3) or "").strip())
@@ -375,7 +365,7 @@ def step_piece(text):
     return re.sub(r"\s+", " ", re.split(r"\bDone:", text, maxsplit=1, flags=re.I)[0]).strip(" .;,:")
 
 def step_spec(text, known):
-    return next((brief for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text) for brief in ids.cited(match.group(1), known, ids.BRIEF)), None)
+    return next((top_level(brief) for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text) for brief in ids.cited(match.group(1), known, ids.BRIEF)), None)
 
 def plan_step_of(worktree, step):
     """(step, its text) for a canonical id that names a step of an active plan in the hub; exits for any other."""
@@ -384,10 +374,6 @@ def plan_step_of(worktree, step):
     if record.get("status") != "active": sys.exit(f"plan {record['id']} is {record.get('status')}" + (f" (by {record['superseded_by']})" if record.get("superseded_by") else "") + "; use a step of the active plan")
     if text is None: sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {step_number(step)}")
     return step, text
-
-def typed_step(worktree, text):
-    """plan_step_of for --step text."""
-    return plan_step_of(worktree, ids.only(text, hub_ids(worktree), ids.PLAN))
 
 BUILDABLE = ("decision", "plan", "brief")
 BUILDABLE_KINDS = tuple(ids.KIND_OF_TYPE[rtype] for rtype in BUILDABLE)
@@ -545,7 +531,7 @@ def main():
         write(path, entries); print(f"{entry['id']} dropped: {compress(spec, nums)}")
         return
     if args.cmd == "milestone":
-        step, text = typed_step(args.wt, args.step) if args.step else (None, "")
+        step, text = plan_step_of(args.wt, ids.only(args.step, hub_ids(args.wt), ids.PLAN)) if args.step else (None, "")
         spec, piece = args.brief or step_spec(text, hub_ids(args.wt)), args.piece or step_piece(text)
         if not spec or not piece: sys.exit(f"step {step} names no brief; add --brief" if step else "give --step, or --brief and --piece")
         spec = spec_id(args.wt, spec)

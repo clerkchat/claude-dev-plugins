@@ -64,10 +64,9 @@ def base_of(target):
     if not has_ref(target, f"refs/heads/{local}"): return remote, f"{remote} (no local {local})"
     return local, f"{local} (local; {drift(target, local, remote)})"
 
-def item_target(worktree, item):
+def target_named(worktree, name):
     here = own(worktree)
-    repo = backlog.owner(item)
-    return here if repo == here.name else registered(repo)
+    return here if not name or name == here.name else registered(name)
 
 def plan(target, branch):
     cfg = config.load()
@@ -133,10 +132,10 @@ def from_the_item(group):
     return f"## From the item (quoted, not Purpose or Guidance)\n\n{text}\n" if text else ""
 
 def write_notes(worktree, group):
-    spin_plan = paths.notes(worktree)
+    notes_path = paths.notes(worktree)
     extra = f"\n{from_the_item(group)}" if group.owed() else ""
-    records.write_atomic(spin_plan, f"# Branch notes\n\n## Purpose\n{purpose(group)}\n\n## Guidance\n{extra}")
-    return f"seeded: {spin_plan}"
+    records.write_atomic(notes_path, f"# Branch notes\n\n## Purpose\n{purpose(group)}\n\n## Guidance\n{extra}")
+    return f"seeded: {notes_path}"
 
 def provenance(item):
     return f"Filed {item.get('date', '')} from {item.get('from', '')} on {item.get('branch', '')} in {item.get('repo', '')}, as {item['id']}."
@@ -233,7 +232,7 @@ def seed_created(spin_plan, origin, group):
 
 def create(worktree, branch, texts):
     group = take(worktree, texts)
-    spin_plan = plan(item_target(worktree, group.items[0].item), branch)
+    spin_plan = plan(target_named(worktree, backlog.owner(group.items[0].item)), branch)
     refuse_taken(spin_plan)
     add_worktree(spin_plan)
     for line in (f"worktree: {spin_plan.path}", f"branch: {branch}", f"base: {spin_plan.base_line}"): say(line)
@@ -249,7 +248,7 @@ def main():
     create_parser.add_argument("wt"); create_parser.add_argument("branch"); create_parser.add_argument("--item", required=True, action="append", help="a backlog id as typed: a prefix of the number of an item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere (web-app::BL-k3f9xa2); repeat for several items from one repository")
     args = parser.parse_args()
     if args.cmd == "where":
-        spin_plan = plan(registered(args.repo) if args.repo else own(args.wt), args.branch)
+        spin_plan = plan(target_named(args.wt, args.repo), args.branch)
         refuse_taken(spin_plan)
         print("\n".join(where_lines(spin_plan)))
     else: create(args.wt, args.branch, args.item)
