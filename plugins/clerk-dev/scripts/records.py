@@ -710,7 +710,7 @@ def name_of(lookup, pieces, raw):
     except SystemExit:
         pass
     if name is None and token in pieces: name = f"plan piece: {pieces[token]}"
-    return f"{token}: {name or 'unknown'}"
+    return token, name or None
 
 LEDGERS = (("build.py", paths.build_log), ("passes.py", paths.passes), ("deferred.py", paths.deferred))
 
@@ -744,6 +744,7 @@ def stored_id(text, known):
     return ids.only(text, known) if ids.resolve(text, known) else text
 
 def names(worktree, wanted, known):
+    """One (token, name) pair per wanted token; the name is None when the token names nothing."""
     hub_dir = hub(worktree)
     lookup = Lookup(hub_dir, os.path.abspath(worktree), records(hub_dir), frozenset(known))
     pieces = plan_pieces(hub_dir)
@@ -759,9 +760,8 @@ def gloss(worktree, text, known, limit=50):
     found = list(ID_RE.finditer(text))
     mentioned = list(dict.fromkeys(match.group(1) for match in found))
     glosses, titles = {}, {}
-    for line in names(worktree, mentioned, known) if mentioned else []:
-        cited, _, name = line.partition(": ")
-        if name == "unknown": continue
+    for cited, name in names(worktree, mentioned, known) if mentioned else []:
+        if name is None: continue
         glosses[cited] = name if len(name) <= limit else name[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
         titles[cited] = name.partition(": ")[2][:20]
     def glossed(match):
@@ -959,7 +959,7 @@ def backlog_mod(): return load_script("backlog.py")
 def area_for(worktree, text):
     record_list = records(hub(worktree))
     ref = ids.only(text, ids_of(record_list), *RECORD_KINDS)
-    if names(worktree, [ref], feature_ids(worktree))[0].endswith(": unknown"): sys.exit(f"{text} is not a record, requirement, or design question in this feature")
+    if names(worktree, [ref], feature_ids(worktree))[0][1] is None: sys.exit(f"{text} is not a record, requirement, or design question in this feature")
     return record_for(record_list, ref).get("area", "")
 
 def stored_sources(text, known, record_list):
@@ -1091,6 +1091,6 @@ def main():
     elif args.cmd == "suggest":
         print("\n".join(suggestions(hub_dir)) or "nothing to suggest")
     elif args.cmd == "names":
-        print("\n".join(names(args.wt, args.ids, feature_ids(args.wt))))
+        print("\n".join(f"{token}: {name or 'unknown'}" for token, name in names(args.wt, args.ids, feature_ids(args.wt))))
 
 if __name__ == "__main__": main()
