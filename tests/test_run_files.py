@@ -169,6 +169,32 @@ class NumberRowsTest(RunCase):
         self.assertEqual(list(run_files.read_numbers(self.run_dir)), [8, 7])
 
 
+class WhenNumbersTsvIsShapedOddlyTest(RunCase):
+    HEADER = "finding\tmerged_id\tsection\n"
+
+    def rows(self, text):
+        self.write("numbers.tsv", text)
+        return run_files.number_rows(self.run_dir)
+
+    def test_reads_no_rows_from_a_header_only(self):
+        self.assertEqual(self.rows(self.HEADER), [])
+
+    def test_reads_no_rows_from_an_empty_file(self):
+        self.assertEqual(self.rows(""), [])
+
+    def test_ignores_blank_trailing_lines(self):
+        self.assertEqual(self.rows(f"{self.HEADER}{finding_id(7)}\t7\tfix\n\n  \n\n"), [(finding_id(7), 7, "fix")])
+
+    def test_reads_crlf_line_ends(self):
+        text = f"finding\tmerged_id\tsection\r\n{finding_id(7)}\t7\tfix\r\n{finding_id(8)}\t8\thidden\r\n"
+        self.assertEqual(self.rows(text), [(finding_id(7), 7, "fix"), (finding_id(8), 8, "hidden")])
+
+    def test_exits_for_a_row_with_only_a_finding_id(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.rows(f"{self.HEADER}{finding_id(7)}\n")
+        self.assertEqual(str(raised.exception.code), f"{self.run_dir}/numbers.tsv: '' is not a merged id")
+
+
 class WhenNumbersTsvHoldsALineInAnotherFormTest(RunCase):
     def refusal(self, row):
         self.write("numbers.tsv", f"finding\tmerged_id\tsection\n{finding_id(7)}\t7\tfix\n{row}\n")
@@ -187,6 +213,52 @@ class WhenNumbersTsvHoldsALineInAnotherFormTest(RunCase):
 
     def test_refuses_a_merged_id_that_is_not_a_number(self):
         self.assertEqual(self.refusal(f"{finding_id(8)}\t#8\tfix"), f"{self.run_dir}/numbers.tsv: '#8' is not a merged id")
+
+
+class FindingTextTest(unittest.TestCase):
+    FINDINGS = {7: finding_id("k3f9xa2"), 8: finding_id("k3f2c0d"), 9: finding_id("9bz3e1w")}
+    RUN = "/runs/20261201-1432"
+
+    def resolved(self, text):
+        return run_files.finding_id(text, self.FINDINGS, self.RUN)
+
+    def refusal(self, text):
+        with self.assertRaises(SystemExit) as raised:
+            self.resolved(text)
+        return str(raised.exception.code)
+
+    def test_reads_an_id_in_capitals_without_its_hyphen(self):
+        self.assertEqual(self.resolved("FK3F9"), 7)
+
+    def test_reads_an_id_in_lowercase_with_its_hyphen(self):
+        self.assertEqual(self.resolved("f-k3f9"), 7)
+
+    def test_reads_a_number_prefix_that_only_one_finding_has(self):
+        self.assertEqual(self.resolved("9bz"), 9)
+
+    def test_lists_the_findings_that_share_a_prefix(self):
+        self.assertEqual(self.refusal("k3f"), f"k3f names more than one finding; give one of them: {self.FINDINGS[8]} or {self.FINDINGS[7]}")
+
+    def test_exits_for_the_kind_alone(self):
+        self.assertIn("F- names no finding of this run", self.refusal("F-"))
+
+    def test_exits_for_a_whole_id_of_another_repository(self):
+        other = ids.worktree_id("web", "feat/x", ids.F, "k3f9xa2")
+        self.assertEqual(self.refusal(other), f"{other} names no finding of this run; its findings are in {self.RUN}/numbers.tsv")
+
+    def test_exits_for_a_whole_id_of_another_branch(self):
+        other = ids.worktree_id("api", "feat/y", ids.F, "k3f9xa2")
+        self.assertIn(f"{other} names no finding of this run", self.refusal(other))
+
+    def test_exits_for_empty_text(self):
+        self.assertEqual(self.refusal(""), f" names no finding of this run; its findings are in {self.RUN}/numbers.tsv")
+
+    def test_exits_for_an_id_of_another_kind(self):
+        self.assertIn("names no finding of this run", self.refusal(build_id("k3f9xa2")))
+
+    def test_exits_for_a_run_with_no_rows(self):
+        with self.assertRaises(SystemExit):
+            run_files.finding_id("F-k3f9", {}, self.RUN)
 
 
 class FindingNameTest(unittest.TestCase):

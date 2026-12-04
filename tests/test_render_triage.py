@@ -1314,6 +1314,39 @@ class CarryFromAnUnconvertedRunTest(RunCase):
         self.assertFalse(os.path.exists(self.cur))
 
 
+class CarryWithoutNumbersTest(RunCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"))
+        self.cur = self.path("cur")
+        self.code, self.out = run_script("carry", self.run_dir, self.cur)
+
+    def test_carries_the_finding(self):
+        self.assertEqual(self.code, 0, self.out)
+
+    def test_copies_no_numbers_tsv(self):
+        self.assertFalse(os.path.exists(os.path.join(self.cur, "numbers.tsv")))
+
+    def test_writes_the_match_with_no_previous_finding(self):
+        self.assertEqual(run_files.read_matches(self.cur)[7]["prev_finding"], "")
+
+
+class CarryIntoARunWithNumbersTest(RunCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"))
+        self.write_numbers({7: "fix"})
+        self.cur = self.path("cur")
+        write_file(os.path.join(self.cur, "numbers.tsv"), f"finding\tmerged_id\tsection\n{finding_id(9)}\t7\tlook\n")
+        self.code, self.out = run_script("carry", self.run_dir, self.cur)
+
+    def test_keeps_the_numbers_the_target_has(self):
+        self.assertEqual((self.code, run_files.read_numbers(self.cur)), (0, {7: finding_id(9)}))
+
+    def test_names_the_previous_finding_from_the_previous_run(self):
+        self.assertEqual(run_files.read_matches(self.cur)[7]["prev_finding"], finding_id(7))
+
+
 class CarryWithoutMergedTest(RunCase):
     def setUp(self):
         super().setUp()

@@ -127,6 +127,24 @@ class BlockersTests(BlockersCase):
         self.assertIn("Nothing blocking.", self.blockers())
 
 
+class WhenAnotherRunsNumbersTsvCannotBeReadTests(BlockersCase):
+    def write_other_run(self, text):
+        write_file(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000", "numbers.tsv"), text)
+
+    def test_status_prints_beside_an_old_form_numbers_tsv(self):
+        self.write_other_run("number\tmerged_id\tsection\n12\t7\tfix\n")
+        self.assertIn("Nothing blocking.", self.blockers())
+
+    def test_status_prints_beside_a_run_without_one(self):
+        os.makedirs(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000"))
+        self.assertIn("Nothing blocking.", self.blockers())
+
+    def test_status_prints_beside_a_numbers_tsv_that_is_not_text(self):
+        self.write_other_run("")
+        with open(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000", "numbers.tsv"), "wb") as f: f.write(b"\xff\xfe")
+        self.assertIn("Nothing blocking.", self.blockers())
+
+
 class ShortIdCase(BlockersCase):
     def setUp(self):
         super().setUp()

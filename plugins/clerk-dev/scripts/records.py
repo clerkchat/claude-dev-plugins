@@ -717,7 +717,7 @@ LEDGERS = (("build.py", paths.build_log), ("passes.py", paths.passes), ("deferre
 def readable(read, path):
     """The entries of another worktree's ledger, or none when it cannot be read."""
     try: return read(path)
-    except (SystemExit, OSError): return []
+    except (SystemExit, OSError, UnicodeDecodeError): return []
 
 def feature_ids(worktree):
     """The canonical top-level ids of the reader's feature: the hub's records and

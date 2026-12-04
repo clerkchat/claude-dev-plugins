@@ -348,6 +348,29 @@ class FeatureIdsTests(FeatureIdsCase):
         self.write_finding_rows(self.root, "12")
         self.assertEqual(records.feature_ids(self.root), [self.decision])
 
+    def test_a_run_without_a_numbers_tsv_adds_nothing_and_stops_nothing(self):
+        os.makedirs(os.path.join(paths.runs_dir(self.root), "20261201-1432"))
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
+
+    def test_another_worktrees_old_form_numbers_tsv_adds_nothing_and_stops_nothing(self):
+        self.write_finding_rows(self.web.path, "12")
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
+
+    def test_a_numbers_tsv_that_is_a_directory_adds_nothing_and_stops_nothing(self):
+        os.makedirs(os.path.join(paths.runs_dir(self.root), "20261201-1432", "numbers.tsv"))
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
+
+    def test_a_numbers_tsv_that_is_not_text_adds_nothing_and_stops_nothing(self):
+        path = os.path.join(paths.runs_dir(self.root), "20261201-1432", "numbers.tsv")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "wb") as f: f.write(b"finding\tmerged_id\tsection\n\xff\xfe\t7\tfix\n")
+        self.assertEqual(records.feature_ids(self.root), [self.decision])
+
+    def test_a_readable_run_still_adds_its_ids_beside_an_unreadable_one(self):
+        self.write_finding_rows(self.root, finding_id("k3f9xa2"))
+        write_file(os.path.join(paths.runs_dir(self.root), "20261202-0900", "numbers.tsv"), "number\tmerged_id\tsection\n12\t7\tfix\n")
+        self.assertEqual(records.feature_ids(self.root), [self.decision, finding_id("k3f9xa2")])
+
     def test_another_worktrees_unreadable_ledger_adds_nothing_and_stops_nothing(self):
         undated = self.web_build_id("m3f9xa2")
         write_log(self.web.path, ledger_entry(undated, "Wire it", 1).replace("  - Created:", "  - Made:"))
