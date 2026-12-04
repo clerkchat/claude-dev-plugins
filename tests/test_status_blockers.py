@@ -111,6 +111,13 @@ class BlockersTests(BlockersCase):
         self.assertIn(f"**Findings to fix before merging:** 2 ({self.listed(1, 2)})", out)
         self.assertIn("work the queue", out)
 
+    def test_findings_to_fix_follow_report_order_not_merged_or_id_order(self):
+        self.write_run({1: "fix", 2: "fix", 3: "fix"})
+        self.write_number_rows([(2, 3, "fix"), (3, 1, "fix"), (1, 2, "fix")])
+        out = self.blockers()
+        in_report_order = ", ".join(self.flag_id(mid) for mid in (3, 1, 2))
+        self.assertIn(f"**Findings to fix before merging:** 3 ({in_report_order})", out)
+
     def test_a_fixed_finding_does_not_appear(self):
         self.write_run({1: "fix"}, statuses=[(1, "fixed")])
         self.assertIn("Nothing blocking.", self.blockers())

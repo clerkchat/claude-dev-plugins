@@ -36,6 +36,84 @@ class ReviewSkillTest(unittest.TestCase):
         self.assertIn("`review.md` the review body (the drafted sentence, then the range line and the how-reviewed block `--render-body` writes)", self.text)
 
 
+FLAG_WITH_HASH_ID = re.compile(r"--(?:set|instruct|note|close|keep-open|recheck|posted|update-published|group|ungroup)[ =]#")
+DECIMAL_FINDING_NAME = re.compile(r"\bfindings? \d")
+
+
+class FindingIdWording:
+    parts = ()
+
+    def setUp(self):
+        self.text = text_of(PLUGIN, *self.parts)
+
+    def test_names_no_finding_by_a_hash_and_id_in_a_flag(self):
+        self.assertIsNone(FLAG_WITH_HASH_ID.search(self.text))
+
+    def test_names_no_finding_by_a_number(self):
+        self.assertIsNone(DECIMAL_FINDING_NAME.search(self.text))
+
+    def test_has_no_renumber_flag(self):
+        self.assertNotIn("--renumber", self.text)
+
+
+class ReviewSkillFindingIdsTest(FindingIdWording, unittest.TestCase):
+    parts = ("skills", "review", "SKILL.md")
+
+    def test_reopens_a_finding_through_set_with_its_finding_id(self):
+        self.assertIn("--set <finding>=open", self.text)
+
+    def test_takes_finding_ids_in_close_and_recheck(self):
+        self.assertIn("--close <finding>,<finding>", self.text)
+        self.assertIn("--recheck <finding>[,<finding>...]", self.text)
+
+    def test_takes_a_finding_id_in_instruct_and_note(self):
+        self.assertIn("--instruct <finding>=<choice>[:note]", self.text)
+        self.assertIn("--note <finding>=<file>", self.text)
+
+
+class ReviewTriageSkillFindingIdsTest(FindingIdWording, unittest.TestCase):
+    parts = ("skills", "review-triage", "SKILL.md")
+
+    def test_marks_a_finding_fixed_through_set_with_its_finding_id(self):
+        self.assertIn("--set <finding>=fixed:<sha>", self.text)
+
+    def test_takes_finding_ids_in_group_and_ungroup(self):
+        self.assertIn("--group <lead>:<finding>[,<finding>]", self.text)
+        self.assertIn("--ungroup <finding>[,<finding>]", self.text)
+
+    def test_reads_the_drafters_parts_by_finding_id_heading(self):
+        self.assertIn("a `## <finding id>: <form>` heading", self.text)
+
+    def test_posts_each_draft_by_finding_id(self):
+        self.assertIn("--posted <finding id>=<path>", self.text)
+
+
+class ReviewFixSkillFindingIdsTest(FindingIdWording, unittest.TestCase):
+    parts = ("skills", "review-fix", "SKILL.md")
+
+    def test_takes_finding_ids_as_its_argument(self):
+        self.assertIn('argument-hint: "<finding>[,<finding>...] [as recommended', self.text)
+
+    def test_records_a_stop_with_instruct_and_a_finding_id(self):
+        self.assertIn("--instruct <finding>=discuss:<reason>", self.text)
+
+    def test_reports_each_outcome_by_finding_id(self):
+        self.assertIn("<finding id> fixed in 1a2b3c4", self.text)
+
+
+class PostDrafterFindingIdsTest(FindingIdWording, unittest.TestCase):
+    parts = ("agents", "post-drafter.md")
+
+    def test_heads_a_part_with_the_finding_id_and_its_form(self):
+        self.assertIn("A part is a heading `## <finding id>: <form>`", self.text)
+
+    def test_heads_a_part_it_does_not_draft_with_the_finding_id(self):
+        self.assertIn("`## <finding id>: not drafted: <why>`", self.text)
+
+    def test_heads_no_part_with_a_number(self):
+        self.assertNotIn("## <number>:", self.text)
+
+
 class DesignCheckFilesTest(unittest.TestCase):
     def setUp(self):
         self.text = text_of(PLUGIN, "skills", "design-check", "SKILL.md")
