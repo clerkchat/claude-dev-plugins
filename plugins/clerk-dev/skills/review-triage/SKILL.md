@@ -268,7 +268,7 @@ drafted" when the finding's anchor or the reviewed commit is not the one the
 text was drafted for (its suggestion then goes as a plain code block), "cannot
 post: ..." when a text is missing, holds what looks like a secret (a private
 key, a GitHub token, an `sk-` API key, a Slack `xox` token, an AWS access key),
-names a local path of this machine, holds a `{#<id>}` cross-reference token, or
+names a local path of this machine, holds a `{#<merged id>}` cross-reference token, or
 its file is not in the pull request,
 "already posted" or "changed since posting", "already on
 GitHub, though this run has no record of it" for a comment an earlier batch
@@ -317,7 +317,7 @@ branch's pull request.
    Open its prompt with the line on the author's text below, then per finding:
    its id and merged id, the card fields from `merged.md` with `overrides/<merged id>.md`
    laid over them, the section from `numbers.tsv`, the verifier's note in
-   `verify/<id>.md`, the Post note, the free text in `notes/<merged id>.md`,
+   `verify/<merged id>.md`, the Post note, the free text in `notes/<merged id>.md`,
    the anchor from the preview with the lines around it at the reviewed
    commit (`git show <reviewed commit>:<path>`; `patch/all.patch` holds only
    the latest review's commits), the previous text when redrafting, and once per
@@ -345,7 +345,7 @@ branch's pull request.
    the correction to make; leave out a finding it named as not marked Post.
    After a second refusal of the same batch, stop drafting it and tell the
    user which findings it held and the refusal line. Apply the drafts in one render with
-   `--posted <finding id>=<path>` for each line it printed, and no other draft file. Then
+   `--posted <finding id>=<path>` for each line it printed (in single quotes, as "Naming ids" in `tracking.md` says), and no other draft file. Then
    show each text this render applied, and no other, in chat as `<finding id>:
    <title>` followed by the text as a blockquote, so the user need not hunt for
    them in the report. Tell the user which findings were not drafted and why. When the

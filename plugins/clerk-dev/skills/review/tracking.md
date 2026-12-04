@@ -525,10 +525,13 @@ number a random seven characters, and it has three homes. The home is where the
 thing is kept, and the part of the form that names it is left empty:
 
 - A backlog item belongs to a repository: `web-app::BL-k3f9xa2`.
-- A record, a design check, a survey, or a finding belongs to the feature, whose
-  slot holds the hub's branch: `:feat/x:DEC-x7qa4tn`.
+- A record, a design check, or a survey belongs to the feature, whose slot holds
+  the hub's branch: `:feat/x:DEC-x7qa4tn`.
 - A handoff, milestone, pass, or deferred item belongs to one worktree:
   `web-app:feat/x:BUILD-2c8v5kd`.
+- A finding belongs to the worktree its run reviewed, `api:feat/x:F-k3f9xa2`,
+  except that a feature-mode run's findings belong to the feature,
+  `:feat/x:F-k3f9xa2`.
 
 A part of a thing keeps a counted number after the id: `:feat/x:BRIEF-4tn8v2c.4`
 is requirement 4 of a brief, and `:feat/x:BRIEF-4tn8v2c.CHECK-1.Q-6` is a question
@@ -536,7 +539,9 @@ of its first design check.
 
 Files and command output hold the canonical form: records, check files, logs,
 reports, and what a script prints, so a session can hand any id a command
-printed back to any command as it is. Commit messages carry none.
+printed back to any command as it is. A branch name may hold characters a shell
+reads, so put an id in single quotes in every command a session builds. Commit
+messages carry none.
 
 An id said to the user is in its short form, the kind and the first four to
 seven characters of the number that tell it apart from the feature's other ids
@@ -559,11 +564,14 @@ and one that names nothing of the feature prints `<token>: unknown`. A gloss
 says what the thing is, not all it says.
 
 The user may type an id in any case, without the dash, or with only a prefix of
-its number ("dec-x7qa", "DECx7qa", "BUILD-9b"). Hand what they typed to the
-command as typed; the command resolves it. When a command or `names` reports
+its number ("dec-x7qa", "DECx7qa", "BUILD-9bz3"). A prefix of the number needs
+at least four characters, so a short counted number from the old id form names nothing.
+Hand what they typed to the command as typed; the command resolves it, except
+that a finding's id is passed as a script printed it, never a bare number the
+user typed. When a command or `names` reports
 that the text names several ids, put them to the user, each with its name, and
 let them pick. An id outside the feature, such as another repository's backlog
-item, has no name here and is written whole.
+item, has no name here and is written in its canonical form.
 
 The kinds are STORM (brainstorm), DESIGN, DEC (decision), GUIDE (guidance),
 PIECES, PLAN, BRIEF, PASS, BUILD (handoff), MILE (milestone), DEFER (deferred

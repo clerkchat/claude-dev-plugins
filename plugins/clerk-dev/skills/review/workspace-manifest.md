@@ -35,8 +35,9 @@ Hub: api
 ```
 
 - `Repo`: the repository's Name in the per-user config, the one name every
-  script uses for it, in reports, follow-up `origin` fields, and finding
-  references ("api 8"). It is never a name picked from a remote or a directory.
+  script uses for it, in reports, follow-up `origin` fields, and the first slot
+  of a finding id (`api:feat/x:F-k3f9xa2`). It is never a name picked from a
+  remote or a directory.
 - `Worktree`: absolute path of the worktree that holds this job's branch.
 - `Main`: optional, the remote main branch to compare against. Empty means
   that repository's `origin/HEAD`; when that is missing, run

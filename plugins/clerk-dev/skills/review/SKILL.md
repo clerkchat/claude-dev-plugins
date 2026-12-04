@@ -233,7 +233,7 @@ The points where you speak, and what you say at each:
 - The end: the report, and nothing after it, except the first time in a
   repository (First runs in a repository), when three lines follow it: "Tick
   an instruction on each card (Fix as recommended, Fix as noted, Discuss,
-  Defer, Ignore, Post), then say 'work the queue'. Or say 'fix <finding>' for one
+  Defer, Ignore, Post), then say 'work the queue'. Or say 'fix F-k3f9' for one
   finding. Say 'where are we' any time for the status." Send one desktop notification with
   the PushNotification tool when the report is written, under 200 characters,
   leading with the count of things to fix: "Review done: 3 to fix before
@@ -548,7 +548,7 @@ Incremental run:
      left to look at.
 5. Before step 4's folding, recheck every carried finding marked fixed whose
    file is in this run's patch (changed by an unreviewed commit or by
-   uncommitted work), or that has no `recheck/<id>.md` at all, against the whole
+   uncommitted work), or that has no `recheck/<merged id>.md` at all, against the whole
    branch for those files (the Rechecking procedure in the `review-fix` skill).
    A fixed finding whose file only fixes changed was rechecked when it was
    fixed; it is not rechecked again. Write `reconcile/since.tsv` (`prev_id`,
@@ -680,7 +680,7 @@ kept the same way) and 10.
 
 A run is resumable because every expensive unit writes one file when it finishes
 and nothing before: each reviewer instance writes its raw file on completion,
-each verifier writes `verify/<id>.md` on completion, and `plan.md` lists every
+each verifier writes `verify/<merged id>.md` on completion, and `plan.md` lists every
 instance the plan committed to. A missing file means not done; a present file
 means done. Nothing is half-written.
 
@@ -1156,7 +1156,7 @@ lowers confidence because impact is uncertain hides real findings. Nor does
 rarity lower the severity of an error that fails silently (caught and only
 logged, or turned into a default): what is lost when it happens sets the
 severity, since nobody will notice when it does. Write each
-verdict to `<run>/verify/<id>.md`, where `<id>` is the finding's id from
+verdict to `<run>/verify/<merged id>.md`, where `<merged id>` is the id the finding has in
 `merged.md`, as soon as that verifier returns, with a second line
 `model: <model>  usage: <tokens> tokens, <duration>` as for the reviewers; a resumed run skips findings that
 already have a file.
@@ -1177,7 +1177,7 @@ lines the patch does not add or change, a guard against a case that cannot
 occur, or a reuse of something that does another job is not true as described.
 It returns a confidence about that truth and a verdict: confirmed, adjusted
 (true but overstated, with the note), or rejected (with why); no severity,
-origin, or fix_size. Write it to `verify/<id>.md` as for findings, as one line
+origin, or fix_size. Write it to `verify/<merged id>.md` as for findings, as one line
 (`verdict: adjusted | confidence: 85 | note: <why>`) with the model and usage
 line below it. A credit with no verdict is not shown.
 
@@ -1232,11 +1232,11 @@ request for this branch; skipping its comments."), and when the reason is
 3. Verify every comment not linked to a finding, as a second opinion only: the
    verifier reads the comment and the code at HEAD and says whether it still
    applies (it may already be addressed, or the code may have moved). Write the
-   verdict to `verify/<id>.md` as usual. Human comments are never hidden by a
+   verdict to `verify/<merged id>.md` as usual. Human comments are never hidden by a
    verdict or a bar; the renderer shows the note on the card. When the comment
    still applies, the same verifier also fills in the card's sections, so a
    human comment reads like any other finding. It writes them to
-   `overrides/<id>.md` (the comment's entry in `merged.md` is rewritten whenever
+   `overrides/<merged id>.md` (the comment's entry in `merged.md` is rewritten whenever
    the comments are refreshed; overrides survive that), one `key: value` field
    per line, in the protocol's style, with no YAML `|` or `>`:
    - `impact`: why it matters, in the code's terms. Keep the comment's own
@@ -1263,8 +1263,8 @@ section, always and before "Fix before merging", and linked ones inside their
 finding's card, with both sides' details. In `--pr-comments-only` mode, render
 with the same arguments as the run's last render and show the section. That mode
 also backfills: an unlinked comment that already has a verdict saying it still
-applies, but no `overrides/<id>.md`, gets its sections filled as in step 3, by a
-verifier that reads the comment, its `verify/<id>.md`, and the code at HEAD.
+applies, but no `overrides/<merged id>.md`, gets its sections filled as in step 3, by a
+verifier that reads the comment, its `verify/<merged id>.md`, and the code at HEAD.
 Several such comments go to one verifier each, in parallel.
 
 ## Step 8: report
@@ -1323,7 +1323,7 @@ What the document contains, so you can check it:
   "About this review" counts it; one already posted is kept, and its card says
   "Overlaps F-9bz3". Credits stay out of the progress line and the Triage
   line's counts.
-- Each card: title headed by its short id; a hidden anchor comment; the action in bold (as
+- Each card: title headed by its short form; a hidden anchor comment; the action in bold (as
   the glance table's Action column words it) and the area; a focus line; a
   scope line (fix size, origin, and any follow-up in another
   repository, such as "Fix size: trivial · New on this branch"); a status
@@ -1353,7 +1353,8 @@ Show the report as your final message, without a preamble, and show the lifecycl
 ## Finding ids
 
 The renderer gives each finding it shows an id of the kind `F`, such as
-`api:feat/x:F-k3f9xa2`, at the first render that shows it, and writes it to
+`api:feat/x:F-k3f9xa2` (`:feat/x:F-k3f9xa2` in a feature-mode run, whose findings
+belong to the feature), at the first render that shows it, and writes it to
 `numbers.tsv`: one row per finding, with the id, the merged id, and the section.
 Rows are in the report's order, shown findings first, then those no longer
 shown (section `hidden`). An id never changes and is never given to another
@@ -1364,13 +1365,17 @@ gives every finding a new id.
 
 The report shows the short form of an id (`F-k3f9`) in a card's heading, the
 glance table, and its cross-references; the anchor under the heading holds the
-whole id. What a script prints holds the whole id. In `summary.md` and in
+canonical id. What a script prints holds the canonical id. In `summary.md` and in
 override fields, refer to another finding as `{#<merged id>}`; the renderer
-replaces it with the finding's short id, so cross-references never go stale.
-After the report, refer to findings by their short id ("F-k3f9").
+replaces it with the finding's short form, so cross-references never go stale.
+After the report, refer to findings by their short form ("F-k3f9").
 
-Every flag that names a finding takes the finding's text: the whole id, or the
-short form or a prefix of it (`F-k3f9`, `k3f9`). Text that names no finding of
+Every flag that names a finding takes the finding's text: the canonical id, or
+its short form or a prefix of its number of at least four characters (`F-k3f9`,
+`k3f9`). Pass a finding's id as the report or a script printed it, never a bare
+number the user typed, such as `3` from the old numbering: a short prefix can
+match an unrelated finding, so ask the user which finding they mean and give
+the flag its id. Text that names no finding of
 the run, or more than one, exits with the findings it matched, and text of any
 other shape exits with the flag's usage.
 
@@ -1378,13 +1383,13 @@ When the user refers to a finding, by id or by a location in the report such
 as `.clerk-dev/review.md:92`:
 
 1. For a location, read the report upward from that line to the nearest card
-   heading (`#### F-k3f9.`). The HTML comment right under it names the whole
+   heading (`#### F-k3f9.`). The HTML comment right under it names the canonical
    id, the merged id, the verify file, and the raw reviewer files. For an id,
    find the row in `numbers.tsv` or the anchor with that id; never find a card
-   by its heading, because a short id grows when the feature gains an id with
+   by its heading, because a short form grows when the feature gains an id with
    the same prefix.
 2. Answer from the merged entry in `merged.md` (claim, scenario, evidence), the
-   verifier's note in `verify/<id>.md`, and the reviewer's full text in the raw
+   verifier's note in `verify/<merged id>.md`, and the reviewer's full text in the raw
    files named by the anchor. Show the snippet or the surrounding code at HEAD
    when asked.
 3. Never rerun a reviewer to answer a question about an existing finding. If the
@@ -1723,7 +1728,7 @@ cross-repository check is starting and roughly how long it takes.
 `plan.md` (with the instance list and the `## Not run` table), `progress.md`,
 `raw/<lens>[-<slice>].md` (`raw/tests-tests-only.md`,
 `raw/<lens>-reread.md`), `so-far.md` (interim, unverified), `merged.md` (and
-`merged-new.md` in incremental runs), `verify/<id>.md`, `guidance.md` (and
+`merged-new.md` in incremental runs), `verify/<merged id>.md`, `guidance.md` (and
 `guidance-<repo>.md` in feature runs),
 `followups.md` (the follow-ups the branch owes, as `backlog.py list --owed
 --full` printed them; `followups-<repo>.md` per repository in feature runs),
@@ -1731,8 +1736,8 @@ cross-repository check is starting and roughly how long it takes.
 7b last saw them), `titles.tsv`, `overrides/`, `summary.md`,
 `not-reviewed.md`, `cleanups.md` (the rollout lens's `Cleanups owed` lines, when
 there are any), `numbers.tsv`, `status.tsv`, `instructions.tsv`,
-`notes/<id>.md`, `resolution/<id>.md`, `recheck/`, `posted/` (`<id>.md` posted
-texts, `draft-<id>.md` drafts saved by `--save-drafts`, `answer-<n>.md` the
+`notes/<merged id>.md`, `resolution/<merged id>.md`, `recheck/`, `posted/` (`<merged id>.md` posted
+texts, `draft-<merged id>.md` drafts saved by `--save-drafts`, `answer-<n>.md` the
 drafter's answers, `review.md` the review body (the drafted sentence, then the
 range line and the how-reviewed block `--render-body` writes),
 `pending-<review id>.md` the text the user had in a pending review when this
@@ -1740,7 +1745,7 @@ run first posted to it, empty when none, so it also records that this run
 posted to that review; `--submit` renames it `submitted-<review id>.md`, and
 a later run's seed carries a submitted one (or one it inherited) as
 `earlier-<review id>.md`, still the user's review but not that run's,
-`close-<id>.md` a closing reply's own
+`close-<merged id>.md` a closing reply's own
 words, `keep.tsv` the threads kept open, `groups.tsv` the findings merged under a lead, `payload.json` from a dry run),
 `posted.tsv` (per Post-marked finding: drafted, edited, or posted, the note
 followed, the anchor and commit the draft was written for, and once posted the

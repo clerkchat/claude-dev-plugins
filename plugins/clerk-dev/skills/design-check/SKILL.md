@@ -152,18 +152,19 @@ the lenses", with these parts.
   note), then by record and section. Earlier runs are the index's checks of the
   same records.
 - **Area.** The area of the checked records.
-- **File.** `<subject>` is the first checked record's id, whole
-  (`:feat/x:BRIEF-4tn8v2c`; `records.py names` gives its type). `<run>` is
+- **File.** `<subject>` is the first checked record's id in its
+  canonical form (`:feat/x:BRIEF-4tn8v2c`; `records.py names` gives its type). `<run>` is
   that id without its repository and branch, then `.CHECK-<k>`, where `<k>`
   is one more than the highest existing check of that record: the first check
   is `<checks>/BRIEF-4tn8v2c.CHECK-1.md`, with its own files in
   `<checks>/BRIEF-4tn8v2c.CHECK-1/`. Its
   `Checked <date>: :feat/x:BRIEF-4tn8v2c, :feat/x:DESIGN-k3f9xa2.` line names
-  every checked record by its whole id, so the feature index lists the check
+  every checked record by its canonical id, so the feature index lists the check
   under each. Format below.
 - **Report.** The counts by weight, and the settle-first questions.
 
-Check files are not records: they have no record id and are not superseded. A
+Check files are not records: they are not superseded, and a check is named by
+its record's id plus `.CHECK-<k>`. A
 question is cited as `:feat/x:BRIEF-4tn8v2c.CHECK-1.Q-3`, or `Q-3` when the check in hand is clear.
 
 ## Running a survey
@@ -227,7 +228,7 @@ BRIEF-4tn8").
 - **File.** `<run>` is `<survey>` and `<subject>` the target as given. The
   file starts with a header of two lines between `---` lines: `id:
   :<hub branch>:<survey>`, then the `created` line as `ids.py` printed it. Its
-  `Surveyed` line names `FOR` by its whole id after `For:`. Format below.
+  `Surveyed` line names `FOR` by its canonical id after `For:`. Format below.
 - **Report.** The counts by weight and by kind, and the do-first items. A
   survey with no items still writes its file, with the header, `Surveyed` and
   `Usage` lines and no items, and the report says per lens that it found

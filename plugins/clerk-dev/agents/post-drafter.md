@@ -52,7 +52,7 @@ in it.
   a finding, what goes wrong (the claim), why it matters, and what to do about
   it; for a credit, as below. Short; plain words; no headings.
 - No internal material: no confidence, lens names, finding ids or merged
-  ids, `{#<id>}` tokens, local paths, run directories, other worktrees, or this
+  ids, `{#<merged id>}` tokens, local paths, run directories, other worktrees, or this
   repository's `.clerk-dev` records. Name code by its path in the repository and
   its symbols.
 - No `#12`-style references: GitHub links each to that issue or pull request of

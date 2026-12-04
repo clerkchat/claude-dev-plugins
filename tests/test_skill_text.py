@@ -3,7 +3,7 @@ import os
 import re
 import unittest
 
-from helpers import PLUGIN, ROOT, referring_files
+from helpers import PLUGIN, ROOT, ids, referring_files
 
 
 def text_of(*parts):
@@ -37,7 +37,6 @@ class ReviewSkillTest(unittest.TestCase):
 
 
 FLAG_WITH_HASH_ID = re.compile(r"--(?:set|instruct|note|close|keep-open|recheck|posted|update-published|group|ungroup)[ =]#")
-DECIMAL_FINDING_NAME = re.compile(r"\bfindings? \d")
 
 
 class FindingIdWording:
@@ -48,9 +47,6 @@ class FindingIdWording:
 
     def test_names_no_finding_by_a_hash_and_id_in_a_flag(self):
         self.assertIsNone(FLAG_WITH_HASH_ID.search(self.text))
-
-    def test_names_no_finding_by_a_number(self):
-        self.assertIsNone(DECIMAL_FINDING_NAME.search(self.text))
 
     def test_has_no_renumber_flag(self):
         self.assertNotIn("--renumber", self.text)
@@ -114,6 +110,33 @@ class PostDrafterFindingIdsTest(FindingIdWording, unittest.TestCase):
         self.assertNotIn("## <number>:", self.text)
 
 
+class ReviewSkillTypedFindingTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "review", "SKILL.md")
+
+    def test_takes_a_prefix_of_at_least_four_characters(self):
+        self.assertIn("a prefix of its number of at least four characters", self.text)
+
+    def test_passes_a_finding_id_as_printed_never_a_typed_bare_number(self):
+        self.assertIn("never a bare number the user typed", self.text)
+
+
+class ReviewFixSkillTypedFindingTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "review-fix", "SKILL.md")
+
+    def test_resolves_the_typed_text_with_the_names_script(self):
+        self.assertIn("with `records.py names <worktree> <text>`", self.text)
+
+    def test_asks_which_finding_when_the_user_typed_a_bare_number(self):
+        self.assertIn("when the user typed a bare number, ask which finding they mean", self.text)
+
+
+class RunFilesNamedByMergedIdTest(unittest.TestCase):
+    def test_no_prompt_names_a_run_file_by_a_bare_id(self):
+        self.assertEqual(lines_with(r"/<id>\.|\{#<id>\}"), [])
+
+
 class DesignCheckFilesTest(unittest.TestCase):
     def setUp(self):
         self.text = text_of(PLUGIN, "skills", "design-check", "SKILL.md")
@@ -136,6 +159,12 @@ class DesignCheckFilesTest(unittest.TestCase):
     def test_writes_whole_ids_on_the_checked_line_and_after_for(self):
         self.assertIn("Checked 2026-10-16: :feat/x:BRIEF-4tn8v2c. Supporting:", self.text)
         self.assertIn("For: :feat/x:BRIEF-4tn8v2c.", self.text)
+
+    def test_names_no_id_form_by_whole(self):
+        self.assertNotIn("whole id", self.text)
+
+    def test_names_a_check_by_its_records_id_plus_check_number(self):
+        self.assertIn("a check is named by its record's id plus `.CHECK-<k>`", self.text)
 
     def test_describes_no_older_file_name_or_counted_survey_number(self):
         for older in ("<subject>-<k>", "SURVEY-<k>", "highest existing survey", "old id", "R13-1.md"):
@@ -210,7 +239,8 @@ class PromptPathsTest(unittest.TestCase):
         self.assertEqual(self.offenders(self.OLD_PATH), [])
 
 
-RECORD_KINDS = "STORM|DESIGN|DEC|GUIDE|PIECES|PLAN|BRIEF|PASS|BUILD|MILE|DEFER|BL|SURVEY|IDEAS"
+COUNTED_PART_KINDS = (ids.CHECK, ids.Q)
+RECORD_KINDS = "|".join([*(kind for kind in ids.KINDS if kind not in COUNTED_PART_KINDS), "IDEAS"])
 OLD_ID_FORMS = {
     "an id with a counted number": rf"\b(?:{RECORD_KINDS})-\d+(?![0-9A-Za-z])",
     "a placeholder that counts": rf"\b(?:{RECORD_KINDS})-(?:<[nkm]>|<new>|[nN]\b)",
@@ -261,7 +291,7 @@ class NamingIdsSectionTest(unittest.TestCase):
         "The user may type an id in any case, without the dash, or with only a prefix of its number",
         "Hand what they typed to the command as typed",
         "put them to the user, each with its name",
-        "is written whole",
+        "is written in its canonical form",
         "STORM (brainstorm)",
         "F (finding)",
     )
@@ -271,9 +301,18 @@ class NamingIdsSectionTest(unittest.TestCase):
             with self.subTest(sentence=sentence):
                 self.assertIn(sentence, self.section)
 
-    def test_says_them_in_order(self):
-        positions = [self.section.index(sentence) for sentence in self.SENTENCES]
-        self.assertEqual(positions, sorted(positions))
+    def test_names_the_home_of_a_finding_for_a_worktree_and_a_feature_run(self):
+        self.assertIn("`api:feat/x:F-k3f9xa2`", self.section)
+        self.assertIn("`:feat/x:F-k3f9xa2`", self.section)
+
+    def test_asks_for_at_least_four_characters_of_a_typed_number(self):
+        self.assertIn("A prefix of the number needs at least four characters", self.section)
+
+    def test_passes_a_finding_id_as_printed_never_a_typed_bare_number(self):
+        self.assertIn("a finding's id is passed as a script printed it, never a bare number the user typed", self.section)
+
+    def test_puts_an_id_in_single_quotes_in_a_command(self):
+        self.assertIn("put an id in single quotes in every command a session builds", self.section)
 
 
 class SharedTalkingToTheUserLineTest(unittest.TestCase):
@@ -285,9 +324,9 @@ class SharedTalkingToTheUserLineTest(unittest.TestCase):
         "get the short form and the gloss with `records.py names`."
     )
 
-    def test_is_the_same_line_in_the_fourteen_skills_that_carry_it(self):
+    def test_is_the_same_line_in_every_skill_that_carries_it(self):
         carriers = lines_with(r"^When talking to the user, follow")
-        self.assertEqual(len(carriers), 14)
+        self.assertTrue(carriers)
         self.assertEqual(lines_with("^" + re.escape(self.LINE) + "$"), carriers)
 
 

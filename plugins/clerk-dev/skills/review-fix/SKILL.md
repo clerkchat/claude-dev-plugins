@@ -94,7 +94,11 @@ whole loop without further prompting: fix, test, commit, recheck, record. The
 request itself is the user's go-ahead to edit and commit for that finding, and
 for nothing wider.
 
-1. Resolve the finding through `numbers.tsv` and the card anchor to the merged id. A
+1. Resolve the finding to its id with `records.py names <worktree> <text>`, then
+   read its row in `numbers.tsv` for the merged id. Findings have no numbers: when
+   the user typed a bare number, ask which finding they mean, naming the
+   candidates, before fixing anything. Pass the finding's id, never the text as
+   typed, to every flag from here on. A
    finding in the `existing` section (the report's "Already on main") is a
    defect the branch did not introduce, and its recommendation is a separate
    pull request. "Fix as recommended" on it, or "fix F-k3f9" with nothing more, is
@@ -235,7 +239,7 @@ finding's lens; give the recheck agent the comment's text as the claim.
    When the review orchestrator rechecks against the whole branch during
    reconciliation, `git diff <BASE>..HEAD -- <the finding's files>`. For a
    manual `--recheck` with no commit named, the diff of the finding's files from
-   the run's `HEAD` to the working tree. Write it to `<run>/recheck/<id>.patch`,
+   the run's `HEAD` to the working tree. Write it to `<run>/recheck/<merged id>.patch`,
    without printing it.
 3. Run one instance of that lens agent (`clerk-dev:lens-<lens>`) in standard
    mode with `DIFF` set to that patch, `SCOPE: all`, `SLICES: none`, the usual
@@ -244,7 +248,7 @@ finding's lens; give the recheck agent the comment's text as the claim.
    tells the agent to answer whether the original finding is resolved, partly
    resolved, or unresolved, with evidence, and to report any new finding the fix
    introduced in the normal format.
-4. Write the agent's output to `<run>/recheck/<id>.md`. Resolved: record `fixed`
+4. Write the agent's output to `<run>/recheck/<merged id>.md`. Resolved: record `fixed`
    in `status.tsv` (with the commit hash if one was named, else the working
    tree), re-render, and say so in one sentence. When the render says the
    finding's posted thread is still open, the session talking to the user
