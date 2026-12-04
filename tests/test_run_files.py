@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stderr
 from unittest import mock
 
-from helpers import SCRIPTS, PLAN, SLICES, RunCase, TempCase, build_id, defect, finding_id, init_repo, merged_md, plan_md, write_file
+from helpers import SCRIPTS, PLAN, SLICES, RunCase, TempCase, build_id, defect, finding_id, init_repo, merged_md, plan_md, write_file, write_finding_rows
 
 sys.path.insert(0, SCRIPTS)
 import ids
@@ -296,7 +296,7 @@ class WhenAWorktreeHasRunsTest(TempCase):
         self.runs = paths.runs_dir(self.worktree)
 
     def write_rows(self, label, *findings):
-        write_file(os.path.join(self.runs, label, "numbers.tsv"), "finding\tmerged_id\tsection\n" + "".join(f"{finding}\t{mid}\tfix\n" for mid, finding in enumerate(findings, 1)))
+        write_finding_rows(os.path.join(self.runs, label), ((finding, mid, "fix") for mid, finding in enumerate(findings, 1)))
 
     def test_gives_the_finding_ids_of_every_run_once(self):
         self.write_rows("20261201-1432", finding_id(1), finding_id(2))

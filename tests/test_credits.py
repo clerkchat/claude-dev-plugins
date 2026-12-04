@@ -681,6 +681,27 @@ class WhenTheFinalRunIsInAWorktreesRunsTest(FinalReportCardLineCase):
         self.assertEqual(self.still_open(), "- Still open: F-0000. merged 7 (`report.md:3`)")
 
 
+class FinalReportCategoryLinesTest(RunCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"))
+        self.write_numbers({7: "fix"})
+        self.write_target("branch", "a" * 40, "b" * 40)
+        self.write("reconcile/appended.tsv", "merged_id\n7\n")
+        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major\nbar: security hole")
+        run_ok("final-report", self.run_dir)
+        self.lines = self.read("final-review-report.md").splitlines()
+
+    def category_line(self, name):
+        return next(line for line in self.lines if line.startswith(f"- {name} ("))
+
+    def test_lists_a_kept_finding_under_its_category(self):
+        self.assertTrue(self.category_line("Security").endswith(f": findings {self.finding_of(7)}"))
+
+    def test_says_nothing_found_for_a_category_with_no_finding(self):
+        self.assertTrue(self.category_line("Performance or scaling").endswith(": nothing found"))
+
+
 class FinalReportOrderTest(RunCase):
     """Merged id 8 is shown first, and merged id 7, shown second, has the id that sorts first."""
     def setUp(self):

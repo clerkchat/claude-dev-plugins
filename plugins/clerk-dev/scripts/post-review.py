@@ -224,15 +224,15 @@ def row_anchor(row):
 def findings(run):
     return {entry["id"]: entry for entry in rf.read_findings(run)}
 
-def item_head(mid, nums, found, titles):
-    return {"id": mid, "finding": rf.numbered(mid, nums), "title": rf.title_of(found[mid], titles) if mid in found else "(not in merged.md)"}
+def item_head(mid, finding_of, found, titles):
+    return {"id": mid, "label": rf.numbered(mid, finding_of), "title": rf.title_of(found[mid], titles) if mid in found else "(not in merged.md)"}
 
 def refuse_problems(outcome, problems):
     blocked = [f"{name}: {problem}" for name, problem in problems if problem]
     if blocked: sys.exit(f"{outcome}; " + "; ".join(blocked))
 
 def refuse_blocked(items):
-    refuse_problems("nothing sent", ((item["finding"], item["problem"]) for item in items))
+    refuse_problems("nothing sent", ((item["label"], item["problem"]) for item in items))
 
 def print_warnings(label, warnings):
     if warnings: print("\n".join([label, *warning_lines(warnings)]), file=sys.stderr)
@@ -302,7 +302,7 @@ class Planning(NamedTuple):
     repo: str
     ins: dict
     rows: dict
-    nums: dict
+    finding_of: dict
     found: dict
     sections: dict
     titles: dict
@@ -315,7 +315,7 @@ def place_item(planning, mid, entry, row, note, gone):
     if entry is None:
         return None, None, "it is not in merged.md", "new"
     if rf.mf.is_credit(entry) and planning.sections.get(mid) != "credit":
-        clear = f"; clear its Post with --instruct {planning.nums[mid]}=none" if mid in planning.nums else ""
+        clear = f"; clear its Post with --instruct {planning.finding_of[mid]}=none" if mid in planning.finding_of else ""
         return None, None, f"it is a credit the report no longer shows{clear}", "new"
     where, fallback, problem = resolve(entry, note, planning.ctx["files"], planning.hunks, lines_now_for(planning.run, mid, note, planning.repo, planning.reviewed))
     return where, fallback, problem, "new"
@@ -323,14 +323,14 @@ def place_item(planning, mid, entry, row, note, gone):
 def lead_problem(planning, mid, lead):
     row = planning.rows.get(lead, {})
     if rf.has_comment(row) and on_github(row, planning.ctx): return None
-    named_lead = rf.numbered(lead, planning.nums)
-    unmark = f"mark it Post or --ungroup {rf.numbered(mid, planning.nums)}"
+    named_lead = rf.numbered(lead, planning.finding_of)
+    unmark = f"mark it Post or --ungroup {rf.numbered(mid, planning.finding_of)}"
     if planning.ins.get(lead, {}).get("choice") != "post": return f"its lead, {named_lead}, is not marked Post; {unmark}"
-    if lead not in planning.found: return f"its lead, {named_lead}, is not in merged.md; --ungroup {rf.numbered(mid, planning.nums)}"
+    if lead not in planning.found: return f"its lead, {named_lead}, is not in merged.md; --ungroup {rf.numbered(mid, planning.finding_of)}"
     return None
 
 def covered_item(planning, mid, lead):
-    return {**item_head(mid, planning.nums, planning.found, planning.titles), "action": "covered", "lead": rf.numbered(lead, planning.nums),
+    return {**item_head(mid, planning.finding_of, planning.found, planning.titles), "action": "covered", "lead": rf.numbered(lead, planning.finding_of),
             "problem": lead_problem(planning, mid, lead), "warnings": [], "published": False, "existing": None}
 
 def plan_item(planning, mid):
@@ -338,7 +338,7 @@ def plan_item(planning, mid):
     if lead is not None: return covered_item(planning, mid, lead)
     ctx = planning.ctx
     entry, row, note = planning.found.get(mid), planning.rows.get(mid, {}), planning.ins[mid].get("note", "")
-    item = {**item_head(mid, planning.nums, planning.found, planning.titles), "note": note, "row": row, "fallback": None, "problem": None, "gone": None}
+    item = {**item_head(mid, planning.finding_of, planning.found, planning.titles), "note": note, "row": row, "fallback": None, "problem": None, "gone": None}
     if row.get("kind") and not on_github(row, ctx):
         item["gone"] = f"its earlier comment is no longer on GitHub (review {row['review_id']}); --post posts it again"
     item["anchor"], item["fallback"], item["problem"], item["action"] = place_item(planning, mid, entry, row, note, item["gone"])
@@ -357,11 +357,11 @@ def plan_item(planning, mid):
     return item
 
 def plan_items(run, ctx, hunks, reviewed, repo):
-    instructions, rows, nums = rf.read_instructions(run), rf.read_posted(run), rf.read_numbers(run)
-    planning = Planning(run=run, ctx=ctx, hunks=hunks, reviewed=reviewed, repo=repo, ins=instructions, rows=rows, nums=nums,
+    instructions, rows, finding_of = rf.read_instructions(run), rf.read_posted(run), rf.read_numbers(run)
+    planning = Planning(run=run, ctx=ctx, hunks=hunks, reviewed=reviewed, repo=repo, ins=instructions, rows=rows, finding_of=finding_of,
                  found=findings(run), sections=rf.read_sections(run), titles=rf.report_titles(run),
                  taken=recorded_comments(rows), groups=rf.read_groups(run))
-    posting = rf.in_number_order((candidate for candidate, instruction in instructions.items() if instruction.get("choice") == "post"), nums)
+    posting = rf.in_number_order((candidate for candidate, instruction in instructions.items() if instruction.get("choice") == "post"), finding_of)
     return [plan_item(planning, mid) for mid in posting]
 
 def review_head(run):
@@ -570,7 +570,7 @@ def send(call, results, repo):
     return gh_api.rest(call["method"], call["path"], resolve_refs(call.get("fields", {}), results), repo)
 
 def finding_name(call, items):
-    return items[call["finding"]]["finding"]
+    return items[call["finding"]]["label"]
 
 def row_url(call, items):
     return items[call["finding"]]["row"].get("url", "")
@@ -741,14 +741,14 @@ def checked(label, body, ctx):
 def checked_body(run, ctx, rows, review_id):
     return checked("review body", review_body(run, rows, review_id, ctx["kept"]), ctx)
 
-def pending_comment_label(comment, rows, nums):
+def pending_comment_label(comment, rows, finding_of):
     mid = next((candidate for candidate, row in rows.items() if row.get("comment_id") == str(comment["id"])), None)
-    return f"comment of {rf.numbered(mid, nums)}" if mid else f"draft of yours on {draft_place(comment)}"
+    return f"comment of {rf.numbered(mid, finding_of)}" if mid else f"draft of yours on {draft_place(comment)}"
 
 def pending_warnings(run, ctx, rows, body):
-    nums = rf.read_numbers(run)
+    finding_of = rf.read_numbers(run)
     found = screened("review body", body, ctx)
-    return found + [warning for comment in in_pending_review(ctx) for warning in screened(pending_comment_label(comment, rows, nums), comment.get("body") or "", ctx)]
+    return found + [warning for comment in in_pending_review(ctx) for warning in screened(pending_comment_label(comment, rows, finding_of), comment.get("body") or "", ctx)]
 
 def body_lines(label, body, ctx):
     problem, warnings = screen(body, ctx)
@@ -759,7 +759,7 @@ def updates_what(item):
     return f"its published comment {item['row'].get('url', '')}" if item["published"] else "the comment"
 
 def update_line(item):
-    if item["published"]: return f"  changed since posting: --update-published {item['finding']} updates {updates_what(item)}"
+    if item["published"]: return f"  changed since posting: --update-published {item['label']} updates {updates_what(item)}"
     return f"  changed since posting: --post updates {updates_what(item)}"
 
 def anchor_place(anchor):
@@ -767,7 +767,7 @@ def anchor_place(anchor):
     return anchor["path"] + (f":{rf.line_span(anchor['line'], anchor['end_line'])}" if anchor["line"] else "")
 
 def item_lines(item):
-    out = [f"{item['finding']}: {item['title']}"]
+    out = [f"{item['label']}: {item['title']}"]
     if item["action"] == "covered":
         return out + [f"  covered by {item['lead']}"] + ([f"  cannot post: {item['problem']}"] if item["problem"] else [])
     anchor = item["anchor"]
@@ -787,7 +787,7 @@ def published_items(items):
     return [item for item in items if item["published"]]
 
 def findings_of(items):
-    return ",".join(item["finding"] for item in items)
+    return ",".join(item["label"] for item in items)
 
 def published_lines(run, ctx, held):
     if not held: return []
@@ -819,7 +819,7 @@ def posted_where(item, posted):
 def posted_lines(sending, results):
     review = results.get("review")
     out = [f"  review {review['id']} {review.get('html_url', '')}"] if review else []
-    return out + [f"  {item['finding']}: {posted_where(item, results.get(result_key(item['id'])) or item['row'])}" for item in sending]
+    return out + [f"  {item['label']}: {posted_where(item, results.get(result_key(item['id'])) or item['row'])}" for item in sending]
 
 def posted_summary(items, sending, adopted, held, results, sent_body):
     new, review = sum(item["action"] == "new" for item in sending), results["review"]["id"] if sent_body else ""
@@ -829,7 +829,7 @@ def posted_summary(items, sending, adopted, held, results, sent_body):
     return "; ".join(parts + [f"skipped {sum(item['action'] == 'skip' for item in items)} already posted"])
 
 def held_line(held):
-    return (f"not sent: {', '.join(item['finding'] for item in held)} changed since posting, and GitHub already shows the comment; "
+    return (f"not sent: {', '.join(item['label'] for item in held)} changed since posting, and GitHub already shows the comment; "
             f"--update-published {findings_of(held)} sends the change once you type the pull request number at a terminal")
 
 def record_sent(run, rows, results, sending, kept=None):
@@ -867,14 +867,14 @@ def unpicked_siblings(held, picked):
     return {rid: [item for item in held if item["submitted"] == rid and item not in picked] for rid in submitted_ids(picked)}
 
 def refuse_split_bodies(held, picked):
-    split = [f"the {submitted_label(rid)} also holds the changed text of {', '.join(item['finding'] for item in rest)}; name it too"
+    split = [f"the {submitted_label(rid)} also holds the changed text of {', '.join(item['label'] for item in rest)}; name it too"
              for rid, rest in unpicked_siblings(held, picked).items() if rest]
     if split: sys.exit("nothing sent; " + "; ".join(split))
 
 def picked_published(run, spec, held):
-    nums, by_id = rf.read_numbers(run), {item["id"]: item for item in held}
-    picked = picked_ids(spec, nums, "--update-published", run)
-    refused = [rf.numbered(mid, nums) for mid in picked if mid not in by_id]
+    finding_of, by_id = rf.read_numbers(run), {item["id"]: item for item in held}
+    picked = picked_ids(spec, finding_of, "--update-published", run)
+    refused = [rf.numbered(mid, finding_of) for mid in picked if mid not in by_id]
     if refused: sys.exit("nothing sent; not a published comment changed since posting: " + ", ".join(refused))
     return [item for item in held if item["id"] in picked]
 
@@ -970,15 +970,15 @@ def already_replied(thread, text, viewer):
     return pc.short_reply(viewer, text) in since_others(thread["replies"], viewer)
 
 def close_items(run, ctx, repo, viewer):
-    nums, found, titles, closable, items = rf.read_numbers(run), findings(run), rf.report_titles(run), rf.closable(run), []
-    for mid in rf.in_number_order(closable, nums):
+    finding_of, found, titles, closable, items = rf.read_numbers(run), findings(run), rf.report_titles(run), rf.closable(run), []
+    for mid in rf.in_number_order(closable, finding_of):
         candidate = closable[mid]
         shas = rf.commits_named(repo, candidate.status["ref"])
         text = unwrap(close_text(run, mid, shas))
         replied = already_replied(candidate.thread, text, viewer)
         off, fix_warnings = fix_check(ctx, shas, rf.commits_unknown(repo, candidate.status["ref"]), repo)
         problem, warnings = (None, []) if replied else screen(text, ctx)
-        items.append({**item_head(mid, nums, found, titles), "ref": candidate.status["ref"], "url": candidate.posted["url"], "thread": candidate.thread,
+        items.append({**item_head(mid, finding_of, found, titles), "ref": candidate.status["ref"], "url": candidate.posted["url"], "thread": candidate.thread,
                       "text": text, "replied": replied, "problem": off or problem, "warnings": fix_warnings + warnings})
     return items
 
@@ -999,7 +999,7 @@ def replied_then(item):
 def list_closable(ctx, items, viewer):
     out = [f"pull request: {ctx['owner']}/{ctx['name']}#{ctx['pr']}"]
     for item in items:
-        out += [f"{item['finding']}: {item['title']}", f"  fixed in: {item['ref'] or '(no ref)'}", f"  thread: {item['url']}",
+        out += [f"{item['label']}: {item['title']}", f"  fixed in: {item['ref'] or '(no ref)'}", f"  thread: {item['url']}",
                 f"  last reply: {last_reply(item['thread']['replies'], viewer)}",
                 "  can resolve: " + ("yes" if can_resolve(item) else "no; the reply is sent and the thread left open")]
         reply = [f"  reply: already sent; {replied_then(item)}"] if item["replied"] else ["  reply:", indent(item["text"])]
@@ -1015,19 +1015,19 @@ def settled_threads(run, mids):
     threads = rf.posted_threads(run, rf.read_posted(run))
     return {mid: SETTLED[threads[mid]["state"]] for mid in mids if threads.get(mid, {}).get("state") in SETTLED}
 
-def picked_ids(spec, nums, flag, run):
-    texts = rf.finding_texts(spec.strip())
+def picked_ids(spec, finding_of, flag, run):
+    texts = rf.finding_texts(re.sub(r"\s*,\s*", ",", spec.strip()).rstrip(","))
     if not texts: sys.exit(f"bad {flag} {spec!r}; use {flag} <finding>[,<finding>]")
-    return rf.in_number_order(dict.fromkeys(rf.finding_id(text, nums, run) for text in texts), nums)
+    return rf.in_number_order(dict.fromkeys(rf.finding_id(text, finding_of, run) for text in texts), finding_of)
 
 def chosen(run, spec, items):
-    nums, by_id = rf.read_numbers(run), {item["id"]: item for item in items}
-    picked = picked_ids(spec, nums, "--close", run)
+    finding_of, by_id = rf.read_numbers(run), {item["id"]: item for item in items}
+    picked = picked_ids(spec, finding_of, "--close", run)
     settled = settled_threads(run, [mid for mid in picked if mid not in by_id])
-    refused = [rf.numbered(mid, nums) for mid in picked if mid not in by_id and mid not in settled]
+    refused = [rf.numbered(mid, finding_of) for mid in picked if mid not in by_id and mid not in settled]
     if refused: sys.exit("nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): " + ", ".join(refused))
     refuse_blocked([by_id[mid] for mid in picked if mid in by_id])
-    for mid in settled: print(f"{rf.numbered(mid, nums)}: {settled[mid]}; skipped", file=sys.stderr)
+    for mid in settled: print(f"{rf.numbered(mid, finding_of)}: {settled[mid]}; skipped", file=sys.stderr)
     return [item for item in items if item["id"] in picked]
 
 def close_calls(item):
@@ -1061,7 +1061,7 @@ def in_flight(item, results, err):
     return f"{said_so}; " + ("not resolved" if rejected else "it may be resolved")
 
 def stopped_at(item, results, err, done):
-    return (f"the close stopped at {item['finding']}: {in_flight(item, results, err)}; done before it: " + ("; ".join(done) or "none")
+    return (f"the close stopped at {item['label']}: {in_flight(item, results, err)}; done before it: " + ("; ".join(done) or "none")
             + "; pr/threads.tsv holds what was done")
 
 def close_threads(run, items, repo):
@@ -1079,7 +1079,7 @@ def close_threads(run, items, repo):
             rows[item["id"]] = closed_row(item, rows[item["id"]], results, today)
             rf.write_threads(run, rows)
         if not can_resolve(item): record_kept(run, item["id"], CANNOT_RESOLVE)
-        done.append(f"{item['finding']}: {close_outcome(item, results)}")
+        done.append(f"{item['label']}: {close_outcome(item, results)}")
     print("\n".join(["closed:", *(f"  {outcome}" for outcome in done)]), file=sys.stderr)
 
 def refresh_threads(run, ctx, repo):
@@ -1098,7 +1098,7 @@ def close(args, ctx):
     if not sending: print("nothing sent", file=sys.stderr); return
     refused = pending_refusal(ctx)
     if refused: sys.exit(f"nothing sent; {refused}")
-    for item in sending: print_warnings(f"{item['finding']}:", item["warnings"])
+    for item in sending: print_warnings(f"{item['label']}:", item["warnings"])
     calls = [call for item in sending for call in close_calls(item)]
     if args.dry_run: write_payload(args.run, calls); return
     confirm(args, ctx, f"reply and resolve {plural(len(sending), 'thread')}", ["--close", args.close])
@@ -1116,16 +1116,16 @@ KEEP_SPEC = re.compile(rf"^({rf.FINDING_REF})(?::(.*))?$", re.S)
 def keep_open(run, spec):
     match = KEEP_SPEC.match(spec.strip())
     if not match: sys.exit(f"bad --keep-open {spec!r}; use <finding>[:<reason>]")
-    nums = rf.read_numbers(run)
-    mid = rf.finding_id(match.group(1), nums, run)
-    if not rf.has_thread(rf.read_posted(run).get(mid, {})): sys.exit(f"{rf.numbered(mid, nums)} has no posted thread to keep open")
+    finding_of = rf.read_numbers(run)
+    mid = rf.finding_id(match.group(1), finding_of, run)
+    if not rf.has_thread(rf.read_posted(run).get(mid, {})): sys.exit(f"{rf.numbered(mid, finding_of)} has no posted thread to keep open")
     record_kept(run, mid, match.group(2) or "")
-    print(f"{rf.numbered(mid, nums)}: its thread is kept open; it is no longer offered for closing", file=sys.stderr)
+    print(f"{rf.numbered(mid, finding_of)}: its thread is kept open; it is no longer offered for closing", file=sys.stderr)
 
 GROUP_SPEC = re.compile(rf"^({rf.FINDING_REF}):(.+)$", re.S)
 
 class Grouping(NamedTuple):
-    nums: dict
+    finding_of: dict
     ins: dict
     rows: dict
     groups: dict
@@ -1134,7 +1134,7 @@ class Grouping(NamedTuple):
 
 def grouping(run):
     groups = rf.read_groups(run)
-    return Grouping(nums=rf.read_numbers(run), ins=rf.read_instructions(run), rows=rf.read_posted(run), groups=groups,
+    return Grouping(finding_of=rf.read_numbers(run), ins=rf.read_instructions(run), rows=rf.read_posted(run), groups=groups,
                     leads=rf.members_of(groups), credits=rf.credit_ids(rf.read_findings(run)))
 
 def group_problem(grouped, lead, mid):
@@ -1142,7 +1142,7 @@ def group_problem(grouped, lead, mid):
     if grouped.ins.get(mid, {}).get("choice") != "post": return "it is not marked Post"
     if mid in grouped.credits: return "it is a credit"
     if rf.has_comment(grouped.rows.get(mid, {})): return "it already has a comment on GitHub"
-    if covering is not None and (mid == lead or covering != lead): return f"it is covered by {rf.numbered(covering, grouped.nums)}"
+    if covering is not None and (mid == lead or covering != lead): return f"it is covered by {rf.numbered(covering, grouped.finding_of)}"
     if mid != lead and mid in grouped.leads: return "it leads a group of its own"
     return None
 
@@ -1152,31 +1152,31 @@ def member_problem(grouped, lead, mid):
 def redraft_lead(run, grouped, lead):
     state = grouped.rows.get(lead, {}).get("state")
     if state == "edited":
-        print(f"{rf.numbered(lead, grouped.nums)}: its text is marked edited and stays, though the group changed under it", file=sys.stderr)
+        print(f"{rf.numbered(lead, grouped.finding_of)}: its text is marked edited and stays, though the group changed under it", file=sys.stderr)
     if state != "drafted": return
     rf.write_posted(run, {mid: row for mid, row in grouped.rows.items() if mid != lead})
     if os.path.exists(rf.posted_path(run, lead)): os.remove(rf.posted_path(run, lead))
-    print(f"{rf.numbered(lead, grouped.nums)}: its drafted text is dropped; draft it again with the findings it covers", file=sys.stderr)
+    print(f"{rf.numbered(lead, grouped.finding_of)}: its drafted text is dropped; draft it again with the findings it covers", file=sys.stderr)
 
 def group(run, spec):
     match = GROUP_SPEC.match(spec.strip())
     if not match: sys.exit(f"bad --group {spec!r}; use <lead>:<finding>[,<finding>]")
     grouped = grouping(run)
-    lead, members = rf.finding_id(match.group(1), grouped.nums, run), picked_ids(match.group(2), grouped.nums, "--group", run)
-    refuse_problems("nothing recorded", [(rf.numbered(lead, grouped.nums), group_problem(grouped, lead, lead)),
-                                         *((rf.numbered(mid, grouped.nums), member_problem(grouped, lead, mid)) for mid in members)])
+    lead, members = rf.finding_id(match.group(1), grouped.finding_of, run), picked_ids(match.group(2), grouped.finding_of, "--group", run)
+    refuse_problems("nothing recorded", [(rf.numbered(lead, grouped.finding_of), group_problem(grouped, lead, lead)),
+                                         *((rf.numbered(mid, grouped.finding_of), member_problem(grouped, lead, mid)) for mid in members)])
     rf.write_groups(run, {**grouped.groups, **{mid: {"lead": str(lead), "date": today()} for mid in members}})
-    for mid in members: print(f"{rf.numbered(mid, grouped.nums)}: covered by {rf.numbered(lead, grouped.nums)}", file=sys.stderr)
+    for mid in members: print(f"{rf.numbered(mid, grouped.finding_of)}: covered by {rf.numbered(lead, grouped.finding_of)}", file=sys.stderr)
     redraft_lead(run, grouped, lead)
 
 def ungroup(run, spec):
-    nums, groups = rf.read_numbers(run), rf.read_groups(run)
-    picked, leads = picked_ids(spec, nums, "--ungroup", run), rf.members_of(groups)
-    loose = [rf.numbered(mid, nums) for mid in picked if mid not in groups and mid not in leads]
+    finding_of, groups = rf.read_numbers(run), rf.read_groups(run)
+    picked, leads = picked_ids(spec, finding_of, "--ungroup", run), rf.members_of(groups)
+    loose = [rf.numbered(mid, finding_of) for mid in picked if mid not in groups and mid not in leads]
     if loose: sys.exit("nothing removed; not in a group: " + ", ".join(loose))
     freed = {member: rf.lead_of(groups, member) for mid in picked for member in leads.get(mid, [mid])}
     rf.write_groups(run, {mid: row for mid, row in groups.items() if mid not in freed})
-    for mid in rf.in_number_order(freed, nums): print(f"{rf.numbered(mid, nums)}: no longer covered by {rf.numbered(freed[mid], nums)}", file=sys.stderr)
+    for mid in rf.in_number_order(freed, finding_of): print(f"{rf.numbered(mid, finding_of)}: no longer covered by {rf.numbered(freed[mid], finding_of)}", file=sys.stderr)
 
 DRAFT_HEAD = re.compile(rf"^## ({rf.FINDING_REF}): (.+?)\s*$")
 DRAFT_FORM = re.compile(r"^(?:comment|question|suggestion)(?:, one general comment|, one per place)?$")
@@ -1212,14 +1212,14 @@ def answer_parts(text):
         parts.append((finding, said, draft))
     return parts
 
-def checked_drafts(run, nums, parts):
+def checked_drafts(run, finding_of, parts):
     instructions, groups, seen = rf.read_instructions(run), rf.read_groups(run), set()
     out = []
     for finding, form, text in parts:
-        mid = rf.finding_id(finding, nums, run)
-        if instructions.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; {rf.numbered(mid, nums)} is not marked Post")
-        if covered := rf.covered_refusal(groups, mid, nums): sys.exit(f"nothing saved; {covered}")
-        if mid in seen: sys.exit(f"nothing saved; {rf.numbered(mid, nums)} is answered twice")
+        mid = rf.finding_id(finding, finding_of, run)
+        if instructions.get(mid, {}).get("choice") != "post": sys.exit(f"nothing saved; {rf.numbered(mid, finding_of)} is not marked Post")
+        if covered := rf.covered_refusal(groups, mid, finding_of): sys.exit(f"nothing saved; {covered}")
+        if mid in seen: sys.exit(f"nothing saved; {rf.numbered(mid, finding_of)} is answered twice")
         seen.add(mid)
         out.append((mid, form, text))
     return out
@@ -1228,12 +1228,12 @@ def save_drafts(run, answer):
     text = rf.read_text(answer)
     if not text: sys.exit(f"nothing saved; no answer in {answer}")
     parts = answer_parts(text)
-    nums = rf.read_numbers(run)
-    for mid, form, said in checked_drafts(run, nums, parts):
-        if form is None: print(f"{rf.numbered(mid, nums)}: not drafted: {said}", file=sys.stderr); continue
+    finding_of = rf.read_numbers(run)
+    for mid, form, said in checked_drafts(run, finding_of, parts):
+        if form is None: print(f"{rf.numbered(mid, finding_of)}: not drafted: {said}", file=sys.stderr); continue
         rf.write_text(rf.draft_path(run, mid), said.strip("\n") + "\n")
-        print(f"{rf.numbered(mid, nums)}={rf.draft_path(run, mid)}")
-        print(f"{rf.numbered(mid, nums)}: {form}", file=sys.stderr)
+        print(f"{rf.numbered(mid, finding_of)}={rf.draft_path(run, mid)}")
+        print(f"{rf.numbered(mid, finding_of)}: {form}", file=sys.stderr)
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Preview, post, and submit a run's Post-marked findings as a pending GitHub review.")

@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from helpers import SCRIPTS, SLICES, GhRunCase, RunCase, TempCase, finding_id, init_repo, match_row, merged_md, plan_md, record_id, run_ok, write_file
+from helpers import SCRIPTS, SLICES, GhRunCase, RunCase, TempCase, finding_id, init_repo, match_row, merged_md, plan_md, record_id, run_ok, write_file, write_finding_rows
 
 sys.path.insert(0, SCRIPTS)
 import gh_api
@@ -544,8 +544,10 @@ class InternalMaterialWarningTest(PostCase):
         self.assertNotIn("warning: the text names", self.main())
 
     def test_still_posts_the_text(self):
-        self.mark(1, text="Per DEC-17 this breaks.")
-        self.assertEqual(self.thread_vars(1)["body"], "Per DEC-17 this breaks.")
+        text = f"Per {finding_id('k3f9xa2')} this breaks."
+        self.mark(1, text=text)
+        self.assertIn("warning: the text names a plugin id", self.main())
+        self.assertEqual(self.thread_vars(1)["body"], text)
 
 
 class ShortIdWarningTest(PostCase):
@@ -553,8 +555,7 @@ class ShortIdWarningTest(PostCase):
         super().setUp()
         self.feature_repo = self.registered_repo("api", with_origin=False)
         self.feature_repo.git("checkout", "-q", "-b", "feat/x")
-        write_file(os.path.join(self.feature_repo.path, ".clerk-dev", ".ledger", "runs", "20261201-1432", "numbers.tsv"),
-                   f"finding\tmerged_id\tsection\n{finding_id('k3f9xa2')}\t7\tfix\n")
+        write_finding_rows(os.path.join(self.feature_repo.path, ".clerk-dev", ".ledger", "runs", "20261201-1432"), [(finding_id("k3f9xa2"), 7, "fix")])
 
     def warnings(self, text, repo=None):
         self.mark(1, text=text)
@@ -882,6 +883,11 @@ class TypedFindingTest(TypedFindingCase):
     def test_groups_the_findings_its_typed_ids_name(self):
         self.main("--group", "F-x7qa:9bz3")
         self.assertEqual({mid: row["lead"] for mid, row in run_files.read_groups(self.run_dir).items()}, {1: "2"})
+
+    def test_ungroup_reads_a_list_written_with_spaces_and_a_trailing_comma(self):
+        self.group(2, 1)
+        self.main("--ungroup", "F-x7qa, 9bz3,")
+        self.assertEqual(run_files.read_groups(self.run_dir), {})
 
     def test_ungroup_refuses_a_merged_id_after_a_hash_with_the_usage(self):
         self.assertEqual(self.refusal("--ungroup", "#1"), "bad --ungroup '#1'; use --ungroup <finding>[,<finding>]")
@@ -1253,6 +1259,17 @@ class SubmitTest(PostCase):
         self.write("posted/review.md", "Thanks @octocat.")
         self.submit("comment")
         self.assertIn("review body:\n  warning: the text mentions @octocat", self.err)
+
+    def test_warns_of_a_plugin_id_in_the_review_body(self):
+        self.write("posted/review.md", f"See {finding_id('k3f9xa2')}.")
+        self.submit("comment")
+        self.assertIn("review body:\n  warning: the text names a plugin id", self.err)
+
+    def test_warns_of_a_plugin_id_in_a_pending_comment(self):
+        self.ctx["comments"] = [review_comment(1, "src/a.py", line=11, body=f"See {finding_id('k3f9xa2')}.")]
+        self.pend(comments={901: "PRRC_1"})
+        self.submit("comment")
+        self.assertIn(f"comment of {self.finding_name(1)}:\n  warning: the text names a plugin id", self.err)
 
     def test_keeps_the_text_saved_from_the_pending_review(self):
         self.write("posted/pending-55.md", "My summary.")
@@ -2767,6 +2784,10 @@ class WhenTheStatusNamesNoFixCommitTest(CloseCase):
 
 
 class CloseDryRunTest(CloseCase):
+    def test_warns_of_a_plugin_id_in_the_reply(self):
+        self.write("posted/close-1.md", f"Fixed, see {finding_id('k3f9xa2')}.")
+        self.assertIn("  warning: the text names a plugin id", self.main("--close"))
+
     def test_replies_then_resolves_each_thread_in_turn(self):
         self.closable_finding(2)
         self.assertEqual([(c["graphql"], c["finding"]) for c in self.close_calls(2, 1)],

@@ -11,17 +11,17 @@ finding and CUR_RUN/reconcile/previous.txt. numbers.tsv is copied with the
 rest, so the findings keep their ids and the next render gives ids only to
 findings with no row. Nothing is copied over an existing file.
 """
-import datetime, os, re, shutil, sys
+import datetime, os, shutil, sys
 from records import load_script
 import run_files as rf
 
 render_report_script = load_script("render-report.py")
 
-def import_pending(prev, nums):
+def import_pending(prev, finding_of):
     """Bring ticks and notes the user made in the previous report since its
     last render into its status and instruction files, so they are carried."""
     entries = rf.read_findings(prev)
-    changed = render_report_script.load_triage(prev, entries, nums, datetime.date.today().isoformat())
+    changed = render_report_script.load_triage(prev, entries, finding_of, datetime.date.today().isoformat())
     render_report_script.write_triage(prev)
     return len(changed)
 
@@ -40,15 +40,15 @@ def main():
     prev, cur = sys.argv[1], sys.argv[2]
     if not os.path.exists(rf.merged_path(prev)):
         sys.exit(f"nothing carried; {rf.merged_path(prev)} does not exist, so {prev} is not a finished review run")
-    nums = rf.read_numbers(prev)
-    imported = import_pending(prev, nums)
+    finding_of = rf.read_numbers(prev)
+    imported = import_pending(prev, finding_of)
     if imported: print(f"imported {imported} triage edits made in the previous report", file=sys.stderr)
     os.makedirs(cur, exist_ok=True)
     for name in CARRIED_FILES: copy_missing(os.path.join(prev, name), os.path.join(cur, name))
     status = rf.read_status(prev)
-    ids = [int(digits) for digits in re.findall(r"^- id: (\d+)$", rf.read_text(rf.merged_path(prev)), re.M)]
+    ids = list(rf.mf.read_entries(rf.merged_path(prev))[1])
     rf.write_previous(cur, rf.run_label(prev))
-    rf.write_matches(cur, {mid: {"prev_id": str(mid), "how": "carried", **rf.previous_state(status, nums, mid)} for mid in ids})
+    rf.write_matches(cur, {mid: {"prev_id": str(mid), "how": "carried", **rf.previous_state(status, finding_of, mid)} for mid in ids})
     rf.write_unmatched(cur, {})
     print(f"carried {len(ids)} findings from {os.path.basename(os.path.normpath(prev))}", file=sys.stderr)
 

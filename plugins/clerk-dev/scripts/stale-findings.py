@@ -36,7 +36,7 @@ Open means a status other than fixed, wont-fix, or deferred, and an
 instruction other than defer or ignore.
 """
 import argparse, datetime, os, re, sys
-from records import load_script
+import backlog
 from gitutil import git, is_ancestor
 import paths
 import run_files as rf
@@ -59,16 +59,16 @@ def plain_choice(instr, mid):
 def is_open(mid, status, instr):
     return rf.status_of(status, mid) not in rf.CLOSED_STATUSES and plain_choice(instr, mid) not in CLOSED_CHOICE
 
-def open_findings(findings, status, instr, numbers):
+def open_findings(findings, status, instr, finding_of):
     """Merged ids of the findings with a row that are still open, in report order."""
-    return rf.in_number_order([mid for mid in findings if mid in numbers and is_open(mid, status, instr)], numbers)
+    return rf.in_number_order([mid for mid in findings if mid in finding_of and is_open(mid, status, instr)], finding_of)
 
 def open_count(run):
     return len(open_findings(load_findings(run), *state(run)))
 
-def unmarked_findings(findings, status, instr, numbers, sections):
+def unmarked_findings(findings, status, instr, finding_of, sections):
     """Merged ids of open findings with a row and no choice yet, in a report section to triage."""
-    return [mid for mid in open_findings(findings, status, instr, numbers)
+    return [mid for mid in open_findings(findings, status, instr, finding_of)
             if not plain_choice(instr, mid) and sections.get(mid) in rf.TRIAGE_SECTIONS]
 
 def unmarked(run):
@@ -89,9 +89,8 @@ def fix_commits(repo, status, run=None):
 
 def followup_labels(repo):
     """Commits that closed a follow-up, by full sha, to its id."""
-    backlog_script = load_script("backlog.py")
-    reader = backlog_script.Reader(repo)
-    followups = [item for item in reader.items(reader.own) if item.get("kind") == backlog_script.FOLLOWUP]
+    reader = backlog.Reader(repo)
+    followups = [item for item in reader.items(reader.own) if item.get("kind") == backlog.FOLLOWUP]
     labels = {}
     for item in followups:
         match = re.search(r"\bin ([0-9a-f]{7,40})\b", item.get("outcome", ""))
@@ -182,13 +181,13 @@ def candidates(run, repo, queued=False):
     commits, follow-up labels). Exits when the reviewed commit is not an
     ancestor of HEAD."""
     findings = load_findings(run)
-    status, instr, numbers = state(run)
+    status, instr, finding_of = state(run)
     reviewed, head = reviewed_since(run, repo, "; compare by hand or re-review")
     skip = fix_commits(repo, status, run)
     labels = followup_labels(repo)
     through = through_map(run)
     rows = []
-    for mid in open_findings(findings, status, instr, numbers):
+    for mid in open_findings(findings, status, instr, finding_of):
         choice = instr.get(mid, "")
         if queued and plain_choice(instr, mid) not in QUEUED_CHOICE: continue
         file = str(findings[mid].get("file", "")).strip()
@@ -200,7 +199,7 @@ def candidates(run, repo, queued=False):
         commits = [commit for commit in log.splitlines() if commit and commit not in skip]
         if not commits: continue
         tags = sorted({labels[commit] for commit in commits if commit in labels})
-        rows.append((numbers[mid], str(mid), choice or "-", file, ",".join(commit[:9] for commit in commits), ",".join(tags) or "-"))
+        rows.append((finding_of[mid], str(mid), choice or "-", file, ",".join(commit[:9] for commit in commits), ",".join(tags) or "-"))
     return reviewed, rows
 
 def cmd_candidates(args, run, repo):
@@ -211,19 +210,19 @@ def cmd_candidates(args, run, repo):
 
 def cmd_open_in(args, run, repo):
     findings = load_findings(run)
-    status, instr, numbers = state(run)
+    status, instr, finding_of = state(run)
     wanted = {os.path.normpath(path) for path in args.open_in}
     print("finding\tmerged_id\tinstruction\tfile\tline\tclaim")
-    for mid in open_findings(findings, status, instr, numbers):
+    for mid in open_findings(findings, status, instr, finding_of):
         entry = findings[mid]
         file = os.path.normpath(str(entry.get("file", "")).strip() or ".")
         if file not in wanted: continue
         claim = re.sub(r"\s+", " ", str(entry.get("claim", "")))[:200]
-        print("\t".join([numbers[mid], str(mid), instr.get(mid, "") or "-", file, str(entry.get("line", "")), claim]))
+        print("\t".join([finding_of[mid], str(mid), instr.get(mid, "") or "-", file, str(entry.get("line", "")), claim]))
 
 def cmd_record(args, run, repo):
     if not args.through: sys.exit("--record needs --through <sha>")
-    numbers = rf.read_numbers(run)
+    finding_of = rf.read_numbers(run)
     sha = git(repo, "rev-parse", args.through, check=True)
     path = stale_path(run)
     rows = rf.read_keyed(path, STALE_FIELDS)
@@ -232,7 +231,7 @@ def cmd_record(args, run, repo):
         match = re.match(rf"^({rf.FINDING_REF})=([a-z]+)(?::(.*))?$", spec.strip())
         if not match or match.group(2) not in VERDICTS:
             sys.exit(f"bad --record {spec!r}; use <finding>=still, <finding>=resolved:<note>, <finding>=changed:<note>")
-        mid = rf.finding_id(match.group(1), numbers, run)
+        mid = rf.finding_id(match.group(1), finding_of, run)
         rows[mid] = dict(through=sha, verdict=match.group(2), note=match.group(3) or "", date=today)
     rf.write_keyed(path, STALE_FIELDS, rows)
     print(f"recorded {len(args.record)} in {path}")

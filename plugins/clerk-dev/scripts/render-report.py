@@ -76,11 +76,11 @@ present, else shortened from the claim.
 When RUN_DIR is the run `latest` (`latest-feature`) points at, each render
 links review.md (review-feature.md) to its report, as link-latest.py does.
 """
-import argparse, functools, os, re, shutil, subprocess, sys, textwrap
+import argparse, os, re, shutil, subprocess, sys, textwrap
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config, gitutil, ids
-from records import ROUTING, hub, load_script, phrase_of, phrases, plural, read_plain_names
+import gitutil, ids
+from records import ROUTING, hub, load_script, next_id, phrase_of, phrases, plural, read_plain_names
 from run_files import (CLOSED_STATUSES, FINDING_REF, anchor_merged_id, card_anchor, covered_refusal, numbered as finding_named, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
                        finding_id, has_comment, joined_replies, label_of, log_commits, open_fence, read_appended, read_findings, lead_of, read_groups, read_instructions, read_kept_open,
                        read_numbers, read_posted, read_reconcile, read_slices, read_status, read_text, report_shortener, report_titles, reviewed_head, posted_path, posted_text,
@@ -107,7 +107,7 @@ RECON = {"label": "", "matches": {}, "prior": {}, "since": {}, "unmatched": []}
 RUN = "."
 IDNUM = {}
 FINDING_IDS = {}
-SHORT = str
+report_id = str
 TITLE_BY_ID = {}
 CREDITS = set()
 FOUND = {}
@@ -301,9 +301,6 @@ def claim_lines(entry):
 
 NOT_IN_REPORT = "a finding not in this report"
 
-def report_id(finding):
-    return SHORT(finding)
-
 def report_name(mid):
     return report_id(FINDING_IDS[mid]) if mid in FINDING_IDS else NOT_IN_REPORT
 
@@ -432,18 +429,18 @@ def card_blocks(lines):
             if block is not None: block.append(line)
     return cards
 
-def warn_open_fence(lines, cards, nums):
+def warn_open_fence(lines, cards, finding_of):
     if not open_fence(lines): return
     last = list(cards)[-1] if cards else None
-    where = f"from {finding_named(last, nums)} on" if cards else "above the findings"
+    where = f"from {finding_named(last, finding_of)} on" if cards else "above the findings"
     print(f"warning: report.md leaves a fence open {where}; no edit below where it opens was read", file=sys.stderr)
 
-def read_card_blocks(run, nums):
+def read_card_blocks(run, finding_of):
     path = os.path.join(run, "report.md")
     if not os.path.exists(path): return {}
     with open(path, encoding="utf-8") as f: lines = f.read().split("\n")
     cards = card_blocks(lines)
-    warn_open_fence(lines, cards, nums)
+    warn_open_fence(lines, cards, finding_of)
     return cards
 
 def status_box(head):
@@ -721,17 +718,17 @@ def posted_blocks(cards):
 def flat(text):
     return " ".join(text.split())
 
-def warn_broken_quote(cards, texts, nums):
+def warn_broken_quote(cards, texts, finding_of):
     for mid in sorted(cards):
         if breaks_quote(cards[mid].get("Posted", [])) and not has_posted_comment(mid):
             texts.pop(mid, None)
-            print(f"warning: {finding_named(mid, nums)}: its Posted text has a line without `>` in the middle; the edit was not read, "
+            print(f"warning: {finding_named(mid, finding_of)}: its Posted text has a line without `>` in the middle; the edit was not read, "
                   "and the report shows the stored text again", file=sys.stderr)
 
-def import_posted_edits(run, cards, nums, today):
+def import_posted_edits(run, cards, finding_of, today):
     snap = read_snapshot(run, "rendered-posted.tsv")
     texts = posted_blocks(cards)
-    warn_broken_quote(cards, texts, nums)
+    warn_broken_quote(cards, texts, finding_of)
     for mid, text in texts.items():
         if flat(text) not in (snap.get(mid), flat(current_posted_text(run, mid))): record_posted(mid, text, "edited", today)
 
@@ -813,7 +810,7 @@ def ticked_instruction(lines, choices=CHOICES):
 def choice_labels(choices):
     return " and ".join(choice.label for choice in choices)
 
-def import_instruction_edits(run, cards, ins, nums, today):
+def import_instruction_edits(run, cards, ins, finding_of, today):
     """Read Instruction blocks from the existing report.md. A block counts as a
     hand edit only when it differs from what the renderer last wrote
     (rendered-instructions.tsv), so a stale report never undoes a change made
@@ -825,10 +822,10 @@ def import_instruction_edits(run, cards, ins, nums, today):
         if not lines or snap.get(mid) == snapshot_key(lines, text): continue
         ticked, note, option, refused = ticked_instruction(lines, choices_for(mid))
         if refused:
-            print(f"warning: {finding_named(mid, nums)} is a credit; dropped the tick on {', '.join(refused)}: only {choice_labels(CREDIT_CHOICES)} apply", file=sys.stderr)
+            print(f"warning: {finding_named(mid, finding_of)} is a credit; dropped the tick on {', '.join(refused)}: only {choice_labels(CREDIT_CHOICES)} apply", file=sys.stderr)
         choice, also = (ticked or [""])[0], ",".join(ticked[1:])
         if also:
-            print(f"warning: {finding_named(mid, nums)} has {len(ticked)} instructions ticked; using {choice}", file=sys.stderr)
+            print(f"warning: {finding_named(mid, finding_of)} has {len(ticked)} instructions ticked; using {choice}", file=sys.stderr)
         cur = ins.get(mid, {})
         if cur.get("choice", "") != choice or cur.get("note", "") != note or cur.get("also", "") != also or cur.get("option", "") != option or flat(cur.get("text", "")) != flat(text):
             ins[mid] = {"choice": choice, "note": note, "date": today, "also": also, "option": option, "text": text}; changed.add(mid)
@@ -883,22 +880,22 @@ def wrap_markdown(text, width):
         out.extend(word.replace(NB, " ") for word in wrapped)
     return "\n".join(out)
 
-def file_spec(flag, spec, nums):
+def file_spec(flag, spec, finding_of):
     match = re.match(rf"^({FINDING_REF})=(.+)$", spec.strip())
     if not match or not os.path.exists(match.group(2)): sys.exit(f"bad {flag} {spec!r}; use <finding>=<path of a text file>")
-    return finding_id(match.group(1), nums, RUN), open(match.group(2), encoding="utf-8").read()
+    return finding_id(match.group(1), finding_of, RUN), open(match.group(2), encoding="utf-8").read()
 
-def posted_draft(spec, nums):
-    mid, text = file_spec("--posted", spec, nums)
-    if covered := covered_refusal(GROUPS, mid, nums): sys.exit(covered)
+def posted_draft(spec, finding_of):
+    mid, text = file_spec("--posted", spec, finding_of)
+    if covered := covered_refusal(GROUPS, mid, finding_of): sys.exit(covered)
     if not text.strip(): sys.exit(f"bad --posted {spec!r}; the file is empty")
     return mid, text
 
 Flags = namedtuple("Flags", "statuses instructions notes drafts")
 
-def checked_flags(args, nums):
-    return Flags([status_spec(spec, nums) for spec in args.set], [instruct_spec(spec, nums) for spec in args.instruct],
-                 [file_spec("--note", spec, nums) for spec in args.note], [posted_draft(spec, nums) for spec in args.posted])
+def checked_flags(args, finding_of):
+    return Flags([status_spec(spec, finding_of) for spec in args.set], [instruct_spec(spec, finding_of) for spec in args.instruct],
+                 [file_spec("--note", spec, finding_of) for spec in args.note], [posted_draft(spec, finding_of) for spec in args.posted])
 
 def parse_args():
     parser = argparse.ArgumentParser()
@@ -921,18 +918,18 @@ def load_credits(entries):
     global CREDITS
     CREDITS = credit_ids(entries)
 
-def load_triage(run, entries, nums, today):
+def load_triage(run, entries, finding_of, today):
     global STATUS, INSTR, POSTED, HELD_TEXTS, HELD_COMMITS, FOUND, REVIEWED
     load_credits(entries)
     HELD_TEXTS, HELD_COMMITS = {}, []
     FOUND, REVIEWED = {entry["id"]: entry for entry in entries}, reviewed_head(run)
-    cards = read_card_blocks(run, nums)
+    cards = read_card_blocks(run, finding_of)
     STATUS = {mid: status for mid, status in import_hand_edits(run, cards, read_status(run), today).items() if mid not in CREDITS}
     INSTR = read_instructions(run)
-    changed = import_instruction_edits(run, cards, INSTR, nums, today)
+    changed = import_instruction_edits(run, cards, INSTR, finding_of, today)
     mirror_decisions(changed, today)
     POSTED = read_posted(run)
-    import_posted_edits(run, cards, nums, today)
+    import_posted_edits(run, cards, finding_of, today)
     return changed
 
 def write_triage(run):
@@ -942,12 +939,12 @@ def write_triage(run):
     write_status(run, STATUS)
     if POSTED: write_posted(run, POSTED)
 
-def status_spec(spec, nums):
+def status_spec(spec, finding_of):
     match = re.match(rf"^({FINDING_REF})=([a-z-]+)(?::(.*))?$", spec.strip())
     if not match or match.group(2) not in STATUS_WORDS:
         sys.exit(f"bad --set {spec!r}; use <finding>=fixed:<sha>, <finding>=wont-fix:<reason>, <finding>=deferred:<ref>, <finding>=in-progress:<files>, <finding>=open")
-    mid = finding_id(match.group(1), nums, RUN)
-    if mid in CREDITS: sys.exit(f"{finding_named(mid, nums)} is a credit, which has no status")
+    mid = finding_id(match.group(1), finding_of, RUN)
+    if mid in CREDITS: sys.exit(f"{finding_named(mid, finding_of)} is a credit, which has no status")
     return mid, match.group(2), (match.group(3) or "").strip()
 
 def apply_statuses(repo, statuses, today):
@@ -955,12 +952,12 @@ def apply_statuses(repo, statuses, today):
         STATUS[mid] = {"status": status, "ref": ref, "date": today}
         HELD_COMMITS.append((repo, mid, STATUS[mid]))
 
-def instruct_spec(spec, nums):
+def instruct_spec(spec, finding_of):
     match = INSTRUCT_RE.match(spec.strip())
     if not match or (match.group(3) and not takes_option(match.group(2))): sys.exit(f"bad --instruct {spec!r}; use {instruct_usage()}")
-    mid = finding_id(match.group(1), nums, RUN)
+    mid = finding_id(match.group(1), finding_of, RUN)
     if match.group(2) != "none" and not any(choice.key == match.group(2) for choice in choices_for(mid)):
-        sys.exit(f"bad --instruct {spec!r}; {finding_named(mid, nums)} is a credit: use {instruct_usage(CREDIT_CHOICES)}")
+        sys.exit(f"bad --instruct {spec!r}; {finding_named(mid, finding_of)} is a credit: use {instruct_usage(CREDIT_CHOICES)}")
     return mid, "" if match.group(2) == "none" else match.group(2), (match.group(4) or "").strip(), split_option("x" + (match.group(3) or ""))[1]
 
 def set_instruction(instruction, today):
@@ -988,12 +985,12 @@ def apply_instructions(instructions, notes, today):
     mirror_decisions({set_instruction(instruction, today) for instruction in instructions}, today)
     for mid, add in notes: add_note(mid, add)
 
-def warn_unlabeled_options(merged, nums):
+def warn_unlabeled_options(merged, finding_of):
     for entry in merged:
         opt = INSTR.get(entry["id"], {}).get("option", "") if takes_option(choice_of(entry["id"])) else ""
         missing = [option for option in opt.split(",") if option and option not in recommendation_options(entry.get("fix", ""))]
         if missing:
-            print(f"warning: {finding_named(entry['id'], nums)} picks ({', '.join(missing)}), which its recommendation does not label", file=sys.stderr)
+            print(f"warning: {finding_named(entry['id'], finding_of)} picks ({', '.join(missing)}), which its recommendation does not label", file=sys.stderr)
 
 def pr_links(merged):
     ids, links = {entry["id"] for entry in merged}, {}
@@ -1081,21 +1078,13 @@ def drop_overlapping_credits(routed):
 def priority(entry):
     return (-SEV[entry["_sev"]], -entry["_conf"], entry["file"], entry["line"] or 0)
 
-def finding_home(run, worktree):
-    """Makes the id of a finding with a new number, in the home of the run's findings."""
-    if links.is_feature(run):
-        branch = gitutil.branch_of(hub(worktree))
-        return lambda number: ids.feature_id(branch, ids.F, number)
-    repo, branch = config.repo_of(worktree).name, gitutil.branch_of(worktree)
-    return lambda number: ids.worktree_id(repo, branch, ids.F, number)
-
 def finding_maker(run, worktree):
     # The home is looked up only when a finding needs an id, so a render that
     # makes none works without a config row and during a rebase.
-    home = functools.cache(lambda: finding_home(run, worktree))
-    return lambda: home()(ids.new_number())
+    if links.is_feature(run): return lambda: ids.feature_id(gitutil.branch_of(hub(worktree)), ids.F, ids.new_number())
+    return lambda: next_id(worktree, ids.F)
 
-def number_sections(routed, nums, slices, new_finding):
+def number_sections(routed, finding_of, slices, new_finding):
     # Document order: sections by action; within a section, areas ranked by
     # their most important finding; within an area, by severity then
     # confidence. A finding keeps the id of its row; one without a row gets a
@@ -1109,7 +1098,7 @@ def number_sections(routed, nums, slices, new_finding):
         ordered_areas[section.key] = sorted(by_area.items(), key=lambda item: priority(item[1][0]))
         for area, entries in ordered_areas[section.key]:
             for entry in entries:
-                entry["_n"] = nums[entry["id"]] if entry["id"] in nums else new_finding()
+                entry["_n"] = finding_of[entry["id"]] if entry["id"] in finding_of else new_finding()
                 entry["_sec"] = section.key; numbered.append(entry)
     return numbered, ordered_areas
 
@@ -1229,12 +1218,12 @@ def write_report(args, text, numbered):
     for generation in gens[:-19]: shutil.rmtree(os.path.join(rdir, str(generation)), ignore_errors=True)
     return outp
 
-def write_numbers(run, numbered, nums):
+def write_numbers(run, numbered, finding_of):
     # A row outlives its finding's card: a finding no longer shown keeps its
     # row as hidden, so it gets the same id back if it reappears.
     shown = {entry["id"] for entry in numbered}
     rows = {entry["_n"]: {"merged_id": str(entry["id"]), "section": entry["_sec"]} for entry in numbered}
-    rows.update((finding, {"merged_id": str(mid), "section": "hidden"}) for mid, finding in nums.items() if mid not in shown)
+    rows.update((finding, {"merged_id": str(mid), "section": "hidden"}) for mid, finding in finding_of.items() if mid not in shown)
     write_number_rows(run, rows)
 
 def report_closable(run):
@@ -1248,23 +1237,23 @@ def main():
     today = args.date or ""
     merged = read_findings(args.run)
     verdicts, slices = read_verdicts(args.run), read_slices(args.run)
-    global NAMES, TITLES, RUN, RECON, PR_LINKS, THREADS, APPROVALS, IDNUM, FINDING_IDS, SHORT, TITLE_BY_ID, GROUPS
+    global NAMES, TITLES, RUN, RECON, PR_LINKS, THREADS, APPROVALS, IDNUM, FINDING_IDS, report_id, TITLE_BY_ID, GROUPS
     NAMES, TITLES, RUN, GROUPS = read_plain_names(args.routing), report_titles(args.run), args.run, read_groups(args.run)
-    nums = read_numbers(args.run)
+    finding_of = read_numbers(args.run)
     load_credits(merged)
-    flags = checked_flags(args, nums)
-    load_triage(args.run, merged, nums, today)
+    flags = checked_flags(args, finding_of)
+    load_triage(args.run, merged, finding_of, today)
     apply_statuses(args.repo, flags.statuses, today)
     apply_instructions(flags.instructions, flags.notes, today)
     for mid, text in flags.drafts: record_posted(mid, text, "drafted", today)
-    warn_unlabeled_options(merged, nums)
+    warn_unlabeled_options(merged, finding_of)
     RECON, PR_LINKS, THREADS, APPROVALS = read_reconcile(args.run), pr_links(merged), posted_threads(args.run, POSTED), read_approvals(args.run)
     routed, unverified, rejected, hidden_minor = route_findings(merged, verdicts, args)
     overlapping = drop_overlapping_credits(routed)
-    numbered, ordered_areas = number_sections(routed, nums, slices, finding_maker(args.run, args.repo))
+    numbered, ordered_areas = number_sections(routed, finding_of, slices, finding_maker(args.run, args.repo))
     IDNUM = {entry["id"]: entry["_n"] for entry in numbered}
-    FINDING_IDS = {**nums, **IDNUM}
-    SHORT = report_shortener(args.repo, FINDING_IDS.values())
+    FINDING_IDS = {**finding_of, **IDNUM}
+    report_id = report_shortener(args.repo, FINDING_IDS.values())
     TITLE_BY_ID = {entry["id"]: title_of(entry, TITLES) for entry in merged}
     check_posted_notes()
     check_posted_anchors()
@@ -1272,7 +1261,7 @@ def main():
     report_closable(args.run)
     text = render_report(args, merged, verdicts, routed, ordered_areas, numbered, slices, unverified, rejected, hidden_minor, overlapping)
     outp = write_report(args, text, numbered)
-    write_numbers(args.run, numbered, nums)
+    write_numbers(args.run, numbered, finding_of)
     links.link_if_latest(args.run)
     print(f"report: {outp}; {section_counts(routed, ' ')}, unverified {len(unverified)}, rejected {len(rejected)}", file=sys.stderr)
     print(f"RUN_DIR: {os.path.realpath(args.run)}")

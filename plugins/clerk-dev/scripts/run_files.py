@@ -482,20 +482,20 @@ def write_groups(run, rows):
 def lead_of(groups, mid):
     return merged_key(groups[mid]["lead"]) if mid in groups else None
 
-def numbered(mid, nums):
-    return nums.get(mid) or f"the finding with merged id {mid}"
+def numbered(mid, finding_of):
+    return finding_of.get(mid) or f"the finding with merged id {mid}"
 
-def in_number_order(mids, nums):
-    position = {mid: i for i, mid in enumerate(nums)}
+def in_number_order(mids, finding_of):
+    position = {mid: i for i, mid in enumerate(finding_of)}
     return sorted(mids, key=lambda mid: position.get(mid, len(position)))
 
 def findings_word(findings):
     return f"findings {', '.join(findings)}"
 
-def covered_refusal(groups, mid, nums):
+def covered_refusal(groups, mid, finding_of):
     lead = lead_of(groups, mid)
     if lead is None: return None
-    return f"{numbered(mid, nums)} is covered by {numbered(lead, nums)}; draft it under {numbered(lead, nums)}"
+    return f"{numbered(mid, finding_of)} is covered by {numbered(lead, finding_of)}; draft it under {numbered(lead, finding_of)}"
 
 def members_of(groups):
     leads = {}
@@ -538,9 +538,7 @@ def number_row(path, cells):
 def number_rows(run):
     """numbers.tsv after its header, one row per finding a render has shown: finding id, merged id, section."""
     path = numbers_path(run)
-    if not os.path.exists(path): return []
-    with open(path, encoding="utf-8") as f: lines = f.read().splitlines()[1:]
-    return [number_row(path, [cell.strip() for cell in line.split("\t")]) for line in lines if line.strip()]
+    return [number_row(path, row) for row in read_rows(path, key=lambda cell: cell or None)[1:]]
 
 def read_numbers(run):
     return {mid: finding for finding, mid, _ in number_rows(run)}
@@ -585,8 +583,8 @@ def finding_texts(text):
     A canonical id is matched whole, since its branch slot may hold a comma."""
     return re.findall(FINDING_REF, text) if re.fullmatch(rf"{FINDING_REF}(?:,{FINDING_REF})*", text) else None
 
-def finding_id(text, nums, run):
-    by_finding = {finding: mid for mid, finding in nums.items()}
+def finding_id(text, finding_of, run):
+    by_finding = {finding: mid for mid, finding in finding_of.items()}
     found = [finding for finding in ids.resolve(text, by_finding, ids.F) if finding in by_finding]
     if not found: sys.exit(f"{text} names no finding of this run; its findings are in {numbers_path(run)}")
     if len(found) > 1: sys.exit(f"{text} names more than one finding; give one of them: {' or '.join(found)}")
@@ -602,9 +600,9 @@ def write_previous(run, label):
     os.makedirs(reconcile_path(run, ""), exist_ok=True)
     with open(reconcile_path(run, "previous.txt"), "w", encoding="utf-8") as f: f.write(label + "\n")
 
-def previous_state(status, numbers, mid):
+def previous_state(status, finding_of, mid):
     row = status_row(status, mid)
-    return {"prev_finding": numbers.get(mid, ""), "prev_status": row["status"], "prev_ref": row["ref"]}
+    return {"prev_finding": finding_of.get(mid, ""), "prev_status": row["status"], "prev_ref": row["ref"]}
 
 MATCH_FIELDS = ("prev_id", "how", "prev_finding", "prev_status", "prev_ref", "cause")
 

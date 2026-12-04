@@ -25,6 +25,7 @@ final/verify/<new id>.md (the `bar:` line), final/below.md, raw/, report.md,
 summary.md.
 """
 import argparse, datetime, os, re
+from collections import namedtuple
 from records import ROUTING, load_script, phrases, plural, read_plain_names
 import paths
 import run_files as rf
@@ -67,88 +68,101 @@ def ref(cards, shown, mid, title):
     line = cards.get(mid)
     return f"{shown}. {title} (`report.md:{line}`)" if line else f"{shown}. {title}"
 
-def analyze(run):
-    findings = stale_findings_script.load_findings(run)
-    status, instr, numbers = stale_findings_script.state(run)
-    short = rf.report_shortener(paths.run_worktree(run), numbers.values())
-    shown = {mid: short(finding) for mid, finding in numbers.items()}
+Held = namedtuple("Held", "shown mid title category", defaults=[""])
+Analysis = namedtuple("Analysis", "when kept reopened open_fix counts below lenses passed target")
+
+def bar_of(run, mid, new_id):
+    for path in (os.path.join(run, "final", "verify", f"{new_id}.md"), os.path.join(run, "verify", f"{mid}.md")):
+        match = re.search(r"^bar:\s*(.*)$", read(path), re.M)
+        if match: return match.group(1)
+    return ""
+
+def held_findings(run, findings, status, instr, finding_of):
+    short = rf.report_shortener(paths.run_worktree(run), finding_of.values())
+    shown = {mid: short(finding) for mid, finding in finding_of.items()}
     sections = rf.read_sections(run)
     credits = rf.credit_ids(rf.read_findings(run))
     appended = rf.read_appended(run)
     new_of = {mid: new for new, mid in rf.read_appended_map(run).items()}
     judged = [row for row in rf.read_rows(rf.reconcile_path(run, "append-judged.tsv")) if len(row) > 2]
     title = lambda mid: re.sub(r"\s+", " ", str(findings.get(mid, {}).get("title", ""))).strip() or f"merged {mid}"
+    held = lambda mid, category="": Held(shown[mid], mid, title(mid), category)
 
     kept = []
-    for mid in rf.in_number_order(appended, numbers):
-        if mid not in numbers or mid in credits: continue
-        bar = ""
-        for path in (os.path.join(run, "final", "verify", f"{new_of.get(mid, '')}.md"), os.path.join(run, "verify", f"{mid}.md")):
-            match = re.search(r"^bar:\s*(.*)$", read(path), re.M)
-            if match: bar = match.group(1); break
-        cat = category_of(bar) or category_of(str(findings.get(mid, {}).get("context", "")))
-        kept.append((shown[mid], mid, title(mid), cat or "category not stated"))
+    for mid in rf.in_number_order(appended, finding_of):
+        if mid not in finding_of or mid in credits: continue
+        category = category_of(bar_of(run, mid, new_of.get(mid, ""))) or category_of(str(findings.get(mid, {}).get("context", "")))
+        kept.append(held(mid, category or "category not stated"))
     regressed = dict.fromkeys(int(row[1]) for row in judged if row[2] == "regressed" and row[1].isdigit())
-    reopened = [(shown[mid], mid, title(mid)) for mid in rf.in_number_order(regressed, numbers)
-                if mid in numbers and rf.status_of(status, mid) != "fixed"]
-    open_fix = [(shown[mid], mid, title(mid)) for mid in stale_findings_script.open_findings(findings, status, instr, numbers)
+    reopened = [held(mid) for mid in rf.in_number_order(regressed, finding_of) if mid in finding_of and rf.status_of(status, mid) != "fixed"]
+    open_fix = [held(mid) for mid in stale_findings_script.open_findings(findings, status, instr, finding_of)
                 if sections.get(mid) == "fix" and mid not in appended]
+    return kept, reopened, open_fix
+
+def earlier_counts(findings, status, instr, finding_of):
     counts = {}
     for mid in findings:
-        if mid not in numbers: continue
+        if mid not in finding_of: continue
         finding_status = rf.status_of(status, mid)
         key = finding_status if finding_status != "open" else {"defer": "deferred", "ignore": "declined"}.get(stale_findings_script.plain_choice(instr, mid), "open")
         counts[key] = counts.get(key, 0) + 1
+    return counts
+
+def lenses_that_ran(run):
+    raw = os.path.join(run, "raw")
+    return sorted({re.sub(r"(-part\d+|-\d+)$", "", os.path.splitext(filename)[0]) for filename in os.listdir(raw)}) if os.path.isdir(raw) else []
+
+def analyze(run):
+    findings = stale_findings_script.load_findings(run)
+    status, instr, finding_of = stale_findings_script.state(run)
+    kept, reopened, open_fix = held_findings(run, findings, status, instr, finding_of)
     below = re.findall(r"^\s*title:\s*(.+)$", read(os.path.join(run, "final", "below.md")), re.M)
-    lenses = sorted({re.sub(r"(-part\d+|-\d+)$", "", os.path.splitext(filename)[0]) for filename in os.listdir(os.path.join(run, "raw"))}) \
-        if os.path.isdir(os.path.join(run, "raw")) else []
-    passed = not kept and not reopened and not open_fix
     report_path = os.path.join(run, "report.md")
     when = datetime.date.fromtimestamp(os.path.getmtime(report_path)).isoformat() if os.path.exists(report_path) else datetime.date.today().isoformat()
-    return dict(when=when, kept=kept, reopened=reopened, open_fix=open_fix, counts=counts, below=below,
-                lenses=lenses, passed=passed, target=rf.read_target(run))
+    return Analysis(when=when, kept=kept, reopened=reopened, open_fix=open_fix, counts=earlier_counts(findings, status, instr, finding_of), below=below,
+                    lenses=lenses_that_ran(run), passed=not kept and not reopened and not open_fix, target=rf.read_target(run))
 
 def verdict_line(analysis):
-    if analysis["passed"]: return PASSED
+    if analysis.passed: return PASSED
     parts = []
-    if analysis["kept"]: parts.append(f"{plural(analysis['kept'], 'new finding')} would hold the merge")
-    if analysis["reopened"]: parts.append(f"{plural(analysis['reopened'], 'fixed finding')} reopened")
-    if analysis["open_fix"]: parts.append(f"{len(analysis['open_fix'])} still open in Fix before merging")
+    if analysis.kept: parts.append(f"{plural(analysis.kept, 'new finding')} would hold the merge")
+    if analysis.reopened: parts.append(f"{plural(analysis.reopened, 'fixed finding')} reopened")
+    if analysis.open_fix: parts.append(f"{len(analysis.open_fix)} still open in Fix before merging")
     return "NOT PASSED: " + "; ".join(parts)
 
 def body(run, analysis, names, heading="##"):
     out = []
-    if not analysis["passed"]:
+    if not analysis.passed:
         cards = card_lines(run)
         out += [f"{heading} What holds the merge", ""]
-        for shown, mid, title, cat in analysis["kept"]: out.append(f"- New, {cat}: " + ref(cards, shown, mid, title))
-        for shown, mid, title in analysis["reopened"]: out.append("- Reopened: " + ref(cards, shown, mid, title))
-        for shown, mid, title in analysis["open_fix"]: out.append("- Still open: " + ref(cards, shown, mid, title))
-        out += ["", "Triage these in `report.md` as usual" + ("; the new ones carry `[new]` until marked." if analysis["kept"] else "."), ""]
+        for held in analysis.kept: out.append(f"- New, {held.category}: " + ref(cards, held.shown, held.mid, held.title))
+        for held in analysis.reopened: out.append("- Reopened: " + ref(cards, held.shown, held.mid, held.title))
+        for held in analysis.open_fix: out.append("- Still open: " + ref(cards, held.shown, held.mid, held.title))
+        out += ["", "Triage these in `report.md` as usual" + ("; the new ones carry `[new]` until marked." if analysis.kept else "."), ""]
     out += [f"{heading} What was checked", "",
             "Every lens read the whole branch fresh and reported only what a senior reviewer would hold the merge for, with a concrete path to it in production:", ""]
     found = {}
-    for shown, _, _, cat in analysis["kept"]: found.setdefault(cat, []).append(shown)
+    for held in analysis.kept: found.setdefault(held.category, []).append(held.shown)
     for _, name, desc in CATEGORIES:
         listed = found.get(name)
         out.append(f"- {name} ({desc}): " + (rf.findings_word(listed) if listed else "nothing found"))
     other = [category for category in found if category not in {category_name for _, category_name, _ in CATEGORIES}]
     for category in other: out.append(f"- {category}: {rf.findings_word(found[category])}")
-    if analysis["lenses"]:
-        out += ["", "Lenses that ran: " + phrases(names, analysis["lenses"]) + "."]
-        skipped = [lens for lens in FINAL_LENSES if lens not in analysis["lenses"] and lens != "cross-repo"]
-        if skipped and "cross-repo" not in analysis["lenses"]:
+    if analysis.lenses:
+        out += ["", "Lenses that ran: " + phrases(names, analysis.lenses) + "."]
+        skipped = [lens for lens in FINAL_LENSES if lens not in analysis.lenses and lens != "cross-repo"]
+        if skipped and "cross-repo" not in analysis.lenses:
             out.append("Not routed (no matching files): " + phrases(names, skipped) + ".")
-        if "cross-repo" not in analysis["lenses"]:
+        if "cross-repo" not in analysis.lenses:
             out.append("Left out by design, below the final bar: " + phrases(names, BELOW_LENSES) + ".")
-    counts = analysis["counts"]
+    counts = analysis.counts
     if counts:
         order = ["fixed", "wont-fix", "deferred", "declined", "in-progress", "open"]
         label = {"wont-fix": "won't fix", "in-progress": "fix in progress"}
         out += ["", f"{heading} Earlier findings", "", ", ".join(f"{counts[status]} {label.get(status, status)}" for status in order if counts.get(status)) + "."]
     out += ["", f"{heading} Below the bar", ""]
-    if analysis["below"]:
-        out += [f"{len(analysis['below'])} raised and set aside, kept in `final/below.md`:", ""] + [f"- {title.strip()}" for title in analysis["below"]]
+    if analysis.below:
+        out += [f"{len(analysis.below)} raised and set aside, kept in `final/below.md`:", ""] + [f"- {title.strip()}" for title in analysis.below]
     else:
         out.append("Nothing raised below the bar.")
     summary = read(os.path.join(run, "summary.md")).strip()
@@ -156,9 +170,9 @@ def body(run, analysis, names, heading="##"):
     return out
 
 def scope_line(analysis):
-    target = analysis["target"]
+    target = analysis.target
     if target.target != "feature" and target.head:
-        return f"Whole branch `{target.base[:9]}...{target.head[:9]}`, read fresh on {analysis['when']}."
+        return f"Whole branch `{target.base[:9]}...{target.head[:9]}`, read fresh on {analysis.when}."
     return ""
 
 def heading(verdict): return f"# Final review: {verdict}"
@@ -188,13 +202,13 @@ def main():
         path = write(run, [heading(verdict_line(res)), "", scope_line(res), ""] + body(run, res, names))
         print(f"{verdict_line(res)}: {path}")
         return
-    kids, all_pass = [], res["passed"]
+    kids, all_pass = [], res.passed
     for spec_ in args.child:
         name, _, crun = spec_.partition("=")
         crun = os.path.realpath(crun)
         cres = analyze(crun)
         write(crun, [heading(verdict_line(cres)), "", scope_line(cres), ""] + body(crun, cres, names))
-        all_pass = all_pass and cres["passed"]
+        all_pass = all_pass and cres.passed
         kids.append((name, crun, cres))
     head = PASSED if all_pass else "NOT PASSED"
     out = [f"# Final review of the feature: {head}", "", "| Repository | Verdict | Report |", "| --- | --- | --- |"]

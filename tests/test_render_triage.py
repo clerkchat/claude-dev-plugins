@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 
-from helpers import FIXTURE_BRANCH, FIXTURE_REPO, SCRIPTS, RenderRunCase, RunCase, defect, finding_id, init_repo, match_row, merged_md, run_ok, run_script, write_file
+from helpers import CONFIRMED_VERDICT, FIXTURE_BRANCH, FIXTURE_REPO, SCRIPTS, RenderRunCase, RunCase, defect, finding_id, init_repo, match_row, merged_md, run_ok, run_script, write_file, write_finding_rows
 
 sys.path.insert(0, SCRIPTS)
 import ids
@@ -26,8 +26,7 @@ class RenderCase(RenderRunCase):
     def setUp(self):
         super().setUp()
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"))
-        for mid in (7, 8):
-            self.write(f"verify/{mid}.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(7, 8)
         self.render()
 
     def status(self, mid):
@@ -93,7 +92,7 @@ class WhenAShownFindingIsHiddenTest(RenderCase):
         self.assertTrue(self.read("numbers.tsv").endswith(f"{self.ids[8]}\t8\tfix\n{self.ids[7]}\t7\thidden\n"))
 
     def test_gives_it_the_same_id_when_it_is_shown_again(self):
-        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(7)
         self.render()
         self.assertEqual(self.finding_of(7), self.ids[7])
 
@@ -103,7 +102,7 @@ class WhenARenderShowsAFindingWithoutARowTest(RenderCase):
         super().setUp()
         self.ids = run_files.read_numbers(self.run_dir)
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
-        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(9)
         self.render()
 
     def test_keeps_every_earlier_id(self):
@@ -161,9 +160,9 @@ class WhenThePreviousRunIsInTheRunsDirectoryTest(RenderRunCase):
         repo = self.registered_repo("web", with_origin=False)
         repo.git("checkout", "-q", "-b", FIXTURE_BRANCH)
         self.previous = ids.worktree_id("web", FIXTURE_BRANCH, ids.F, "k3f9xa2")
-        write_file(os.path.join(paths.run(repo.path, "20261130-0900"), "numbers.tsv"), f"finding\tmerged_id\tsection\n{self.previous}\t3\tfix\n")
+        write_finding_rows(paths.run(repo.path, "20261130-0900"), [(self.previous, 3, "fix")])
         self.write_merged(defect(7, "a.py"))
-        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(7)
         self.write("reconcile/previous.txt", "20261130-0900\n")
         self.write_matches({7: match_row(3, prev_finding=self.previous, prev_status="fixed", prev_ref="abc1234")})
         self.render("--repo", repo.path)
@@ -177,7 +176,7 @@ class FeatureRunCase(RenderRunCase):
         super().setUp()
         self.run_dir = self.path("20261201-1432-feature")
         self.write_merged(defect(7, "a.py"))
-        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(7)
 
 
 class FeatureRunIdTest(FeatureRunCase):
@@ -203,7 +202,7 @@ class NewFindingCase(RenderRunCase):
     def setUp(self):
         super().setUp()
         self.write_merged(defect(7, "a.py"))
-        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(7)
 
     def assertNothingWritten(self):
         self.assertEqual([name for name in ("report.md", "numbers.tsv", "status.tsv") if os.path.exists(os.path.join(self.run_dir, name))], [])
@@ -275,8 +274,7 @@ class FindingTextCase(RenderRunCase):
     def setUp(self):
         super().setUp()
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
-        for mid in (7, 8, 9):
-            self.write(f"verify/{mid}.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(7, 8, 9)
         self.ids = self.write_number_rows([("k3f9xa2", 7, "fix"), ("k3fq2bz", 8, "fix"), ("12bz3e1", 9, "fix")])
         self.render()
 
@@ -540,7 +538,7 @@ class PullRequestCommentCardTest(RenderCase):
         super().setUp()
         pr = defect(9, "c.py", lens="pr-review", extra="  author: bob\n  replies: @amy: Agreed.\n  github_state: resolved, outdated\n")
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), pr)
-        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(9)
         self.render()
 
     def test_shows_the_thread_after_the_comment(self):
@@ -570,7 +568,7 @@ class WhenAnApprovedPullRequestHasCommentsTest(ApprovalCase):
     def setUp(self):
         super().setUp()
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py", lens="pr-review", extra="  author: amy\n"))
-        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(9)
 
     def test_puts_the_line_first_in_the_section(self):
         self.approve("bob")
@@ -582,7 +580,7 @@ class WhenAPullRequestCommentReplyOpensAFenceTest(RenderCase):
         super().setUp()
         pr = defect(9, "c.py", lens="pr-review", extra=f"  author: bob\n  replies: @eve: sure {FILLER} ``` {FILLER}\n")
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), pr)
-        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(9)
         self.render("--wrap", "80")
 
     def tick(self, mid, label):
@@ -982,7 +980,7 @@ class WhenARenderExitsBecauseHeadIsDetachedTest(HeldTriageCase):
         self.repo.git("checkout", "-q", "--detach")
         self.fix = self.repo.git("rev-parse", "HEAD")
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
-        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(9)
         out = run_script("render-report", *self.triage_args())[1]
         self.assertIn(ids.DETACHED.format(kind=ids.F), out)
 
@@ -1301,7 +1299,7 @@ class WhenThreeIncrementalRunsFollowEachOtherTest(RenderCase):
         write_file(delta, merged_md(defect(1, path)))
         write_file(judged, "new_id\tcarried_id\tverdict\n")
         run_ok("reconcile", "--append", delta, run, "--judged", judged)
-        self.write(f"verify/{appended}.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(appended)
         self.render()
         return run_files.read_numbers(run)
 
@@ -1326,7 +1324,7 @@ class WhenAnIncrementalRunAppendsAFindingTest(CarryIdsCase):
         write_file(judged, "new_id\tcarried_id\tverdict\n")
         run_ok("reconcile", "--append", delta, self.cur, "--judged", judged)
         self.run_dir = self.cur
-        self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(9)
         self.render()
 
     def test_keeps_every_earlier_id(self):
@@ -1380,7 +1378,7 @@ class CarryIntoARunWithNumbersTest(RunCase):
         self.write_merged(defect(7, "a.py"))
         self.write_numbers({7: "fix"})
         self.cur = self.path("cur")
-        write_file(os.path.join(self.cur, "numbers.tsv"), f"finding\tmerged_id\tsection\n{finding_id(9)}\t7\tlook\n")
+        write_finding_rows(self.cur, [(finding_id(9), 7, "look")])
         self.code, self.out = run_script("carry", self.run_dir, self.cur)
 
     def test_keeps_the_numbers_the_target_has(self):
@@ -1410,14 +1408,11 @@ class CarryWithoutMergedTest(RunCase):
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "instructions.tsv")))
 
 
-VERDICT = "verdict: confirmed | confidence: 90 | severity: major"
-
-
 class CarryVerdictsCase(RunCase):
     def setUp(self):
         super().setUp()
         self.write_merged(defect(7, "a.py"))
-        self.write("verify/7.md", VERDICT)
+        self.confirm(7)
         self.cur = self.path("cur")
 
     def write_cur(self, name, text):
@@ -1431,7 +1426,7 @@ class CarryVerdictsCase(RunCase):
 
 class CarryVerdictsTest(CarryVerdictsCase):
     def test_carries_the_verdicts(self):
-        self.assertEqual(self.carried_verdict(), VERDICT)
+        self.assertEqual(self.carried_verdict(), CONFIRMED_VERDICT)
 
 
 class WhenTheRunAlreadyHasAVerifyDirectoryTest(CarryVerdictsCase):
@@ -1440,7 +1435,7 @@ class WhenTheRunAlreadyHasAVerifyDirectoryTest(CarryVerdictsCase):
         self.write_cur("verify/9.md", "verdict: rejected")
 
     def test_carries_the_verdicts_into_it(self):
-        self.assertEqual(self.carried_verdict(), VERDICT)
+        self.assertEqual(self.carried_verdict(), CONFIRMED_VERDICT)
 
 
 class WhenTheRunAlreadyJudgedTheFindingTest(CarryVerdictsCase):
@@ -1590,7 +1585,7 @@ class CardSectionOrderTest(RenderRunCase):
     def setUp(self):
         super().setUp()
         self.write_merged(defect(7, "a.py", extra="  context: Why it is here.\n  steps: |\n    1. First.\n    2. Second.\n"))
-        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
+        self.confirm(7)
         self.render()
 
     def test_puts_the_cause_before_the_cost(self):

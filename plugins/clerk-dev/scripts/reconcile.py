@@ -249,17 +249,17 @@ def seed_postings(prev, cur, pairs):
     seed_reviews(prev, cur, {cid: cur_posting.posted[cid] for cid in seeded})
     return len(seeded), left_behind
 
-def lost_line(lost, pnum):
-    names = ", ".join(rf.numbered(pid, pnum) for pid in rf.in_number_order(lost, pnum))
+def lost_line(lost, prev_finding_of):
+    names = ", ".join(rf.numbered(pid, prev_finding_of) for pid in rf.in_number_order(lost, prev_finding_of))
     return f"{len(lost)} posted findings not found again ({names}); their threads come in as pull request comments"
 
-def group_left_line(left_behind, groups, pnum):
-    names = ", ".join(f"{rf.numbered(pid, pnum)} under {rf.numbered(rf.lead_of(groups, pid), pnum)}" for pid in rf.in_number_order(left_behind, pnum))
+def group_left_line(left_behind, groups, prev_finding_of):
+    names = ", ".join(f"{rf.numbered(pid, prev_finding_of)} under {rf.numbered(rf.lead_of(groups, pid), prev_finding_of)}" for pid in rf.in_number_order(left_behind, prev_finding_of))
     return f"{len(left_behind)} group{'s' if len(left_behind) > 1 else ''} left behind ({names})"
 
-def loose_line(loose, pnum, cnum):
+def loose_line(loose, prev_finding_of, cur_finding_of):
     current_of = dict(loose)
-    names = ", ".join(f"{rf.numbered(pid, pnum)} with {rf.numbered(current_of[pid], cnum)}" for pid in rf.in_number_order(current_of, pnum))
+    names = ", ".join(f"{rf.numbered(pid, prev_finding_of)} with {rf.numbered(current_of[pid], cur_finding_of)}" for pid in rf.in_number_order(current_of, prev_finding_of))
     return (f"{len(loose)} posted findings matched only loosely, so their postings were not carried ({names}); "
             "their threads come in as pull request comments")
 
@@ -279,7 +279,7 @@ def seed_resolution(prev, cur, pid, cid, label):
     if os.path.exists(src) and not os.path.exists(dst):
         open(dst, "w").write(f"From the review in {label}:\n\n" + open(src).read())
 
-def seed(prev, cur, label, pnum):
+def seed(prev, cur, label, prev_finding_of):
     matches, status = rf.read_matches(cur), rf.read_status(cur)
     os.makedirs(os.path.join(cur, "resolution"), exist_ok=True)
     carried = 0
@@ -296,8 +296,8 @@ def seed(prev, cur, label, pnum):
     lost = [pid for pid, row in sorted(prev_posted.items()) if rf.has_thread(row) and pid not in matched]
     loose = [(pid, cid) for pid, cid in pairs if pid in prev_posted and (pid, cid) not in confident]
     print(f"seeded {carried} statuses" + (f" and {seeded_posted} posted findings" if seeded_posted else "") + f" from {label}"
-          + (f"; {lost_line(lost, pnum)}" if lost else "") + (f"; {loose_line(loose, pnum, rf.read_numbers(cur))}" if loose else "")
-          + (f"; {group_left_line(left_behind, rf.read_groups(prev), pnum)}" if left_behind else ""), file=sys.stderr)
+          + (f"; {lost_line(lost, prev_finding_of)}" if lost else "") + (f"; {loose_line(loose, prev_finding_of, rf.read_numbers(cur))}" if loose else "")
+          + (f"; {group_left_line(left_behind, rf.read_groups(prev), prev_finding_of)}" if left_behind else ""), file=sys.stderr)
 
 def judged_same(path):
     pairs = []
@@ -334,9 +334,9 @@ def proposed_matches(prev, cur, pinfo):
         matches[cid] = {"prev_id": str(pid), "how": how, **pinfo(pid)}
     return matches, [(similarity, cid, pid) for similarity, cid, pid in sorted(cands, reverse=True) if cid not in matches and pid not in used_p]
 
-def unmatched(prev, matches, pnum):
+def unmatched(prev, matches, prev_finding_of):
     matched = {int(match["prev_id"]) for match in matches.values()}
-    return {pid: prev_entry for pid, prev_entry in sorted(prev.items()) if pid not in matched and pid in pnum and not mf.is_credit(prev_entry)}
+    return {pid: prev_entry for pid, prev_entry in sorted(prev.items()) if pid not in matched and pid in prev_finding_of and not mf.is_credit(prev_entry)}
 
 def write_unmatched(run, left, pinfo):
     rf.write_unmatched(run, {pid: {**pinfo(pid), "location": f"{prev_entry['file']}:{prev_entry['line']}", "title": prev_entry.get("title") or prev_entry.get("claim", "")[:80]}
@@ -349,18 +349,18 @@ def main():
     parser.add_argument("--append", metavar="NEW_MERGED", help="fold findings from NEW_MERGED into CUR_RUN")
     parser.add_argument("--judged"); parser.add_argument("--seed", action="store_true")
     args = parser.parse_args()
-    pnum = rf.read_numbers(args.prev) if args.prev else {}
-    pinfo = functools.partial(rf.previous_state, rf.read_status(args.prev), pnum) if args.prev else None
+    prev_finding_of = rf.read_numbers(args.prev) if args.prev else {}
+    pinfo = functools.partial(rf.previous_state, rf.read_status(args.prev), prev_finding_of) if args.prev else None
     if args.append: return append_mode(args.append, args.cur, args.judged, Recheck(args.prev, pinfo) if args.prev else None)
     if not args.prev: parser.error("PREV_RUN and CUR_RUN are required without --append")
     label = rf.run_label(args.prev)
     rf.write_previous(args.cur, label)
-    if args.seed: return seed(args.prev, args.cur, label, pnum)
+    if args.seed: return seed(args.prev, args.cur, label, prev_finding_of)
     prev, cur = load(args.prev), load(args.cur)
     matches, cands = (judged_matches(args.cur, args.judged, pinfo), []) if args.judged else proposed_matches(prev, cur, pinfo)
     rf.write_matches(args.cur, matches)
     rf.write_rows(rf.reconcile_path(args.cur, "candidates.tsv"), CANDIDATE_HEADER, [[str(cid), str(pid), f"{similarity:.2f}"] for similarity, cid, pid in cands])
-    left = unmatched(prev, matches, pnum)
+    left = unmatched(prev, matches, prev_finding_of)
     write_unmatched(args.cur, left, pinfo)
     print(f"previous {label}: {len(matches)} matched, {len(cands)} candidates for judging, {len(left)} reported earlier and not matched", file=sys.stderr)
 

@@ -117,6 +117,12 @@ def write_file(path, text):
         f.write(text)
 
 
+def write_finding_rows(run, rows):
+    """Writes numbers.tsv from rows of (finding id, merged id, section), in the order given."""
+    run_files.write_number_rows(run, {finding: {"merged_id": str(mid), "section": section} for finding, mid, section in rows})
+
+
+CONFIRMED_VERDICT = "verdict: confirmed | confidence: 90 | severity: major"
 FIXTURE_REPO, FIXTURE_BRANCH = "api", "feat/x"
 FIXTURE_DAY = datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc)
 
@@ -541,6 +547,9 @@ class RunCase(TempCase):
         with open(os.path.join(self.run_dir, name), encoding="utf-8") as f:
             return f.read()
 
+    def confirm(self, *mids):
+        for mid in mids: self.write(f"verify/{mid}.md", CONFIRMED_VERDICT)
+
     def write_matches(self, matches, run_dir=None):
         run_files.write_matches(run_dir or self.run_dir, matches)
 
@@ -556,7 +565,7 @@ class RunCase(TempCase):
     def write_number_rows(self, rows):
         """Rows of (id number, merged id, section) in the order given; returns {merged id: finding id}."""
         written = {mid: (finding_id(number), section) for number, mid, section in rows}
-        self.write("numbers.tsv", "finding\tmerged_id\tsection\n" + "".join(f"{finding}\t{mid}\t{section}\n" for mid, (finding, section) in written.items()))
+        write_finding_rows(self.run_dir, ((finding, mid, section) for mid, (finding, section) in written.items()))
         return {mid: finding for mid, (finding, _) in written.items()}
 
     def finding_of(self, mid):
