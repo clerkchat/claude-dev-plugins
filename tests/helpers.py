@@ -525,6 +525,10 @@ def merged_md(*entries):
     return "```findings\n" + "".join(entries) + "```\n"
 
 
+def match_row(prev_id, how="line", prev_finding="", prev_status="open", prev_ref=""):
+    return {"prev_id": str(prev_id), "how": how, "prev_finding": prev_finding, "prev_status": prev_status, "prev_ref": prev_ref}
+
+
 class RunCase(TempCase):
     def setUp(self):
         super().setUp()
@@ -536,6 +540,9 @@ class RunCase(TempCase):
     def read(self, name):
         with open(os.path.join(self.run_dir, name), encoding="utf-8") as f:
             return f.read()
+
+    def write_matches(self, matches, run_dir=None):
+        run_files.write_matches(run_dir or self.run_dir, matches)
 
     def write_merged(self, *entries):
         self.write("merged.md", merged_md(*entries))
@@ -552,11 +559,11 @@ class RunCase(TempCase):
         self.write("numbers.tsv", "finding\tmerged_id\tsection\n" + "".join(f"{finding}\t{mid}\t{section}\n" for mid, (finding, section) in written.items()))
         return {mid: finding for mid, (finding, _) in written.items()}
 
-    def flag_id(self, mid):
+    def finding_of(self, mid):
         return str(run_files.read_numbers(self.run_dir)[mid])
 
-    def flag_ids(self, *mids):
-        return ",".join(self.flag_id(mid) for mid in mids)
+    def findings_of(self, *mids):
+        return ",".join(self.finding_of(mid) for mid in mids)
 
     def finding_name(self, mid):
         return run_files.numbered(mid, run_files.read_numbers(self.run_dir))
@@ -566,7 +573,7 @@ class RunCase(TempCase):
         return sorted(mids, key=report_order.index)
 
     def listed(self, *mids):
-        return ", ".join(self.flag_id(mid) for mid in self.in_report_order(*mids))
+        return ", ".join(self.finding_of(mid) for mid in self.in_report_order(*mids))
 
     def write_instructions(self, rows):
         self.write("instructions.tsv", "merged_id\tchoice\tnote\tdate\talso\toption\n"

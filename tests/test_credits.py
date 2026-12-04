@@ -4,7 +4,7 @@ import shutil
 import sys
 import unittest
 
-from helpers import SCRIPTS, RenderRunCase, RunCase, defect, finding_id, merged_md, run_ok, write_file
+from helpers import SCRIPTS, RenderRunCase, RunCase, defect, finding_id, match_row, merged_md, run_ok, write_file
 
 sys.path.insert(0, SCRIPTS)
 import paths
@@ -69,7 +69,7 @@ class CreditsSectionTest(CreditCase):
         self.assertIn("1 credit, 0 marked Post.", self.report())
 
     def test_numbers_the_credit_in_its_section(self):
-        self.assertIn(f"{self.flag_id(9)}\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
     def test_counts_credits_in_the_front_matter(self):
         self.assertIn(", credits: 1, below: 0 }", self.report())
@@ -88,7 +88,7 @@ class MarkedCreditTest(CreditCase):
     def setUp(self):
         super().setUp()
         self.render()
-        self.render("--instruct", f"{self.flag_id(9)}=post")
+        self.render("--instruct", f"{self.finding_of(9)}=post")
 
     def test_counts_the_credit_marked_post_in_the_intro(self):
         self.assertIn("1 credit, 1 marked Post.", self.report())
@@ -101,7 +101,7 @@ class PostedCreditThreadTest(CreditCase):
     def setUp(self):
         super().setUp()
         self.render()
-        self.render("--instruct", f"{self.flag_id(9)}=post")
+        self.render("--instruct", f"{self.finding_of(9)}=post")
         run_files.write_posted(self.run_dir, {9: {"state": "posted", "kind": "line", "comment_id": "5", "path": "c.py", "line": "20"}})
         run_files.write_threads(self.run_dir, {9: {"comment_id": "5", "state": "resolved", "outdated": "0", "replies": [("bob", "Thanks.")]}})
         self.render()
@@ -160,22 +160,22 @@ class CreditInstructTest(CreditCase):
         self.render()
 
     def test_sets_post(self):
-        self.render("--instruct", f"{self.flag_id(9)}=post:say it warmly")
+        self.render("--instruct", f"{self.finding_of(9)}=post:say it warmly")
         self.assertEqual(self.instruction(9)["choice"], "post")
 
     def test_refuses_another_choice_naming_the_two(self):
         self.assertIn(f"{self.finding_name(9)} is a credit: use <finding>=post[:note], <finding>=ignore[:note], <finding>=none",
-                      self.render_fails("--instruct", f"{self.flag_id(9)}=fix"))
+                      self.render_fails("--instruct", f"{self.finding_of(9)}=fix"))
 
     def test_refuses_a_status_by_its_id(self):
-        self.assertIn(f"{self.finding_name(9)} is a credit, which has no status", self.render_fails("--set", f"{self.flag_id(9)}=fixed:abc1234"))
+        self.assertIn(f"{self.finding_name(9)} is a credit, which has no status", self.render_fails("--set", f"{self.finding_of(9)}=fixed:abc1234"))
 
 
 class CreditIgnoreTest(CreditCase):
     def setUp(self):
         super().setUp()
         self.render()
-        self.render("--instruct", f"{self.flag_id(9)}=ignore")
+        self.render("--instruct", f"{self.finding_of(9)}=ignore")
 
     def test_records_the_instruction(self):
         self.assertEqual(self.instruction(9)["choice"], "ignore")
@@ -244,7 +244,7 @@ class PostedCreditOverlappingADefectTest(OverlapCase):
         self.render()
 
     def test_is_kept(self):
-        self.assertIn(f"{self.flag_id(9)}\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
     def test_names_the_finding_it_overlaps(self):
         self.assertIn(f"Overlaps {self.report_id(7)}.", self.card(9))
@@ -261,13 +261,13 @@ class CreditEditedAfterPostingOverlappingADefectTest(OverlapCase):
     def test_is_kept(self):
         run_files.write_posted(self.run_dir, {9: {"state": "edited", "kind": "line", "path": "a.py", "line": "4"}})
         self.render()
-        self.assertIn(f"{self.flag_id(9)}\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
 
 class CreditOverlappingAFixedDefectTest(OverlapCase):
     def test_stays_dropped(self):
         self.render()
-        self.render("--set", f"{self.flag_id(7)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(7)}=fixed:abc1234")
         self.assertNotIn("\t9\t", self.read("numbers.tsv"))
 
 
@@ -281,10 +281,10 @@ class NumberedCreditLaterOverlappedCase(CreditCase):
 
 class NumberedCreditLaterOverlappedTest(NumberedCreditLaterOverlappedCase):
     def test_keeps_its_number_as_hidden(self):
-        self.assertIn(f"{self.flag_id(9)}\t9\thidden\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\thidden\n", self.read("numbers.tsv"))
 
     def test_gives_the_new_defect_the_next_number(self):
-        self.assertIn(f"{self.flag_id(8)}\t8\tfix\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(8)}\t8\tfix\n", self.read("numbers.tsv"))
 
 
 class NumberedCreditBackAfterTheOverlapGoesTest(NumberedCreditLaterOverlappedCase):
@@ -294,7 +294,7 @@ class NumberedCreditBackAfterTheOverlapGoesTest(NumberedCreditLaterOverlappedCas
         self.render()
 
     def test_returns_with_its_number(self):
-        self.assertIn(f"{self.flag_id(9)}\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
 
 class CreditWithoutALineTest(CreditCase):
@@ -304,7 +304,7 @@ class CreditWithoutALineTest(CreditCase):
         self.render()
 
     def test_is_kept_beside_a_defect_in_its_file(self):
-        self.assertIn(f"{self.flag_id(9)}\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
     def test_shows_its_file_as_the_location(self):
         self.assertIn("Focus: credits\n\na.py\n", self.card(9))
@@ -317,7 +317,7 @@ class CreditsOnlyRunTest(CreditCase):
         self.render()
 
     def test_numbers_the_credit_first(self):
-        self.assertIn(f"{self.flag_id(9)}\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
     def test_counts_nothing_to_decide(self):
         self.assertIn("0 post, 0 not decided.", self.report())
@@ -334,9 +334,9 @@ class EmptyRunTest(CreditCase):
 
 
 class SinceCase(CreditCase):
-    def compare(self, *rows):
+    def compare(self, matches):
         self.write("reconcile/previous.txt", "prev\n")
-        self.write("reconcile/matches.tsv", "cur_id\tprev_id\thow\tprev_finding\tprev_status\tprev_ref\n" + "".join(rows))
+        self.write_matches(matches)
         self.render()
 
 
@@ -344,20 +344,20 @@ class CreditCarriedWithALegacyStatusTest(SinceCase):
     def setUp(self):
         super().setUp()
         self.write_status({9: ("fixed", "abc1234")})
-        self.compare(f"7\t7\tcarried\t{finding_id(7)}\topen\t\n", f"9\t9\tcarried\t{finding_id(9)}\tfixed\tabc1234\n")
+        self.compare({7: match_row(7, "carried", finding_id(7)), 9: match_row(9, "carried", finding_id(9), "fixed", "abc1234")})
 
     def test_is_left_out_of_still_open(self):
         self.assertIn("- Still open: 1\n", self.report())
 
     def test_stays_in_credits(self):
-        self.assertIn(f"{self.flag_id(9)}\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
 
 class CreditResolvedByRecheckTest(SinceCase):
     def setUp(self):
         super().setUp()
         self.write("reconcile/since.tsv", "prev_id\toutcome\tnote\n9\tresolved\t\n")
-        self.compare(f"7\t7\tcarried\t{finding_id(7)}\topen\t\n", f"9\t9\tcarried\t{finding_id(9)}\tfixed\tabc1234\n")
+        self.compare({7: match_row(7, "carried", finding_id(7)), 9: match_row(9, "carried", finding_id(9), "fixed", "abc1234")})
 
     def test_is_left_out_of_resolved(self):
         self.assertIn("- Resolved, confirmed by recheck: 0\n", self.report())
@@ -365,7 +365,7 @@ class CreditResolvedByRecheckTest(SinceCase):
 
 class CreditNewSinceThePreviousReviewTest(SinceCase):
     def test_is_left_out_of_new(self):
-        self.compare(f"7\t7\tcarried\t{finding_id(7)}\topen\t\n")
+        self.compare({7: match_row(7, "carried", finding_id(7))})
         self.assertIn("- New: 0\n", self.report())
 
 
@@ -651,7 +651,7 @@ class FinalReportCardLineCase(RunCase):
         return self.run_dir
 
     def card_text(self, mid):
-        return f"#### {self.flag_id(mid)}. Finding {mid}\n\n{run_files.card_anchor(self.flag_id(mid), mid, 'correctness.md')}\n"
+        return f"#### {self.finding_of(mid)}. Finding {mid}\n\n{run_files.card_anchor(self.finding_of(mid), mid, 'correctness.md')}\n"
 
     def still_open(self):
         run_ok("final-report", self.run_dir)
@@ -669,7 +669,7 @@ class FinalReportCardLineTest(FinalReportCardLineCase):
 
     def test_names_the_finding_by_its_whole_id_outside_a_worktrees_runs(self):
         self.write("report.md", "# Review\n\n" + self.card_text(7))
-        self.assertTrue(self.still_open().startswith(f"- Still open: {self.flag_id(7)}. "))
+        self.assertTrue(self.still_open().startswith(f"- Still open: {self.finding_of(7)}. "))
 
 
 class WhenTheFinalRunIsInAWorktreesRunsTest(FinalReportCardLineCase):

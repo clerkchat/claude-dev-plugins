@@ -116,7 +116,7 @@ class BlockersTests(BlockersCase):
         self.write_run({1: "fix", 2: "fix", 3: "fix"})
         self.write_number_rows([(2, 3, "fix"), (3, 1, "fix"), (1, 2, "fix")])
         out = self.blockers()
-        in_report_order = ", ".join(self.flag_id(mid) for mid in (3, 1, 2))
+        in_report_order = ", ".join(self.finding_of(mid) for mid in (3, 1, 2))
         self.assertIn(f"**Findings to fix before merging:** 3 ({in_report_order})", out)
 
     def test_a_fixed_finding_does_not_appear(self):
@@ -168,7 +168,8 @@ class WhenAFindingIdPrintedByStatusIsTypedBackTests(BlockersCase):
 
     def test_stale_findings_records_the_judgment_of_the_finding_it_names(self):
         run_ok("stale-findings", self.run_dir, "--repo", self.repo.path, "--record", f"{self.printed[1]}=still", "--through", "HEAD")
-        self.assertEqual(list(run_files.read_keyed(os.path.join(self.run_dir, "stale.tsv"), ("through", "verdict", "note", "date"))), [2])
+        recorded = run_files.read_keyed(os.path.join(self.run_dir, "stale.tsv"), ("through", "verdict", "note", "date"))
+        self.assertEqual({mid: row["verdict"] for mid, row in recorded.items()}, {2: "still"})
 
 
 class ShortIdCase(BlockersCase):
@@ -881,7 +882,7 @@ class CloseCase(PostQueueCase):
 
 class CloseStepTests(CloseCase):
     def test_names_the_fixed_findings_with_an_open_thread(self):
-        self.assertIn(f"Close the posted thread of {self.flag_id(1)}; see Closing posted threads in the `review` skill.", self.full_status())
+        self.assertIn(f"Close the posted thread of {self.finding_of(1)}; see Closing posted threads in the `review` skill.", self.full_status())
 
     def test_names_nothing_when_no_thread_is_open(self):
         self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\n")
@@ -898,7 +899,7 @@ class WhenAGroupHoldsAnOpenMemberTest(CloseCase):
 
     def test_names_the_lead_once_every_member_is_fixed(self):
         self.write_status({1: ("fixed", "abc"), 2: ("fixed", "abc"), 3: ("fixed", "abc")})
-        self.assertIn(f"Close the posted thread of {self.flag_id(1)};", self.full_status())
+        self.assertIn(f"Close the posted thread of {self.finding_of(1)};", self.full_status())
 
 
 class CreditsInStatusTests(PostQueueCase):

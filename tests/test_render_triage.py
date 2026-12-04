@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 
-from helpers import FIXTURE_BRANCH, FIXTURE_REPO, SCRIPTS, RenderRunCase, RunCase, defect, finding_id, init_repo, merged_md, run_ok, run_script, write_file
+from helpers import FIXTURE_BRANCH, FIXTURE_REPO, SCRIPTS, RenderRunCase, RunCase, defect, finding_id, init_repo, match_row, merged_md, run_ok, run_script, write_file
 
 sys.path.insert(0, SCRIPTS)
 import ids
@@ -34,7 +34,7 @@ class RenderCase(RenderRunCase):
         return super().status(mid) or {}
 
     def forged_marker(self):
-        return forged_marker(self.flag_id(8))
+        return forged_marker(self.finding_of(8))
 
 
 class NumbersTest(RenderCase):
@@ -42,7 +42,7 @@ class NumbersTest(RenderCase):
         self.assertIn(f"RUN_DIR: {os.path.realpath(self.run_dir)}", self.render().splitlines())
 
     def test_numbers_findings_in_document_order(self):
-        self.assertIn(f"{self.flag_id(7)}\t7\tfix\n{self.flag_id(8)}\t8\tfix\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(7)}\t7\tfix\n{self.finding_of(8)}\t8\tfix\n", self.read("numbers.tsv"))
 
     def test_heads_numbers_tsv_with_the_finding_column(self):
         self.assertTrue(self.read("numbers.tsv").startswith("finding\tmerged_id\tsection\n"))
@@ -54,10 +54,10 @@ def home_of(finding):
 
 class FindingIdTest(RenderCase):
     def test_gives_a_shown_finding_an_id_in_the_repository_and_branch_of_repo(self):
-        self.assertEqual(home_of(self.flag_id(7)), ids.Id(FIXTURE_REPO, FIXTURE_BRANCH, ids.F, ""))
+        self.assertEqual(home_of(self.finding_of(7)), ids.Id(FIXTURE_REPO, FIXTURE_BRANCH, ids.F, ""))
 
     def test_gives_each_finding_its_own_id(self):
-        self.assertNotEqual(self.flag_id(7), self.flag_id(8))
+        self.assertNotEqual(self.finding_of(7), self.finding_of(8))
 
     def test_keeps_the_ids_through_a_later_render(self):
         before = run_files.read_numbers(self.run_dir)
@@ -68,7 +68,7 @@ class FindingIdTest(RenderCase):
         self.assertIn(f"\n#### {self.report_id(7)}. Finding 7 breaks\n", self.report())
 
     def test_anchors_a_card_with_its_whole_id(self):
-        self.assertIn(f"<!-- finding {self.flag_id(7)}, merged 7, verify/7.md, raw: ", self.report())
+        self.assertIn(f"<!-- finding {self.finding_of(7)}, merged 7, verify/7.md, raw: ", self.report())
 
     def test_lists_the_short_id_under_the_id_header_of_the_glance_table(self):
         self.assertRegex(self.report(), rf"\| Id +\| Finding +\|[^\n]*\n[^\n]*\n\| {self.report_id(7)} +\| Finding 7 breaks +\|")
@@ -95,7 +95,7 @@ class WhenAShownFindingIsHiddenTest(RenderCase):
     def test_gives_it_the_same_id_when_it_is_shown_again(self):
         self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
         self.render()
-        self.assertEqual(self.flag_id(7), self.ids[7])
+        self.assertEqual(self.finding_of(7), self.ids[7])
 
 
 class WhenARenderShowsAFindingWithoutARowTest(RenderCase):
@@ -107,7 +107,7 @@ class WhenARenderShowsAFindingWithoutARowTest(RenderCase):
         self.render()
 
     def test_keeps_every_earlier_id(self):
-        self.assertEqual({mid: self.flag_id(mid) for mid in (7, 8)}, self.ids)
+        self.assertEqual({mid: self.finding_of(mid) for mid in (7, 8)}, self.ids)
 
     def test_adds_one_row(self):
         self.assertEqual(list(run_files.read_numbers(self.run_dir)), [7, 8, 9])
@@ -118,13 +118,13 @@ class WhenTheReportPlacesFindingIdsTest(RenderCase):
         super().setUp()
         self.summary = self.path("summary.md")
         write_file(self.summary, "Start with findings {#8}, {#7}; {#99} is gone.\n")
-        self.render("--summary", self.summary, "--set", f"{self.flag_id(7)}=deferred:after {self.flag_id(8)}")
+        self.render("--summary", self.summary, "--set", f"{self.finding_of(7)}=deferred:after {self.finding_of(8)}")
 
     def test_puts_the_short_id_for_a_merged_id_token_in_the_order_written(self):
         self.assertIn(f"Start with findings {self.report_id(8)}, {self.report_id(7)}; a finding not in this report is gone.", self.report())
 
     def test_writes_a_stored_status_reference_as_it_is(self):
-        self.assertIn(f"- [x] Deferred: after {self.flag_id(8)}", self.card(7))
+        self.assertIn(f"- [x] Deferred: after {self.finding_of(8)}", self.card(7))
 
 
 class WhenAFindingWasInThePreviousReviewTest(RenderCase):
@@ -132,7 +132,7 @@ class WhenAFindingWasInThePreviousReviewTest(RenderCase):
         super().setUp()
         self.previous = finding_id("k3f9xa2")
         self.write("reconcile/previous.txt", "prev\n")
-        self.write("reconcile/matches.tsv", f"cur_id\tprev_id\thow\tprev_finding\tprev_status\tprev_ref\n7\t3\tline\t{self.previous}\tfixed\tabc1234\n")
+        self.write_matches({7: match_row(3, prev_finding=self.previous, prev_status="fixed", prev_ref="abc1234")})
         self.write("reconcile/unmatched.tsv", f"prev_id\tprev_finding\tprev_status\tprev_ref\tlocation\ttitle\n4\t{finding_id('9bz3e1w')}\topen\t\tz.py:1\tGone\n")
         self.render()
 
@@ -165,7 +165,7 @@ class WhenThePreviousRunIsInTheRunsDirectoryTest(RenderRunCase):
         self.write_merged(defect(7, "a.py"))
         self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major")
         self.write("reconcile/previous.txt", "20261130-0900\n")
-        self.write("reconcile/matches.tsv", f"cur_id\tprev_id\thow\tprev_finding\tprev_status\tprev_ref\n7\t3\tline\t{self.previous}\tfixed\tabc1234\n")
+        self.write_matches({7: match_row(3, prev_finding=self.previous, prev_status="fixed", prev_ref="abc1234")})
         self.render("--repo", repo.path)
 
     def test_names_the_previous_finding_by_its_short_id(self):
@@ -183,7 +183,7 @@ class FeatureRunCase(RenderRunCase):
 class FeatureRunIdTest(FeatureRunCase):
     def test_gives_the_finding_a_feature_id_on_the_hubs_branch(self):
         self.render()
-        self.assertEqual(home_of(self.flag_id(7)), ids.Id("", FIXTURE_BRANCH, ids.F, ""))
+        self.assertEqual(home_of(self.finding_of(7)), ids.Id("", FIXTURE_BRANCH, ids.F, ""))
 
 
 class WhenTheHubIsOnAnotherBranchTest(FeatureRunCase):
@@ -196,7 +196,7 @@ class WhenTheHubIsOnAnotherBranchTest(FeatureRunCase):
         self.render("--repo", worktree.path)
 
     def test_gives_the_finding_an_id_on_the_hubs_branch(self):
-        self.assertEqual(home_of(self.flag_id(7)), ids.Id("", "feat/hub", ids.F, ""))
+        self.assertEqual(home_of(self.finding_of(7)), ids.Id("", "feat/hub", ids.F, ""))
 
 
 class NewFindingCase(RenderRunCase):
@@ -252,18 +252,18 @@ class WhenEveryShownFindingHasARowTest(RenderCase):
     def setUp(self):
         super().setUp()
         self.unconfigure()
-        self.render("--set", f"{self.flag_id(8)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(8)}=fixed:abc1234")
 
     def test_sets_the_status_without_a_config_row(self):
         self.assertEqual(self.status(8)["status"], "fixed")
 
     def test_heads_the_cards_with_whole_ids_when_the_feature_ids_cannot_be_gathered(self):
-        self.assertIn(f"\n#### {self.flag_id(7)}. ", self.report())
+        self.assertIn(f"\n#### {self.finding_of(7)}. ", self.report())
 
 
 class SetTest(RenderCase):
     def test_sets_a_status_by_finding_id(self):
-        self.render("--set", f"{self.flag_id(8)}=wont-fix:not ours")
+        self.render("--set", f"{self.finding_of(8)}=wont-fix:not ours")
         self.assertEqual(self.status(8)["ref"], "not ours")
 
     def test_rejects_a_merged_id_after_a_hash_with_the_usage(self):
@@ -321,54 +321,54 @@ class FindingTextTest(FindingTextCase):
 
 class InstructTest(RenderCase):
     def test_sets_the_choice_and_note_by_finding_id(self):
-        self.render("--instruct", f"{self.flag_id(8)}=noted:keep it short")
+        self.render("--instruct", f"{self.finding_of(8)}=noted:keep it short")
         self.assertEqual((self.instruction(8)["choice"], self.instruction(8)["note"]), ("noted", "keep it short"))
 
     def test_keeps_the_picked_alternative_of_a_fix(self):
-        self.render("--instruct", f"{self.flag_id(7)}=fix(a, b)")
+        self.render("--instruct", f"{self.finding_of(7)}=fix(a, b)")
         self.assertEqual(self.instruction(7)["option"], "a,b")
 
     def test_mirrors_ignore_into_the_status(self):
-        self.render("--instruct", f"{self.flag_id(7)}=ignore:not ours")
+        self.render("--instruct", f"{self.finding_of(7)}=ignore:not ours")
         self.assertEqual((self.status(7)["status"], self.status(7)["ref"]), ("wont-fix", "not ours"))
 
     def test_none_clears_the_choice(self):
-        self.render("--instruct", f"{self.flag_id(7)}=discuss")
-        self.render("--instruct", f"{self.flag_id(7)}=none")
+        self.render("--instruct", f"{self.finding_of(7)}=discuss")
+        self.render("--instruct", f"{self.finding_of(7)}=none")
         self.assertEqual(self.instruction(7).get("choice", ""), "")
 
     def test_rejects_an_unknown_choice_with_the_usage(self):
         self.assertIn(
             "use <finding>=fix[:note], <finding>=fix(a)[:note], <finding>=noted[:note], <finding>=discuss[:note], <finding>=defer[:ref], "
             "<finding>=ignore[:reason], <finding>=post[:note], <finding>=none",
-            self.render_fails("--instruct", f"{self.flag_id(7)}=maybe"),
+            self.render_fails("--instruct", f"{self.finding_of(7)}=maybe"),
         )
 
     def test_rejects_an_alternative_on_another_choice(self):
-        self.assertIn("bad --instruct", self.render_fails("--instruct", f"{self.flag_id(7)}=discuss(a)"))
+        self.assertIn("bad --instruct", self.render_fails("--instruct", f"{self.finding_of(7)}=discuss(a)"))
 
     def test_rejects_an_id_not_in_numbers_tsv(self):
         self.assertIn(f"{finding_id('zzzzzzz')} names no finding of this run", self.render_fails("--instruct", f"{finding_id('zzzzzzz')}=fix"))
 
     def test_counts_each_choice_in_the_triage_line(self):
-        self.render("--instruct", f"{self.flag_id(7)}=noted", "--instruct", f"{self.flag_id(8)}=defer")
+        self.render("--instruct", f"{self.finding_of(7)}=noted", "--instruct", f"{self.finding_of(8)}=defer")
         self.assertIn("Triage: 0 fix, 1 fix as noted, 0 discuss, 1 defer, 0 ignore, 0 post, 0 not decided.", self.read("report.md"))
 
     def test_words_the_choice_in_the_glance_table(self):
-        self.render("--instruct", f"{self.flag_id(7)}=noted")
+        self.render("--instruct", f"{self.finding_of(7)}=noted")
         self.assertIn("| fix as noted |", self.read("report.md"))
 
     def test_sets_post_with_a_note(self):
-        self.render("--instruct", f"{self.flag_id(7)}=post:keep it short")
+        self.render("--instruct", f"{self.finding_of(7)}=post:keep it short")
         self.assertEqual((self.instruction(7)["choice"], self.instruction(7)["note"]), ("post", "keep it short"))
 
     def test_counts_post_in_the_triage_line(self):
-        self.render("--instruct", f"{self.flag_id(7)}=post")
+        self.render("--instruct", f"{self.finding_of(7)}=post")
         self.assertIn("0 ignore, 1 post, 1 not decided.", self.read("report.md"))
 
     def test_post_leaves_a_declined_status_alone(self):
-        self.render("--instruct", f"{self.flag_id(7)}=ignore:not ours")
-        self.render("--instruct", f"{self.flag_id(7)}=post")
+        self.render("--instruct", f"{self.finding_of(7)}=ignore:not ours")
+        self.render("--instruct", f"{self.finding_of(7)}=post")
         self.assertEqual(self.status(7)["status"], "wont-fix")
 
 
@@ -385,7 +385,7 @@ class InstructionTickTest(RenderCase):
 
     def test_ignores_an_unchanged_block_from_an_older_render(self):
         stale = self.read("report.md")
-        self.render("--instruct", f"{self.flag_id(7)}=discuss")
+        self.render("--instruct", f"{self.finding_of(7)}=discuss")
         self.write("report.md", stale)
         self.render()
         self.assertEqual(self.instruction(7)["choice"], "discuss")
@@ -409,7 +409,7 @@ class StatusTickTest(RenderCase):
 
     def test_ignores_an_unchanged_status_line_from_an_older_render(self):
         stale = self.read("report.md")
-        self.render("--set", f"{self.flag_id(7)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(7)}=fixed:abc1234")
         self.write("report.md", stale)
         self.render()
         self.assertEqual(self.status(7)["status"], "fixed")
@@ -422,11 +422,11 @@ class NoteTest(RenderCase):
         write_file(self.note, "Prefer the shared helper.\n")
 
     def test_appends_to_the_notes_by_finding_id(self):
-        self.render("--note", f"{self.flag_id(8)}={self.note}")
+        self.render("--note", f"{self.finding_of(8)}={self.note}")
         self.assertEqual(self.instruction(8)["text"], "Prefer the shared helper.")
 
     def test_appends_a_second_note_as_a_paragraph(self):
-        self.render("--note", f"{self.flag_id(7)}={self.note}", "--note", f"{self.flag_id(7)}={self.note}")
+        self.render("--note", f"{self.finding_of(7)}={self.note}", "--note", f"{self.finding_of(7)}={self.note}")
         self.assertEqual(self.instruction(7)["text"], "Prefer the shared helper.\n\nPrefer the shared helper.")
 
     def test_rejects_an_id_not_in_numbers_tsv(self):
@@ -440,7 +440,7 @@ class FencedNoteTest(RenderCase):
         super().setUp()
         note = self.path("note.txt")
         write_file(note, self.NOTE)
-        self.render("--note", f"{self.flag_id(7)}={note}")
+        self.render("--note", f"{self.finding_of(7)}={note}")
         self.render()
 
     def test_keeps_heading_and_rule_lines_inside_a_fence_in_the_notes(self):
@@ -455,22 +455,22 @@ class FencedNoteTest(RenderCase):
 class HandEditAndFlagInOneRenderTest(RenderCase):
     def test_set_wins_over_a_ticked_status_box(self):
         self.edit_report("- [ ] Open", "- [x] Won't fix: out of scope")
-        self.render("--set", f"{self.flag_id(7)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(7)}=fixed:abc1234")
         self.assertEqual((self.status(7)["status"], self.status(7)["ref"]), ("fixed", "abc1234"))
 
     def test_instruct_wins_over_a_ticked_instruction_box(self):
         self.edit_report("- [ ] Discuss", "- [x] Discuss")
-        self.render("--instruct", f"{self.flag_id(7)}=defer:later")
+        self.render("--instruct", f"{self.finding_of(7)}=defer:later")
         self.assertEqual((self.instruction(7)["choice"], self.instruction(7)["note"]), ("defer", "later"))
 
     def test_instruct_ignore_after_a_ticked_discuss_declines_the_finding(self):
         self.edit_report("- [ ] Discuss", "- [x] Discuss")
-        self.render("--instruct", f"{self.flag_id(7)}=ignore:not ours")
+        self.render("--instruct", f"{self.finding_of(7)}=ignore:not ours")
         self.assertEqual(self.status(7)["status"], "wont-fix")
 
     def test_a_tick_on_one_finding_survives_a_flag_on_another(self):
         self.edit_report("- [ ] Discuss", "- [x] Discuss")
-        self.render("--instruct", f"{self.flag_id(8)}=defer")
+        self.render("--instruct", f"{self.finding_of(8)}=defer")
         self.assertEqual(self.instruction(7)["choice"], "discuss")
 
 
@@ -610,7 +610,7 @@ class WhenAFieldOpensAFenceItNeverClosesTest(RenderCase):
     def test_still_imports_an_edit_of_its_posted_text(self):
         draft = self.path("draft.md")
         write_file(draft, "Say it plainly.\n")
-        self.render("--instruct", f"{self.flag_id(7)}=post", "--posted", f"{self.flag_id(7)}={draft}")
+        self.render("--instruct", f"{self.finding_of(7)}=post", "--posted", f"{self.finding_of(7)}={draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         self.render()
         self.assertEqual(self.read("posted/7.md"), "Say it gently.\n")
@@ -649,7 +649,7 @@ class WhenAPostedFindingFallsBelowTheBarTest(SeededPostedCommentCase):
 class PostCase(RenderCase):
     def setUp(self):
         super().setUp()
-        self.render("--instruct", f"{self.flag_id(7)}=post:keep it short")
+        self.render("--instruct", f"{self.finding_of(7)}=post:keep it short")
         self.draft = self.path("draft.md")
         write_file(self.draft, "Say it plainly.\n")
 
@@ -672,35 +672,35 @@ class PostedBlockTest(PostCase):
 
     def test_quotes_a_suggestion_inside_the_text(self):
         write_file(self.draft, "Try:\n\n```suggestion\nx = 1\n```\n")
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.assertIn("> Try:\n>\n> ```suggestion\n> x = 1\n> ```\n", self.posted_section(7))
 
 
 class PostedFlagTest(PostCase):
     def test_writes_the_posted_text(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")
 
     def test_records_it_as_drafted_with_the_note_it_followed(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.assertEqual((self.posted(7)["state"], self.posted(7)["note"]), ("drafted", "keep it short"))
 
     def test_renders_the_text_as_a_blockquote(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.assertIn("\n> Say it plainly.\n", self.posted_section(7))
 
     def test_rejects_a_missing_file(self):
-        self.assertIn("bad --posted", self.render_fails("--posted", f"{self.flag_id(7)}=nope.md"))
+        self.assertIn("bad --posted", self.render_fails("--posted", f"{self.finding_of(7)}=nope.md"))
 
     def test_rejects_an_empty_file(self):
         write_file(self.draft, "  \n\n")
-        self.assertIn("the file is empty", self.render_fails("--posted", f"{self.flag_id(7)}={self.draft}"))
+        self.assertIn("the file is empty", self.render_fails("--posted", f"{self.finding_of(7)}={self.draft}"))
 
 
 class CoveredPostedBlockTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.render("--instruct", f"{self.flag_id(8)}=post", "--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--instruct", f"{self.finding_of(8)}=post", "--posted", f"{self.finding_of(7)}={self.draft}")
         run_files.write_groups(self.run_dir, {8: {"lead": "7", "date": "2026-11-10"}})
 
     def post_lead(self):
@@ -728,17 +728,17 @@ class CoveredPostedBlockTest(PostCase):
         self.assertIn("Say it plainly.", self.posted_section(7))
 
     def test_refuses_a_posted_text_for_the_member(self):
-        self.assertIn(f"{self.finding_name(8)} is covered by {self.finding_name(7)}; draft it under {self.flag_id(7)}", self.render_fails("--posted", f"{self.flag_id(8)}={self.draft}"))
+        self.assertIn(f"{self.finding_name(8)} is covered by {self.finding_name(7)}; draft it under {self.finding_of(7)}", self.render_fails("--posted", f"{self.finding_of(8)}={self.draft}"))
 
 
 class WhenABatchHoldsAnEmptyDraftTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         redraft, empty = self.path("redraft.md"), self.path("empty.md")
         write_file(redraft, "Say it better.\n")
         write_file(empty, "  \n")
-        self.render_fails("--posted", f"{self.flag_id(7)}={redraft}", "--posted", f"{self.flag_id(8)}={empty}")
+        self.render_fails("--posted", f"{self.finding_of(7)}={redraft}", "--posted", f"{self.finding_of(8)}={empty}")
 
     def test_records_none_of_the_batch(self):
         self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")
@@ -747,22 +747,22 @@ class WhenABatchHoldsAnEmptyDraftTest(PostCase):
 class DraftedNoteChangeTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
 
     def test_asks_for_a_redraft(self):
-        self.assertIn(f"{self.finding_name(7)}: note changed; redraft the posted text", self.render("--instruct", f"{self.flag_id(7)}=post:longer"))
+        self.assertIn(f"{self.finding_name(7)}: note changed; redraft the posted text", self.render("--instruct", f"{self.finding_of(7)}=post:longer"))
 
     def test_asks_for_a_redraft_after_a_ticked_note_change(self):
         self.edit_report("- [x] Post: keep it short", "- [x] Post: longer")
         self.assertIn(f"{self.finding_name(7)}: note changed; redraft the posted text", self.render())
 
     def test_says_the_text_is_to_be_redrafted(self):
-        self.render("--instruct", f"{self.flag_id(7)}=post:longer")
+        self.render("--instruct", f"{self.finding_of(7)}=post:longer")
         self.assertIn("Posted text: to be redrafted; the note changed.", self.posted_section(7))
 
     def test_a_new_draft_clears_it(self):
-        self.render("--instruct", f"{self.flag_id(7)}=post:longer")
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--instruct", f"{self.finding_of(7)}=post:longer")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.assertIn("Say it plainly.", self.posted_section(7))
 
 
@@ -772,7 +772,7 @@ class DraftAnchorCase(PostCase):
     def setUp(self):
         super().setUp()
         self.write_target("t", "b" * 40, self.DRAFTED_ON)
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
 
 
 class DraftAnchorTest(DraftAnchorCase):
@@ -800,7 +800,7 @@ class WhenTheReviewedCommitMovedSinceDraftingTest(DraftAnchorCase):
         self.assertIn(f"{self.finding_name(7)}: code moved since drafting; redraft the posted text", self.out)
 
     def test_a_new_draft_clears_it(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.assertIn("Say it plainly.", self.posted_section(7))
 
 
@@ -822,7 +822,7 @@ class WhenAPostedCommentsCodeMovedTest(DraftAnchorCase):
 class PostedEditTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
 
     def edit_text(self, new):
         self.edit_report("Say it plainly.", new)
@@ -851,7 +851,7 @@ class PostedEditTest(PostCase):
     def test_ignores_an_unchanged_block_from_an_older_render(self):
         stale = self.read("report.md")
         write_file(self.draft, "Say it gently.\n")
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.write("report.md", stale)
         self.render()
         self.assertEqual(self.read("posted/7.md"), "Say it gently.\n")
@@ -860,7 +860,7 @@ class PostedEditTest(PostCase):
 class PostedRoundTripTest(PostCase):
     def round_trip(self, text):
         write_file(self.draft, text + "\n\nSay it plainly.\n")
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         self.render()
         return self.read("posted/7.md")
@@ -885,7 +885,7 @@ class WhenAPostedEditBreaksItsQuoteTest(PostCase):
     def setUp(self):
         super().setUp()
         write_file(self.draft, "Say it plainly.\nThen stop.\n")
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.\nAn unquoted line.")
         self.out = self.render()
 
@@ -902,7 +902,7 @@ class WhenAPostedEditBreaksItsQuoteTest(PostCase):
 class WhenAReportStillHoldsAFencedPostedTextTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("> Say it plainly.", "````\nSay it gently.\n````")
         self.render()
 
@@ -919,10 +919,10 @@ class WhenAReportStillHoldsAFencedPostedTextTest(PostCase):
 class WhenARenderWithAPostedEditStopsOnABadFlagTests:
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         flag, bad_spec = self.BAD_FLAG
-        self.render_fails(flag, f"{self.flag_id(7)}={bad_spec}")
+        self.render_fails(flag, f"{self.finding_of(7)}={bad_spec}")
 
     def test_leaves_the_posted_text_as_it_was(self):
         self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")
@@ -951,13 +951,13 @@ class WhenABadPostedStopsARenderWithAPostedEditTest(WhenARenderWithAPostedEditSt
 class HeldTriageCase(PostCase):
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         self.repo = init_repo(self.path("repo"), with_origin=False)
         self.fix = self.repo.git("rev-parse", "HEAD")
 
     def triage_args(self):
-        return self.args("--repo", self.repo.path, "--set", f"{self.flag_id(7)}=fixed:{self.fix}", "--posted", f"{self.flag_id(8)}={self.draft}")
+        return self.args("--repo", self.repo.path, "--set", f"{self.finding_of(7)}=fixed:{self.fix}", "--posted", f"{self.finding_of(8)}={self.draft}")
 
 
 class WhenARenderCompletesTest(HeldTriageCase):
@@ -975,7 +975,7 @@ class WhenARenderCompletesTest(HeldTriageCase):
         self.assertEqual(self.read("commits.tsv"), f"merged_id\tcommit\tstatus\tdate\n7\t{self.fix}\tfixed\t{self.DATE}\n")
 
 
-class WhenARenderExitsWhileLayingOutTheReportTest(HeldTriageCase):
+class WhenARenderExitsBecauseHeadIsDetachedTest(HeldTriageCase):
     def setUp(self):
         super().setUp()
         self.repo = self.registered_repo("detached", with_origin=False)
@@ -983,7 +983,8 @@ class WhenARenderExitsWhileLayingOutTheReportTest(HeldTriageCase):
         self.fix = self.repo.git("rev-parse", "HEAD")
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
         self.write("verify/9.md", "verdict: confirmed | confidence: 90 | severity: major")
-        self.assertIn(ids.DETACHED.format(kind=ids.F), run_script("render-report", *self.triage_args())[1])
+        out = run_script("render-report", *self.triage_args())[1]
+        self.assertIn(ids.DETACHED.format(kind=ids.F), out)
 
     def test_leaves_the_edited_posted_text_unsaved(self):
         self.assertEqual(self.read("posted/7.md"), "Say it plainly.\n")
@@ -998,31 +999,31 @@ class WhenARenderExitsWhileLayingOutTheReportTest(HeldTriageCase):
 class EditedNoteChangeTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         self.render()
 
     def test_warns_that_the_edit_stands(self):
         self.assertIn(
             f"warning: {self.finding_name(7)}: note changed after its posted text was edited; the edit stands",
-            self.render("--instruct", f"{self.flag_id(7)}=post:longer"),
+            self.render("--instruct", f"{self.finding_of(7)}=post:longer"),
         )
 
     def test_keeps_showing_the_edit(self):
-        self.render("--instruct", f"{self.flag_id(7)}=post:longer")
+        self.render("--instruct", f"{self.finding_of(7)}=post:longer")
         self.assertIn("Say it gently.", self.posted_section(7))
 
     def test_warns_once(self):
-        self.render("--instruct", f"{self.flag_id(7)}=post:longer")
+        self.render("--instruct", f"{self.finding_of(7)}=post:longer")
         self.assertNotIn("note changed", self.render())
 
 
 class EditAndNoteChangeInOneRenderTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
-        self.out = self.render("--instruct", f"{self.flag_id(7)}=post:longer")
+        self.out = self.render("--instruct", f"{self.finding_of(7)}=post:longer")
 
     def test_warns_that_the_edit_stands(self):
         self.assertIn("note changed after its posted text was edited; the edit stands", self.out)
@@ -1042,7 +1043,7 @@ class PostedCommentCase(PostCase):
 
     def setUp(self):
         super().setUp()
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         row = {**self.posted(7), "state": "posted", "comment_id": "5", "url": self.URL,
                "path": "a.py", "line": "12", "end_line": "14", "side": "RIGHT", "kind": "range"}
         run_files.write_posted(self.run_dir, {7: row})
@@ -1155,7 +1156,7 @@ class WhenAPostedFindingIsMarkedFixedTest(PostedThreadCase):
 
     def setUp(self):
         super().setUp()
-        self.render("--set", f"{self.flag_id(7)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(7)}=fixed:abc1234")
 
     def test_says_so_on_every_render(self):
         self.show_thread()
@@ -1187,14 +1188,14 @@ class WhenAGroupedLeadIsMarkedFixedTest(PostedThreadCase):
     def setUp(self):
         super().setUp()
         run_files.write_groups(self.run_dir, {8: {"lead": "7", "date": "2026-11-10"}})
-        self.render("--set", f"{self.flag_id(7)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(7)}=fixed:abc1234")
 
     def test_says_nothing_while_a_member_is_not_fixed(self):
         self.show_thread()
         self.assertNotIn(self.STILL_OPEN, self.out + self.report())
 
     def test_says_so_once_every_member_is_fixed(self):
-        self.render("--set", f"{self.flag_id(8)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(8)}=fixed:abc1234")
         self.show_thread()
         self.assertIn(f"posted {self.finding_name(7)}: {self.STILL_OPEN}", self.out)
 
@@ -1202,7 +1203,7 @@ class WhenAGroupedLeadIsMarkedFixedTest(PostedThreadCase):
 class WhenAPostedThreadIsKeptOpenTest(PostedThreadCase):
     def setUp(self):
         super().setUp()
-        self.render("--set", f"{self.flag_id(7)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(7)}=fixed:abc1234")
         run_files.write_kept_open(self.run_dir, {7: {"reason": "the author wants a follow-up", "date": ""}})
 
     def test_says_it_is_kept_open_with_the_reason(self):
@@ -1216,7 +1217,7 @@ class WhenAPostedThreadIsKeptOpenTest(PostedThreadCase):
 class WhenAPostedFindingIsNoLongerMarkedPostTest(PostedThreadCase):
     def setUp(self):
         super().setUp()
-        self.render("--instruct", f"{self.flag_id(7)}=none")
+        self.render("--instruct", f"{self.finding_of(7)}=none")
 
     def test_still_shows_the_posted_block(self):
         self.assertIn(f"[comment]({self.URL})", self.posted_section(7))
@@ -1245,29 +1246,29 @@ class CarryPostedTest(PostCase):
         self.assertFalse(os.path.exists(os.path.join(cur, "posted.tsv")))
 
     def test_carries_the_drafted_text_and_its_state(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         cur = self.carry()
         self.assertEqual(self.carried(cur, "posted/7.md"), "Say it plainly.\n")
         self.assertIn("drafted", self.carried(cur, "posted.tsv"))
 
     def test_carries_a_text_edited_in_the_report_but_not_yet_rendered(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         cur = self.carry()
         self.assertEqual(self.carried(cur, "posted/7.md"), "Say it gently.\n")
 
     def test_carries_the_edited_state_of_a_text_edited_but_not_yet_rendered(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         self.assertIn("edited", self.carried(self.carry(), "posted.tsv"))
 
     def test_carries_the_note_of_a_text_edited_but_not_yet_rendered(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         self.assertEqual(run_files.read_posted(self.carry())[7]["note"], "keep it short")
 
     def test_leaves_the_previous_run_with_the_imported_edit(self):
-        self.render("--posted", f"{self.flag_id(7)}={self.draft}")
+        self.render("--posted", f"{self.finding_of(7)}={self.draft}")
         self.edit_report("Say it plainly.", "Say it gently.")
         self.carry()
         self.assertEqual(self.read("posted/7.md"), "Say it gently.\n")
@@ -1329,7 +1330,7 @@ class WhenAnIncrementalRunAppendsAFindingTest(CarryIdsCase):
         self.render()
 
     def test_keeps_every_earlier_id(self):
-        self.assertEqual({mid: self.flag_id(mid) for mid in (7, 8)}, self.ids)
+        self.assertEqual({mid: self.finding_of(mid) for mid in (7, 8)}, self.ids)
 
     def test_adds_one_row_for_the_appended_finding(self):
         self.assertEqual(list(run_files.read_numbers(self.cur)), [7, 8, 9])
@@ -1570,7 +1571,7 @@ class WrapMarkdownTest(unittest.TestCase):
 class WhenAKeptOpenReasonIsLongAndMultilineTest(PostedThreadCase):
     def setUp(self):
         super().setUp()
-        self.render("--set", f"{self.flag_id(7)}=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(7)}=fixed:abc1234")
         reason = "the author wants\n- [x] Open\n" + "a follow-up " * 20
         run_files.write_kept_open(self.run_dir, {7: {"reason": reason, "date": ""}})
 

@@ -181,7 +181,7 @@ class CandidatesTests(ReportOrderCase):
 
 
 class OpenInTests(ReportOrderCase):
-    def test_lists_the_findings_by_their_whole_ids_in_report_order(self):
+    def test_lists_the_open_in_findings_by_their_whole_ids_in_report_order(self):
         self.assertEqual([row.split("\t")[0] for row in self.stale_findings("--open-in", "a.py", "b.py")[1:]], [self.ids[2], self.ids[1]])
 
 
