@@ -971,6 +971,10 @@ class WhenTheLatestRunIsInTheRunsDirectoryTests(RunNamingCase):
     def test_blockers_list_the_findings_to_fix_by_their_short_ids_in_report_order(self):
         self.assertIn("**Findings to fix before merging:** 2 (F-k3f9, F-9bz3)", self.blockers())
 
+    def test_lists_the_fixes_in_progress_by_their_short_ids_in_report_order(self):
+        self.write_status({1: ("in-progress", "a.py"), 2: ("in-progress", "a.py")})
+        self.assertIn("- fix in progress (partly fixed or tests failed): F-k3f9, F-9bz3", self.full_status())
+
     def test_names_the_thread_to_close_by_its_short_id(self):
         self.write("posted.tsv", POSTED_HEADER + "2\tposted\t\t\tT2\t2\t\ta.py\t1\t1\tRIGHT\tline\t\n")
         self.write_status({2: ("fixed", "abc")})

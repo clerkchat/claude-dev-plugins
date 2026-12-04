@@ -143,6 +143,18 @@ class WhenAFindingWasInThePreviousReviewTest(RenderCase):
         self.assertIn(f"- Gone ({self.shown_id(finding_id('9bz3e1w'))} there, z.py:1)", self.report())
 
 
+class WhenAFixedFindingOfThePreviousReviewIsNotFoundAgainTest(RenderCase):
+    def setUp(self):
+        super().setUp()
+        self.previous = finding_id("9bz3e1w")
+        self.write("reconcile/previous.txt", "prev\n")
+        run_files.write_unmatched(self.run_dir, {4: {"prev_finding": self.previous, "prev_status": "fixed", "location": "z.py:1", "title": "Gone"}})
+        self.render()
+
+    def test_lists_it_as_not_yet_rechecked_with_no_commit_recorded(self):
+        self.assertIn(f"- Gone ({self.shown_id(self.previous)} there, no commit recorded)", self.report())
+
+
 class WhenThePreviousRunIsInTheRunsDirectoryTest(RenderRunCase):
     def setUp(self):
         super().setUp()

@@ -569,23 +569,22 @@ def send(call, results, repo):
     return gh_api.rest(call["method"], call["path"], resolve_refs(call.get("fields", {}), results), repo)
 
 def finding_name(call, items):
-    return items.get(call.get("finding"), {}).get("finding") or rf.numbered(call.get("finding"), {})
+    return items[call["finding"]]["finding"]
 
 def row_url(call, items):
-    return items.get(call.get("finding"), {}).get("row", {}).get("url", "")
+    return items[call["finding"]]["row"].get("url", "")
 
 def is_thread(call):
     return call.get("graphql") == "addPullRequestReviewThread"
 
 def undo_of(call, results, items):
-    name = finding_name(call, items)
     if is_thread(call):
         added = results[call["as"]]
-        return {"graphql": "deletePullRequestReviewComment", "variables": {"id": added["comment_node"]}}, f"{name}'s comment {added['url']}"
+        return {"graphql": "deletePullRequestReviewComment", "variables": {"id": added["comment_node"]}}, f"{finding_name(call, items)}'s comment {added['url']}"
     if call.get("as") == "review":
         return {"method": "DELETE", "path": f"{call['path']}/{results['review']['id']}"}, f"pending review {results['review']['id']}"
     if "body_of" in call: return None, f"the {submitted_label(call['body_of'])}, which keeps its new text"
-    return None, f"{name}'s comment {row_url(call, items)}, which keeps its new text"
+    return None, f"{finding_name(call, items)}'s comment {row_url(call, items)}, which keeps its new text"
 
 def pending_now(call, repo):
     try: return next((review for review in gh_api.rest_list(call["path"], repo) if review["state"] == "PENDING"), None)
@@ -598,10 +597,9 @@ def began_review(call, repo):
     return "a pending review this batch began" + left
 
 def unknown_of(call, results, items, ctx, repo):
-    name = finding_name(call, items)
     if call.get("as") == "review": return began_review(call, repo)
-    if is_thread(call): return f"{name}'s comment on pending review {(ctx['pending'] or results.get('review') or {}).get('id', '')}"
-    if "finding" in call: return f"{name}'s new text on its comment {row_url(call, items)}"
+    if is_thread(call): return f"{finding_name(call, items)}'s comment on pending review {(ctx['pending'] or results.get('review') or {}).get('id', '')}"
+    if "finding" in call: return f"{finding_name(call, items)}'s new text on its comment {row_url(call, items)}"
     return f"{call.get('method', '')} {call.get('path', '')}"
 
 def recover(call, results, repo, ctx):
@@ -763,12 +761,16 @@ def update_line(item):
     if item["published"]: return f"  changed since posting: --update-published {item['finding']} updates {updates_what(item)}"
     return f"  changed since posting: --post updates {updates_what(item)}"
 
+def anchor_place(anchor):
+    if anchor["kind"] == "body": return "review body"
+    return anchor["path"] + (f":{rf.line_span(anchor['line'], anchor['end_line'])}" if anchor["line"] else "")
+
 def item_lines(item):
     out = [f"{item['finding']}: {item['title']}"]
     if item["action"] == "covered":
         return out + [f"  covered by {item['lead']}"] + ([f"  cannot post: {item['problem']}"] if item["problem"] else [])
     anchor = item["anchor"]
-    if anchor: out.append(f"  anchor: " + ("review body" if anchor["kind"] == "body" else f"{anchor['path']}" + (f":{rf.line_span(anchor['line'], anchor['end_line'])}" if anchor["line"] else "")) + f" ({anchor['kind']})")
+    if anchor: out.append(f"  anchor: {anchor_place(anchor)} ({anchor['kind']})")
     if item["gone"]: out.append(f"  {item['gone']}")
     if item["fallback"]: out.append(f"  {item['fallback']}")
     if item["moved"]: out.append("  the code moved since its text was drafted")
@@ -1048,17 +1050,17 @@ def reply_word(item, results):
 
 def close_outcome(item, results):
     said_so = reply_word(item, results)
-    if not said_so: return f"{item['finding']}: nothing sent"
-    if resolved(results): return f"{item['finding']}: {said_so} and resolved"
-    return f"{item['finding']}: {said_so}; " + ("not resolved" if can_resolve(item) else "left open, you cannot resolve it; no longer offered for closing")
+    if not said_so: return "nothing sent"
+    if resolved(results): return f"{said_so} and resolved"
+    return f"{said_so}; " + ("not resolved" if can_resolve(item) else "left open, you cannot resolve it; no longer offered for closing")
 
 def in_flight(item, results, err):
     rejected, said_so = isinstance(err, gh_api.GhError), reply_word(item, results)
-    if not said_so: return f"{item['finding']}: " + ("nothing sent" if rejected else "its reply may be on GitHub")
-    return f"{item['finding']}: {said_so}; " + ("not resolved" if rejected else "it may be resolved")
+    if not said_so: return "nothing sent" if rejected else "its reply may be on GitHub"
+    return f"{said_so}; " + ("not resolved" if rejected else "it may be resolved")
 
 def stopped_at(item, results, err, done):
-    return (f"the close stopped at {in_flight(item, results, err)}; done before it: " + ("; ".join(done) or "none")
+    return (f"the close stopped at {item['finding']}: {in_flight(item, results, err)}; done before it: " + ("; ".join(done) or "none")
             + "; pr/threads.tsv holds what was done")
 
 def close_threads(run, items, repo):
@@ -1076,7 +1078,7 @@ def close_threads(run, items, repo):
             rows[item["id"]] = closed_row(item, rows[item["id"]], results, today)
             rf.write_threads(run, rows)
         if not can_resolve(item): record_kept(run, item["id"], CANNOT_RESOLVE)
-        done.append(close_outcome(item, results))
+        done.append(f"{item['finding']}: {close_outcome(item, results)}")
     print("\n".join(["closed:", *(f"  {outcome}" for outcome in done)]), file=sys.stderr)
 
 def refresh_threads(run, ctx, repo):

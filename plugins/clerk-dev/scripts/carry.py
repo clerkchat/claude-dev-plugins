@@ -17,11 +17,11 @@ import run_files as rf
 
 render_report_script = load_script("render-report.py")
 
-def import_pending(prev):
+def import_pending(prev, nums):
     """Bring ticks and notes the user made in the previous report since its
     last render into its status and instruction files, so they are carried."""
     entries = rf.read_findings(prev)
-    changed = render_report_script.load_triage(prev, entries, datetime.date.today().isoformat())
+    changed = render_report_script.load_triage(prev, entries, nums, datetime.date.today().isoformat())
     render_report_script.write_triage(prev)
     return len(changed)
 
@@ -41,7 +41,7 @@ def main():
     if not os.path.exists(rf.merged_path(prev)):
         sys.exit(f"nothing carried; {rf.merged_path(prev)} does not exist, so {prev} is not a finished review run")
     nums = rf.read_numbers(prev)
-    imported = import_pending(prev)
+    imported = import_pending(prev, nums)
     if imported: print(f"imported {imported} triage edits made in the previous report", file=sys.stderr)
     os.makedirs(cur, exist_ok=True)
     for name in CARRIED_FILES: copy_missing(os.path.join(prev, name), os.path.join(cur, name))

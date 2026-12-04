@@ -60,11 +60,8 @@ def is_open(mid, status, instr):
     return rf.status_of(status, mid) not in rf.CLOSED_STATUSES and plain_choice(instr, mid) not in CLOSED_CHOICE
 
 def open_findings(findings, status, instr, numbers):
-    """Merged ids of the findings with a row that are still open, in findings order."""
-    return [mid for mid in findings if mid in numbers and is_open(mid, status, instr)]
-
-def open_by_number(findings, status, instr, numbers):
-    return rf.in_number_order(open_findings(findings, status, instr, numbers), numbers)
+    """Merged ids of the findings with a row that are still open, in report order."""
+    return rf.in_number_order([mid for mid in findings if mid in numbers and is_open(mid, status, instr)], numbers)
 
 def open_count(run):
     return len(open_findings(load_findings(run), *state(run)))
@@ -191,7 +188,7 @@ def candidates(run, repo, queued=False):
     labels = followup_labels(repo)
     through = through_map(run)
     rows = []
-    for mid in open_by_number(findings, status, instr, numbers):
+    for mid in open_findings(findings, status, instr, numbers):
         choice = instr.get(mid, "")
         if queued and plain_choice(instr, mid) not in QUEUED_CHOICE: continue
         file = str(findings[mid].get("file", "")).strip()
@@ -217,7 +214,7 @@ def cmd_open_in(args, run, repo):
     status, instr, numbers = state(run)
     wanted = {os.path.normpath(path) for path in args.open_in}
     print("finding\tmerged_id\tinstruction\tfile\tline\tclaim")
-    for mid in open_by_number(findings, status, instr, numbers):
+    for mid in open_findings(findings, status, instr, numbers):
         entry = findings[mid]
         file = os.path.normpath(str(entry.get("file", "")).strip() or ".")
         if file not in wanted: continue

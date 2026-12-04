@@ -91,7 +91,7 @@ def analyze(run):
     regressed = dict.fromkeys(int(row[1]) for row in judged if row[2] == "regressed" and row[1].isdigit())
     reopened = [(shown[mid], mid, title(mid)) for mid in rf.in_number_order(regressed, numbers)
                 if mid in numbers and rf.status_of(status, mid) != "fixed"]
-    open_fix = [(shown[mid], mid, title(mid)) for mid in rf.in_number_order(stale_findings_script.open_findings(findings, status, instr, numbers), numbers)
+    open_fix = [(shown[mid], mid, title(mid)) for mid in stale_findings_script.open_findings(findings, status, instr, numbers)
                 if sections.get(mid) == "fix" and mid not in appended]
     counts = {}
     for mid in findings:

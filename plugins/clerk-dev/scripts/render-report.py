@@ -432,18 +432,18 @@ def card_blocks(lines):
             if block is not None: block.append(line)
     return cards
 
-def warn_open_fence(run, lines, cards):
+def warn_open_fence(lines, cards, nums):
     if not open_fence(lines): return
     last = list(cards)[-1] if cards else None
-    where = f"from {finding_named(last, read_numbers(run))} on" if cards else "above the findings"
+    where = f"from {finding_named(last, nums)} on" if cards else "above the findings"
     print(f"warning: report.md leaves a fence open {where}; no edit below where it opens was read", file=sys.stderr)
 
-def read_card_blocks(run):
+def read_card_blocks(run, nums):
     path = os.path.join(run, "report.md")
     if not os.path.exists(path): return {}
     with open(path, encoding="utf-8") as f: lines = f.read().split("\n")
     cards = card_blocks(lines)
-    warn_open_fence(run, lines, cards)
+    warn_open_fence(lines, cards, nums)
     return cards
 
 def status_box(head):
@@ -721,18 +721,17 @@ def posted_blocks(cards):
 def flat(text):
     return " ".join(text.split())
 
-def warn_broken_quote(run, cards, texts):
-    nums = read_numbers(run)
+def warn_broken_quote(cards, texts, nums):
     for mid in sorted(cards):
         if breaks_quote(cards[mid].get("Posted", [])) and not has_posted_comment(mid):
             texts.pop(mid, None)
             print(f"warning: {finding_named(mid, nums)}: its Posted text has a line without `>` in the middle; the edit was not read, "
                   "and the report shows the stored text again", file=sys.stderr)
 
-def import_posted_edits(run, cards, today):
+def import_posted_edits(run, cards, nums, today):
     snap = read_snapshot(run, "rendered-posted.tsv")
     texts = posted_blocks(cards)
-    warn_broken_quote(run, cards, texts)
+    warn_broken_quote(cards, texts, nums)
     for mid, text in texts.items():
         if flat(text) not in (snap.get(mid), flat(current_posted_text(run, mid))): record_posted(mid, text, "edited", today)
 
@@ -814,12 +813,12 @@ def ticked_instruction(lines, choices=CHOICES):
 def choice_labels(choices):
     return " and ".join(choice.label for choice in choices)
 
-def import_instruction_edits(run, cards, ins, today):
+def import_instruction_edits(run, cards, ins, nums, today):
     """Read Instruction blocks from the existing report.md. A block counts as a
     hand edit only when it differs from what the renderer last wrote
     (rendered-instructions.tsv), so a stale report never undoes a change made
     through --instruct. Returns the changed ids."""
-    snap, nums = read_snapshot(run, "rendered-instructions.tsv"), read_numbers(run)
+    snap = read_snapshot(run, "rendered-instructions.tsv")
     changed = set()
     for mid, blocks in cards.items():
         lines, text = instruction_fields(blocks.get("Instruction", []))
@@ -922,18 +921,18 @@ def load_credits(entries):
     global CREDITS
     CREDITS = credit_ids(entries)
 
-def load_triage(run, entries, today):
+def load_triage(run, entries, nums, today):
     global STATUS, INSTR, POSTED, HELD_TEXTS, HELD_COMMITS, FOUND, REVIEWED
     load_credits(entries)
     HELD_TEXTS, HELD_COMMITS = {}, []
     FOUND, REVIEWED = {entry["id"]: entry for entry in entries}, reviewed_head(run)
-    cards = read_card_blocks(run)
+    cards = read_card_blocks(run, nums)
     STATUS = {mid: status for mid, status in import_hand_edits(run, cards, read_status(run), today).items() if mid not in CREDITS}
     INSTR = read_instructions(run)
-    changed = import_instruction_edits(run, cards, INSTR, today)
+    changed = import_instruction_edits(run, cards, INSTR, nums, today)
     mirror_decisions(changed, today)
     POSTED = read_posted(run)
-    import_posted_edits(run, cards, today)
+    import_posted_edits(run, cards, nums, today)
     return changed
 
 def write_triage(run):
@@ -1135,6 +1134,12 @@ def progress_line(numbered):
     if totals["confirm"]: prog += f" {done['confirm']} of {totals['confirm']} needing confirmation settled."
     return prog
 
+def recorded_commit(previous):
+    return previous["prev_ref"] or "no commit recorded"
+
+def previous_list(heading, rows, where):
+    return [heading, ""] + [code_spans(f"- {previous['title']} ({report_id(previous['prev_finding'])} there, {where(previous)})") for previous in rows] + [""]
+
 def since_lines(numbered, routed):
     numbered = without_credits(numbered)
     new = sum(1 for entry in numbered if entry["id"] not in RECON["matches"])
@@ -1153,12 +1158,9 @@ def since_lines(numbered, routed):
              f"- Not found again, never marked fixed: {len(notfound)}",
              f"- Previously declined and raised again: {len(routed['declined']) + answered}" + (f", of which {answered} with evidence that may answer the reason" if answered else ""),
              ""]
-    if resolved:
-        lines += ["Resolved since the previous review:", ""] + [code_spans(f"- {previous['title']} ({report_id(previous['prev_finding'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in resolved] + [""]
-    if unchecked:
-        lines += ["Marked fixed and not found again, but not yet rechecked:", ""] + [code_spans(f"- {previous['title']} ({report_id(previous['prev_finding'])} there, {previous['prev_ref'] or 'no commit recorded'})") for previous in unchecked] + [""]
-    if notfound:
-        lines += ["Open in the previous review and not found this time; confirm before closing:", ""] + [code_spans(f"- {previous['title']} ({report_id(previous['prev_finding'])} there, {previous['location']})") for previous in notfound] + [""]
+    if resolved: lines += previous_list("Resolved since the previous review:", resolved, recorded_commit)
+    if unchecked: lines += previous_list("Marked fixed and not found again, but not yet rechecked:", unchecked, recorded_commit)
+    if notfound: lines += previous_list("Open in the previous review and not found this time; confirm before closing:", notfound, lambda previous: previous["location"])
     return ["## Since the previous review", ""] + lines
 
 def approval_lines():
@@ -1251,7 +1253,7 @@ def main():
     nums = read_numbers(args.run)
     load_credits(merged)
     flags = checked_flags(args, nums)
-    load_triage(args.run, merged, today)
+    load_triage(args.run, merged, nums, today)
     apply_statuses(args.repo, flags.statuses, today)
     apply_instructions(flags.instructions, flags.notes, today)
     for mid, text in flags.drafts: record_posted(mid, text, "drafted", today)

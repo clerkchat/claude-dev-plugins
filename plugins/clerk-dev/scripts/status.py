@@ -836,23 +836,31 @@ def post_queue(run, instr, numbers, findings, sections):
     return numbers_in_order((mid for mid in (*findings, *credits)
                              if mid in numbers and mid not in groups and stale_findings_script.plain_choice(instr, mid) == "post" and awaits_posting(posted.get(mid, {}), marks.get(mid, {}).get("note", ""))), numbers)
 
+class FindingGroups(NamedTuple):
+    unmarked: dict
+    queue: list
+    discuss: list
+    post: list
+    inprog: list
+    new: list
+    by_section: dict
+
 def finding_groups(run, status, instr, numbers):
     sections, findings = rf.read_sections(run), stale_findings_script.load_findings(run)
     unmarked, queue, discuss, inprog, new, by_section = {}, [], [], [], [], {}
     appended = rf.read_appended(run)
     post = post_queue(run, instr, numbers, findings, sections)
     for mid in stale_findings_script.unmarked_findings(findings, status, instr, numbers, sections):
-        unmarked.setdefault(sections[mid], []).append(mid)
+        unmarked.setdefault(sections[mid], []).append(numbers[mid])
     for mid in stale_findings_script.open_findings(findings, status, instr, numbers):
         choice, finding_status = stale_findings_script.plain_choice(instr, mid), rf.status_of(status, mid)
         sec = sections.get(mid, "")
-        if sec in SECTION_NAMES: by_section.setdefault(sec, []).append(mid)
-        if finding_status == "in-progress": inprog.append(mid)
-        if choice in ("fix", "noted"): queue.append(mid)
-        elif choice == "discuss": discuss.append(mid)
-        if not choice and finding_status == "open" and mid in appended: new.append(mid)
-    return ({sec: numbers_in_order(mids, numbers) for sec, mids in unmarked.items()}, numbers_in_order(queue, numbers), numbers_in_order(discuss, numbers), post,
-            numbers_in_order(inprog, numbers), numbers_in_order(new, numbers), {sec: numbers_in_order(mids, numbers) for sec, mids in by_section.items()})
+        if sec in SECTION_NAMES: by_section.setdefault(sec, []).append(numbers[mid])
+        if finding_status == "in-progress": inprog.append(numbers[mid])
+        if choice in ("fix", "noted"): queue.append(numbers[mid])
+        elif choice == "discuss": discuss.append(numbers[mid])
+        if not choice and finding_status == "open" and mid in appended: new.append(numbers[mid])
+    return FindingGroups(unmarked, queue, discuss, post, inprog, new, by_section)
 
 def blockers_view(here, out, logs, run):
     worktree, hub_dir = here.worktree, here.hub_dir
@@ -864,7 +872,7 @@ def blockers_view(here, out, logs, run):
     fix = []
     if run:
         status, instr, numbers = stale_findings_script.state(run)
-        fix = finding_groups(run, status, instr, numbers)[6].get("fix", [])
+        fix = finding_groups(run, status, instr, numbers).by_section.get("fix", [])
     steps = []
     if stopped:
         out += ["", "**Handoffs stopped on a question:**"] + stopped
@@ -995,7 +1003,8 @@ def passes_section(worktree, out):
 def findings_section(worktree, run, review, open_items, head, out):
     status, instr, numbers, unreviewed = review.status, review.instr, review.numbers, review.unreviewed
     findings = stale_findings_script.load_findings(run)
-    unmarked, queue, discuss, post, inprog, new, _ = finding_groups(run, status, instr, numbers)
+    groups = finding_groups(run, status, instr, numbers)
+    unmarked, queue, discuss, post, inprog, new = groups.unmarked, groups.queue, groups.discuss, groups.post, groups.inprog, groups.new
     try:
         _, moved = stale_findings_script.candidates(run, worktree)
     except SystemExit:
@@ -1011,7 +1020,7 @@ def findings_section(worktree, run, review, open_items, head, out):
     if queue: out.append(f"- marked to fix, not yet fixed: {len(queue)}")
     if discuss: out.append(f"- marked to discuss: {len(discuss)}")
     if post: out.append(f"- marked to post, not yet posted or changed since posting: {len(post)} ({number_list(post)})")
-    if inprog: out.append(f"- fix in progress (partly fixed or tests failed): {', '.join(inprog)}")
+    if inprog: out.append(f"- fix in progress (partly fixed or tests failed): {number_list(inprog)}")
     if moved: out.append(f"- open findings whose code changed since the review and not yet cross-checked: {len(moved)}")
 
     first = [followups_step(open_items)] if open_items else []
@@ -1030,7 +1039,7 @@ def findings_section(worktree, run, review, open_items, head, out):
     if post: steps.append(f"Post the finding{plural_s(post)} marked to post ({len(post)}): \"post the review\".")
     closable = numbers_in_order((mid for mid in rf.closable(run) if mid in numbers), numbers)
     if closable: steps.append(f"Close the posted thread{plural_s(closable)} of {number_list(closable)}; see Closing posted threads in the `review` skill.")
-    if inprog: steps.append(f"Look at the fixes left in progress: {', '.join(inprog)}.")
+    if inprog: steps.append(f"Look at the fixes left in progress: {number_list(inprog)}.")
     # Fixes are rechecked one finding at a time, never re-reviewed as a
     # branch; once triage is done, the final pass reads them all together.
     triage_left = sum(len(group) for group in unmarked.values()) + len(queue) + len(discuss) + len(post) + len(inprog)
