@@ -3,7 +3,7 @@ import os
 import re
 import unittest
 
-from helpers import PLUGIN, ROOT
+from helpers import PLUGIN, ROOT, referring_files
 
 
 def text_of(*parts):
@@ -208,3 +208,120 @@ class PromptPathsTest(unittest.TestCase):
 
     def test_no_prompt_names_an_old_plugin_owned_path(self):
         self.assertEqual(self.offenders(self.OLD_PATH), [])
+
+
+RECORD_KINDS = "STORM|DESIGN|DEC|GUIDE|PIECES|PLAN|BRIEF|PASS|BUILD|MILE|DEFER|BL|SURVEY|IDEAS"
+OLD_ID_FORMS = {
+    "an id with a counted number": rf"\b(?:{RECORD_KINDS})-\d+(?![0-9A-Za-z])",
+    "a placeholder that counts": rf"\b(?:{RECORD_KINDS})-(?:<[nkm]>|<new>|[nN]\b)",
+    "a backlog id with one colon": r"[\w.-]+:BL-|<repo>:BL",
+    "a finding by number": r"\b[Ff]indings? \d|\bfix \d|<run> [N0-9]|<run> <n>|\bfinding numbers?\b|--set N=|--note N=|--instruct N=|--finding \"?\w+ \d",
+    "a check named by a dash and a count": r"\b[A-Z]+-\d+-\d+(?:\.|\b)",
+    "an older letter id": r"\b[RBMPIDQ]\d+\b",
+    "a file named by a sequence number": r"\b\d{3}-brainstorm|SURVEY-\d",
+    "the seen mark as a number": r"<repo> <n>|highest `?BL-n",
+    "a claim that older ids resolve": r"older ids|still resolve|type: (?:spec|capabilities)",
+}
+
+
+def lines_with(pattern):
+    hits = []
+    for path in referring_files():
+        with open(path, encoding="utf-8") as f:
+            for number, line in enumerate(f, 1):
+                if re.search(pattern, line):
+                    hits.append(f"{os.path.relpath(path, ROOT)}:{number}")
+    return hits
+
+
+class PromptFilesHoldNoOldIdFormTest(unittest.TestCase):
+    def test_no_prompt_file_holds_an_old_form(self):
+        for form, pattern in OLD_ID_FORMS.items():
+            with self.subTest(form=form):
+                self.assertEqual(lines_with(pattern), [])
+
+
+class NamingIdsSectionTest(unittest.TestCase):
+    def setUp(self):
+        text = text_of(PLUGIN, "skills", "review", "tracking.md")
+        self.section = text[text.index("### Naming ids"):text.index("## Items")]
+
+    SENTENCES = (
+        "A branch is not renamed once ids exist",
+        "An id has one canonical form, `<repository>:<branch>:<KIND>-<number>`",
+        "`web-app::BL-k3f9xa2`",
+        "`:feat/x:DEC-x7qa4tn`",
+        "`web-app:feat/x:BUILD-2c8v5kd`",
+        "Files and command output hold the canonical form",
+        "An id said to the user is in its short form",
+        "it is never bare",
+        "`records.py names <worktree> <id>...`",
+        "`<token>: more than one id: <id> or <id>`",
+        "`<token>: unknown`",
+        "The user may type an id in any case, without the dash, or with only a prefix of its number",
+        "Hand what they typed to the command as typed",
+        "put them to the user, each with its name",
+        "is written whole",
+        "STORM (brainstorm)",
+        "F (finding)",
+    )
+
+    def test_says_each_part_of_the_rule(self):
+        for sentence in self.SENTENCES:
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, self.section)
+
+    def test_says_them_in_order(self):
+        positions = [self.section.index(sentence) for sentence in self.SENTENCES]
+        self.assertEqual(positions, sorted(positions))
+
+
+class SharedTalkingToTheUserLineTest(unittest.TestCase):
+    LINE = (
+        'When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, '
+        "the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: "
+        "every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is "
+        "on its first mention in each message, including in relayed subagent reports, list items, and labels; "
+        "get the short form and the gloss with `records.py names`."
+    )
+
+    def test_is_the_same_line_in_the_fourteen_skills_that_carry_it(self):
+        carriers = lines_with(r"^When talking to the user, follow")
+        self.assertEqual(len(carriers), 14)
+        self.assertEqual(lines_with("^" + re.escape(self.LINE) + "$"), carriers)
+
+
+class RecordsGuideIdsTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "feature", "records.md")
+
+    def test_shows_a_record_a_check_and_a_survey_by_file_name(self):
+        for name in ("DEC-x7qa4tn-decision-<slug>.md", "BRIEF-4tn8v2c.CHECK-1.md", "SURVEY-h6w0r3m.md"):
+            with self.subTest(name=name):
+                self.assertIn(name, self.text)
+
+    def test_says_an_id_is_the_hub_branch_the_kind_and_a_random_number(self):
+        self.assertIn("An id is `:<hub branch>:<KIND>-<number>`, with a random number", self.text)
+        self.assertIn('"Naming ids" in `skills/review/tracking.md` gives the forms an id takes', self.text)
+
+    def test_heads_a_record_as_the_script_writes_it(self):
+        self.assertIn("# :feat/x:BRIEF-4tn8v2c. Export status endpoint", self.text)
+
+    def test_names_a_backlog_item_by_repository(self):
+        self.assertIn("`<repo>::BL-<number>`", self.text)
+
+    def test_says_the_overview_stamp_is_a_time(self):
+        self.assertIn("holds the time the overview was stamped", self.text)
+
+    def test_lists_no_older_single_letter_as_an_id_prefix(self):
+        self.assertNotIn("older single letters", self.text)
+
+
+class SeenMarkWordingTest(unittest.TestCase):
+    MARK = "one `<store name> <time>` line per backlog store"
+
+    def test_describes_the_mark_in_the_tracking_table(self):
+        self.assertIn(self.MARK, text_of(PLUGIN, "skills", "review", "tracking.md"))
+
+    def test_describes_the_mark_in_the_status_skill(self):
+        self.assertIn(self.MARK, text_of(PLUGIN, "skills", "status", "SKILL.md"))

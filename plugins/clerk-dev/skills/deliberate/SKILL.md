@@ -1,6 +1,6 @@
 ---
 name: deliberate
-description: Weigh the options for one choice with the user and recommend one - what is decided, the questions that would reorder the options, the priority profile, each option in its smallest form, the facts checked, a ranking and what would flip it. Use when the user says "deliberate on", "weigh the options", "help me decide", "what should we do about", or "refine BL-4" / "refine Q-3"; and whenever a skill or the session has a recommendation the user may accept as is (a Discuss or Refine item, a design question, a stopped handoff, a pass or follow-up item, a fix, suggested marks for unmarked findings). It sizes the work itself, so a trivial item costs a sentence of situation and one line. Not for an item marked Fix as recommended; that is decided.
+description: Weigh the options for one choice with the user and recommend one - what is decided, the questions that would reorder the options, the priority profile, each option in its smallest form, the facts checked, a ranking and what would flip it. Use when the user says "deliberate on", "weigh the options", "help me decide", "what should we do about", or "refine BL-k3f9" / "refine Q-3"; and whenever a skill or the session has a recommendation the user may accept as is (a Discuss or Refine item, a design question, a stopped handoff, a pass or follow-up item, a fix, suggested marks for unmarked findings). It sizes the work itself, so a trivial item costs a sentence of situation and one line. Not for an item marked Fix as recommended; that is decided.
 effort: high
 allowed-tools:
   - Bash(python3 *)
@@ -16,7 +16,7 @@ allowed-tools:
 
 # Deliberate
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 Suggest a model as "The session's model" in `skills/review/tracking.md`
 describes, before the first question.

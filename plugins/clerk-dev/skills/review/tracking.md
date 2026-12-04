@@ -26,7 +26,7 @@ repository and kept by `scripts/backlog.py` (Follow-ups below).
 | the posted pull request record | the pull request posted for this worktree's branch: one line, `number<TAB>url` | `pr-posted.py record`, from the `pr-draft` skill's Post step | `lifecycle.py` (the strip's `PR posted`) |
 | `.clerk-dev/feature.md` | every active record of the feature in one readable file; only in the hub worktree | `records.py`, regenerated after each change; never edited | the user |
 | `.clerk-dev/overview.md` | the feature's current state in one read, generated from the active records; only in the hub worktree | the `feature` skill; never edited | the user |
-| the status marker | one `<repo> <n>` line per backlog: the highest `BL-n` of the follow-ups owed here that status showed from it; never written on a detached HEAD | the `status` skill                                                                                                                                                                                                                     | the `status` skill (marks newer items as new)                                                                                                                  |
+| the status marker | one `<store name> <time>` line per backlog store: the time status last showed that store's follow-ups owed here; never written on a detached HEAD | the `status` skill                                                                                                                                                                                                                     | the `status` skill (marks items made after the time as new)                                                                                                                  |
 | the deferred items | known gaps with a path chosen for now: what was deferred, from where, what was done meanwhile, what is left, when to look again ("Deferred items" below) | `deferred.py`, from every skill that applies Defer | `status.py` (open count and items), the user, a plan step's "deferred items reviewed" |
 | the workspace file | the repositories and worktrees of a review job across repositories; the file in the worktree where the job was set up, a link to it in every other worktree of the job | the review orchestrator's feature mode (set up with the user, see `workspace-manifest.md`), the user | feature mode, the `building` skill (clients of a changed contract), the `followups` skill (source worktrees), `status.py` (follow-ups owed elsewhere), follow-ups (consuming worktrees) |
 | a feature's records | a feature's records (brainstorms, designs, decisions, pieces, plans, briefs) with its name and summary and its design checks, kept in the plugin's own place; only in the hub worktree (see `skills/feature/records.md`) | `records.py`, from the `feature` skill; the user | the `feature` skill, the review orchestrator (active records for the reviewed repository, as documents) |
@@ -56,7 +56,7 @@ Out of scope: <what the branch is not for>.
 
 ### Do not report naming findings in generated files
 Why: they are regenerated from the schema; a naming fix belongs there.
-From: discussion of finding 12, 2026-10-08
+From: discussion of F-k3f9, 2026-10-08
 
 ### Prefer one test per scenario over table-driven tests
 Why: the user reads failures by test name.
@@ -74,8 +74,8 @@ old, or names code that no longer exists, ask whether it still applies before
 relying on it. Never record anything the user did not say.
 
 Agents get these rules through one file, not this one:
-`records.py guidance <worktree> [--area <area> | --for <BRIEF-33, BRIEF-33.4, or
-BRIEF-18-1.Q-6>] [--context <repo-context.md>] --out <file>` writes Purpose,
+`records.py guidance <worktree> [--area <area> | --for <BRIEF-4tn8, BRIEF-4tn8.4, or
+BRIEF-4tn8.CHECK-1.Q-6>] [--context <repo-context.md>] --out <file>` writes Purpose,
 these rules, the feature's active guidance, and the repo context's Known noise
 into it, and that file is what lenses, verifiers, and the builder's handoffs
 get as `GUIDANCE`. `--for` takes the area of the record it names; `--context`
@@ -174,14 +174,14 @@ repository's backlog, with the need as the title, the source commit as
 
 ```
 backlog.py add <this worktree> "A download poll without exportId is now refused with 400" \
-  --kind followup --repo web --scope <the web worktree's branch> \
+  --kind followup --repo web-app --scope <the web-app worktree's branch> \
   --origin "api 7c1e2ab" \
   --contract "changed: GET /reports/:id/download: took no parameters, now requires the exportId that POST /reports/:id/exports returns" \
-  --finding "api 8"
+  --finding F-k3f9
 ```
 
-It prints the item's id, `web:BL-4`, qualified with the owing repository's
-name.
+It prints the item's id, `web-app::BL-k3f9xa2`, qualified with the owing
+repository's name.
 
 A builder's `follow-ups:` line and a finding's `follow_up` field carry one
 follow-up per line as `<repo>: changed|wanted: <contract>; needs: <behavior>`:
@@ -201,17 +201,18 @@ name the repository either, `backlog.py add` refuses in one line; say so, and
 file nothing. Nothing moves when a worktree for the owing repository appears
 later: taking the item up is a rescope to that branch.
 
-The item's id (`BL-4`, or `web:BL-4` from another repository) is the handle in
-conversation. Each item has an instruction and a status (see Items below). For
+The item's short form (`BL-k3f9`) is the handle in conversation, with its
+canonical id (`web-app::BL-k3f9xa2`) in what a session passes between commands.
+Each item has an instruction and a status (see Items below). For
 a follow-up, "done as written" and `Fix as recommended` mean meeting the need
 as intake sizes it. Refine (investigate, then set one of the others) is the
 instruction for an item whose need is unclear against the local code. The user
-sets one by saying so ("refine BL-4", "ignore BL-2, the web app dropped that
-screen"), which is recorded with `backlog.py instruct <worktree> BL-4 "Refine"
+sets one by saying so ("refine BL-k3f9", "ignore BL-m2xq, the web app dropped that
+screen"), which is recorded with `backlog.py instruct <worktree> BL-k3f9 "Refine"
 [--note "..."]`. The `followups` skill works the open items by their
 instructions, one handoff and one commit each, and closes each with
-`backlog.py set <worktree> BL-4 done --ref <sha>`, or `set <worktree> BL-4
-dropped --ref "<reason>"`; deferring one is `backlog.py rescope <worktree> BL-4
+`backlog.py set <worktree> BL-k3f9 done --ref <sha>`, or `set <worktree> BL-k3f9
+dropped --ref "<reason>"`; deferring one is `backlog.py rescope <worktree> BL-k3f9
 new`, which leaves it owed as new work. Close one by hand the same way when
 the user says it is done.
 
@@ -259,9 +260,9 @@ backlog.py add <worktree> "Remove <key>" --kind cleanup --scope new \
 ```
 
 with `--body <file>` holding what the removal involves when the source says.
-The source is `<run> rollout` for a review's line, `BUILD-n` for a logged
-handoff, else the handoff's source item (`<run> N` for a finding, the
-follow-up's `BL-n`, "this session" for a request). On no, nothing is filed.
+The source is `<run> rollout` for a review's line, the `<handoff>` id for a
+logged handoff, else the handoff's source item (the `<finding>` id for a
+finding, the follow-up's `<item>` id, "this session" for a request). On no, nothing is filed.
 The `review-triage` skill makes the offers for a review, the `building` skill
 for a handoff.
 
@@ -326,7 +327,7 @@ Promoting a rule to a wider scope (a branch rule the user wants for the whole
 feature, a feature rule for all their work) supersedes the narrower copy,
 saying "promoted to <where>". A guidance record is superseded by the new
 record when the wider place is one, and otherwise discarded with that note
-(`records.py discard <worktree> GUIDE-61 --note "promoted to <where>"`). A promoted
+(`records.py discard <worktree> GUIDE-4tn8 --note "promoted to <where>"`). A promoted
 branch rule is deleted from the branch notes.
 
 Nothing the plugin records goes to Claude's memory. Memory is for preferences
@@ -336,7 +337,7 @@ When new guidance refines or contradicts an active one, supersede it rather
 than add a second, restated in full as "When a record changes another" in
 `skills/feature/SKILL.md` describes. When it contradicts an active decision, record the guidance
 and say which decision it bears on; the user decides whether that decision
-changes. The line to the user: "Recorded as guidance GUIDE-61 (harness):
+changes. The line to the user: "Recorded as guidance GUIDE-4tn8 (harness):
 capabilities wire in through explicit lists. Say if it is narrower than
 that." For a branch rule: "Added to this branch's guidance: do not report
 naming findings in generated files. Say if it reaches the whole feature."
@@ -392,7 +393,7 @@ inventory stays out of it unless they ask.
 - Lead with the substance: what changed in the feature or the code, what was
   decided, what is open, and what you need from them. Say it in the feature's
   own words ("the voice runtime now hangs up cleanly when the caller drops"),
-  not the plugin's ("PASS-10 done, BUILD-17 closed, DEC-40 stamped").
+  not the plugin's ("PASS-7qm2 done, BUILD-9bz3 closed, DEC-x7qa stamped").
 - Bookkeeping gets at most one short closing line, and only when the user
   might want to correct it: a rule recorded from their answer, a decision
   written down, an idea parked. Say what it says and its reach, not the
@@ -402,10 +403,10 @@ inventory stays out of it unless they ask.
   the conversation) go unmentioned.
 - Use the plugin's vocabulary (pass, piece, brief, handoff, milestone, record,
   item, lens, area, overview) only when the user needs it to steer the work, and then in
-  plain words ("the edge-cases work on the voice runtime", not "PASS-10"). If the
+  plain words ("the edge-cases work on the voice runtime", not "PASS-7qm2"). If the
   user has to ask what a label means, the message should not have needed it.
 - Drop an id whenever it adds nothing to what the user will do next. Keep it
-  when they are likely to refer back to it ("fix 3"), and then name it as
+  when they are likely to refer back to it ("fix F-k3f9"), and then name it as
   below.
 - Short and in prose. No tables or headings for a short answer; a list only
   for things the user will pick from or tick off, or for the map of where the
@@ -519,57 +520,90 @@ passes between them, the order things happen in, how options differ.
 A branch is not renamed once ids exist, because an id carries its branch and a
 renamed branch would leave them pointing at no branch.
 
-When an id does appear, it names what it stands for. On its first
-mention in a message, an id is never bare: lead with what it is and give the
-id after it ("the chunk plan (PLAN-31) allows independent improvements as PRs
-ahead of the core chunk (C)"), or follow the id with a gloss of two to six
-words ("PLAN-31 (the chunk plan)"). Later mentions in the same message may be
-bare. This covers record ids (PLAN-31, DEC-19), requirements (BRIEF-52.19),
-checks and their questions (BRIEF-30-1.Q-12), plan pieces (S, C), handoffs
-and milestones of the build log (BUILD-15, MILE-1), passes (PASS-3), backlog
-items such as ideas and follow-ups (BL-4, or web:BL-4 from another
-repository's backlog), deferred items (DEFER-6), and finding numbers ("finding 12 (the
-unbounded export query)"). A record's prefix names its type (IDEAS brainstorm,
-DESIGN, DEC decision, GUIDE guidance, PIECES, PLAN, BRIEF)
-but is not a gloss: it still needs one. Older ids (R31, B15, M1, P3, I7, D6,
-Q3, R52.19) still appear in files and resolve to the same things; cite them
-in the new form.
+An id has one canonical form, `<repository>:<branch>:<KIND>-<number>`, with the
+number a random seven characters, and it has three homes. The home is where the
+thing is kept, and the part of the form that names it is left empty:
 
-Get the names with `records.py names <worktree> PLAN-31 S C BUILD-15 ...` rather than
-opening files. A gloss says what the thing is, not all it says.
+- A backlog item belongs to a repository: `web-app::BL-k3f9xa2`.
+- A record, a design check, a survey, or a finding belongs to the feature, whose
+  slot holds the hub's branch: `:feat/x:DEC-x7qa4tn`.
+- A handoff, milestone, pass, or deferred item belongs to one worktree:
+  `web-app:feat/x:BUILD-2c8v5kd`.
+
+A part of a thing keeps a counted number after the id: `:feat/x:BRIEF-4tn8v2c.4`
+is requirement 4 of a brief, and `:feat/x:BRIEF-4tn8v2c.CHECK-1.Q-6` is a question
+of its first design check.
+
+Files and command output hold the canonical form: records, check files, logs,
+reports, and what a script prints, so a session can hand any id a command
+printed back to any command as it is. Commit messages carry none.
+
+An id said to the user is in its short form, the kind and the first four to
+seven characters of the number that tell it apart from the feature's other ids
+(`DEC-x7qa`, `BUILD-9bz3`, `BRIEF-4tn8.4`, `F-k3f9`). On its first mention in a
+message it is never bare: lead with what it is and give the id after it ("the
+chunk plan (PLAN-k3f9) allows independent improvements as PRs ahead of the core
+chunk (C)"), or follow the id with a gloss of two to six words ("PLAN-k3f9 (the
+chunk plan)"). Later mentions in the same message may be bare. This covers
+record ids (PLAN-k3f9, DEC-x7qa), requirements (BRIEF-4tn8.19), checks and their
+questions (BRIEF-4tn8.CHECK-1.Q-12), plan pieces (S, C), handoffs and milestones
+of the build log (BUILD-9bz3, MILE-2c8v), passes (PASS-7qm2), backlog items such
+as ideas and follow-ups (BL-k3f9), deferred items (DEFER-5s2p), and findings
+(F-k3f9).
+
+Get the short form and the name with `records.py names <worktree> <id>...`
+rather than opening files. It takes an id in any form and prints one line per
+token, `<short form>: <name>` ("DEC-x7qa: decision: Poll export status"). A
+token that names several ids prints `<token>: more than one id: <id> or <id>`,
+and one that names nothing of the feature prints `<token>: unknown`. A gloss
+says what the thing is, not all it says.
+
+The user may type an id in any case, without the dash, or with only a prefix of
+its number ("dec-x7qa", "DECx7qa", "BUILD-9b"). Hand what they typed to the
+command as typed; the command resolves it. When a command or `names` reports
+that the text names several ids, put them to the user, each with its name, and
+let them pick. An id outside the feature, such as another repository's backlog
+item, has no name here and is written whole.
+
+The kinds are STORM (brainstorm), DESIGN, DEC (decision), GUIDE (guidance),
+PIECES, PLAN, BRIEF, PASS, BUILD (handoff), MILE (milestone), DEFER (deferred
+item), BL (backlog item), SURVEY, and F (finding). A kind names the type but is
+not a gloss: an id still needs one.
 
 The rule holds in every case, the ones where it slips most included:
 
 - Each message stands alone. An id glossed in an earlier message is glossed
   again in this one; the user may have cleared, scrolled, or switched sessions.
 - Relayed text counts. A subagent's report (an overview refresh, a design
-  check, a builder, a lens) cites bare ids by design; rewrite it with
-  glosses before passing it on, never paste it through.
-- Ids used as labels count. A bullet or heading that leads with "DEC-19 vs DEC-21:"
-  or "BUILD-15:" is a first mention; gloss it there ("DEC-19 (production edits only
-  without runtime effect) vs DEC-21 (small, safe changes allowed):").
-- Lists and counts count ("guidance GUIDE-15 and GUIDE-19 to GUIDE-22"): gloss each id, or
-  replace the list with what the records are about when the ids add nothing.
+  check, a builder, a lens) cites canonical ids by design; rewrite it in the
+  short form with glosses before passing it on, never paste it through.
+- Ids used as labels count. A bullet or heading that leads with "DEC-x7qa vs
+  DEC-k3f9:" or "BUILD-9bz3:" is a first mention; gloss it there ("DEC-x7qa
+  (production edits only without runtime effect) vs DEC-k3f9 (small, safe
+  changes allowed):").
+- Lists and counts count ("guidance GUIDE-4tn8 and GUIDE-m2xq to GUIDE-p9ws"):
+  gloss each id, or replace the list with what the records are about when the
+  ids add nothing.
 
-Scripts whose output is shown to the user (`status.py`) gloss ids themselves
-with `records.py`'s `gloss`. Before sending a message that mentions any id, run `records.py names` on every
-id in it you have not glossed, and check the draft for bare ids.
+Scripts whose output is shown to the user (`status.py`) put ids in the short
+form and gloss them themselves with `records.py`'s `gloss`. Before sending a
+message that mentions any id, run `records.py names` on every id in it you have
+not glossed, and check the draft for bare ids.
 
 The plugin's scripts (`records.py`, `status.py`, and the rest) are tooling,
 not something the user runs: never name them to the user. Point to what to
 say instead ("what guidance have I given", "what ideas did we park").
 
-Files keep their ids as they are: records, check files, logs, and reports cite
-ids by design, and commit messages carry none. The rule is for conversation.
+Files keep their ids in the canonical form, and the rule is for conversation.
 
 So rather than:
 
-> Seams 1 and 2 don't need a chunk. PLAN-31 already allows "independent
+> Seams 1 and 2 don't need a chunk. PLAN-k3f9 already allows "independent
 > improvements may become PRs ahead of C", so they're main PRs, like S.
 
 say:
 
-> Seams 1 and 2 don't need a chunk. The chunk plan (PLAN-31) already allows
+> Seams 1 and 2 don't need a chunk. The chunk plan (PLAN-k3f9) already allows
 > "independent improvements may become PRs ahead of" the core harness chunk
 > (C), so they're PRs to main, like the sandbox change (S).
 
@@ -577,10 +611,10 @@ say:
 
 Review findings, follow-ups, and design-check questions are all items, and use
 one vocabulary in two layers. Findings keep their cards and `status.tsv`;
-follow-ups (`BL-4`) are backlog items kept by `scripts/backlog.py`, which
+follow-ups (`BL-k3f9`) are backlog items kept by `scripts/backlog.py`, which
 records their instruction in this vocabulary and gives them the statuses of
 their kind (owed, in-progress, done, dropped; Follow-ups above); deferred items
-(`DEFER-3`) and design questions (`Q-3`) are checkbox lists read and written by
+(`DEFER-5s2p`) and design questions (`Q-3`) are checkbox lists read and written by
 `scripts/items.py` (`deferred.py` builds on it).
 
 Instruction, what to do; blank means not decided yet (a follow-up with none is
@@ -594,36 +628,38 @@ done as written):
   question, pass item, or handoff gets a deferred item, added with
   `deferred.py add <worktree> "<what>" --from <source> --path "<what was done
   for now>" --open "<what is left>" [--revisit "<when to look again>"]`, where
-  the source is the finding (`<run> N`), question (`BRIEF-18-1.Q-6`), pass item
-  (`PASS-3.4`), handoff (`BUILD-9`), or "this session" ("Deferred items" below
-  says what they are), and its status becomes `deferred` with its Outcome
-  naming the new DEFER id:
-  - Finding: `render-report.py --set N=deferred:DEFER-3`.
-  - Design question: `items.py status <file> Q-3 deferred --ref DEFER-3`.
-  - Pass item: `passes.py done <worktree> PASS-3 4 --na "deferred, DEFER-3"`.
+  the source is the finding (`F-k3f9`), question
+  (`:feat/x:BRIEF-4tn8v2c.CHECK-1.Q-6`), pass item (`<pass>.4`), handoff
+  (`web-app:feat/x:BUILD-2c8v5kd`), or "this session" ("Deferred items" below
+  says what they are), copied from the command that printed it, and its status
+  becomes `deferred` with its Outcome naming the new deferred item's canonical
+  id (`api:feat/x:DEFER-5s2pd9y`):
+  - Finding: `render-report.py --set <finding>=deferred:<ref>`.
+  - Design question: `items.py status <file> Q-3 deferred --ref <ref>`.
+  - Pass item: `passes.py done <worktree> <pass> 4 --na "deferred, <ref>"`.
   - Finding sent to the backlog, on the user's spoken request ("send it to
     the backlog, as a cleanup"; a ticked Defer with a note naming the backlog
     does not count): nothing was done for now, so no deferred item. Write
     the finding's context, steps, impact, and recommendation from `merged.md`,
     with `overrides/<merged id>.md` laid over it, to
     `<run>/backlog-<merged id>.md`, then `backlog.py add <worktree> "<the
-    finding's title>" --kind idea|cleanup --scope new --from "<run> N" --body
+    finding's title>" --kind idea|cleanup --scope new --from <finding> --body
     <that file>`. For a cleanup add `--removes <a literal key as it appears in
     the source>` (asked for in one line when the finding names none) and
     `--trigger "<condition>"` when the discussion named one. Then one render with `--instruct
-    N=defer:<item id>`, which also sets the status to `deferred` with the item
+    <finding>=defer:<ref>`, which also sets the status to `deferred` with the item
     id as the outcome; never `--set` it too. Leave `--scope` out when the user
     names the feature, so it defaults to the hub's branch. Pass `--repo NAME`
     only when the user names another repository: the item id is then
-    `<repo>:BL-n`, and when the registry does not name the repository
+    `<repo>::BL-k3f9xa2`, and when the registry does not name the repository
     `backlog.py add` refuses in one line; relay it and leave the finding as it
     was.
-  - Follow-up (`BL-4`): hand it to new work instead, `backlog.py rescope
-    <worktree> BL-4 new`; it stays owed in the backlog, with no deferred item.
-  - Survey item (`SURVEY-2.Q-3`): park an idea, since nothing was done for
-    now: `backlog.py add <worktree> "<what>" --kind idea --from SURVEY-2.Q-3
+  - Follow-up (`BL-k3f9`): hand it to new work instead, `backlog.py rescope
+    <worktree> BL-k3f9 new`; it stays owed in the backlog, with no deferred item.
+  - Survey item (`SURVEY-h6w0.Q-3`): park an idea, since nothing was done for
+    now: `backlog.py add <worktree> "<what>" --kind idea --from <survey item>
     --why "..." --when "..."`, then `items.py status <survey file> Q-3
-    deferred --ref BL-7`, and no deferred item.
+    deferred --ref <item>`, and no deferred item.
 - `Ignore`: not at all; the status becomes `wont-fix` (`dropped` for a backlog
   item), with why.
 - `Post`: send it to the pull request's author as a comment on the user's
@@ -645,19 +681,19 @@ status.
 Status, where it stands: `open`, `in-progress`, `fixed`, `wont-fix`,
 `deferred`. The box is ticked exactly when the status is one of the last three.
 `Outcome` holds what closed it: a commit (`in 1a2b3c4`), a decision record
-(`DEC-18`), or a reason. A design question is `fixed` when its answer is recorded.
+(`:feat/x:DEC-x7qa4tn`), or a reason. A design question is `fixed` when its answer is recorded.
 
 ## Deferred items
 
-A deferred item (`DEFER-3`, kept by `deferred.py`) is a
+A deferred item (`api:feat/x:DEFER-5s2pd9y`, kept by `deferred.py`) is a
 known gap with a path chosen for now, not an idea: ideas are good things for
 later, a deferred item is something this work already knows is missing. Its
 fields are From (the source), Path (what was done for now), Open (what is left
-to decide or do), Revisit (a trigger, such as "after the BRIEF-13 draft"), Added,
+to decide or do), Revisit (a trigger, such as "after the brief's first draft"), Added,
 Instruction, Status, and Outcome.
 
 It closes in one of two ways: `fixed`, with the commit that closed the gap
-(`deferred.py close <worktree> DEFER-3 --ref <sha>`), or `wont-fix`, with the reason
+(`deferred.py close <worktree> <deferred item> --ref <sha>`), or `wont-fix`, with the reason
 (`--status wont-fix --ref "<why>"`). `deferred.py reopen` puts one back. A plan
 step's done line may say "deferred items reviewed", meaning every open item was
 looked at when the step ended: closed, or revisited with a new trigger.

@@ -1,6 +1,6 @@
 ---
 name: design-check
-description: Check a feature's design, plan, pieces, or brief record against the review lenses before the code exists, or survey existing code for the refactors worth doing first and the traps already in it before a change is defined, and work through what comes back. Use when the user says "check the design", "design-check BRIEF-10", "run the lenses on the brief", "run the lenses on the spec", "what should we settle before building this", "poke holes in this", "review the plan", "go through the design questions", "survey <paths | record>", "survey this module", "what should we refactor first in <paths>", "survey the code for BRIEF-85", or "walk the survey". Not for reviewing a change; that is /clerk-dev:review.
+description: Check a feature's design, plan, pieces, or brief record against the review lenses before the code exists, or survey existing code for the refactors worth doing first and the traps already in it before a change is defined, and work through what comes back. Use when the user says "check the design", "design-check BRIEF-4tn8", "run the lenses on the brief", "run the lenses on the spec", "what should we settle before building this", "poke holes in this", "review the plan", "go through the design questions", "survey <paths | record>", "survey this module", "what should we refactor first in <paths>", "survey the code for BRIEF-4tn8", or "walk the survey". Not for reviewing a change; that is /clerk-dev:review.
 argument-hint: "[<record id>[,<record id>...] | survey <paths | record id> [--cap <n>]] [--lenses a,b | +a | -a] [walk]"
 effort: high
 allowed-tools:
@@ -20,7 +20,7 @@ allowed-tools:
 
 # Design check
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 Suggest a model as "The session's model" in `skills/review/tracking.md`
 describes, before the first question.
@@ -88,7 +88,7 @@ on; the run's own files go in `<checks>/<run>/`.
      same target (the kind says which files those are), by meaning, not
      wording. A match is not a new item: list it
      under the file's "Seen before" section with the earlier id and outcome
-     ("Do exports expire? BRIEF-9bz3e1w.CHECK-1.Q-4: no change, deleted with the report"),
+     ("Do exports expire? :feat/x:BRIEF-9bz3e1w.CHECK-1.Q-4: no change, deleted with the report"),
      unless the target has changed in a way that reopens it; then keep it, and
      cite the earlier one in its Why.
    - Sort by the kind's weight order, then its location key.
@@ -164,7 +164,7 @@ the lenses", with these parts.
 - **Report.** The counts by weight, and the settle-first questions.
 
 Check files are not records: they have no record id and are not superseded. A
-question is cited as `BRIEF-4tn8v2c.CHECK-1.Q-3`, or `Q-3` when the check in hand is clear.
+question is cited as `:feat/x:BRIEF-4tn8v2c.CHECK-1.Q-3`, or `Q-3` when the check in hand is clear.
 
 ## Running a survey
 
@@ -172,7 +172,7 @@ A survey runs the lenses in survey mode on existing code, before a change to
 it is defined, through "Running the lenses", with these parts. It is asked as
 `survey <paths | record id> [--cap <n>]`, or in words ("survey this module",
 "what should we refactor first in src/export", "survey the code for
-BRIEF-85").
+BRIEF-4tn8").
 
 - **For.** `FOR` is the record given as the target, else the record the
   conversation is about, else `none`. The repository is `FOR`'s, else this
@@ -235,8 +235,8 @@ BRIEF-85").
   step 3 of "Running the lenses" is named in the report as not run, never
   counted as no items.
 
-A survey file is a check file over code: cited as `SURVEY-x7qa4tn`, its items as
-`SURVEY-x7qa4tn.Q-3`.
+A survey file is a check file over code: cited as `:feat/x:SURVEY-h6w0r3m`, its items as
+`:feat/x:SURVEY-h6w0r3m.Q-3`.
 
 ## Check file
 

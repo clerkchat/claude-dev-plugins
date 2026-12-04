@@ -1,7 +1,7 @@
 ---
 name: review
 description: Multi-lens code review that records findings in the worktree's .clerk-dev/ runs. Use only when the user explicitly asks to run a review of a change: "review the staged changes", "review my last commit", "review the last 3 commits", "review since abc123", "run the review on HEAD", "re-review the branch", "run a full review", "do a final review pass", "give this change a code review", "code review this", "do a code review", or /clerk-dev:review; and, with --pr-comments-only, when the user asks to bring in or go through the pull request's review comments: "grab the PR comments", "go through the PR comments", "what did the reviewers say", "pull in the review comments". In a worktree with a .clerk-dev/ directory, use this rather than the built-in code-review skill for any of these. Do not use for questions about code, a request to look at or explain a function or file, or an informal opinion on a snippet; answer those directly. Fans out to one reviewer subagent per lens, verifies the findings, and adds them to the branch's review.
-argument-hint: "[target | staged | <commit> | since <ref>] [--final] [--standalone] [--pass PASS-<n>] [--feature [--consolidate] [--children-permission-mode <mode>]] [--quick | --deep] [--full | --fresh | --previous <label>] [--lenses a,b | +a | -a] [--no-pr-comments] [--plan-only] [--resume | --render | --pr-comments-only [label]] [--recheck <finding>[,<finding>]] [--split | --walk]"
+argument-hint: "[target | staged | <commit> | since <ref>] [--final] [--standalone] [--pass <pass>] [--feature [--consolidate] [--children-permission-mode <mode>]] [--quick | --deep] [--full | --fresh | --previous <label>] [--lenses a,b | +a | -a] [--no-pr-comments] [--plan-only] [--resume | --render | --pr-comments-only [label]] [--recheck <finding>[,<finding>]] [--split | --walk]"
 allowed-tools:
   - Bash(git blame *)
   - Bash(git check-ignore *)
@@ -195,7 +195,7 @@ reads it but never asks, offers, or records anything.
 
 ## How you talk to the user
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 When this session runs headless (started with `claude -p`, as feature mode does
 for each repository), there is no one to answer a question. Never ask: follow
@@ -418,8 +418,8 @@ need to read it unless debugging agent output.
   pass.
 - `--standalone` (with a narrow target): a separate run, not added to the
   branch's review, and `latest` is left where it is.
-- `--pass PASS-<n>` (with a range target, `--standalone`, and `--lenses`): this run
-  is the pass review of pass PASS-<n> from the pass log (see the `pass`
+- `--pass <pass>` (with a range target, `--standalone`, and `--lenses`): this run
+  is the pass review of pass <pass> from the pass log (see the `pass`
   skill). The lenses are exactly those given: no routing, triage, or quick-mode
   cap adds or drops one. `DOCS` is only the pass's piece (its brief record), not
   every active record, and every lens prompt gets a `PASS:` line naming the

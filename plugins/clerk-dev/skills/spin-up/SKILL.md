@@ -1,7 +1,7 @@
 ---
 name: spin-up
-description: Walk the repository's backlog, take up one or more items or file a new one, and spin up a worktree off main for it with git worktree add, seed it so the next session can start, and run the configured after-create command there. Use when the user says "start on a backlog item", "spin up a worktree for BL-4", "take up BL-7", "what's in the backlog", "start new work off main", "spin up", or /clerk-dev:spin-up.
-argument-hint: "[BL-4 [BL-5 ...] | <repo>:BL-4 | <new work in a sentence>]"
+description: Walk the repository's backlog, take up one or more items or file a new one, and spin up a worktree off main for it with git worktree add, seed it so the next session can start, and run the configured after-create command there. Use when the user says "start on a backlog item", "spin up a worktree for BL-k3f9", "take up BL-m2xq", "what's in the backlog", "start new work off main", "spin up", or /clerk-dev:spin-up.
+argument-hint: "[BL-k3f9 [BL-m2xq ...] | <repo>::BL-k3f9xa2 | <new work in a sentence>]"
 allowed-tools:
   - Bash(python3 *)
   - Bash(git rev-parse *)
@@ -14,7 +14,7 @@ allowed-tools:
 
 # Spinning up new work
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 If this conversation was compacted, re-read this file before going on: a
 compacted skill may be cut short, and the steps it drops are the ones that
@@ -44,14 +44,14 @@ repository: when the file does not exist or has no row, run the
 2. Show the open items in prose, grouped by kind (ideas, cleanups,
    follow-ups), each with its title, its scope (a branch, new work, or "from
    feat/x, branch gone"), its age from its `date`
-   (`backlog.py show <worktree> BL-n`), and for a row another repository owns,
+   (`backlog.py show <worktree> <item>`), and for a row another repository owns,
    "owned by api, also touches agent-swarm". An owed item whose scope branch
    still exists is shown with that branch and that it still exists.
 3. For each item whose branch is gone, offer to rescope it to new work
-   (`backlog.py rescope <worktree> BL-n new`) or drop it
-   (`backlog.py set <worktree> BL-n dropped --ref "<reason>"`).
+   (`backlog.py rescope <worktree> <item> new`) or drop it
+   (`backlog.py set <worktree> <item> dropped --ref "<reason>"`).
 4. For each cleanup `check` found gone from main, offer to close it
-   (`backlog.py set <worktree> BL-n done --ref "<what removed it>"`).
+   (`backlog.py set <worktree> <item> done --ref "<what removed it>"`).
 5. For each cleanup with only a trigger, ask whether the trigger has
    happened; on yes it is ready to take up.
 6. Offer groups of related items for one worktree: open items sharing a scope
@@ -61,7 +61,7 @@ repository: when the file does not exist or has no row, run the
 
 ## Taking or recording
 
-The user names one or more items (`BL-4`, or `api:BL-4` for one another
+The user names one or more items (`BL-k3f9`, or `api::BL-k3f9xa2` for one another
 repository owns; all from one repository) or describes new work. New work is filed before anything is created:
 
 ```
@@ -84,7 +84,7 @@ open for later.
    so order the items on purpose.
 2. Run
    `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/spin-up.py where <worktree> <branch> [--repo NAME]`,
-   with `--repo` naming the owning repository for a `<repo>:BL-n` item. It
+   with `--repo` naming the owning repository for a `<repo>::BL-k3f9xa2` item. It
    prints the worktree's `path:`, its `base:` (the local main branch when there
    is one, else `origin/<main>`, with how far it is ahead or behind
    `origin/<main>` as of the last fetch), the `after-create:` command or
@@ -96,7 +96,7 @@ open for later.
 ## Creating
 
 Run
-`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/spin-up.py create <worktree> <branch> --item BL-n|<repo>:BL-n [--item BL-m ...]`,
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/spin-up.py create <worktree> <branch> --item <item>|<repo>::BL-k3f9xa2 [--item <item> ...]`,
 one `--item` per item.
 It refuses in one line, creating nothing, when the branch exists (here or on
 origin), the path exists, an item is neither open nor owed (an item in
@@ -119,7 +119,7 @@ runs the after-create command there with its output shown. Seeding:
   marked adopted by that brainstorm;
 - a follow-up or cleanup: no feature and no record; the item's text is quoted
   in a "From the item" section of the branch notes, which is neither Purpose
-  nor Guidance, under a `### BL-n. <title>` heading per item when there are
+  nor Guidance, under a `### <item>. <title>` heading per item when there are
   several; the item is rescoped to the new branch and stays owed (an item in
   progress on a gone branch is set back to owed). An owed item taken off a
   branch that still exists is reported: `moved from feat/x, which still

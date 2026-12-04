@@ -18,7 +18,7 @@ allowed-tools:
 
 # Checkpoint
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 The plugin keeps its state in files, so a cleared conversation loses only what
 was settled in it and never written down. A checkpoint finds that and writes
@@ -82,7 +82,7 @@ session.
 - An open pass or an open handoff: these are in the logs already and survive a
   clear. Write what the next session needs to finish it (what to log, what to
   run next) as its next-step note, replacing the old one: `passes.py note
-  <worktree> PASS-9 "<next steps>"` or `build.py note <worktree> BUILD-3 "<next
+  <worktree> <pass> "<next steps>"` or `build.py note <worktree> <handoff> "<next
   steps>"`. Status shows the next-step note of every open pass and handoff,
   under Next-step notes, so this is the only place in-flight next steps go; no
   other file takes them.
@@ -91,7 +91,7 @@ session.
 
 In a few lines:
 
-- what was written, one line each, with names ("decision DEC-74, chunk C ships
+- what was written, one line each, with names ("decision DEC-x7qa, chunk C ships
   the seams as PRs to main ahead of the core chunk");
 - what is still open and only in this conversation, if anything;
 - what is in flight, with the next-step notes just written;

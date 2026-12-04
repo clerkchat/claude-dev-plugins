@@ -32,7 +32,7 @@ allowed-tools:
 
 # Review triage
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 The user marks each finding in a review report with an instruction: Fix as
 recommended (optionally with a note), Discuss, Defer, Ignore, or Post; a
@@ -97,7 +97,7 @@ made earlier.
 ### Cleanups owed
 
 When `<run>/cleanups.md` exists, offer each of its lines that ends with neither
-` filed: BL-n` nor ` declined`, as "Cleanups" in `skills/review/tracking.md`
+` filed: <item>` nor ` declined`, as "Cleanups" in `skills/review/tracking.md`
 describes, with `--from "<run> rollout"`. On yes, append ` filed: <item id>` to
 the line; on no, append ` declined`. With `check`, do not offer; say how many
 lines are unfiled. Name each item filed with its gloss.
@@ -143,7 +143,7 @@ Otherwise judge the candidates, which you do not do yourself:
      <finding>=<verdict>[:<note>] ... --through
    <HEAD>`.
 4. Say what moved, one line per resolved or changed finding ("F-k3f9 resolved by
-   cabf2b2 (BL-1)", "F-9bz3 moved to discuss: the settings page no longer renders the
+   cabf2b2 (BL-k3f9)", "F-9bz3 moved to discuss: the settings page no longer renders the
    invite form inline"), and one line with the count that still applies. The user can
    undo any of these the usual way, by re-ticking the report. When the render
    says a posted finding's thread is still open, follow Closing posted threads
@@ -214,7 +214,7 @@ skipped without deciding counts as left and stays marked.
    with "send it to the backlog, as an idea" or "as a cleanup"; record that as
    "Items" in `skills/review/tracking.md` describes for a finding sent to the
    backlog, and close with the item named with its gloss ("F-k3f9 sent to the
-   backlog as BL-7, a cleanup to remove `EXPORT_V2_FLAG`"). A send alone needs
+   backlog as BL-m2xq, a cleanup to remove `EXPORT_V2_FLAG`"). A send alone needs
    no Notes paragraph; write one when the discussion settled more than the
    send.
 5. Move to the next. Before the next one, drop the previous one's detail; the
@@ -475,7 +475,7 @@ Choose the instruction by what the fix will follow:
   asking for; re-reviews show it next to any finding that comes up again. On a
   credit, `ignore` means only "do not post it": ask no reason. For
   Defer, also follow "Items" in `skills/review/tracking.md`, with the finding
-  as the source (`<run> F-k3f9`); its Path and Open come from the reason and the
+  as the source (`F-k3f9`); its Path and Open come from the reason and the
   discussion.
 
 A discussion's Notes entry records what was decided, not the conversation. Write

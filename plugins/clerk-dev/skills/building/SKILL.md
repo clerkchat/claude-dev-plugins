@@ -1,6 +1,6 @@
 ---
 name: building
-description: The one intake for every item that becomes code: a coding request, a brief's requirements, a pass item, a review finding, or a follow-up. Sizes each against this repository's code in the session that owns the branch, hands the work to clerk-dev:builder at a model and effort, reviews the result, commits, keeps the build log, and works milestones. Use when the user says "build the plan", "build the next step", "build BRIEF-9", "build finding 4", "start building", "send the next handoff", or similar; and, in a worktree with a .clerk-dev/ directory, before any edit for a request to change code however it is phrased: "do a to d", "make that change", "fix it", "go ahead", "implement that", or a yes to changes the session itself proposed. The builder agent does not load this skill; it preloads writing-code.
+description: The one intake for every item that becomes code: a coding request, a brief's requirements, a pass item, a review finding, or a follow-up. Sizes each against this repository's code in the session that owns the branch, hands the work to clerk-dev:builder at a model and effort, reviews the result, commits, keeps the build log, and works milestones. Use when the user says "build the plan", "build the next step", "build BRIEF-4tn8", "build F-k3f9", "start building", "send the next handoff", or similar; and, in a worktree with a .clerk-dev/ directory, before any edit for a request to change code however it is phrased: "do a to d", "make that change", "fix it", "go ahead", "implement that", or a yes to changes the session itself proposed. The builder agent does not load this skill; it preloads writing-code.
 allowed-tools:
   - Bash(git add *)
   - Bash(git diff *)
@@ -19,7 +19,7 @@ allowed-tools:
 
 # Building
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 If this conversation was compacted, re-read this file before going on: a
 compacted skill may be cut short, and the steps it drops are the ones that
@@ -96,14 +96,14 @@ Items reach intake in these ways:
   without a run, each comment is a request;
 - a brief's requirements, from Milestones;
 - a pass item, from the `pass` skill;
-- a finding, from the `review-fix` skill ("fix finding 4", and the triage
+- a finding, from the `review-fix` skill ("fix F-k3f9", and the triage
   queue through its Queue mode), bringing its handoff block and how it
-  closes; or handed to this skill directly ("build finding 4"): its handoff is
+  closes; or handed to this skill directly ("build F-k3f9"): its handoff is
   `Source: finding` with the Finding entry of By kind pasted, pointed at the
   run files as the `review-fix` skill's Build the handoff step lists them;
 - a follow-up, from the `followups` skill (one item or its work list),
   bringing its handoff block and how it closes; or handed to this skill
-  directly ("build BL-4"): its handoff is `Source: follow-up` with the
+  directly ("build BL-k3f9"): its handoff is `Source: follow-up` with the
   Follow-up entry of By kind pasted, filled from the item as the `followups`
   skill's Build the handoff step lists;
 - several of these handed over together, a queue, sorted as "Queues"
@@ -119,7 +119,7 @@ never grows an item; it takes the source's row of the Scope table, whatever
 the item's size. Grow it without asking:
 
 1. Write the brief: `records.py new <hub> brief "<title>" --from <the item>
-   --area <area>`, where the item is `BL-4` for a follow-up, `<run> N` for a
+   --area <area>`, where the item is `<item>` for a follow-up, `<finding>` for a
    finding, or "this session" for a request, and the area is chosen as the
    `feature` skill's Areas section says. Draft it as that skill's brief step
    in "Writing each type" describes, giving the drafting subagent, in place of
@@ -132,19 +132,19 @@ the item's size. Grow it without asking:
 2. Give it a one-step milestone. When the feature has an active plan, write a
    new plan that supersedes it, restated in full as "Replanning writes a new
    plan" in the `feature` skill's `records.md` says, with the piece appended
-   as a step naming the piece, "brief BRIEF-<n>", and a done line in the
+   as a step naming the piece, "brief <brief>", and a done line in the
    item's words; then run `build.py milestone <worktree> --step
-   PLAN-<new>.<n> --passes <list>`, and edit the Plan line of every milestone
+   <plan step> --passes <list>`, and edit the Plan line of every milestone
    under way to the new plan's step, as Milestones step 1 says. When the
-   feature has no plan, run `build.py milestone <worktree> --brief BRIEF-<n>
+   feature has no plan, run `build.py milestone <worktree> --brief <brief>
    --piece "<title>" --passes <list>` and write no plan. The pass list is the
    one Milestones step 1 gives.
 3. Mark the source item `in-progress`, naming the brief: a finding with
-   `render-report.py --set N=in-progress:BRIEF-<n>`, re-rendered as the
+   `render-report.py --set <finding>=in-progress:<brief>`, re-rendered as the
    `review-fix` skill does, its instruction unchanged; a follow-up with
-   `backlog.py set <worktree> BL-4 in-progress --ref BRIEF-<n>`. A request has nothing to mark; the brief's Goal quotes it.
+   `backlog.py set <worktree> <item> in-progress --ref <brief>`. A request has nothing to mark; the brief's Goal quotes it.
    Items grown into one brief are each marked alike.
-4. Say its intake line, routed `grown into BRIEF-<n>` with its milestone and
+4. Say its intake line, routed `grown into <brief>` with its milestone and
    when it runs: after the milestone under way, since passes cannot nest,
    unless the user says now; then end or abandon the open pass first, as the
    `pass` skill's Start step asks.
@@ -181,10 +181,10 @@ and its scope answer:
 ```
 
 The route is one of `one handoff`, `inline`, `to
-deliberate`, or `grown into BRIEF-<n> (MILE-<m>, runs after MILE-<k> | now)`;
+deliberate`, or `grown into <brief> (<milestone>, runs after <milestone> | now)`;
 in a queue, a grown item's line ends `; leaves the queue`. An item already
 being built is not sized, and its line is `<item>: being built as
-BRIEF-<n>`.
+<brief>`.
 
 The line is not written to any file: the build log entry, when the route
 builds a record, and the source item's note, when it does not, carry what
@@ -192,8 +192,8 @@ persists.
 
 ### Queues
 
-A queue is several items handed to intake together ("build BL-2, BL-4, BL-5",
-"build findings 4, 7, 9"). Sort it in one pass before any handoff, as "Sort in
+A queue is several items handed to intake together ("build BL-m2xq, BL-k3f9, BL-p9ws",
+"build F-4tn8, F-9bz3, F-m2xq"). Sort it in one pass before any handoff, as "Sort in
 one pass" under "Several items waiting" in the `deliberate` skill sorts
 choices:
 
@@ -344,30 +344,30 @@ its commit, as its source's skill closes one, and status already reports
 that commit as a branch commit no entry names. Status reports a brief's
 progress from the log, so a brief's handoff not logged is invisible there:
 
-- when handing off: `build.py add <worktree> "<title>" --brief BRIEF-52 --reqs 4,5
-  --model <model> --effort <effort>`, which gives the handoff's id (BUILD-3);
-- when the agent stops on a question: `build.py stop <worktree> BUILD-3 --question
+- when handing off: `build.py add <worktree> "<title>" --brief BRIEF-4tn8 --reqs 4,5
+  --model <model> --effort <effort>`, which prints the handoff's id (`api:feat/x:BUILD-9bz3e1w`);
+- when the agent stops on a question: `build.py stop <worktree> BUILD-9bz3 --question
   "<the question>"`; after it is settled and recorded, `build.py resend` with
   the new model or effort if they changed;
-- when it is sent back with a correction: `build.py resend <worktree> BUILD-3
+- when it is sent back with a correction: `build.py resend <worktree> BUILD-9bz3
   --note "<what changed>"`;
-- after committing: `build.py done <worktree> BUILD-3 --commit <sha> --covered
+- after committing: `build.py done <worktree> BUILD-9bz3 --commit <sha> --covered
   "<the report's requirements line, as 4:done,5:partial: what is missing>"`,
   adding `--deviation "..."` for each one accepted;
-- when dropped: `build.py abandon <worktree> BUILD-3 --note "<why>"`;
+- when dropped: `build.py abandon <worktree> BUILD-9bz3 --note "<why>"`;
 - after committing work that builds a decision, a plan step, or a whole brief
-  rather than requirements: `build.py built <worktree> DEC-27 --commit <sha>`
-  (`PLAN-32.4` for a plan step). Any skill that commits does this when its handoff
+  rather than requirements: `build.py built <worktree> DEC-x7qa --commit <sha>`
+  (`PLAN-k3f9.4` for a plan step). Any skill that commits does this when its handoff
   names a record the commit builds, and never cites the record in the commit
   message. A rebase that changes the hash is followed by its `Subject:` line;
   `build.py relink <worktree>` persists the re-found commits and lists entries
-  it could not follow, and `build.py relink <worktree> BUILD-4 --commit <sha>`
+  it could not follow, and `build.py relink <worktree> BUILD-m2xq --commit <sha>`
   re-links one by hand. `build.py records <worktree>` lists the records logged
   as built.
 
 When a decision takes a requirement out of a brief (moved to another brief,
 or no longer wanted), do not supersede the brief to delete one line: run
-`build.py drop <worktree> --brief BRIEF-18 --reqs 17 --why "<the decision that
+`build.py drop <worktree> --brief BRIEF-4tn8 --reqs 17 --why "<the decision that
 dropped it, and where it went>"`. The requirement leaves the brief's count and
 shows as dropped in the checklist; the brief itself stays as written.
 
@@ -435,7 +435,7 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    not create, then commit with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/commit.py
    <worktree> <files>` and the message on stdin, never plain `git commit`. The message stands alone, because review runs,
    the backlog, and the records are local and never committed: no
-   finding numbers, run labels, follow-up ids, record ids, `.clerk-dev/`
+   finding ids, run labels, follow-up ids, record ids, `.clerk-dev/`
    paths, or mention of the review. The subject is `<type>(<area>): <what the
    change does>`, its type as `skills/review/commits.md` says (`fix` for
    behavior the base already has, `feat` for code added on this branch). The body, two or three sentences starting from the
@@ -450,31 +450,31 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    the build log (or log the record it builds with `built`, as "The build
    log" describes), with
    the `requirements:` ids turned to bare numbers for `--covered`
-   (`BRIEF-52.7: done` becomes `7:done`), and `--covered` passed only when
+   (`:feat/x:BRIEF-4tn8v2c.7: done` becomes `7:done`), and `--covered` passed only when
    the line names a brief; and
    tick the brief's open items it closes. A small finding, follow-up, or
    request gets no entry and closes at its source with the commit. When the
    commit builds a grown piece, leaving every requirement of its brief done
-   or dropped (`build.py checklist <worktree> --brief BRIEF-<n>` all ticked),
+   or dropped (`build.py checklist <worktree> --brief <brief>` all ticked),
    close its source items, naming the brief: a finding with
-   `render-report.py --set "N=fixed:<sha> (BRIEF-<n>)"`, and
+   `render-report.py --set "<finding>=fixed:<sha> (<brief>)"`, and
    `<run>/resolution/<merged id>.md` written as the `review-fix` skill's
    Resolution step describes, its first paragraph naming the brief and saying that the milestone's pass review and the next
    triage's moved-code check stand in for a recheck, so no recheck runs; a
-   follow-up with `backlog.py set <worktree> BL-4 done --ref "<sha>
-   (BRIEF-<n>)"`. A request has nothing to close.
+   follow-up with `backlog.py set <worktree> <item> done --ref "<sha>
+   (<brief>)"`. A request has nothing to close.
 8. File each `follow-ups:` line with `backlog.py add --kind followup` in the
    owing repository's backlog, as Follow-ups in `skills/review/tracking.md`
    describes, with the commit as `--origin "<this repo> <sha>"`. When `contract:` is not "none",
    check every related worktree as "Clients of a changed contract" below
    describes. Offer each `cleanups:` line as Cleanups in
-   `skills/review/tracking.md` describes, with `--from BUILD-n` when the
+   `skills/review/tracking.md` describes, with `--from <handoff>` when the
    handoff is logged, otherwise the source item. In a queue, collect the offers
    and make them once when the queue ends, so no handoff waits on an answer.
 9. Say one line: the handoff, the commit, the tests, anything accepted, the
    rollout considerations when `rollout:` is not "none", the worktrees that
-   got a follow-up (with its `<repo>:BL-n`), each cleanup filed, the source items step 7 closed, and the count it moves
-   ("BUILD-15 done in 4c1e2ab, tests pass: BRIEF-52 now 27 of 32").
+   got a follow-up (with its `<item>`), each cleanup filed, the source items step 7 closed, and the count it moves
+   ("BUILD-9bz3 (export dialog) done in 4c1e2ab, tests pass: BRIEF-4tn8 now 27 of 32").
 
 **Leftover edits.** A stopped report whose `files:` is not "none" left edits.
 Interactively, show the files and ask whether to keep them (the source item
@@ -484,7 +484,7 @@ and delete them without asking, note it on the item, and go on.
 
 Whenever you report progress against a brief at more length (the user asks,
 the draft ends, a milestone's passes are done), show `build.py checklist
-<worktree> --brief BRIEF-52` as it prints it: one checkbox per requirement, ticked
+<worktree> --brief BRIEF-4tn8` as it prints it: one checkbox per requirement, ticked
 when done, with partial and in-progress items marked. Never list requirement
 numbers in prose ("1 to 18, 20 to 24 done; 19, 25 to 28 open").
 
@@ -527,11 +527,11 @@ step a milestone suggests. Work it as a sequence of passes, with the `pass`
 skill:
 
 1. **Plan it** when its work starts: `build.py milestone <worktree> --step
-   PLAN-8.2 --passes <list>`, where PLAN-8.2 is step 2 of plan PLAN-8. The log takes the
+   PLAN-k3f9.2 --passes <list>`, where PLAN-k3f9.2 is step 2 of plan PLAN-k3f9. The log takes the
    brief and the piece from the step and keeps the pointer, so it does not
    restate the plan; it stops when the plan or the step is missing, or the plan
    is not active. When the step names no brief, add `--brief`; a log with no plan
-   takes `--brief BRIEF-52 --piece "<piece>"` instead. The list is prep, happy-path,
+   takes `--brief BRIEF-4tn8 --piece "<piece>"` instead. The list is prep, happy-path,
    then the passes `skills/pass/passes.md` suggests for the milestone's brief,
    in the order it gives; security is required when it is in the list. Show the
    plan in one line, then show the lifecycle strip (`skills/review/tracking.md`), and go on. When the plan is replaced, status flags a
@@ -545,7 +545,7 @@ skill:
 4. **The other passes**, in order, each as the `pass` skill runs one: its own
    builder with its one lens's Pass mode text, then its pass review.
 5. **Complete** when every planned pass has run or was skipped with a reason
-   (`build.py skip <worktree> MILE-1 <pass> --why "..."`; never a required one)
+   (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one)
    and the required passes' findings are triaged. `build.py milestones` and
    status say where each milestone stands and what runs next; a complete
    milestone leads to the next one, and the message that starts it shows the

@@ -31,7 +31,7 @@ allowed-tools:
 
 # Fixing review findings
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 You coordinate; you do not edit code in this session. Every code change goes
 through the `building` skill's intake. The review run's files are the
@@ -66,7 +66,7 @@ items separate and commits clean.
 When the user's answer carries guidance (a rule beyond this case), or says
 `guidance: ...`, record it as "Guidance from answers" in
 `skills/review/tracking.md` describes, and say so in one line. An adjustment
-("fix 4, but keep the old name") is guidance when it would apply to other
+("fix F-k3f9, but keep the old name") is guidance when it would apply to other
 findings too, or when the user gives the same one a second time; a one-off
 adjustment stays in that finding's handoff and resolution only. A decision about
 one finding belongs in that finding's Notes, recorded as the `review-triage`
@@ -119,7 +119,7 @@ for nothing wider.
    it exists; for a pull request
    comment, its text and replies; and the text of a comment linked to the
    finding. When the instruction picks labeled alternatives ("Fix as recommended (a)",
-   `option` in `instructions.tsv`, or "fix 4 as recommended, option a"), the
+   `option` in `instructions.tsv`, or "fix F-k3f9 as recommended, option a"), the
    handoff gives only the picked alternatives as the recommendation and says the
    others were not chosen. When the instruction is "Fix as noted", the Notes are
    the design: put them first in the handoff, labeled as replacing the card's
@@ -146,7 +146,7 @@ for nothing wider.
      under "Deployed code it changes on purpose" with a dated line, write the
      guidance file again, and hand the finding to Intake again.
    - Large, from Intake's sizing or a builder's `size: too big`: Growing an item
-     in the `building` skill marks the finding `in-progress:BRIEF-<n>`, and
+     in the `building` skill marks the finding `in-progress:<brief>`, and
      nothing more happens here; when the user says not to grow it, record
      `--instruct <finding>=discuss:<the route they chose>`.
    - The tests failed: record `in-progress` with the files, when Leftover

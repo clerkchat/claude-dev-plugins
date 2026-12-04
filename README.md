@@ -128,8 +128,8 @@ with "where are we?".
 >
 > Capture this. / Park that idea. / What did we decide about polling?
 
-- A feature keeps its thinking as numbered records, each id naming its type
-  (STORM-1, DESIGN-2, DEC-3, ...): brainstorms, designs, decisions, pieces
+- A feature keeps its thinking as records, each id naming its type
+  (STORM-k3f9, DESIGN-m2xq, DEC-x7qa, ...): brainstorms, designs, decisions, pieces
   (the design cut into units of work), plans, and briefs (one per piece, for
   whoever builds it).
 - Records are history. Each says what was true on its date; a change of mind is
@@ -181,7 +181,7 @@ cites, a parked idea, a fix made now, or a drop.
 
 > Help me decide how the export status reaches the browser.
 >
-> Weigh the options for finding 7.
+> Weigh the options for F-k3f9.
 
 You get:
 
@@ -221,7 +221,7 @@ reaches a choice no record settles, it stops and asks you rather than guessing.
 
 > What passes does this need?
 >
-> Do an edge-cases pass on BRIEF-9.
+> Do an edge-cases pass on BRIEF-4tn8.
 >
 > Guide me through a security pass.
 
@@ -230,7 +230,7 @@ reaches a choice no record settles, it stops and asks you rather than guessing.
 - Each pass lists what it will do in this code, does it (or, in guide mode,
   leaves the writing to you), and commits.
 - It ends with a review by only that pass's focuses over only its commits. Fix
-  its findings the usual way ("fix 3 <run label>").
+  its findings the usual way ("fix F-k3f9 <run label>").
 
 #### Where the feature stands
 
@@ -239,7 +239,7 @@ reaches a choice no record settles, it stops and asks you rather than guessing.
 Covers the feature as well as the review: passes in progress, design questions
 to settle first, open items in briefs, and the follow-ups each repository owes
 the others. Follow-ups take the same instructions as findings, plus Refine:
-"refine BL-4", "ignore BL-2, that screen is gone".
+"refine BL-k3f9", "ignore BL-m2xq, that screen is gone".
 
 #### A typical review
 
@@ -281,8 +281,8 @@ It fixes each marked finding in its own commit, after running the touched
 tests, checks the fix worked, then walks you through the ones marked Discuss.
 Or act on single findings:
 
-> Fix finding 3. / Fix 4 and 7 as recommended. / Fix 5, but keep the old
-> parameter name. / Let's discuss finding 12.
+> Fix F-k3f9. / Fix F-9bz3 and F-m2xq as recommended. / Fix F-p9ws, but keep
+> the old parameter name. / Let's discuss F-4tn8.
 
 **Reviewing someone else's pull request.** Tick Post on the findings and
 credits you want to tell its author (a note after it can say where: "in the
