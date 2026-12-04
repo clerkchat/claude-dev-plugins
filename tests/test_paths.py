@@ -145,6 +145,19 @@ class EnsureTest(PathsCase):
         self.assertEqual(self.exclude_lines(), [".clerk-dev/"])
 
 
+class WhenTheWorktreeAlreadyIgnoresItTest(PathsCase):
+    def setUp(self):
+        super().setUp()
+        init_repo(self.wt, with_origin=False)
+        with open(self.at(".gitignore"), "w") as f:
+            f.write(".clerk-dev/\n")
+        paths.ensure(self.wt)
+
+    def test_adds_no_exclude_line(self):
+        with open(self.at(".git/info/exclude")) as f:
+            self.assertNotIn(".clerk-dev/", f.read().splitlines())
+
+
 class MainTest(PathsCase):
     def test_prints_a_path_by_name(self):
         self.assertEqual(run_script("paths", self.wt, "build-log"), (0, self.at(".clerk-dev/.ledger/build.md")))

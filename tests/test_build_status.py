@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import stat
 import unittest
@@ -359,6 +360,18 @@ class OtherRepositoryBriefTests(StatusCase):
     def test_is_in_scope_when_a_pass_names_it(self):
         write_file(paths.passes(self.repo.path), f"- [ ] {pass_id(1)}. tests on {self.brief_twelve}\n  - Piece: {self.brief_twelve}\n  - Status: open\n  - Created: {created(1)}\n")
         self.assertIn(f"- {self.short(self.brief_twelve)} Spec twelve: 2 requirements, none logged as built", self.implementation())
+
+
+class HandoffsBuiltSinceTheReviewTests(StatusCase):
+    def setUp(self):
+        super().setUp()
+        run = paths.latest(self.repo.path)
+        write_file(os.path.join(run, "merged.md"), "")
+        write_file(os.path.join(run, "target.txt"), f"branch\n{self.repo.git('rev-parse', 'main')}\n{self.repo.git('rev-parse', self.c3)}\n")
+
+    def test_lists_each_handoff_under_the_step(self):
+        step = re.escape('Check the 1 handoff built since the last review: a pass review, or "re-review the branch".')
+        self.assertRegex(self.everything(), rf"{step}\n +- {re.escape(self.short(self.piece_entry))}\b")
 
 
 class RebaseStatusTests(StatusCase):

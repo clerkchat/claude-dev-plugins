@@ -106,19 +106,18 @@ DRAFT_PR_STEP = "Draft the pull request description: \"draft the PR description\
 
 def emit(worktree, text, strip=""):
     text = "\n".join(part for part in (strip, text) if part)
-    if text: print(shown(worktree, text))
-
-def shown(worktree, text):
-    """The text as records.displayed gives it; as it is when the feature ids
-    cannot be gathered."""
-    try: return records.displayed(worktree, text)
-    except SystemExit: return text
+    if not text: return
+    try: text = records.displayed(worktree, text)
+    except SystemExit: pass
+    print(text)
 
 def short(text, limit=90):
     text = re.sub(r"\s+", " ", text).strip()
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 def origin_repo(item): return re.split(r"[ @]", item.get("origin", ""))[0]
+
+def same_path(path, other): return os.path.realpath(path) == os.path.realpath(other)
 
 class Here(NamedTuple):
     worktree: str
@@ -127,6 +126,7 @@ class Here(NamedTuple):
     name_problem: str
     hub_dir: str | None
     hub_error: str | None
+    hub_problem: str
 
     @property
     def featured(self): return bool(self.hub_dir) and started(self.hub_dir)
@@ -135,7 +135,8 @@ def here_of(worktree):
     own, name_problem = config.repo_or_problem(worktree)
     try: hub_dir, hub_error = records.hub(worktree), None
     except SystemExit as e: hub_dir, hub_error = None, str(e)
-    return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error)
+    hub_problem = "" if name_problem or not hub_dir or same_path(hub_dir, worktree) else config.repo_or_problem(hub_dir)[1]
+    return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error, hub_problem)
 
 def hub_feature_elsewhere(worktree, rows):
     """A worktree holding feature records that names this one in its review
@@ -192,17 +193,18 @@ def manifest_name(worktree): return f"the workspace manifest ({os.path.relpath(p
 
 def row_gap(name, path, manifest):
     if not os.path.isdir(path): return f"workspace row {name}: {path} does not exist; fix the row in {manifest} or create the worktree"
-    if config.absent(): return None
+    if config.missing_problem(): return None
     repo, problem = config.repo_or_problem(path)
     if problem: return f"workspace row {name}: {problem}; fix the row in {manifest} or the config"
     if repo.name != name: return f"workspace row {name}: {path} is {repo.name} in {config.path()}; change the Repo cell to {repo.name} in {manifest}"
     return None
 
-def is_here(here, path): return os.path.realpath(path) == os.path.realpath(here.worktree)
+def reported_elsewhere(here, path):
+    return bool((here.name_problem and same_path(path, here.worktree)) or (here.hub_problem and same_path(path, here.hub_dir)))
 
 def workspace_gaps(here):
     manifest = manifest_name(here.worktree)
-    rows = [(name, path) for name, path in here.rows.items() if not (here.name_problem and is_here(here, path))]
+    rows = [(name, path) for name, path in here.rows.items() if not reported_elsewhere(here, path)]
     gaps = [gap for name, path in rows if (gap := row_gap(name, path, manifest))]
     declared, _ = records.workspace(here.worktree)
     if declared and os.path.realpath(os.path.expanduser(declared)) not in here.rows.values() and not os.path.isdir(os.path.expanduser(declared)):
@@ -226,7 +228,7 @@ def coverage_gaps(here):
 def plan_progress_gaps(here, built):
     return plan_gaps(here.hub_dir) + milestone_drift(here.worktree, here.hub_dir, built) if here.featured else []
 
-def name_gaps(here): return [here.name_problem] if here.name_problem else []
+def name_gaps(here): return [problem for problem in (here.name_problem, here.hub_problem) if problem]
 
 def store_gaps(here): return backlog.read_store(backlog.store_of(here.worktree, here.own_repo)).problems if here.own_repo else []
 
@@ -240,8 +242,8 @@ def setup_gaps(here, built):
 def setup_lines(gaps):
     return ["**Setup:**"] + [f"- {gap}" for gap in gaps] + [""] if gaps else []
 
-def next_step_lines(passes, entries):
-    live = [entry for entry in passes if entry["f"].get("Status") == "open"] + [entry for entry in entries if entry["f"].get("Status") in build.OPEN]
+def next_step_lines(pass_entries, entries):
+    live = [entry for entry in pass_entries if entry["f"].get("Status") == "open"] + [entry for entry in entries if entry["f"].get("Status") in build.OPEN]
     notes = [f"- {entry['id']} {entry['title']}: {entry['f']['Note']}" for entry in live if entry["f"].get("Note")]
     return ["", "**Next-step notes:**"] + notes if notes else []
 
@@ -285,6 +287,11 @@ def write_seen(worktree, store_name, seen_at):
     try: open(paths.seen_backlog(worktree), "w", encoding="utf-8").write("".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]))
     except OSError: pass
 
+def seen_mark_and_items(reader, marking):
+    # Taken before the store is read, so an item filed during the read is new next time rather than hidden for good.
+    seen_at = ids.created() if marking else None
+    return seen_at, reader.items(reader.own)
+
 def is_new(item, seen):
     store_name = backlog.owner(item)
     return store_name in seen and records.made_after(item, seen[store_name])
@@ -306,10 +313,10 @@ def followup_lines(open_items, seen):
 
 def item_line(item, *notes): return f"{item['id']}: {short(item.get('title', ''), 80)} ({', '.join([backlog.kind_name(item), *notes])})"
 
-def them(items): return "it" if len(items) == 1 else "them"
+def them(subjects): return "it" if len(subjects) == 1 else "them"
 
-def kind_counts(items):
-    counts = [(backlog.NAMES[kind], sum(1 for item in items if item.get("kind") == kind)) for kind in backlog.KINDS]
+def kind_counts(backlog_items):
+    counts = [(backlog.NAMES[kind], sum(1 for item in backlog_items if item.get("kind") == kind)) for kind in backlog.KINDS]
     return ", ".join(plural(count, name) for name, count in counts if count)
 
 def gone_line(item, main): return f"- gone: {item_line(item, item['removes'] + ' is gone from ' + main)}"
@@ -322,23 +329,23 @@ def cleanup_lines(reader):
     lines = [gone_line(item, main) for item in gone] + [f"- {backlog.fetch_line(reader.own)}"]
     return lines, [with_ids(f"Mark the cleanup{plural_s(gone)} done: {'its' if len(gone) == 1 else 'their'} code is gone from {main}.", records.ids_of(gone))]
 
-def oldest(items): return items[:3]
+def oldest(backlog_items): return backlog_items[:3]
 
-def takeable(items):
-    return [item for item in items if item.get("kind") == backlog.FOLLOWUP and (item.get("scope") == backlog.NEW or item["orphaned"])]
+def takeable(backlog_items):
+    return [item for item in backlog_items if item.get("kind") == backlog.FOLLOWUP and (item.get("scope") == backlog.NEW or item["orphaned"])]
 
 def backlog_section(worktree, reader, own, out):
-    items = list(filter(backlog.is_open, own))
-    if not items: return []
-    lines = [f"**Backlog:** {len(items)} open ({kind_counts(items)})."]
-    lines += [f"- oldest: {item_line(item, 'since ' + (item.get('date') or 'an unknown date'))}" for item in oldest(items)]
-    orphans = [item for item in items if item["orphaned"]]
+    open_items = list(filter(backlog.is_open, own))
+    if not open_items: return []
+    lines = [f"**Backlog:** {len(open_items)} open ({kind_counts(open_items)})."]
+    lines += [f"- oldest: {item_line(item, 'since ' + (item.get('date') or 'an unknown date'))}" for item in oldest(open_items)]
+    orphans = [item for item in open_items if item["orphaned"]]
     lines += [f"- orphaned: {item_line(item, 'from ' + item['scope'] + ', branch gone')}" for item in orphans]
     steps = [with_ids(f"Rescope the orphaned item{plural_s(orphans)} to new work, or drop {them(orphans)} with a reason.", records.ids_of(orphans))] if orphans else []
     clines, csteps = cleanup_lines(reader)
     lines += clines; steps += csteps
     branch = branch_of(worktree)
-    takeable_items = takeable(items) if branch else []
+    takeable_items = takeable(open_items) if branch else []
     lines += [f"- could take up here: {item_line(item, 'new work' if item.get('scope') == backlog.NEW else 'orphaned', item.get('origin') or 'source unknown')}" for item in takeable_items]
     if takeable_items: steps.append(with_ids(f"Take up the follow-up{plural_s(takeable_items)} on this branch by rescoping {them(takeable_items)} to {branch}, or leave {them(takeable_items)} for later.", records.ids_of(takeable_items)))
     out += [""] + lines
@@ -358,8 +365,9 @@ def open_in_check(head, check, settle_first_questions):
     return [f"{head}, settle-first:", *id_lines(settle_refs(check, settle_first_questions))]
 
 def with_ids(text, found):
-    """A next step and the ids it is about, one per line under it."""
-    return "\n".join([text, *id_lines(found, "   ")])
+    """A next step and the ids it is about, one per line under it; next_lines
+    indents them under the step's number."""
+    return "\n".join([text, *id_lines(found, "")])
 
 def as_bullets(lines, suffix=""):
     return [f"- {line.strip()}{suffix}" if not line.startswith(" ") else f"  - {line.strip()}" for line in lines]
@@ -535,9 +543,9 @@ def item_mark(log, item, built):
     view = build.milestone_view(log.path, milestones[-1])
     return ("[x]", "") if view.ready else ("[>]", doing(log.entries, milestones[-1], view.stage))
 
-def marks(log, items, repo):
+def marks(log, planned, repo):
     built = build.built_records(log.entries)
-    return [(work_item.words, *item_mark(log, work_item, built)) for work_item in items if work_item.repo == repo]
+    return [(work_item.words, *item_mark(log, work_item, built)) for work_item in planned if work_item.repo == repo]
 
 def worktree_progress(log, kind, marked):
     if log.err: return "build log unreadable"
@@ -558,38 +566,38 @@ def map_lines(here, mine, theirs):
     if not here.featured: return []
     hub_dir = here.hub_dir
     home = config.repo_of(hub_dir).name
-    kind, items = work_items(hub_dir, set(here.rows) | {here.own_repo, home}, home)
-    marked = marks(mine, items, here.own_repo)
+    kind, planned = work_items(hub_dir, set(here.rows) | {here.own_repo, home}, home)
+    marked = marks(mine, planned, here.own_repo)
     if not marked and not theirs: return []
     lines = [f"{records.feature_name(hub_dir) or 'feature'} · {here.own_repo} ({branch_name(here.worktree)})"]
     lines += [f"  {marker} {words}" + (f"  <- {note}" if note else "") for words, marker, note in marked]
     for log in theirs:
-        lines.append(f"  {log.repo} ({branch_name(log.path)}): {worktree_progress(log, kind, marks(log, items, log.repo))}")
+        lines.append(f"  {log.repo} ({branch_name(log.path)}): {worktree_progress(log, kind, marks(log, planned, log.repo))}")
     return lines + counts_line(here.worktree)
 
 def map_block(lines): return ["```", *lines, "```", ""] if lines else []
 
-def logged_briefs(entries, passes=()):
-    return {brief for brief in [*(entry["f"].get("Brief") or entry["f"].get("Record") for entry in entries), *(entry["f"].get("Piece") for entry in passes)] if brief}
+def logged_briefs(entries, pass_entries=()):
+    return {brief for brief in [*(entry["f"].get("Brief") or entry["f"].get("Record") for entry in entries), *(entry["f"].get("Piece") for entry in pass_entries)] if brief}
 
-def briefs_in_scope(recs, own_repo, entries, passes):
-    named = logged_briefs(entries, passes)
+def briefs_in_scope(recs, own_repo, entries, pass_entries):
+    named = logged_briefs(entries, pass_entries)
     return [record for record in recs if record.get("type") == "brief" and record.get("status") == "active" and (record.get("repo") in ("", None, own_repo) or record["id"] in named)]
 
-def implementation_view(here, out, unreviewed, pass_steps, passes, mine, theirs):
+def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, theirs):
     worktree, hub_dir = here.worktree, here.hub_dir
     first, later, elsewhere = build_block(worktree, out, unreviewed, mine, theirs, render=build.checklist_lines)
     entries = mine.entries
     recs = records.records(hub_dir) if here.featured else []
     logged = logged_briefs(entries)
-    specs = briefs_in_scope(recs, here.own_repo, entries, passes)
+    specs = briefs_in_scope(recs, here.own_repo, entries, pass_entries)
     accounted = logged.union(*elsewhere.values())
     unlogged_specs = [record for record in specs if record["id"] not in accounted]
     if unlogged_specs:
         if not entries and not any(line.startswith("**Implementation:**") for line in out): out += ["", "**Implementation:** no handoffs logged in this worktree."]
         for record in unlogged_specs:
-            _, items = build.spec_requirements(hub_dir, record["id"])
-            out.append(f"- {record['id']} {short(record.get('title', ''), 60)}: {len(items or {})} requirements, none logged as built")
+            _, requirements = build.spec_requirements(hub_dir, record["id"])
+            out.append(f"- {record['id']} {short(record.get('title', ''), 60)}: {len(requirements or {})} requirements, none logged as built")
     builds_elsewhere = not entries and bool(elsewhere)
     try: commits = build.branch_commits(worktree) if not builds_elsewhere and not mine.err else []
     except SystemExit as e:
@@ -599,8 +607,8 @@ def implementation_view(here, out, unreviewed, pass_steps, passes, mine, theirs)
         out.append(f"- Commits on the branch: {len(commits)}, {len(unlogged)} not in the build log" + (":" if unlogged else "."))
         for sha, subj in unlogged[:5]: out.append(f"  - `{sha[:9]}` {short(subj, 80)}")
         if len(unlogged) > 5: out.append(f"  - and {len(unlogged) - 5} earlier")
-    if passes:
-        live = [entry for entry in passes if entry["f"].get("Status") in ("open", "ended")]
+    if pass_entries:
+        live = [entry for entry in pass_entries if entry["f"].get("Status") in ("open", "ended")]
         live = [entry for entry in live if not (entry["f"].get("Status") == "ended" and entry["f"].get("Note") == "no commits")]
         if live: out += ["- Passes in progress:", *(f"  - {pass_line(entry)}" for entry in live)]
     spec_ids = {record["id"] for record in specs}
@@ -615,7 +623,7 @@ def implementation_view(here, out, unreviewed, pass_steps, passes, mine, theirs)
         open_count = len(brief_open_items(body))
         if open_count: out.append(f"- {record['id']} open items: {open_count}")
     mspecs = {brief for brief in (milestone["f"].get("Brief") for milestone in build.milestones(entries)) if brief}
-    pass_steps = [step for step in pass_steps if not any(names_pass(step, entry) and entry["f"].get("Piece") in mspecs for entry in (passes or []))]
+    pass_steps = [step for step in pass_steps if not any(names_pass(step, entry) and entry["f"].get("Piece") in mspecs for entry in (pass_entries or []))]
     steps = first + pass_steps
     if settle: steps.append(with_ids("Settle the design questions marked settle-first that bear on what is being built (\"walk the design questions\").", settle))
     if unlogged and any(record.get("type") in build.BUILDABLE and record.get("status") == "active" for record in recs):
@@ -668,9 +676,9 @@ def spec_facts(hub_dir, record, check_list):
     mine = [check for check in check_list if is_design_check(check) and record["id"] in check["records"]]
     settle = [ref for check in mine for ref in settle_refs(check, open_questions(hub_dir, check["name"])[1])]
     base = body_section(body, "Baseline")
-    items = len(brief_open_items(body))
+    item_count = len(brief_open_items(body))
     missing = ([] if mine else ["no design check"]) + ([f"{len(settle)} settle-first open"] if settle else []) + ([] if base else ["no Baseline"])
-    return {"checks": mine, "settle": settle, "baseline": bool(base), "items": items, "missing": missing}
+    return {"checks": mine, "settle": settle, "baseline": bool(base), "items": item_count, "missing": missing}
 
 def area_states(recs):
     """[(area, decisions, design note)] for every area with active records."""
@@ -970,12 +978,12 @@ def review_section(worktree, run, head, out):
 def followups_here(worktree, reader, own, seen_at, out):
     if detached(worktree):
         out.append(DETACHED_NOTE); return []
-    items = backlog.owed_followups(worktree, include_closed=True)
-    open_items = list(filter(backlog.is_open, items))
+    followups = backlog.owed_followups(worktree, include_closed=True)
+    open_items = list(filter(backlog.is_open, followups))
     if open_items:
         out += followup_lines(open_items, read_seen(worktree))
     else:
-        out.append(f"**Follow-ups owed here:** none open ({len(items)} done)." if items else "**Follow-ups owed here:** none.")
+        out.append(f"**Follow-ups owed here:** none open ({len(followups)} done)." if followups else "**Follow-ups owed here:** none.")
     if own and seen_at: write_seen(worktree, reader.own.name, seen_at)
     return open_items
 
@@ -985,9 +993,9 @@ def related_followups(here):
     for name, other in related_worktrees(here.worktree, here.rows):
         if detached(other):
             rel.append(f"{name} not shown (HEAD is detached)"); continue
-        items = backlog.owed_followups(other)
-        from_me = [followup for followup in items if origin_repo(followup) == own_repo]
-        rel.append(f"{name} {len(items)} open" + (f" ({len(from_me)} from {own_repo})" if items else ""))
+        followups = backlog.owed_followups(other)
+        from_me = [followup for followup in followups if origin_repo(followup) == own_repo]
+        rel.append(f"{name} {len(followups)} open" + (f" ({len(from_me)} from {own_repo})" if followups else ""))
     return rel
 
 def followups_section(here, reader, own, seen_at, out):
@@ -1007,13 +1015,13 @@ def pass_step(worktree, entry):
     return f"Triage pass {entry['id']}'s {plural(left, 'open finding')}: \"work the queue {label}\", or `fix <finding> {label}`." if left else None
 
 def passes_section(worktree, out):
-    passes, perr = read_passes(worktree)
+    pass_entries, perr = read_passes(worktree)
     if perr:
         out.append(f"**Passes:** the log could not be read: {perr}")
-    elif passes:
-        more = f"; earlier ones in `{os.path.relpath(paths.passes(worktree), worktree)}`" if len(passes) > 5 else ""
-        out += [f"**Passes:** {len(passes)}{more}:", *(f"- {pass_line(entry)}" for entry in passes[-5:])]
-    return passes, [step for step in (pass_step(worktree, entry) for entry in passes) if step]
+    elif pass_entries:
+        more = f"; earlier ones in `{os.path.relpath(paths.passes(worktree), worktree)}`" if len(pass_entries) > 5 else ""
+        out += [f"**Passes:** {len(pass_entries)}{more}:", *(f"- {pass_line(entry)}" for entry in pass_entries[-5:])]
+    return pass_entries, [step for step in (pass_step(worktree, entry) for entry in pass_entries) if step]
 
 def findings_section(worktree, run, review, open_items, head, out):
     status, instr, numbers, unreviewed = review.status, review.instr, review.numbers, review.unreviewed
@@ -1072,8 +1080,12 @@ def purpose_lead(worktree):
     lead = builds[0] if builds else next((line for line in lines if not line.startswith("Drafted ")), "")
     return [f"**Purpose:** {short(lead, 160)}", ""] if lead else []
 
+def numbered(number, step):
+    marker = f"{number}. "
+    return marker + step.replace("\n", "\n" + " " * len(marker))
+
 def next_lines(steps, empty=None):
-    if steps: return ["", "**Next:**"] + [f"{number}. {step}" for number, step in enumerate(steps, 1)]
+    if steps: return ["", "**Next:**"] + [numbered(number, step) for number, step in enumerate(steps, 1)]
     return ["", f"**Next:** {empty}"] if empty else []
 
 def emit_view(worktree, out, strip): emit(worktree, re.sub(r"\n{3,}", "\n\n", "\n".join(out)), strip)
@@ -1094,7 +1106,7 @@ def main():
     head = git(worktree, "rev-parse", "HEAD")
     out = []
     here = here_of(worktree)
-    if here.name_problem and not args.setup: sys.exit(here.name_problem)
+    if (problems := name_gaps(here)) and not args.setup: sys.exit(problems[0])
     fresh = not run and unbuilt(worktree)
     mine = read_build(worktree)
     strip = "" if args.setup else lifecycle.strip(worktree, args.run)
@@ -1121,16 +1133,14 @@ def main():
 
     review, steps = review_section(worktree, run, head, out)
     reader = backlog.Reader(worktree)
-    # Taken before the store is read, so an item filed during the read is new next time rather than hidden for good.
-    seen_at = None if args.no_mark else ids.created()
-    own = reader.items(reader.own)
+    seen_at, own = seen_mark_and_items(reader, not args.no_mark)
     open_items = followups_section(here, reader, own, seen_at, out)
     steps += backlog_section(worktree, reader, own, out)
-    passes, pass_steps = passes_section(worktree, out)
-    notes = next_step_lines(passes, mine.entries)
+    pass_entries, pass_steps = passes_section(worktree, out)
+    notes = next_step_lines(pass_entries, mine.entries)
     if args.focus == "implementation":
         out[:] = [out[0]] + setup_lines(gaps) + [line for line in out[1:] if line.startswith("**Working tree")]
-        steps = implementation_view(here, out, review.unreviewed, pass_steps, passes, mine, theirs)
+        steps = implementation_view(here, out, review.unreviewed, pass_steps, pass_entries, mine, theirs)
         out += notes
         out += next_lines(steps, "nothing pending in the building.")
         emit_view(worktree, out, strip); return

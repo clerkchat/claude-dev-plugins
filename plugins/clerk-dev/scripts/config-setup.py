@@ -13,7 +13,7 @@ def holds_home(root):
     home = real("~")
     return home == root or home.startswith(root.rstrip(os.sep) + os.sep)
 
-def home_refusal(root): return f"search root {root} is or contains $HOME; name a directory below it"
+def home_problem(root): return f"search root {root} is or contains $HOME; name a directory below it"
 
 def common_of(path):
     directory = path if os.path.isdir(path) else os.path.dirname(path)
@@ -124,12 +124,12 @@ def merged_repos(scan, existing, had):
     return existing.repos + new
 
 def scan(worktree, roots, paths, out):
-    worktree = os.path.abspath(worktree)
+    worktree, out = os.path.abspath(worktree), os.path.abspath(out)
     own = common_of(worktree)
     if not own: sys.exit(config.NOT_A_REPOSITORY.format(worktree))
     extra = [real(root_path) for root_path in roots]
     refused = next((root_path for root_path in extra if holds_home(root_path)), None)
-    if refused: sys.exit(home_refusal(refused))
+    if refused: sys.exit(home_problem(refused))
     had = os.path.exists(config.path())
     existing = config.read_raw(config.path())
     scanner = Scan()
@@ -143,23 +143,23 @@ def scan(worktree, roots, paths, out):
     scanner.workspaces()
     cfg = config.Config(merged_roots(scanner, existing, proposed, had), merged_repos(scanner, existing, had),
                         existing.pattern or scanner.pattern(), existing.after_create)
-    scanner.notes += [f"{config.NAME} {name} is on {len(paths)} rows ({', '.join(paths)}): give each its own name" for name, paths in config.shared_names(cfg.repos).items()]
-    scanner.notes += [f'{config.NAME} "{repo.name}" for {repo.checkout} may use only {config.NAME_RULE}: give it a name that does' for repo in cfg.repos if not config.is_valid_name(repo.name)]
+    scanner.notes += config.name_problems(cfg.repos, out)
     header = f"Proposed {datetime.date.today().isoformat()} from {worktree}. Edit freely."
     records.write_atomic(out, config.render(cfg, header))
-    for line in [os.path.abspath(out), *unique(scanner.notes)]: print(line)
+    for line in [out, *unique(scanner.notes)]: print(line)
 
 def checkout_problem(path):
-    if not os.path.isdir(path): return "does not exist"
-    return "" if gitutil.common_dir(path) else "is not a git checkout"
+    checkout = f"main checkout {path}"
+    if not os.path.isdir(path): return config.DOES_NOT_EXIST.format(checkout)
+    return "" if gitutil.common_dir(path) else config.NOT_A_CHECKOUT.format(checkout)
 
 def write(config_path):
-    if not os.path.exists(config_path): sys.exit(f"{config_path} does not exist")
+    if not os.path.exists(config_path): sys.exit(config.DOES_NOT_EXIST.format(config_path))
     text = open(config_path, encoding="utf-8").read()
     missing = config.missing_sections(text)
     if missing: sys.exit(f"{config_path} does not parse: no " + ", ".join(f"## {section}" for section in missing) + " section")
     repos = config.load(config_path).repos
-    bad = [f"main checkout {repo.checkout} {problem}" for repo in repos if (problem := checkout_problem(repo.checkout))]
+    bad = [problem for repo in repos if (problem := checkout_problem(repo.checkout))]
     if bad: sys.exit("; ".join(bad) + f"; fix or remove its row in {config_path}")
     dest = config.path()
     os.makedirs(os.path.dirname(dest), exist_ok=True)

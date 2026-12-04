@@ -43,7 +43,7 @@ def main():
     if not message.strip(): sys.exit("empty commit message on stdin")
     err = subject_error(message.strip().split("\n")[0], allowed_types())
     if err: sys.exit(err)
-    bad = [file for file in files + git(worktree, "diff", "--cached", "--name-only").split("\n") if file and in_clerk_dev(file)]
+    bad = [file for file in files + git(worktree, "diff", "--cached", "--name-only", check=True).split("\n") if file and in_clerk_dev(file)]
     if bad: sys.exit(f"refusing to commit under .clerk-dev/: {', '.join(bad)}")
     gone = [file for file in files if not os.path.lexists(os.path.join(worktree, file))]
     if gone: git(worktree, "rm", "-q", "--cached", "--ignore-unmatch", "--", *gone, check=True)

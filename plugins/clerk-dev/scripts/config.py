@@ -14,6 +14,7 @@ MISSING = "No clerk-dev config at {}; run the clerk-dev:setup skill to create it
 UNLISTED = "{worktree} has no row in the clerk-dev config at {config}; run the clerk-dev:setup skill to add its repository"
 NOT_A_REPOSITORY = "{} is not in a git repository"
 DOES_NOT_EXIST = "{} does not exist"
+NOT_A_CHECKOUT = "{} is not a git checkout"
 SHARED_CHECKOUT = "{first} ({first_checkout}) and {second} ({second_checkout}) share one git repository in {config}; list each repository once"
 NAME_RULE = "ASCII letters, digits, _, . and -"
 
@@ -40,7 +41,7 @@ def labeled_line(text, label):
     return match.group(1) if match else ""
 
 def repo_rows(text):
-    return [Repo(row[NAME], row[CHECKOUT], row.get(MAIN, "")) for row in markdown_text.table_rows(text) if row.get(CHECKOUT)]
+    return [Repo(row.get(NAME, ""), row[CHECKOUT], row.get(MAIN, "")) for row in markdown_text.table_rows(text) if row.get(CHECKOUT)]
 
 def sections_of(text): return dict(markdown_text.headings(text, "##"))
 
@@ -60,22 +61,24 @@ def expanded(cfg):
 
 def is_valid_name(name): return bool(re.fullmatch(ids.REPO_NAME, name))
 
-def invalid_name(repo, config_path):
+def invalid_name_problem(repo, config_path):
     if not repo.name: return f"the row for {repo.checkout} in {config_path} has no {NAME}; give it one"
     return f'{NAME} "{repo.name}" of the row for {repo.checkout} in {config_path} may use only {NAME_RULE}; fix the {NAME}'
 
-def name_refusal(repos, config_path):
-    invalid = [invalid_name(repo, config_path) for repo in repos if not is_valid_name(repo.name)]
+def name_problems(repos, config_path):
+    invalid = [invalid_name_problem(repo, config_path) for repo in repos if not is_valid_name(repo.name)]
     shared = [f"{NAME} {name} is on more than one row ({', '.join(checkouts)}) in {config_path}; give each repository its own name" for name, checkouts in shared_names(repos).items()]
-    return next(iter(invalid + shared), "")
+    return invalid + shared
 
 def read_raw(config_path):
     if not os.path.exists(config_path): return EMPTY
-    with open(config_path, encoding="utf-8") as config_file: cfg = parse(config_file.read())
-    if refusal := name_refusal(cfg.repos, config_path): sys.exit(refusal)
-    return cfg
+    with open(config_path, encoding="utf-8") as config_file: return parse(config_file.read())
 
-def load(config_path=None): return expanded(read_raw(config_path or path()))
+def load(config_path=None):
+    config_path = config_path or path()
+    cfg = read_raw(config_path)
+    if problems := name_problems(cfg.repos, config_path): sys.exit(problems[0])
+    return expanded(cfg)
 
 def table(head, rows):
     widths = [max(len(cell) for cell in col) for col in zip(head, *rows)]
@@ -90,16 +93,16 @@ def render(cfg, header):
 
 def by_name(cfg, name): return next((repo for repo in cfg.repos if repo.name == name), None)
 
-def absent(): return "" if os.path.exists(path()) else MISSING.format(path())
+def missing_problem(): return "" if os.path.exists(path()) else MISSING.format(path())
 
 def required():
-    if problem := absent(): sys.exit(problem)
+    if problem := missing_problem(): sys.exit(problem)
     return load()
 
 def registered_or_exit(name, where=None):
     repo = by_name(required(), name)
     if not repo: sys.exit(f"repository {name} is not in {where or path()}")
-    if not gitutil.common_dir(repo.checkout): sys.exit(f"{repo.checkout}, the main checkout of {name} in {path()}, is not a git checkout")
+    if not gitutil.common_dir(repo.checkout): sys.exit(NOT_A_CHECKOUT.format(f"{repo.checkout}, the main checkout of {name} in {path()},"))
     return repo
 
 def shared_names(repos):
@@ -126,7 +129,7 @@ def repo_or_problem(worktree):
     if not os.path.exists(where): return None, DOES_NOT_EXIST.format(where)
     common = gitutil.common_dir(worktree)
     if not common: return None, NOT_A_REPOSITORY.format(where)
-    if problem := absent(): return None, problem
+    if problem := missing_problem(): return None, problem
     rows = owners(load(), common)
     if len(rows) > 1:
         first, second = rows[:2]

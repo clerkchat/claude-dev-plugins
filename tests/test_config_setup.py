@@ -134,13 +134,26 @@ class WorkspaceNameTests(ScanCase):
 
 
 class DerivedNameTests(ScanCase):
+    def name_from_origin(self, url):
+        self.web.git("remote", "set-url", "origin", url)
+        return self.repos("--path", self.web.path)
+
     def test_without_an_origin_the_name_is_the_main_checkouts_directory(self):
         self.web.git("remote", "remove", "origin")
         self.assertIn("web-main", self.repos())
 
+    def test_an_https_origin_with_a_trailing_slash_gives_its_last_part(self):
+        self.assertIn("web-app", self.name_from_origin("https://example.com/org/web-app/"))
+
+    def test_an_https_origin_ending_in_dot_git_drops_it(self):
+        self.assertIn("web-app", self.name_from_origin("https://example.com/org/web-app.git"))
+
+    def test_an_scp_origin_without_an_owner_gives_the_part_after_the_colon(self):
+        self.assertIn("web-app", self.name_from_origin("git@example.com:web-app.git"))
+
     def test_a_derived_name_that_breaks_the_character_rule_is_noted(self):
         self.web.git("remote", "set-url", "origin", "git@example.com:org/web+app.git")
-        self.assertIn(f'Name "web+app" for {self.web.path} may use only ASCII letters, digits, _, . and -: give it a name that does', self.notes())
+        self.assertIn(f'Name "web+app" of the row for {self.web.path} in {self.out} may use only ASCII letters, digits, _, . and -; fix the Name', self.notes())
 
     def test_a_derived_name_that_breaks_the_character_rule_is_still_proposed(self):
         self.web.git("remote", "set-url", "origin", "git@example.com:org/web+app.git")
@@ -165,7 +178,7 @@ class NestedRepositoryTests(ScanCase):
         self.assertEqual(sorted(self.repos()), ["api", "web"])
 
 
-class BareRepositoryTests(ScanCase):
+class BareRepositoryCase(ScanCase):
     def setUp(self):
         super().setUp()
         self.bare = self.path("code/svc/svc.git")
@@ -174,7 +187,18 @@ class BareRepositoryTests(ScanCase):
         self.main = self.path("code/svc/main")
         git(self.bare, "worktree", "add", "-q", self.main, "main")
 
+
+class BareRepositoryTests(BareRepositoryCase):
     def test_the_bare_repository_is_the_main_checkout(self):
+        self.assertEqual(self.repos("--path", self.main)["svc"].checkout, self.bare)
+
+
+class WhenTheBareRepositoryHasNoOriginTests(BareRepositoryCase):
+    def setUp(self):
+        super().setUp()
+        git(self.bare, "remote", "remove", "origin")
+
+    def test_the_name_is_the_directory_holding_it(self):
         self.assertEqual(self.repos("--path", self.main)["svc"].checkout, self.bare)
 
 
@@ -184,7 +208,7 @@ class DuplicateNameTests(ScanCase):
         self.old = self.repo("api", self.path("code/old"))
 
     def test_a_note_names_every_row_that_shares_the_name(self):
-        self.assertIn(f"Name api is on 2 rows ({self.api.path}, {self.old.path}): give each its own name", self.notes())
+        self.assertIn(f"Name api is on more than one row ({self.api.path}, {self.old.path}) in {self.out}; give each repository its own name", self.notes())
 
     def test_write_refuses_the_proposal(self):
         self.scan()
@@ -281,10 +305,13 @@ class RescanTests(ScanCase):
         self.api.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
         self.assertIn(f"main moved: api-server has Main branch main, but origin/HEAD in {self.api.path} is trunk; update the cell", self.notes())
 
-    def test_a_config_with_a_name_that_breaks_the_character_rule_is_refused(self):
+    def test_a_config_with_a_name_that_breaks_the_character_rule_is_noted_for_repair(self):
         write_file(self.config_path(), read(self.config_path()).replace("| web ", "| w:b "))
-        code, out = run_script("config-setup", "scan", self.feat, "--out", self.out, env=self.env)
-        self.assertEqual((code, out), (1, f'Name "w:b" of the row for {self.web.path} in {self.config_path()} may use only ASCII letters, digits, _, . and -; fix the Name'))
+        self.assertIn(f'Name "w:b" of the row for {self.web.path} in {self.out} may use only ASCII letters, digits, _, . and -; fix the Name', self.notes())
+
+    def test_a_config_with_a_name_on_two_rows_is_noted_for_repair(self):
+        write_file(self.config_path(), read(self.config_path()).replace("| web ", "| api-server "))
+        self.assertIn(f"Name api-server is on more than one row ({self.api.path}, {self.web.path}) in {self.out}; give each repository its own name", self.notes())
 
     def test_a_registered_checkout_that_is_gone_is_noted(self):
         os.rename(self.web.path, self.path("code/web/moved"))

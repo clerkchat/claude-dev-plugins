@@ -13,8 +13,8 @@ plugin keeps for itself is under .clerk-dev/.ledger/. Anything else under
 
 Feature paths (feature-dir and below) take the hub worktree (records.py hub).
 """
-import argparse, os, subprocess, sys
-from gitutil import common_dir
+import argparse, os, sys
+from gitutil import common_dir, git_run
 
 CLERK_DEV = ".clerk-dev"
 LEDGER = os.path.join(CLERK_DEV, ".ledger")
@@ -62,7 +62,7 @@ def run_name(worktree, run, feature=False):
 
 def ensure(worktree):
     os.makedirs(runs_dir(worktree), exist_ok=True)
-    if subprocess.run(["git", "-C", worktree, "check-ignore", "-q", CLERK_DEV]).returncode == 0: return
+    if git_run(worktree, "check-ignore", "-q", CLERK_DEV).returncode == 0: return
     common = common_dir(worktree)
     if not common: return
     exclude_path = os.path.join(common, "info", "exclude")

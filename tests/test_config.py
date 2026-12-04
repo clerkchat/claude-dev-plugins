@@ -92,10 +92,15 @@ class NameRefusalTests(ConfigFileCase):
         self.assertEqual(self.refusal(("api", "/a", "main"), ("api", "/b", "main")),
                          f"Name api is on more than one row (/a, /b) in {self.file}; give each repository its own name")
 
-    def test_the_raw_read_refuses_too(self):
+    def test_the_raw_read_keeps_the_row_for_setup_to_note(self):
         write_config(self.file, [("", "/x", "main")])
-        with self.assertRaises(SystemExit):
-            config.read_raw(self.file)
+        self.assertEqual(config.read_raw(self.file).repos, [config.Repo("", "/x", "main")])
+
+    def test_a_table_without_a_name_column_is_refused_as_a_row_with_no_name(self):
+        write_file(self.file, "# clerk-dev\n\n## Repositories\n\n| Repo | Main checkout | Main branch |\n| - | - | - |\n| api | /x | main |\n")
+        with self.assertRaises(SystemExit) as raised:
+            config.load(self.file)
+        self.assertEqual(raised.exception.code, f"the row for /x in {self.file} has no Name; give it one")
 
     def test_show_refuses_in_one_line(self):
         write_config(self.file, [("web:app", "/x", "main")])

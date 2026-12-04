@@ -1,13 +1,9 @@
-import contextlib
-import io
 import os
 import re
-import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_record
-import backlog
+from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, ledger_entry, pass_id, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_record
 import config
 import paths
 import run_files
@@ -330,38 +326,29 @@ class StatusSeenTests(BacklogStatusCase):
         self.assertRegex(self.seen(), rf"\A{MARK}\Z")
 
 
-class WhenAFollowUpIsFiledDuringTheStatusTests(BacklogStatusCase):
+class StoreReadInOrder:
+    own = "api"
+
+    def __init__(self, events):
+        self.events = events
+
+    def items(self, store):
+        self.events.append("read")
+        return []
+
+
+class SeenMarkAndItemsTests(unittest.TestCase):
     def setUp(self):
-        super().setUp()
-        self.filed_during = self.written_followup("k3f9xa2", at=0.5, title="Filed during")
-        self.before_a_read = created(0)
-        self.after_a_read = created(1)
-        self.newest_reader_has_read = False
+        self.events = []
+        self.reader = StoreReadInOrder(self.events)
 
-    def clock(self, at=None):
-        return self.after_a_read if self.newest_reader_has_read else self.before_a_read
+    def test_takes_the_mark_before_reading_the_store(self):
+        with mock.patch.object(ids, "created", lambda: self.events.append("mark")):
+            status.seen_mark_and_items(self.reader, True)
+        self.assertEqual(self.events, ["mark", "read"])
 
-    def status_in_process(self):
-        make_reader, read_items = backlog.Reader.__init__, backlog.Reader.items
-
-        def making_a_reader(reader, *args):
-            self.newest_reader_has_read = False
-            make_reader(reader, *args)
-
-        def reading_the_store(reader, store):
-            self.newest_reader_has_read = True
-            return read_items(reader, store)
-
-        with (mock.patch.object(ids, "created", self.clock),
-              mock.patch.object(backlog.Reader, "__init__", making_a_reader),
-              mock.patch.object(backlog.Reader, "items", reading_the_store),
-              mock.patch.object(sys, "argv", ["status.py", self.repo.path]),
-              contextlib.redirect_stdout(io.StringIO())):
-            status.main()
-
-    def test_it_is_new_on_the_next_status(self):
-        self.status_in_process()
-        self.assertIn(f"- {self.short(self.filed_during)}: Filed during (web abc1234) (new)", self.full_status())
+    def test_takes_no_mark_when_not_marking(self):
+        self.assertIsNone(status.seen_mark_and_items(self.reader, False)[0])
 
 
 class WhenTheStoreHoldsOnlyAnIdeaTests(BacklogStatusCase):
@@ -502,6 +489,16 @@ class RelatedWorktreeTests(RelatedWorktreeCase):
     def test_counts_their_open_follow_ups_and_those_this_repository_asked_for(self):
         self.assertIn("**Follow-ups owed by related worktrees:** web 2 open (1 from api).", self.full_status())
 
+    def test_lists_their_open_passes_one_per_line(self):
+        write_file(paths.passes(self.web.path), ledger_entry(pass_id(1), "edge-cases", 1, Status="open"))
+        self.assertIn(f"- passes in progress elsewhere:\n  - web {self.short(pass_id(1))} edge-cases (open)", self.full_status())
+
+
+class ReroutedTests(BacklogStatusCase):
+    def test_lists_a_rerouted_record_by_its_id(self):
+        decision = write_record(self.repo.path, 7, "decision", "Moved", body="## Decision\n\nrerouted: to web.")
+        self.assertIn(f"**Rerouted:** 1:\n- {self.short(decision)}", self.full_status())
+
 
 class WorkspaceRowNameTests(BacklogStatusCase):
     def test_a_row_named_as_in_the_config_is_no_gap(self):
@@ -601,6 +598,30 @@ class WhenTheWorktreeHasNoConfigRowTests(BlockersCase):
         self.assertIn(f"- plan {plan} has no done line on step 1", self.setup_gaps())
 
     def test_the_map_exits_with_the_setup_line(self):
+        self.assertEqual(self.repo.status("--map"), (1, self.problem))
+
+
+class WhenTheHubHasNoConfigRowTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.hub = init_repo(self.path("hub"), with_origin=False)
+        write_feature_md(self.hub.path)
+        write_file(paths.workspace(self.repo.path), f"Hub: {self.hub.path}\n")
+        self.problem = config.UNLISTED.format(worktree=self.hub.path, config=self.config_file)
+
+    def test_setup_lists_the_hubs_setup_line_as_a_gap(self):
+        self.assertIn(f"- {self.problem}", self.setup_gaps())
+
+    def test_setup_lists_it_once_when_a_workspace_row_names_the_hub(self):
+        write_file(paths.workspace(self.repo.path), f"Hub: {self.hub.path}\n\n" + workspace_md(("api", self.repo.path), ("hub", self.hub.path)))
+        self.assertEqual(self.setup_gaps().count(self.problem), 1)
+
+    def test_every_other_focus_exits_with_the_hubs_setup_line(self):
+        for focus in ("all", "design", "implementation", "review", "blockers"):
+            with self.subTest(focus=focus):
+                self.assertEqual(self.repo.status("--focus", focus), (1, self.problem))
+
+    def test_the_map_exits_with_the_hubs_setup_line(self):
         self.assertEqual(self.repo.status("--map"), (1, self.problem))
 
 
@@ -1039,6 +1060,15 @@ class WhenAFeatureRunIsLinkedTests(RunNamingCase):
 
     def test_the_feature_review_names_review_feature_md(self):
         self.assertIn("**Feature review:** `.clerk-dev/review-feature.md` (the cross-repository check).", self.full_status())
+
+
+class NextLinesTests(unittest.TestCase):
+    def test_nests_a_steps_ids_under_a_one_digit_number(self):
+        self.assertEqual(status.next_lines([status.with_ids("First.", ["F-k3f9"])])[-1], "1. First.\n   - F-k3f9")
+
+    def test_nests_a_steps_ids_under_a_two_digit_number(self):
+        steps = ["Earlier."] * 9 + [status.with_ids("Tenth.", ["F-k3f9"])]
+        self.assertEqual(status.next_lines(steps)[-1], "10. Tenth.\n    - F-k3f9")
 
 
 if __name__ == "__main__":
