@@ -372,9 +372,10 @@ def step_piece(text):
     text = re.sub(r"^\d+\.\s+", "", text)
     return re.sub(r"\s+", " ", re.split(r"\bDone:", text, maxsplit=1, flags=re.I)[0]).strip(" .;,:")
 
-def step_spec(text):
-    match = re.search(rf"\b(?:brief|spec)s? ({ids.pattern(ids.BRIEF)})", text)
-    return match.group(1) if match else None
+def step_spec(text, known):
+    for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text):
+        for brief in ids.cited(match.group(1), known, ids.BRIEF): return brief
+    return None
 
 def plan_step_of(worktree, step):
     """(step, its text) for a canonical id that names a step of an active plan in the hub; exits for any other."""
@@ -545,7 +546,7 @@ def main():
         return
     if args.cmd == "milestone":
         step, text = typed_step(args.wt, args.step) if args.step else (None, "")
-        spec, piece = args.brief or step_spec(text), args.piece or step_piece(text)
+        spec, piece = args.brief or step_spec(text, ids_of(hub_records(args.wt))), args.piece or step_piece(text)
         if not spec or not piece: sys.exit(f"step {step} names no brief; add --brief" if step else "give --step, or --brief and --piece")
         spec = spec_id(args.wt, spec)
         plan = [name.strip() for name in args.passes.split(",") if name.strip()]

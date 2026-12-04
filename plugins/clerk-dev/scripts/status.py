@@ -693,7 +693,7 @@ def design_view(here, out, logs):
     out += ["", "**Readiness:**" + ("" if overview["plan"] else " (no Plan table in the overview; by brief)")]
     named = set()
     for row in overview["plan"]:
-        piece = row.get("piece", "?"); sid = next(iter(ids.mentions(row.get("brief") or row.get("spec", ""), ids.BRIEF)), "")
+        piece = row.get("piece", "?"); sid = next(iter(ids.cited(row.get("brief") or row.get("spec", ""), records.ids_of(recs), ids.BRIEF)), "")
         record = specs.get(sid)
         built_by = built_without_spec(row)
         if not record and built_by is not None:
@@ -793,7 +793,7 @@ def area_view(here, out, name, logs):
         qs_lines.append(f"- {check['name']}: {len(questions)} open" + (f" (settle-first: {', '.join(settle_first_questions)})" if settle_first_questions else ""))
         settle += settle_refs(check, settle_first_questions)
     if qs_lines: out += ["", "**Open questions:**"] + qs_lines
-    disagreements = [text for text in overview["disagreements"] + overview.get("mixed", []) if set(ids.mentions(text, *records.RECORD_KINDS)) & mine_ids]
+    disagreements = [text for text in overview["disagreements"] + overview.get("mixed", []) if set(ids.cited(text, records.ids_of(recs), *records.RECORD_KINDS)) & mine_ids]
     if disagreements: out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
     guidance_rules = [(record, rule) for record, rule in records.rules(hub_dir, area or None) if (record.get("area") or "") == area]
     if guidance_rules: out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {record['id']}: {short(rule, 110)}" for record, rule in guidance_rules]

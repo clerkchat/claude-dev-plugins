@@ -275,13 +275,13 @@ SENTENCE_END = rf"(?:\.\s|\.$|{BLANK_LINE}|\Z)"
 IN_PARAGRAPH = r"(?:.|\n(?![ \t\r]*\n))*?"
 HEADER_LINES = ((SURVEY, rf"^Surveyed [^:]*:{IN_PARAGRAPH}\bFor:\s*({IN_PARAGRAPH}){SENTENCE_END}"), (DESIGN_CHECK, rf"^Checked [^:]*:\s*({IN_PARAGRAPH}){SENTENCE_END}"))
 
-def check_header(text, check_id=""):
+def check_header(text, check_id="", known=()):
     parsed = ids.parse(check_id)
     named_kind = SURVEY if parsed and parsed.kind == ids.SURVEY else None
     for kind, line in HEADER_LINES:
         if named_kind and kind != named_kind: continue
         match = re.search(line, text, re.M)
-        if match: return kind, ids.mentions(match.group(1), *RECORD_KINDS)
+        if match: return kind, ids.cited(match.group(1), known, *RECORD_KINDS)
     return named_kind or DESIGN_CHECK, []
 
 def survey_target(text):
@@ -351,7 +351,7 @@ def checks(hub_dir):
     out = []
     for check_id in check_files(hub_dir, record_list).ids:
         path = check_path(hub_dir, check_id)
-        kind, named = check_header(open(path, encoding="utf-8").read(), check_id)
+        kind, named = check_header(open(path, encoding="utf-8").read(), check_id, ids_of(record_list))
         every = items_mod().read(path)
         n_open = len(items_mod().not_done(every))
         out.append({"name": check_id, "kind": kind, "records": named, "open": n_open, "closed": len(every) - n_open})
@@ -809,7 +809,7 @@ def suggestions(hub_dir):
         if len(decs) >= 3 and not newest:
             out.append(f"{name}: {len(decs)} active decisions and no design; roll them up into a design that cites them.")
         elif newest:
-            cited = {match.group(1) for match in ID_RE.finditer(parse(newest["path"])[1])}
+            cited = set(ids.cited(parse(newest["path"])[1], ids_of(record_list)))
             uncited = [record["id"] for record in later if record["id"] not in cited]
             if len(uncited) >= 3: out.append(f"{name}: design {newest['id']} predates {len(uncited)} active decisions ({', '.join(uncited)}); supersede it with one that includes them.")
     plans = [record for record in live if record.get("type") in ("plan", "pieces")]
@@ -872,7 +872,7 @@ def successor(recs, rid):
     return rid
 
 def step_built(build_script, ref, text, built, recs):
-    named = [successor(recs, mention) for mention in ids.mentions(build_script.step_piece(text), *RECORD_KINDS) if mention == top_level(mention)]
+    named = [successor(recs, mention) for mention in ids.cited(build_script.step_piece(text), list(recs), *RECORD_KINDS) if mention == top_level(mention)]
     return ref in built.records or (bool(named) and all(named_ref in built.specs or named_ref in built.records for named_ref in named))
 
 def steps_built(hub_dir, record, built):

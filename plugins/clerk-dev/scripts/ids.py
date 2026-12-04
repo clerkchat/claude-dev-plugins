@@ -117,6 +117,8 @@ def pattern(*kinds): return rf"(?:(?<![:{REPO_CHARS}]){_shape(kinds)}(?!\w))"
 
 def mentions(text, *kinds): return re.findall(pattern(*kinds), text)
 
+def cited(text, known, *kinds): return mentions(text, *kinds)
+
 def _top_level(canonical):
     parsed = _parsed(canonical)
     if parsed.parts: raise ValueError(f"{canonical!r} is not a top-level id")

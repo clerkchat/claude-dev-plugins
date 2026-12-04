@@ -5,7 +5,7 @@ import ids
 import gh_api
 from gitutil import is_ancestor
 import run_files as rf
-from records import ROUTING, joined, load_script, phrase_of, phrases, plugin_version, plural, read_plain_names
+from records import ROUTING, feature_ids, joined, load_script, phrase_of, phrases, plugin_version, plural, read_plain_names
 
 pc = load_script("pr-comments.py")
 
@@ -25,7 +25,6 @@ PULL_URL = re.compile(r"/([^/\s]+)/([^/\s]+)/pull/(\d+)/?$")
 TARGET_PR = re.compile(r"^(?:pr\s*)?#?(\d+)$", re.I)
 INTERNAL = [("a .clerk-dev path", re.compile(r"\.clerk-dev\b")),
             ("a home-directory path", re.compile(r"(?<![\w.])(?:~|/Users/[^/\s`]+|/home/[^/\s`]+)/")),
-            ("a plugin id", re.compile(ids.pattern())),
             ("a confidence", re.compile(r"\bconfidence\b", re.I)),
             ("a lens", re.compile(r"\blens(?:es)?\b", re.I)),
             ("a merged id", re.compile(r"\bmerged id\b", re.I)),
@@ -109,19 +108,24 @@ def local_paths(*dirs):
     found = {os.path.expanduser("~")} | {norm(directory) for directory in dirs for norm in (os.path.abspath, os.path.realpath)}
     return sorted((path for path in found if len(path.rstrip("/")) > 1), key=len, reverse=True)
 
+def known_ids(worktree):
+    try: return feature_ids(worktree)
+    except (SystemExit, OSError): return []
+
 def matches_in(patterns, text):
     return [(what, match.group(0)) for what, regex in patterns for match in [regex.search(text)] if match]
 
 def looks_like(what, found):
     return f"what looks like {what}: {found[:12]}..."
 
-def screen(text, local):
+def screen(text, local, known):
     path, token = next((local_path for local_path in local if local_path in text), None), CROSS_REFERENCE.search(text)
     secret = next(iter(matches_in(SECRETS, text)), None)
     problem = (f"its text holds {looks_like(*secret)}" if secret else
                f"its text names a local path of this machine ({path})" if path else
                f"its text holds a cross-reference token of the review ({token.group(0)})" if token else None)
     warnings = [f"the text names {what}: {found}" for what, found in matches_in(INTERNAL, text)]
+    warnings += [f"the text names a plugin id: {found}" for found in ids.cited(text, known)[:1]]
     warnings += [f"the text holds {looks_like(what, found)}" for what, found in matches_in(SUSPECT_RUNS, text)]
     plain = prose(text)
     for regex, lead, says in LINKED:
@@ -348,7 +352,7 @@ def plan_item(planning, mid):
     item["moved"] = drafted_elsewhere(item, entry, planning.reviewed)
     plain = bool(item["fallback"]) or item["moved"] or (item["anchor"] or {}).get("kind") not in LINE_KINDS
     item["text"], item["downgraded"] = outgoing(raw, plain)
-    problem, item["warnings"] = screen(item["text"], ctx["local"])
+    problem, item["warnings"] = screen(item["text"], ctx["local"], ctx["known"])
     item["problem"] = item["problem"] or problem
     item["published"] = published(item, ctx)
     item["submitted"], item["existing"] = submitted_review(item), already_on_github(item, ctx, planning.taken)
@@ -728,7 +732,7 @@ def warning_lines(warnings):
     return [f"  warning: {warning}" for warning in warnings]
 
 def screened(label, text, ctx):
-    problem, warnings = screen(text, ctx["local"])
+    problem, warnings = screen(text, ctx["local"], ctx["known"])
     if problem: sys.exit(f"nothing sent; the {label}: {problem}")
     print_warnings(f"{label}:", warnings)
     return warnings
@@ -750,7 +754,7 @@ def pending_warnings(run, ctx, rows, body):
     return found + [warning for comment in in_pending_review(ctx) for warning in screened(pending_comment_label(comment, rows, nums), comment.get("body") or "", ctx)]
 
 def body_lines(label, body, ctx):
-    problem, warnings = screen(body, ctx["local"])
+    problem, warnings = screen(body, ctx["local"], ctx["known"])
     return [f"{label}:", indent(body)] + ([f"  cannot post: {problem}"] if problem else []) + warning_lines(warnings)
 
 def updates_what(item):
@@ -976,7 +980,7 @@ def close_items(run, ctx, repo, viewer):
         text = unwrap(close_text(run, mid, shas))
         replied = already_replied(candidate.thread, text, viewer)
         off, fix_warnings = fix_check(ctx, shas, rf.commits_unknown(repo, candidate.status["ref"]), repo)
-        problem, warnings = (None, []) if replied else screen(text, ctx["local"])
+        problem, warnings = (None, []) if replied else screen(text, ctx["local"], ctx["known"])
         items.append({**item_head(mid, nums, found, titles), "ref": candidate.status["ref"], "url": candidate.posted["url"], "thread": candidate.thread,
                       "text": text, "replied": replied, "problem": off or problem, "warnings": fix_warnings + warnings})
     return items
@@ -1269,7 +1273,7 @@ def main(argv=None):
     if args.save_drafts: return save_drafts(args.run, args.save_drafts)
     if args.render_body: return render_body(args.run, args.repo)
     reviewed = reviewed_commit(args.run, args.repo)
-    ctx = {**fetch_pr(args.repo, args.run, args.pr, reviewed), "local": local_paths(args.run, args.repo)}
+    ctx = {**fetch_pr(args.repo, args.run, args.pr, reviewed), "local": local_paths(args.run, args.repo), "known": known_ids(args.repo)}
     ctx["kept"] = kept_body(args.run, ctx)
     if args.submit: return submit(args, ctx, args.submit)
     if args.close is not None: return close(args, ctx)
