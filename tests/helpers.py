@@ -71,8 +71,11 @@ def run_in_process(name, *args, env=None):
     stdout, stderr = io.StringIO(), io.StringIO()
     with (
         mock.patch.dict(os.environ, env or {}, clear=env is not None),
+        # argparse wraps to the terminal's width; a subprocess's pipe has none, so it wraps at 80.
+        mock.patch.dict(os.environ, {"COLUMNS": "80"}),
         mock.patch.object(sys, "argv", [path, *map(str, args)]),
         mock.patch.object(sys, "path", list(sys.path)),
+        mock.patch.object(sys, "stdin", io.StringIO()),
         contextlib.redirect_stdout(stdout),
         contextlib.redirect_stderr(stderr),
         warnings.catch_warnings(),
