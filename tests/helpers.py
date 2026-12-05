@@ -1,12 +1,16 @@
 import collections
+import contextlib
 import datetime
 import glob
+import io
 import os
 import json
 import re
+import runpy
 import subprocess
 import tempfile
 import sys
+import traceback
 import unittest
 from unittest import mock
 
@@ -49,14 +53,46 @@ def plugin_text_files():
 FEATURE_MD = "# Feature: test\n\n## Summary\n\nA test feature.\n"
 
 
-def run_script(name, *args, env=None):
+def run_in_subprocess(name, *args, env=None):
     done = subprocess.run(
         ["python3", os.path.join(SCRIPTS, name + ".py"), *map(str, args)],
         capture_output=True,
         text=True,
         env=env,
     )
-    return done.returncode, (done.stdout + done.stderr).rstrip("\n")
+    return done.returncode, done.stdout, done.stderr
+
+
+def run_in_process(name, *args, env=None):
+    path = os.path.join(SCRIPTS, name + ".py")
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with (
+        mock.patch.dict(os.environ, env or {}, clear=env is not None),
+        mock.patch.object(sys, "argv", [path, *map(str, args)]),
+        contextlib.redirect_stdout(stdout),
+        contextlib.redirect_stderr(stderr),
+    ):
+        code = run_as_main(path)
+    return code, stdout.getvalue(), stderr.getvalue()
+
+
+def run_as_main(path):
+    try:
+        runpy.run_path(path, run_name="__main__")
+    except SystemExit as e:
+        if e.code is None or isinstance(e.code, int):
+            return e.code or 0
+        print(e.code, file=sys.stderr)
+        return 1
+    except Exception:
+        traceback.print_exc()
+        return 1
+    return 0
+
+
+def run_script(name, *args, env=None):
+    code, stdout, stderr = run_in_subprocess(name, *args, env=env)
+    return code, (stdout + stderr).rstrip("\n")
 
 
 def run_ok(name, *args, env=None):

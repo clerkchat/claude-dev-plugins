@@ -1,6 +1,4 @@
-import contextlib
 import datetime
-import io
 import os
 import re
 import subprocess
@@ -8,7 +6,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, run_ok, run_script, typed_id, write_file
+from helpers import GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, run_in_process, run_ok, run_script, typed_id, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -82,21 +80,18 @@ class SpinUpCase(TempCase):
         return subprocess.run(["git", "-C", self.api.path, "rev-parse", "--verify", "-q", f"refs/heads/{branch}"], capture_output=True).returncode == 0
 
     def create_here(self, branch, *items):
-        out, err = io.StringIO(), io.StringIO()
-        argv = ["spin-up.py", "create", self.api.path, branch, *item_args(items)]
-        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            try:
-                spin_up.main()
-            except SystemExit:
-                pass
-        return out.getvalue().splitlines(), err.getvalue().splitlines()
+        _, out, err = run_in_process("spin-up", "create", self.api.path, branch, *item_args(items), env=self.env)
+        return out.splitlines(), err.splitlines()
 
     def create_with_failing_rescope(self, *items):
         with mock.patch.object(backlog, "rescope", side_effect=SystemExit("disk full")):
             return self.create_here("feat/x", *items)
 
+    def retry_line(self, err):
+        return next(line for line in err if "to retry, run: " in line)
+
     def undo(self, err):
-        return re.search(r"to retry, run: (.*), then run spin-up.py create again$", err[-1]).group(1)
+        return re.search(r"to retry, run: (.*), then run spin-up.py create again$", self.retry_line(err)).group(1)
 
     def run_undo(self, err):
         subprocess.run(self.undo(err), shell=True, check=True, env=self.env, capture_output=True)
@@ -701,10 +696,10 @@ class WhenFileSeedingFails(WithSeveralItems):
             self.out, self.err = self.create_here("feat/x", self.first, self.second)
 
     def test_prints_no_backlog_command(self):
-        self.assertNotIn("backlog.py", self.err[-1])
+        self.assertNotIn("backlog.py", self.retry_line(self.err))
 
     def test_still_prints_the_worktree_and_branch_commands(self):
-        self.assertIn("worktree remove", self.err[-1])
+        self.assertIn("worktree remove", self.retry_line(self.err))
 
     def test_leaves_every_item_unchanged(self):
         self.assertEqual([self.item(i)["scope"] for i in (self.first, self.second)], ["new", "new"])

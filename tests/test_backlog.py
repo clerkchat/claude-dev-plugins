@@ -1,11 +1,10 @@
 import datetime
 import os
-import subprocess
 import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
+from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_in_subprocess, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -46,10 +45,11 @@ class BacklogCase(TempCase):
         return out
 
     def streams(self, *args):
-        return subprocess.run(["python3", os.path.join(SCRIPTS, "backlog.py"), *args], capture_output=True, text=True)
+        return run_in_subprocess("backlog", *args)
 
     def stderr_of(self, *args):
-        return self.streams(*args).stderr.splitlines()
+        _, _, stderr = self.streams(*args)
+        return stderr.splitlines()
 
     def add(self, kind, title="An item", wt=None, *extra):
         return add_backlog_item(wt or self.feat, kind, title, *extra)
@@ -425,6 +425,10 @@ class UnreadFileTests(BacklogCase):
         write_file(backlog_path(self.feat, item_id), f"---\nid: {item_id}\nkind: idea\ntitle: Undated\nstatus: open\nscope: new\n---\n")
         return item_id
 
+    def listing_outcome(self):
+        code, _, stderr = self.streams("list", self.feat)
+        return code, len(stderr.splitlines()), "Traceback" in stderr
+
     def test_a_file_named_in_the_old_form_is_named_on_stderr(self):
         write_file(os.path.join(self.store, "004.md"), f"---\nid: BL-4\nkind: idea\nstatus: open\nscope: new\n---\n")
         self.assertEqual(self.stderr_of("list", self.feat), [f"004.md in {self.store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog"])
@@ -439,7 +443,8 @@ class UnreadFileTests(BacklogCase):
 
     def test_an_unread_file_is_left_out_of_the_listing(self):
         self.write_without_created("m3f9xa2")
-        self.assertEqual([line.split()[0] for line in self.streams("list", self.feat).stdout.splitlines()], [self.item])
+        _, stdout, _ = self.streams("list", self.feat)
+        self.assertEqual([line.split()[0] for line in stdout.splitlines()], [self.item])
 
     def test_a_lookup_that_reaches_it_exits_with_that_line(self):
         self.write_without_created("m3f9xa2")
@@ -456,8 +461,7 @@ class UnreadFileTests(BacklogCase):
 
     def test_a_file_with_malformed_header_lines_is_left_out_without_a_traceback(self):
         self.write_item_file("---\nno colon here\n: no key\n---\n")
-        result = self.streams("list", self.feat)
-        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
+        self.assertEqual(self.listing_outcome(), (0, 1, False))
 
     def test_a_lookup_of_a_file_with_no_front_matter_exits_with_that_line(self):
         self.write_item_file("just prose\n")
@@ -465,8 +469,7 @@ class UnreadFileTests(BacklogCase):
 
     def test_a_file_that_is_not_text_is_named_on_stderr_and_left_out(self):
         with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f: f.write(b"---\nid: \xff\xfe\n---\n")
-        result = self.streams("list", self.feat)
-        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
+        self.assertEqual(self.listing_outcome(), (0, 1, False))
 
     def test_a_lookup_of_a_file_that_is_not_text_exits_with_one_line(self):
         with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f: f.write(b"---\nid: \xff\xfe\n---\n")
@@ -474,8 +477,7 @@ class UnreadFileTests(BacklogCase):
 
     def test_a_directory_named_like_an_item_is_left_out_without_a_traceback(self):
         os.makedirs(backlog_path(self.feat, backlog_id("m3f9xa2")))
-        result = self.streams("list", self.feat)
-        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
+        self.assertEqual(self.listing_outcome(), (0, 1, False))
 
 
 class TypedIdTests(BacklogCase):
