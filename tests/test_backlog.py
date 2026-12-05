@@ -197,12 +197,12 @@ class ExclusiveCreateTests(BacklogCase):
         path = backlog_path(self.feat, taken)
         with open(path, "rb") as f:
             before = f.read()
-        argv = ["backlog.py", "add", self.feat, "Newcomer", "--kind", "idea"]
-        with mock.patch.object(ids, "new_number", return_value="k3f9xa2"), mock.patch.object(sys, "argv", argv), self.assertRaises(SystemExit) as exit_info:
-            backlog.main()
+        with mock.patch.object(ids, "new_number", return_value="k3f9xa2"):
+            code, _, stderr = run_in_process("backlog", "add", self.feat, "Newcomer", "--kind", "idea")
         with open(path, "rb") as f:
             self.assertEqual(f.read(), before)
-        self.assertIn("already exists", str(exit_info.exception))
+        self.assertEqual(code, 1)
+        self.assertIn("already exists", stderr)
 
 class AddRefusalTests(BacklogCase):
     def test_a_detached_hub_needs_a_scope(self):

@@ -54,13 +54,13 @@ def plugin_text_files():
 FEATURE_MD = "# Feature: test\n\n## Summary\n\nA test feature.\n"
 
 
-def run_python(*args, env=None, cwd=None):
-    done = subprocess.run(["python3", *map(str, args)], capture_output=True, text=True, env=env, cwd=cwd)
+def run_python(*args, env=None, cwd=None, input=None):
+    done = subprocess.run(["python3", *map(str, args)], capture_output=True, text=True, env=env, cwd=cwd, input=input)
     return done.returncode, done.stdout, done.stderr
 
 
-def run_in_subprocess(name, *args, env=None):
-    return run_python(os.path.join(SCRIPTS, name + ".py"), *args, env=env)
+def run_in_subprocess(name, *args, env=None, input=None):
+    return run_python(os.path.join(SCRIPTS, name + ".py"), *args, env=env, input=input)
 
 
 WARNINGS_A_FRESH_INTERPRETER_HIDES = (ResourceWarning, DeprecationWarning, PendingDeprecationWarning, ImportWarning)
