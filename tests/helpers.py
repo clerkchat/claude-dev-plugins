@@ -4,7 +4,6 @@ import datetime
 import glob
 import io
 import os
-import json
 import re
 import runpy
 import subprocess
@@ -12,6 +11,7 @@ import tempfile
 import sys
 import traceback
 import unittest
+import warnings
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +19,7 @@ PLUGIN = os.path.join(ROOT, "plugins", "clerk-dev")
 SCRIPTS = os.path.join(PLUGIN, "scripts")
 
 sys.path.insert(0, SCRIPTS)
+import build
 import config
 import gh_api
 import ids
@@ -53,14 +54,16 @@ def plugin_text_files():
 FEATURE_MD = "# Feature: test\n\n## Summary\n\nA test feature.\n"
 
 
-def run_in_subprocess(name, *args, env=None):
-    done = subprocess.run(
-        ["python3", os.path.join(SCRIPTS, name + ".py"), *map(str, args)],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
+def run_python(*args, env=None, cwd=None):
+    done = subprocess.run(["python3", *map(str, args)], capture_output=True, text=True, env=env, cwd=cwd)
     return done.returncode, done.stdout, done.stderr
+
+
+def run_in_subprocess(name, *args, env=None):
+    return run_python(os.path.join(SCRIPTS, name + ".py"), *args, env=env)
+
+
+WARNINGS_A_FRESH_INTERPRETER_HIDES = (ResourceWarning, DeprecationWarning, PendingDeprecationWarning, ImportWarning)
 
 
 def run_in_process(name, *args, env=None):
@@ -69,9 +72,13 @@ def run_in_process(name, *args, env=None):
     with (
         mock.patch.dict(os.environ, env or {}, clear=env is not None),
         mock.patch.object(sys, "argv", [path, *map(str, args)]),
+        mock.patch.object(sys, "path", list(sys.path)),
         contextlib.redirect_stdout(stdout),
         contextlib.redirect_stderr(stderr),
+        warnings.catch_warnings(),
     ):
+        for category in WARNINGS_A_FRESH_INTERPRETER_HIDES:
+            warnings.simplefilter("ignore", category)
         code = run_as_main(path)
     return code, stdout.getvalue(), stderr.getvalue()
 
@@ -90,13 +97,14 @@ def run_as_main(path):
     return 0
 
 
-def run_script(name, *args, env=None):
-    code, stdout, stderr = run_in_subprocess(name, *args, env=env)
+def run_script(name, *args, env=None, subprocess=False):
+    run = run_in_subprocess if subprocess else run_in_process
+    code, stdout, stderr = run(name, *args, env=env)
     return code, (stdout + stderr).rstrip("\n")
 
 
-def run_ok(name, *args, env=None):
-    code, out = run_script(name, *args, env=env)
+def run_ok(name, *args, env=None, subprocess=False):
+    code, out = run_script(name, *args, env=env, subprocess=subprocess)
     if code != 0:
         raise AssertionError(f"{name} {args} failed: {out}")
     return out
@@ -355,29 +363,15 @@ def log_field(root, entry_id, key):
     return ""
 
 
-PROBE = """
-import json, sys
-sys.path.insert(0, sys.argv[1])
-import build
-try:
-    found = build.log(sys.argv[2])
-except SystemExit as e:
-    print(json.dumps({"error": str(e)}))
-else:
-    print(json.dumps({
-        "relinked": found.relinked,
-        "unlinked": [{"id": e["id"], "commit": e["f"]["Commit"]} for e in found.unlinked],
-    }))
-"""
-
-
 def probe_log(root):
-    done = subprocess.run(
-        ["python3", "-c", PROBE, SCRIPTS, str(root)], capture_output=True, text=True
-    )
-    if done.returncode != 0:
-        raise AssertionError(done.stderr)
-    return json.loads(done.stdout)
+    try:
+        found = build.log(str(root))
+    except SystemExit as e:
+        return {"error": str(e)}
+    return {
+        "relinked": found.relinked,
+        "unlinked": [{"id": entry["id"], "commit": entry["f"]["Commit"]} for entry in found.unlinked],
+    }
 
 
 def log_state(root):
