@@ -245,7 +245,7 @@ class BodyOnlyReviewSubmittedInTheRunBeforeTest(FoldInCase):
         prev = self.path("prev")
         write_file(os.path.join(prev, "merged.md"), merged_md())
         write_file(os.path.join(prev, "posted", "submitted-2.md"), "\n")
-        self.write("reconcile/matches.tsv", "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n")
+        self.write_matches({})
         run_ok("reconcile", prev, self.run_dir, "--seed")
 
     def test_does_not_import_it(self):

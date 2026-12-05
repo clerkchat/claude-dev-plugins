@@ -3,7 +3,7 @@ import os
 import re
 import unittest
 
-from helpers import PLUGIN, ROOT
+from helpers import PLUGIN, ROOT, ids, referring_files
 
 
 def text_of(*parts):
@@ -34,6 +34,142 @@ class ReviewSkillTest(unittest.TestCase):
 
     def test_lists_the_review_file_as_the_sentence_and_the_rendered_block(self):
         self.assertIn("`review.md` the review body (the drafted sentence, then the range line and the how-reviewed block `--render-body` writes)", self.text)
+
+
+FLAG_WITH_HASH_ID = re.compile(r"--(?:set|instruct|note|close|keep-open|recheck|posted|update-published|group|ungroup)[ =]#")
+
+
+class FindingIdWording:
+    parts = ()
+
+    def setUp(self):
+        self.text = text_of(PLUGIN, *self.parts)
+
+    def test_names_no_finding_by_a_hash_and_id_in_a_flag(self):
+        self.assertIsNone(FLAG_WITH_HASH_ID.search(self.text))
+
+    def test_has_no_renumber_flag(self):
+        self.assertNotIn("--renumber", self.text)
+
+
+class ReviewSkillFindingIdsTest(FindingIdWording, unittest.TestCase):
+    parts = ("skills", "review", "SKILL.md")
+
+    def test_reopens_a_finding_through_set_with_its_finding_id(self):
+        self.assertIn("--set <finding>=open", self.text)
+
+    def test_takes_finding_ids_in_close_and_recheck(self):
+        self.assertIn("--close <finding>,<finding>", self.text)
+        self.assertIn("--recheck <finding>[,<finding>...]", self.text)
+
+    def test_takes_a_finding_id_in_instruct_and_note(self):
+        self.assertIn("--instruct <finding>=<choice>[:note]", self.text)
+        self.assertIn("--note <finding>=<file>", self.text)
+
+
+class ReviewTriageSkillFindingIdsTest(FindingIdWording, unittest.TestCase):
+    parts = ("skills", "review-triage", "SKILL.md")
+
+    def test_marks_a_finding_fixed_through_set_with_its_finding_id(self):
+        self.assertIn("--set <finding>=fixed:<sha>", self.text)
+
+    def test_takes_finding_ids_in_group_and_ungroup(self):
+        self.assertIn("--group <lead>:<finding>[,<finding>]", self.text)
+        self.assertIn("--ungroup <finding>[,<finding>]", self.text)
+
+    def test_reads_the_drafters_parts_by_finding_id_heading(self):
+        self.assertIn("a `## <finding id>: <form>` heading", self.text)
+
+    def test_posts_each_draft_by_finding_id(self):
+        self.assertIn("--posted <finding id>=<path>", self.text)
+
+
+class ReviewFixSkillFindingIdsTest(FindingIdWording, unittest.TestCase):
+    parts = ("skills", "review-fix", "SKILL.md")
+
+    def test_takes_finding_ids_as_its_argument(self):
+        self.assertIn('argument-hint: "<finding>[,<finding>...] [as recommended', self.text)
+
+    def test_records_a_stop_with_instruct_and_a_finding_id(self):
+        self.assertIn("--instruct <finding>=discuss:<reason>", self.text)
+
+    def test_reports_each_outcome_by_finding_id(self):
+        self.assertIn("<finding id> fixed in 1a2b3c4", self.text)
+
+
+class PostDrafterFindingIdsTest(FindingIdWording, unittest.TestCase):
+    parts = ("agents", "post-drafter.md")
+
+    def test_heads_a_part_with_the_finding_id_and_its_form(self):
+        self.assertIn("A part is a heading `## <finding id>: <form>`", self.text)
+
+    def test_heads_a_part_it_does_not_draft_with_the_finding_id(self):
+        self.assertIn("`## <finding id>: not drafted: <why>`", self.text)
+
+    def test_heads_no_part_with_a_number(self):
+        self.assertNotIn("## <number>:", self.text)
+
+
+class ReviewSkillTypedFindingTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "review", "SKILL.md")
+
+    def test_takes_a_prefix_of_at_least_four_characters(self):
+        self.assertIn("a prefix of its number of at least four characters", self.text)
+
+    def test_passes_a_finding_id_as_printed_never_a_typed_bare_number(self):
+        self.assertIn("never a bare number the user typed", self.text)
+
+
+class ReviewFixSkillTypedFindingTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "review-fix", "SKILL.md")
+
+    def test_resolves_the_typed_text_with_the_names_script(self):
+        self.assertIn("with `records.py names <worktree> <text>`", self.text)
+
+    def test_asks_which_finding_when_the_user_typed_a_bare_number(self):
+        self.assertIn("when the user typed a bare number, ask which finding they mean", self.text)
+
+
+class RunFilesNamedByMergedIdTest(unittest.TestCase):
+    def test_no_prompt_names_a_run_file_by_a_bare_id(self):
+        self.assertEqual(lines_with(r"/<id>\.|\{#<id>\}"), [])
+
+
+class DesignCheckFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "design-check", "SKILL.md")
+
+    def test_names_a_check_after_its_record_and_the_checks_number(self):
+        self.assertIn("the first check is `<checks>/BRIEF-4tn8v2c.CHECK-1.md`, with its own files in `<checks>/BRIEF-4tn8v2c.CHECK-1/`", self.text)
+
+    def test_numbers_a_check_one_past_the_highest_check_of_its_record(self):
+        self.assertIn("`<k>` is one more than the highest existing check of that record", self.text)
+
+    def test_takes_a_surveys_number_and_created_line_from_the_id_script(self):
+        self.assertIn("scripts/ids.py new SURVEY`: its first line is `<survey>`, as in `SURVEY-h6w0r3m`, and its second is the `created: <time>` line", self.text)
+
+    def test_stops_a_survey_when_the_hubs_head_is_detached(self):
+        self.assertIn("`git -C <hub> rev-parse --abbrev-ref HEAD`. When it prints `HEAD`, the hub is on a detached HEAD", self.text)
+
+    def test_writes_a_surveys_id_and_created_time_in_its_header(self):
+        self.assertIn("--- id: :feat/x:SURVEY-h6w0r3m created: 2026-10-30T16:05:00.250Z --- # Survey: src/export", self.text)
+
+    def test_writes_whole_ids_on_the_checked_line_and_after_for(self):
+        self.assertIn("Checked 2026-10-16: :feat/x:BRIEF-4tn8v2c. Supporting:", self.text)
+        self.assertIn("For: :feat/x:BRIEF-4tn8v2c.", self.text)
+
+    def test_names_no_id_form_by_whole(self):
+        self.assertNotIn("whole id", self.text)
+
+    def test_names_a_check_by_its_records_id_plus_check_number(self):
+        self.assertIn("a check is named by its record's id plus `.CHECK-<k>`", self.text)
+
+    def test_describes_no_older_file_name_or_counted_survey_number(self):
+        for older in ("<subject>-<k>", "SURVEY-<k>", "highest existing survey", "old id", "R13-1.md"):
+            with self.subTest(older=older):
+                self.assertNotIn(older, self.text)
 
 
 class BuildingCommitStepTest(unittest.TestCase):
@@ -101,3 +237,130 @@ class PromptPathsTest(unittest.TestCase):
 
     def test_no_prompt_names_an_old_plugin_owned_path(self):
         self.assertEqual(self.offenders(self.OLD_PATH), [])
+
+
+COUNTED_PART_KINDS = (ids.CHECK, ids.Q)
+RECORD_KINDS = "|".join([*(kind for kind in ids.KINDS if kind not in COUNTED_PART_KINDS), "IDEAS"])
+OLD_ID_FORMS = {
+    "an id with a counted number": rf"\b(?:{RECORD_KINDS})-\d+(?![0-9A-Za-z])",
+    "a placeholder that counts": rf"\b(?:{RECORD_KINDS})-(?:<[nkm]>|<new>|[nN]\b)",
+    "a backlog id with one colon": r"[\w.-]+:BL-|<repo>:BL",
+    "a finding by number": r"\b[Ff]indings? \d|\bfix \d|<run> [N0-9]|<run> <n>|\bfinding numbers?\b|--set N=|--note N=|--instruct N=|--finding \"?\w+ \d",
+    "a check named by a dash and a count": r"\b[A-Z]+-\d+-\d+(?:\.|\b)",
+    "an older letter id": r"\b[RBMPIDQ]\d+\b",
+    "a file named by a sequence number": r"\b\d{3}-brainstorm|SURVEY-\d",
+    "the seen mark as a number": r"<repo> <n>|highest `?BL-n",
+    "a claim that older ids resolve": r"older ids|still resolve|type: (?:spec|capabilities)",
+}
+
+
+def lines_with(pattern):
+    hits = []
+    for path in referring_files():
+        with open(path, encoding="utf-8") as f:
+            for number, line in enumerate(f, 1):
+                if re.search(pattern, line):
+                    hits.append(f"{os.path.relpath(path, ROOT)}:{number}")
+    return hits
+
+
+class PromptFilesHoldNoOldIdFormTest(unittest.TestCase):
+    def test_no_prompt_file_holds_an_old_form(self):
+        for form, pattern in OLD_ID_FORMS.items():
+            with self.subTest(form=form):
+                self.assertEqual(lines_with(pattern), [])
+
+
+class NamingIdsSectionTest(unittest.TestCase):
+    def setUp(self):
+        text = text_of(PLUGIN, "skills", "review", "tracking.md")
+        self.section = text[text.index("### Naming ids"):text.index("## Items")]
+
+    SENTENCES = (
+        "A branch is not renamed once ids exist",
+        "An id has one canonical form, `<repository>:<branch>:<KIND>-<number>`",
+        "`web-app::BL-k3f9xa2`",
+        "`:feat/x:DEC-x7qa4tn`",
+        "`web-app:feat/x:BUILD-2c8v5kd`",
+        "Files and command output hold the canonical form",
+        "An id said to the user is in its short form",
+        "it is never bare",
+        "`records.py names <worktree> <id>...`",
+        "`<token>: more than one id: <id> or <id>`",
+        "`<token>: unknown`",
+        "The user may type an id in any case, without the dash, or with only a prefix of its number",
+        "Hand what they typed to the command as typed",
+        "put them to the user, each with its name",
+        "is written in its canonical form",
+        "STORM (brainstorm)",
+        "F (finding)",
+    )
+
+    def test_says_each_part_of_the_rule(self):
+        for sentence in self.SENTENCES:
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, self.section)
+
+    def test_names_the_home_of_a_finding_for_a_worktree_and_a_feature_run(self):
+        self.assertIn("`api:feat/x:F-k3f9xa2`", self.section)
+        self.assertIn("`:feat/x:F-k3f9xa2`", self.section)
+
+    def test_asks_for_at_least_four_characters_of_a_typed_number(self):
+        self.assertIn("A prefix of the number needs at least four characters", self.section)
+
+    def test_passes_a_finding_id_as_printed_never_a_typed_bare_number(self):
+        self.assertIn("a finding's id is passed as a script printed it, never a bare number the user typed", self.section)
+
+    def test_puts_an_id_in_single_quotes_in_a_command(self):
+        self.assertIn("put an id in single quotes in every command a session builds", self.section)
+
+
+class SharedTalkingToTheUserLineTest(unittest.TestCase):
+    LINE = (
+        'When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, '
+        "the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: "
+        "every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is "
+        "on its first mention in each message, including in relayed subagent reports, list items, and labels; "
+        "get the short form and the gloss with `records.py names`."
+    )
+
+    def test_is_the_same_line_in_every_skill_that_carries_it(self):
+        carriers = lines_with(r"^When talking to the user, follow")
+        self.assertTrue(carriers)
+        self.assertEqual(lines_with("^" + re.escape(self.LINE) + "$"), carriers)
+
+
+class RecordsGuideIdsTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "feature", "records.md")
+
+    def test_shows_a_record_a_check_and_a_survey_by_file_name(self):
+        for name in ("DEC-x7qa4tn-decision-<slug>.md", "BRIEF-4tn8v2c.CHECK-1.md", "SURVEY-h6w0r3m.md"):
+            with self.subTest(name=name):
+                self.assertIn(name, self.text)
+
+    def test_says_an_id_is_the_hub_branch_the_kind_and_a_random_number(self):
+        self.assertIn("An id is `:<hub branch>:<KIND>-<number>`, with a random number", self.text)
+        self.assertIn('"Naming ids" in `skills/review/tracking.md` gives the forms an id takes', self.text)
+
+    def test_heads_a_record_as_the_script_writes_it(self):
+        self.assertIn("# :feat/x:BRIEF-4tn8v2c. Export status endpoint", self.text)
+
+    def test_names_a_backlog_item_by_repository(self):
+        self.assertIn("`<repo>::BL-<number>`", self.text)
+
+    def test_says_the_overview_stamp_is_a_time(self):
+        self.assertIn("holds the time the overview was stamped", self.text)
+
+    def test_lists_no_older_single_letter_as_an_id_prefix(self):
+        self.assertNotIn("older single letters", self.text)
+
+
+class SeenMarkWordingTest(unittest.TestCase):
+    MARK = "one `<store name> <time>` line per backlog store"
+
+    def test_describes_the_mark_in_the_tracking_table(self):
+        self.assertIn(self.MARK, text_of(PLUGIN, "skills", "review", "tracking.md"))
+
+    def test_describes_the_mark_in_the_status_skill(self):
+        self.assertIn(self.MARK, text_of(PLUGIN, "skills", "status", "SKILL.md"))

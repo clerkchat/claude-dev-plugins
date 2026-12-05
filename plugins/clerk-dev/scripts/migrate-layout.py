@@ -12,7 +12,7 @@ something else is a conflict: both are left, and the script exits 1.
 """
 import argparse, filecmp, os, re, shutil, sys
 from typing import Callable, NamedTuple
-import paths, records
+import gitutil, paths, records
 
 link = records.load_script("link-latest.py")
 
@@ -24,32 +24,32 @@ class Step(NamedTuple):
     lines: list
     do: Callable[[], None]
 
-def old(wt, new): return os.path.join(paths.clerk_dev(wt), os.path.basename(new))
+def old(worktree, new): return os.path.join(paths.clerk_dev(worktree), os.path.basename(new))
 
-def old_runs(wt):
-    top = paths.clerk_dev(wt)
+def old_runs(worktree):
+    top = paths.clerk_dev(worktree)
     names = sorted(os.listdir(top)) if os.path.isdir(top) else []
-    return [paths.run(wt, n) for n in names if RUN.fullmatch(n) and os.path.isdir(os.path.join(top, n)) and not os.path.islink(os.path.join(top, n))]
+    return [paths.run(worktree, name) for name in names if RUN.fullmatch(name) and os.path.isdir(os.path.join(top, name)) and not os.path.islink(os.path.join(top, name))]
 
-def pointers(wt): return [paths.latest(wt), paths.latest(wt, feature=True)]
+def pointers(worktree): return [paths.latest(worktree), paths.latest(worktree, feature=True)]
 
-def moved(wt): return [*old_runs(wt), *(f(wt) for f in LEDGER_FILES), paths.workspace(wt), paths.feature_dir(wt), *pointers(wt)]
+def moved(worktree): return [*old_runs(worktree), *(ledger_file(worktree) for ledger_file in LEDGER_FILES), paths.workspace(worktree), paths.feature_dir(worktree), *pointers(worktree)]
 
-def old_names(wt):
+def old_names(worktree):
     """The plugin's old-layout names directly in the worktree's .clerk-dev/."""
-    return [os.path.basename(new) for new in moved(wt) if os.path.lexists(old(wt, new))]
+    return [os.path.basename(new) for new in moved(worktree) if os.path.lexists(old(worktree, new))]
 
-def same(a, b):
-    if os.path.islink(a) or os.path.islink(b): return os.path.islink(a) and os.path.islink(b) and os.readlink(a) == os.readlink(b)
-    if os.path.isdir(a) or os.path.isdir(b):
-        return os.path.isdir(a) and os.path.isdir(b) and sorted(os.listdir(a)) == sorted(os.listdir(b)) and all(same(os.path.join(a, n), os.path.join(b, n)) for n in os.listdir(a))
-    return filecmp.cmp(a, b, shallow=False)
+def same(left, right):
+    if os.path.islink(left) or os.path.islink(right): return os.path.islink(left) and os.path.islink(right) and os.readlink(left) == os.readlink(right)
+    if os.path.isdir(left) or os.path.isdir(right):
+        return os.path.isdir(left) and os.path.isdir(right) and sorted(os.listdir(left)) == sorted(os.listdir(right)) and all(same(os.path.join(left, name), os.path.join(right, name)) for name in os.listdir(left))
+    return filecmp.cmp(left, right, shallow=False)
 
-def remove(p):
-    if os.path.isdir(p) and not os.path.islink(p): shutil.rmtree(p)
-    else: os.remove(p)
+def remove(path):
+    if os.path.isdir(path) and not os.path.islink(path): shutil.rmtree(path)
+    else: os.remove(path)
 
-def target_of(p): return os.path.normpath(os.path.join(os.path.dirname(p), os.readlink(p)))
+def target_of(path): return os.path.normpath(os.path.join(os.path.dirname(path), os.readlink(path)))
 
 def workspace_target(src):
     """Where a workspace.md link goes in the new layout: another worktree's old manifest becomes its ledger path."""
@@ -57,15 +57,15 @@ def workspace_target(src):
     other = os.path.dirname(os.path.dirname(target))
     return paths.workspace(other) if target == old(other, paths.workspace(other)) else target
 
-def run_now(wt, run):
+def run_now(worktree, run):
     """Where a run is before this migration's moves: in the ledger already, or at its old place."""
-    return run if os.path.lexists(run) else old(wt, run)
+    return run if os.path.lexists(run) else old(worktree, run)
 
 class Plan:
-    def __init__(self, wt):
-        self.wt, self.steps, self.conflicts = wt, [], []
+    def __init__(self, worktree):
+        self.wt, self.steps, self.conflicts = worktree, [], []
 
-    def rel(self, p): return os.path.relpath(p, self.wt)
+    def rel(self, path): return os.path.relpath(path, self.wt)
 
     def conflict(self, why): self.conflicts.append(f"conflict: {why}; left as it is")
 
@@ -81,7 +81,7 @@ class Plan:
         return True
 
     def runs_and_files(self):
-        for dst in [*old_runs(self.wt), *(f(self.wt) for f in LEDGER_FILES)]:
+        for dst in [*old_runs(self.wt), *(ledger_file(self.wt) for ledger_file in LEDGER_FILES)]:
             src = old(self.wt, dst)
             if os.path.lexists(src): self.place(src, dst)
 
@@ -123,41 +123,41 @@ class Plan:
 
     def build(self):
         self.runs_and_files(); self.workspace(); self.feature()
-        for p in pointers(self.wt): self.pointer(p)
+        for path in pointers(self.wt): self.pointer(path)
         return self
 
 def trim(meta):
     text = open(meta, encoding="utf-8").read()
     records.write_atomic(meta, GENERATED.sub("", text).replace("Edit freely above Records.", "Edit freely.").rstrip("\n") + "\n")
 
-def refusal(wt):
-    top = records.git(wt, "rev-parse", "--show-toplevel") if os.path.isdir(wt) else ""
-    if not top or os.path.realpath(top) != os.path.realpath(wt): return f"{wt} is not a git worktree"
-    if not os.path.isdir(paths.clerk_dev(wt)): return f"{wt} has no .clerk-dev/ directory"
+def refusal(worktree):
+    top = gitutil.git(worktree, "rev-parse", "--show-toplevel") if os.path.isdir(worktree) else ""
+    if not top or os.path.realpath(top) != os.path.realpath(worktree): return f"{worktree} is not a git worktree"
+    if not os.path.isdir(paths.clerk_dev(worktree)): return f"{worktree} has no .clerk-dev/ directory"
 
-def migrate(wt, dry_run=False):
+def migrate(worktree, dry_run=False):
     """Lines saying what was (or would be) done in one worktree, and whether all of it could be."""
-    plan = Plan(wt).build()
-    if not plan.steps and not plan.conflicts: return [f"{wt}: already in the new layout; nothing to move"], True
-    if plan.steps and not dry_run: paths.ensure(wt)
+    plan = Plan(worktree).build()
+    if not plan.steps and not plan.conflicts: return [f"{worktree}: already in the new layout; nothing to move"], True
+    if plan.steps and not dry_run: paths.ensure(worktree)
     out = []
-    for s in plan.steps:
-        if not dry_run: s.do()
-        out += [f"{wt}: {line}" for line in s.lines]
-    return out + [f"{wt}: {c}" for c in plan.conflicts], not plan.conflicts
+    for step in plan.steps:
+        if not dry_run: step.do()
+        out += [f"{worktree}: {line}" for line in step.lines]
+    return out + [f"{worktree}: {conflict}" for conflict in plan.conflicts], not plan.conflicts
 
 def main(argv):
-    ap = argparse.ArgumentParser(prog="migrate-layout.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("worktrees", nargs="+"); ap.add_argument("--dry-run", action="store_true")
-    a = ap.parse_args(argv)
-    wts = [os.path.realpath(w) for w in a.worktrees]
-    refused = [r for r in map(refusal, wts) if r]
+    parser = argparse.ArgumentParser(prog="migrate-layout.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("worktrees", nargs="+"); parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    worktrees = [os.path.realpath(worktree) for worktree in args.worktrees]
+    refused = [problem for problem in map(refusal, worktrees) if problem]
     if refused: sys.exit("not migrated: " + "; ".join(refused))
     clean = True
-    for wt in wts:
-        lines, ok = migrate(wt, a.dry_run)
+    for worktree in worktrees:
+        lines, ok = migrate(worktree, args.dry_run)
         print("\n".join(lines)); clean = clean and ok
-    if a.dry_run: print("dry run: nothing changed")
+    if args.dry_run: print("dry run: nothing changed")
     if not clean: sys.exit(1)
 
 if __name__ == "__main__": main(sys.argv[1:])

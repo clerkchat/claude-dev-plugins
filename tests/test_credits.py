@@ -4,9 +4,10 @@ import shutil
 import sys
 import unittest
 
-from helpers import SCRIPTS, RenderRunCase, RunCase, defect, merged_md, run_ok, write_file
+from helpers import SCRIPTS, RenderRunCase, RunCase, defect, finding_id, match_row, merged_md, run_ok, write_file
 
 sys.path.insert(0, SCRIPTS)
+import paths
 import records
 import run_files
 
@@ -58,7 +59,7 @@ class CreditsSectionTest(CreditCase):
 
     def test_comes_after_the_defects_and_before_the_closing_sections(self):
         report = self.report()
-        self.assertLess(report.index("#### 1. "), report.index("## Credits"))
+        self.assertLess(report.index(f"#### {self.report_id(7)}. "), report.index("## Credits"))
         self.assertLess(report.index("## Credits"), report.index("## Not reviewed this run"))
 
     def test_heads_the_section(self):
@@ -68,7 +69,7 @@ class CreditsSectionTest(CreditCase):
         self.assertIn("1 credit, 0 marked Post.", self.report())
 
     def test_numbers_the_credit_in_its_section(self):
-        self.assertIn("2\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
     def test_counts_credits_in_the_front_matter(self):
         self.assertIn(", credits: 1, below: 0 }", self.report())
@@ -77,7 +78,7 @@ class CreditsSectionTest(CreditCase):
         self.assertIn("credits 1", self.out)
 
     def test_shows_credit_as_the_glance_action(self):
-        self.assertRegex(self.report(), r"\| 2 +\| Guards the retry +\|.*\| credit +\|")
+        self.assertRegex(self.report(), rf"\| {self.report_id(9)} +\| Guards the retry +\|.*\| credit +\|")
 
     def test_leaves_credits_out_of_the_triage_line(self):
         self.assertIn("0 post, 1 not decided.", self.report())
@@ -87,7 +88,7 @@ class MarkedCreditTest(CreditCase):
     def setUp(self):
         super().setUp()
         self.render()
-        self.render("--instruct", "2=post")
+        self.render("--instruct", f"{self.finding_of(9)}=post")
 
     def test_counts_the_credit_marked_post_in_the_intro(self):
         self.assertIn("1 credit, 1 marked Post.", self.report())
@@ -100,23 +101,23 @@ class PostedCreditThreadTest(CreditCase):
     def setUp(self):
         super().setUp()
         self.render()
-        self.render("--instruct", "2=post")
+        self.render("--instruct", f"{self.finding_of(9)}=post")
         run_files.write_posted(self.run_dir, {9: {"state": "posted", "kind": "line", "comment_id": "5", "path": "c.py", "line": "20"}})
         run_files.write_threads(self.run_dir, {9: {"comment_id": "5", "state": "resolved", "outdated": "0", "replies": [("bob", "Thanks.")]}})
         self.render()
 
     def test_shows_the_replies(self):
-        self.assertIn("Replies: @bob: Thanks.", self.card(2))
+        self.assertIn("Replies: @bob: Thanks.", self.card(9))
 
     def test_shows_the_state(self):
-        self.assertIn("State: marked resolved on GitHub.", self.card(2))
+        self.assertIn("State: marked resolved on GitHub.", self.card(9))
 
 
 class CreditCardTest(CreditCase):
     def setUp(self):
         super().setUp()
         self.render()
-        self.text = self.card(2)
+        self.text = self.card(9)
 
     def test_names_the_kind_and_area(self):
         self.assertIn("**Credit** · Api", self.text)
@@ -144,7 +145,7 @@ class CreditSecondOpinionTest(CreditCase):
     def opinion(self, note):
         self.write("verify/9.md", f"verdict: adjusted | confidence: 80 | note: {note}")
         self.render()
-        return self.card(2)
+        return self.card(9)
 
     def test_shows_the_verifier_note(self):
         self.assertIn("##### Second opinion\n\nTrue for one path only.", self.opinion("True for one path only."))
@@ -159,21 +160,22 @@ class CreditInstructTest(CreditCase):
         self.render()
 
     def test_sets_post(self):
-        self.render("--instruct", "2=post:say it warmly")
+        self.render("--instruct", f"{self.finding_of(9)}=post:say it warmly")
         self.assertEqual(self.instruction(9)["choice"], "post")
 
     def test_refuses_another_choice_naming_the_two(self):
-        self.assertIn("is a credit: use N=post[:note], N=ignore[:note], N=none", self.render_fails("--instruct", "2=fix"))
+        self.assertIn(f"{self.finding_name(9)} is a credit: use <finding>=post[:note], <finding>=ignore[:note], <finding>=none",
+                      self.render_fails("--instruct", f"{self.finding_of(9)}=fix"))
 
-    def test_refuses_a_status(self):
-        self.assertIn("is a credit, which has no status", self.render_fails("--set", "2=fixed:abc1234"))
+    def test_refuses_a_status_by_its_id(self):
+        self.assertIn(f"{self.finding_name(9)} is a credit, which has no status", self.render_fails("--set", f"{self.finding_of(9)}=fixed:abc1234"))
 
 
 class CreditIgnoreTest(CreditCase):
     def setUp(self):
         super().setUp()
         self.render()
-        self.render("--instruct", "2=ignore")
+        self.render("--instruct", f"{self.finding_of(9)}=ignore")
 
     def test_records_the_instruction(self):
         self.assertEqual(self.instruction(9)["choice"], "ignore")
@@ -209,7 +211,7 @@ class CreditTickTest(CreditCase):
 
     def test_drops_a_tick_on_another_label_with_a_warning(self):
         self.edit_report("- [ ] Post\n- [ ] Ignore", "- [ ] Post\n- [ ] Ignore\n- [x] Discuss")
-        self.assertIn("merged id 9 is a credit; dropped the tick on Discuss: only Post and Ignore apply", self.render())
+        self.assertIn(f"{self.finding_name(9)} is a credit; dropped the tick on Discuss: only Post and Ignore apply", self.render())
 
     def test_leaves_the_instruction_unset_after_the_dropped_tick(self):
         self.edit_report("- [ ] Post\n- [ ] Ignore", "- [ ] Post\n- [ ] Ignore\n- [x] Discuss")
@@ -242,10 +244,10 @@ class PostedCreditOverlappingADefectTest(OverlapCase):
         self.render()
 
     def test_is_kept(self):
-        self.assertIn("2\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
     def test_names_the_finding_it_overlaps(self):
-        self.assertIn("Overlaps finding 1.", self.card(2))
+        self.assertIn(f"Overlaps {self.report_id(7)}.", self.card(9))
 
 
 class DraftedCreditOverlappingADefectTest(OverlapCase):
@@ -259,13 +261,13 @@ class CreditEditedAfterPostingOverlappingADefectTest(OverlapCase):
     def test_is_kept(self):
         run_files.write_posted(self.run_dir, {9: {"state": "edited", "kind": "line", "path": "a.py", "line": "4"}})
         self.render()
-        self.assertIn("2\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
 
 class CreditOverlappingAFixedDefectTest(OverlapCase):
     def test_stays_dropped(self):
         self.render()
-        self.render("--set", "1=fixed:abc1234")
+        self.render("--set", f"{self.finding_of(7)}=fixed:abc1234")
         self.assertNotIn("\t9\t", self.read("numbers.tsv"))
 
 
@@ -279,10 +281,10 @@ class NumberedCreditLaterOverlappedCase(CreditCase):
 
 class NumberedCreditLaterOverlappedTest(NumberedCreditLaterOverlappedCase):
     def test_keeps_its_number_as_hidden(self):
-        self.assertIn("2\t9\thidden\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\thidden\n", self.read("numbers.tsv"))
 
     def test_gives_the_new_defect_the_next_number(self):
-        self.assertIn("3\t8\tfix\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(8)}\t8\tfix\n", self.read("numbers.tsv"))
 
 
 class NumberedCreditBackAfterTheOverlapGoesTest(NumberedCreditLaterOverlappedCase):
@@ -292,7 +294,7 @@ class NumberedCreditBackAfterTheOverlapGoesTest(NumberedCreditLaterOverlappedCas
         self.render()
 
     def test_returns_with_its_number(self):
-        self.assertIn("2\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
 
 class CreditWithoutALineTest(CreditCase):
@@ -302,10 +304,10 @@ class CreditWithoutALineTest(CreditCase):
         self.render()
 
     def test_is_kept_beside_a_defect_in_its_file(self):
-        self.assertIn("2\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
     def test_shows_its_file_as_the_location(self):
-        self.assertIn("Focus: credits\n\na.py\n", self.card(2))
+        self.assertIn("Focus: credits\n\na.py\n", self.card(9))
 
 
 class CreditsOnlyRunTest(CreditCase):
@@ -315,7 +317,7 @@ class CreditsOnlyRunTest(CreditCase):
         self.render()
 
     def test_numbers_the_credit_first(self):
-        self.assertIn("1\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
     def test_counts_nothing_to_decide(self):
         self.assertIn("0 post, 0 not decided.", self.report())
@@ -332,9 +334,9 @@ class EmptyRunTest(CreditCase):
 
 
 class SinceCase(CreditCase):
-    def compare(self, *rows):
+    def compare(self, matches):
         self.write("reconcile/previous.txt", "prev\n")
-        self.write("reconcile/matches.tsv", "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n" + "".join(rows))
+        self.write_matches(matches)
         self.render()
 
 
@@ -342,20 +344,20 @@ class CreditCarriedWithALegacyStatusTest(SinceCase):
     def setUp(self):
         super().setUp()
         self.write_status({9: ("fixed", "abc1234")})
-        self.compare("7\t7\tcarried\t1\topen\t\n", "9\t9\tcarried\t2\tfixed\tabc1234\n")
+        self.compare({7: match_row(7, "carried", finding_id(7)), 9: match_row(9, "carried", finding_id(9), "fixed", "abc1234")})
 
     def test_is_left_out_of_still_open(self):
         self.assertIn("- Still open: 1\n", self.report())
 
     def test_stays_in_credits(self):
-        self.assertIn("2\t9\tcredit\n", self.read("numbers.tsv"))
+        self.assertIn(f"{self.finding_of(9)}\t9\tcredit\n", self.read("numbers.tsv"))
 
 
 class CreditResolvedByRecheckTest(SinceCase):
     def setUp(self):
         super().setUp()
         self.write("reconcile/since.tsv", "prev_id\toutcome\tnote\n9\tresolved\t\n")
-        self.compare("7\t7\tcarried\t1\topen\t\n", "9\t9\tcarried\t2\tfixed\tabc1234\n")
+        self.compare({7: match_row(7, "carried", finding_id(7)), 9: match_row(9, "carried", finding_id(9), "fixed", "abc1234")})
 
     def test_is_left_out_of_resolved(self):
         self.assertIn("- Resolved, confirmed by recheck: 0\n", self.report())
@@ -363,7 +365,7 @@ class CreditResolvedByRecheckTest(SinceCase):
 
 class CreditNewSinceThePreviousReviewTest(SinceCase):
     def test_is_left_out_of_new(self):
-        self.compare("7\t7\tcarried\t1\topen\t\n")
+        self.compare({7: match_row(7, "carried", finding_id(7))})
         self.assertIn("- New: 0\n", self.report())
 
 
@@ -635,6 +637,83 @@ class FinalReportTest(RunCase):
         self.write("reconcile/appended.tsv", "merged_id\n12\n")
         run_ok("final-report", self.run_dir)
         self.assertIn("merged 12", self.read("final-review-report.md"))
+
+
+class FinalReportCardLineCase(RunCase):
+    def setUp(self):
+        super().setUp()
+        self.run_dir = self.run_location()
+        self.write_merged(defect(7, "a.py"))
+        self.write_numbers({7: "fix"})
+        self.write_target("branch", "a" * 40, "b" * 40)
+
+    def run_location(self):
+        return self.run_dir
+
+    def card_text(self, mid):
+        return f"#### {self.finding_of(mid)}. Finding {mid}\n\n{run_files.card_anchor(self.finding_of(mid), mid, 'correctness.md')}\n"
+
+    def still_open(self):
+        run_ok("final-report", self.run_dir)
+        return next(line for line in self.read("final-review-report.md").splitlines() if line.startswith("- Still open"))
+
+
+class FinalReportCardLineTest(FinalReportCardLineCase):
+    def test_names_the_line_of_the_card_heading(self):
+        self.write("report.md", "# Review\n\n" + self.card_text(7))
+        self.assertTrue(self.still_open().endswith("(`report.md:3`)"))
+
+    def test_skips_a_card_quoted_in_a_fence(self):
+        self.write("report.md", "# Review\n\n```\n" + self.card_text(7) + "```\n\n" + self.card_text(7))
+        self.assertTrue(self.still_open().endswith("(`report.md:9`)"))
+
+    def test_names_the_finding_by_its_whole_id_outside_a_worktrees_runs(self):
+        self.write("report.md", "# Review\n\n" + self.card_text(7))
+        self.assertTrue(self.still_open().startswith(f"- Still open: {self.finding_of(7)}. "))
+
+
+class WhenTheFinalRunIsInAWorktreesRunsTest(FinalReportCardLineCase):
+    def run_location(self):
+        return paths.run(self.registered_repo("work", name="api", with_origin=False).path, "20261201-1432")
+
+    def test_names_the_finding_by_its_short_id_title_and_heading_line(self):
+        self.write("report.md", "# Review\n\n" + self.card_text(7))
+        self.assertEqual(self.still_open(), "- Still open: F-0000. merged 7 (`report.md:3`)")
+
+
+class FinalReportCategoryLinesTest(RunCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"))
+        self.write_numbers({7: "fix"})
+        self.write_target("branch", "a" * 40, "b" * 40)
+        self.write("reconcile/appended.tsv", "merged_id\n7\n")
+        self.write("verify/7.md", "verdict: confirmed | confidence: 90 | severity: major\nbar: security hole")
+        run_ok("final-report", self.run_dir)
+        self.lines = self.read("final-review-report.md").splitlines()
+
+    def category_line(self, name):
+        return next(line for line in self.lines if line.startswith(f"- {name} ("))
+
+    def test_lists_a_kept_finding_under_its_category(self):
+        self.assertTrue(self.category_line("Security").endswith(f": findings {self.finding_of(7)}"))
+
+    def test_says_nothing_found_for_a_category_with_no_finding(self):
+        self.assertTrue(self.category_line("Performance or scaling").endswith(": nothing found"))
+
+
+class FinalReportOrderTest(RunCase):
+    """Merged id 8 is shown first, and merged id 7, shown second, has the id that sorts first."""
+    def setUp(self):
+        super().setUp()
+        self.write_merged(defect(7, "a.py"), defect(8, "b.py"))
+        self.ids = self.write_number_rows([("k3f9xa2", 8, "fix"), ("9bz3e1w", 7, "fix")])
+        self.write_target("branch", "a" * 40, "b" * 40)
+
+    def test_lists_the_open_findings_in_report_order(self):
+        run_ok("final-report", self.run_dir)
+        still_open = [line.removeprefix("- Still open: ").split(". ", 1)[0] for line in self.read("final-review-report.md").splitlines() if line.startswith("- Still open")]
+        self.assertEqual(still_open, [self.ids[8], self.ids[7]])
 
 
 class FinalVerdictTest(RunCase):

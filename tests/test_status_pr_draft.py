@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import RunCase, init_repo
+from helpers import RunCase
 import paths
 
 DRAFT_STEP = '"draft the PR description"'
@@ -10,7 +10,7 @@ DRAFT_STEP = '"draft the PR description"'
 class DraftStepCase(RunCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.repo.commit("feat: the change")
         self.run_dir = paths.latest(self.repo.path)

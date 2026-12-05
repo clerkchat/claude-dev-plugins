@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-import argparse, datetime, os, sys
-import config, paths, records
+import argparse, datetime, os, re, sys
+import config, gitutil, paths, records
 
 DEPTH = 3
 WORKSPACE_SOURCE = "workspace.md"
 
-def real(p): return os.path.realpath(os.path.expanduser(p))
+def real(path): return os.path.realpath(os.path.expanduser(path))
 
-def unique(xs): return list(dict.fromkeys(xs))
+def unique(values): return list(dict.fromkeys(values))
 
 def holds_home(root):
     home = real("~")
     return home == root or home.startswith(root.rstrip(os.sep) + os.sep)
 
-def home_refusal(root): return f"search root {root} is or contains $HOME; name a directory below it"
+def home_problem(root): return f"search root {root} is or contains $HOME; name a directory below it"
 
-def common_of(p):
-    d = p if os.path.isdir(p) else os.path.dirname(p)
-    common = records.common_dir(d) if os.path.isdir(d) else ""
+def common_of(path):
+    directory = path if os.path.isdir(path) else os.path.dirname(path)
+    common = gitutil.common_dir(directory) if os.path.isdir(directory) else ""
     return os.path.realpath(common) if common else ""
 
 def walk(root, depth=DEPTH):
@@ -25,25 +25,30 @@ def walk(root, depth=DEPTH):
         yield root
         return
     if depth == 0: return
-    try: entries = sorted(os.scandir(root), key=lambda e: e.name)
+    try: entries = sorted(os.scandir(root), key=lambda entry: entry.name)
     except OSError: return
-    for e in entries:
-        if not e.name.startswith(".") and e.is_dir(follow_symlinks=False): yield from walk(e.path, depth - 1)
+    for entry in entries:
+        if not entry.name.startswith(".") and entry.is_dir(follow_symlinks=False): yield from walk(entry.path, depth - 1)
 
-def follows_default(checkout, w): return w.path == os.path.join(os.path.dirname(checkout), w.branch)
+def derived_name(checkout, common):
+    url = gitutil.git(checkout, "remote", "get-url", "origin")
+    if url: return re.sub(r"\.git$", "", url.rstrip("/").split("/")[-1].split(":")[-1])
+    return os.path.basename(os.path.dirname(common))
+
+def follows_default(checkout, worktree): return worktree.path == os.path.join(os.path.dirname(checkout), worktree.branch)
 
 class Scan:
     def __init__(self):
         self.commons, self.seen, self.notes, self.read, self.walked = [], [], [], set(), set()
         self.workspace_names, self.listed = {}, {}
 
-    def add(self, p):
-        common = common_of(p)
+    def add(self, path):
+        common = common_of(path)
         if common and common not in self.commons: self.commons.append(common)
         return common
 
     def worktrees_of(self, common):
-        if common not in self.listed: self.listed[common] = records.worktrees(config.checkout_of(common))
+        if common not in self.listed: self.listed[common] = gitutil.worktrees(config.checkout_of(common))
         return self.listed[common]
 
     def walk(self, root):
@@ -51,40 +56,40 @@ class Scan:
         self.walked.add(root)
         found = list(walk(root))
         self.seen += found
-        return [self.add(d) for d in found]
+        return [self.add(directory) for directory in found]
 
-    def path(self, p):
-        if not self.add(real(p)): self.notes.append(f"not a repository: {p}")
+    def path(self, path):
+        if not self.add(real(path)): self.notes.append(f"not a repository: {path}")
 
-    def workspace(self, d):
-        ws = os.path.realpath(paths.workspace(d))
-        if ws in self.read or not os.path.exists(ws): return
-        self.read.add(ws)
-        for name, p in records.workspace(d)[1].items():
-            common = self.add(real(p)) if p and os.path.exists(real(p)) else ""
+    def workspace(self, directory):
+        workspace_path = os.path.realpath(paths.workspace(directory))
+        if workspace_path in self.read or not os.path.exists(workspace_path): return
+        self.read.add(workspace_path)
+        for name, path in records.workspace(directory)[1].items():
+            common = self.add(real(path)) if path and os.path.exists(real(path)) else ""
             if common: self.workspace_names.setdefault(common, []).append(name)
-            else: self.notes.append(f"{WORKSPACE_SOURCE} in {d}: row {name} names {p or 'no path'}, which does not exist; skipped")
+            else: self.notes.append(f"{WORKSPACE_SOURCE} in {directory}: row {name} names {path or 'no path'}, which does not exist; skipped")
 
     def workspaces(self):
-        listed = [w.path for common in list(self.commons) for w in self.worktrees_of(common)]
-        for d in unique(self.seen + listed): self.workspace(d)
+        listed = [worktree.path for common in list(self.commons) for worktree in self.worktrees_of(common)]
+        for directory in unique(self.seen + listed): self.workspace(directory)
 
     def repo(self, common):
         checkout = config.checkout_of(common)
-        from_git = records.this_repo(checkout, {})
+        from_git = derived_name(checkout, common)
         given = unique(self.workspace_names.get(common, []))
         name = given[0] if given else from_git
-        others = [n for n in unique(given + [from_git]) if n != name]
+        others = [candidate for candidate in unique(given + [from_git]) if candidate != name]
         if given and others: self.notes.append(f"name {name} for {checkout} is from {WORKSPACE_SOURCE}; also called {', '.join(others)}")
-        main = records.origin_head(checkout)
+        main = gitutil.origin_head(checkout)
         if not main: self.notes.append(f"no origin/HEAD in {checkout}: run git remote set-head origin --auto there or fill in its {config.MAIN} cell")
         return config.Repo(name, checkout, main)
 
     def pattern(self):
-        wts = [(config.checkout_of(c), w) for c in self.commons for w in self.worktrees_of(c) if w.path != config.checkout_of(c) and w.branch]
-        off = [w for checkout, w in wts if not follows_default(checkout, w)]
-        if off:
-            self.notes.append(f"worktree paths do not all follow {config.DEFAULT_PATTERN}: " + ", ".join(f"{w.path} ({w.branch})" for w in off))
+        worktrees = [(config.checkout_of(common), worktree) for common in self.commons for worktree in self.worktrees_of(common) if worktree.path != config.checkout_of(common) and worktree.branch]
+        nonstandard = [worktree for checkout, worktree in worktrees if not follows_default(checkout, worktree)]
+        if nonstandard:
+            self.notes.append(f"worktree paths do not all follow {config.DEFAULT_PATTERN}: " + ", ".join(f"{worktree.path} ({worktree.branch})" for worktree in nonstandard))
         return config.DEFAULT_PATTERN
 
 def proposed_roots(scan, own, extra):
@@ -100,80 +105,79 @@ def proposed_roots(scan, own, extra):
     return roots + extra
 
 def merged_roots(scan, existing, proposed, had):
-    kept = {real(r) for r in existing.search_roots}
-    new = [r for r in unique(proposed) if r not in kept]
-    if had: scan.notes += [f"new: {r}" for r in new]
+    kept = {real(root) for root in existing.search_roots}
+    new = [root for root in unique(proposed) if root not in kept]
+    if had: scan.notes += [f"new: {root}" for root in new]
     return existing.search_roots + new
 
-def moved_main(r):
-    head = records.origin_head(real(r.checkout)) if r.main else ""
-    return f"main moved: {r.name} has {config.MAIN} {r.main}, but origin/HEAD in {r.checkout} is {head}; update the cell" if head and head != r.main else ""
+def moved_main(repo):
+    head = gitutil.origin_head(real(repo.checkout)) if repo.main else ""
+    return f"main moved: {repo.name} has {config.MAIN} {repo.main}, but origin/HEAD in {repo.checkout} is {head}; update the cell" if head and head != repo.main else ""
 
 def merged_repos(scan, existing, had):
-    kept = {real(r.checkout) for r in existing.repos}
-    present = [r for r in existing.repos if os.path.isdir(real(r.checkout))]
-    scan.notes += [f"missing: {r.name} {r.checkout} no longer exists" for r in existing.repos if r not in present]
+    kept = {real(repo.checkout) for repo in existing.repos}
+    present = [repo for repo in existing.repos if os.path.isdir(real(repo.checkout))]
+    scan.notes += [f"missing: {repo.name} {repo.checkout} no longer exists" for repo in existing.repos if repo not in present]
     scan.notes += [note for note in map(moved_main, present) if note]
-    new = [scan.repo(c) for c in scan.commons if config.checkout_of(c) not in kept]
-    if had: scan.notes += [f"new: {r.name}" for r in new]
+    new = [scan.repo(common) for common in scan.commons if config.checkout_of(common) not in kept]
+    if had: scan.notes += [f"new: {repo.name}" for repo in new]
     return existing.repos + new
 
-def scan(wt, roots, paths, out):
-    wt = os.path.abspath(wt)
-    own = common_of(wt)
-    if not own: sys.exit(f"{wt} is not in a git repository")
-    extra = [real(r) for r in roots]
-    refused = next((r for r in extra if holds_home(r)), None)
-    if refused: sys.exit(home_refusal(refused))
+def scan(worktree, roots, paths, out):
+    worktree, out = os.path.abspath(worktree), os.path.abspath(out)
+    own = common_of(worktree)
+    if not own: sys.exit(config.NOT_A_REPOSITORY.format(worktree))
+    extra = [real(root_path) for root_path in roots]
+    refused = next((root_path for root_path in extra if holds_home(root_path)), None)
+    if refused: sys.exit(home_problem(refused))
     had = os.path.exists(config.path())
     existing = config.read_raw(config.path())
-    s = Scan()
-    proposed = proposed_roots(s, own, extra)
-    for root in unique(proposed + [real(r) for r in existing.search_roots]):
-        if holds_home(root): s.notes.append(f"not walking {root}: it is or contains $HOME")
-        else: s.walk(root)
-    for p in paths: s.path(p)
-    s.add(wt)
-    s.seen.append(wt)
-    s.workspaces()
-    cfg = config.Config(merged_roots(s, existing, proposed, had), merged_repos(s, existing, had),
-                        existing.pattern or s.pattern(), existing.after_create)
-    s.notes += [f"{config.NAME} {name} is on {len(paths)} rows ({', '.join(paths)}): give each its own name" for name, paths in config.shared_names(cfg.repos).items()]
-    header = f"Proposed {datetime.date.today().isoformat()} from {wt}. Edit freely."
+    scanner = Scan()
+    proposed = proposed_roots(scanner, own, extra)
+    for root in unique(proposed + [real(root_path) for root_path in existing.search_roots]):
+        if holds_home(root): scanner.notes.append(f"not walking {root}: it is or contains $HOME")
+        else: scanner.walk(root)
+    for path in paths: scanner.path(path)
+    scanner.add(worktree)
+    scanner.seen.append(worktree)
+    scanner.workspaces()
+    cfg = config.Config(merged_roots(scanner, existing, proposed, had), merged_repos(scanner, existing, had),
+                        existing.pattern or scanner.pattern(), existing.after_create)
+    scanner.notes += config.name_problems(cfg.repos, out)
+    header = f"Proposed {datetime.date.today().isoformat()} from {worktree}. Edit freely."
     records.write_atomic(out, config.render(cfg, header))
-    for line in [os.path.abspath(out), *unique(s.notes)]: print(line)
+    for line in [out, *unique(scanner.notes)]: print(line)
 
 def checkout_problem(path):
-    if not os.path.isdir(path): return "does not exist"
-    return "" if records.common_dir(path) else "is not a git checkout"
+    checkout = f"main checkout {path}"
+    if not os.path.isdir(path): return config.DOES_NOT_EXIST.format(checkout)
+    return "" if gitutil.common_dir(path) else config.NOT_A_CHECKOUT.format(checkout)
 
-def write(f):
-    if not os.path.exists(f): sys.exit(f"{f} does not exist")
-    text = open(f, encoding="utf-8").read()
+def write(config_path):
+    if not os.path.exists(config_path): sys.exit(config.DOES_NOT_EXIST.format(config_path))
+    text = open(config_path, encoding="utf-8").read()
     missing = config.missing_sections(text)
-    if missing: sys.exit(f"{f} does not parse: no " + ", ".join(f"## {m}" for m in missing) + " section")
-    repos = config.load(f).repos
-    shared = config.shared_names(repos)
-    if shared: sys.exit(f"{config.NAME} {', '.join(shared)} is on more than one row in {f}; give each repository its own name")
-    bad = [f"main checkout {r.checkout} {problem}" for r in repos if (problem := checkout_problem(r.checkout))]
-    if bad: sys.exit("; ".join(bad) + f"; fix or remove its row in {f}")
+    if missing: sys.exit(f"{config_path} does not parse: no " + ", ".join(f"## {section}" for section in missing) + " section")
+    repos = config.load(config_path).repos
+    bad = [problem for repo in repos if (problem := checkout_problem(repo.checkout))]
+    if bad: sys.exit("; ".join(bad) + f"; fix or remove its row in {config_path}")
     dest = config.path()
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     records.write_atomic(dest, text)
     print(dest)
 
 def main():
-    ap = argparse.ArgumentParser(description=f"Propose the per-user clerk-dev config from a scan, and write it once confirmed, at {config.DEFAULT_PATH} or ${config.ENV}.")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("scan", help="write a proposed config to --out; print its path, then one note per line")
-    s.add_argument("worktree")
-    s.add_argument("--root", action="append", default=[], help="another search root, walked three levels down")
-    s.add_argument("--path", action="append", default=[], help="a path anywhere inside a repository to register")
-    s.add_argument("--out", required=True)
-    w = sub.add_parser("write", help="check a proposal and write it as the config")
-    w.add_argument("file")
-    a = ap.parse_args()
-    if a.cmd == "scan": scan(a.worktree, a.root, a.path, a.out)
-    else: write(a.file)
+    parser = argparse.ArgumentParser(description=f"Propose the per-user clerk-dev config from a scan, and write it once confirmed, at {config.DEFAULT_PATH} or ${config.ENV}.")
+    subparsers = parser.add_subparsers(dest="cmd", required=True)
+    scan_parser = subparsers.add_parser("scan", help="write a proposed config to --out; print its path, then one note per line")
+    scan_parser.add_argument("worktree")
+    scan_parser.add_argument("--root", action="append", default=[], help="another search root, walked three levels down")
+    scan_parser.add_argument("--path", action="append", default=[], help="a path anywhere inside a repository to register")
+    scan_parser.add_argument("--out", required=True)
+    write_parser = subparsers.add_parser("write", help="check a proposal and write it as the config")
+    write_parser.add_argument("file")
+    args = parser.parse_args()
+    if args.cmd == "scan": scan(args.worktree, args.root, args.path, args.out)
+    else: write(args.file)
 
 if __name__ == "__main__": main()

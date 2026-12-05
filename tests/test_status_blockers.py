@@ -1,15 +1,21 @@
-import datetime
 import os
+import re
 import unittest
+from unittest import mock
 
-from helpers import SCRIPTS, RunCase, add_backlog_item, drop_backlog_title, init_repo, records, run_ok, run_script, write_feature_md, write_file, write_record
+from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, ledger_entry, pass_id, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_finding_rows, write_record, write_workspace
+import config
 import paths
+import run_files
+import status
 
 link = records.load_script("link-latest.py")
 
-CHECK = """# Design check: R5 Spec five
+AREA_NEEDS_TEXT = "--area needs the name of an area or the id of a record"
 
-Checked 2026-10-21: R5.
+CHECK = """# Design check: {brief} Spec five
+
+Checked 2026-10-21: {brief}.
 
 - [ ] Q-1. Which store holds it?
   - Weight: settle-first
@@ -23,11 +29,11 @@ FINDING = "- id: {n}\n  lens: tests\n  severity: minor\n  file: a.py\n  line: 1\
 class BlockersCase(RunCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.run_dir = paths.latest(self.repo.path)
         write_feature_md(self.repo.path)
-        write_record(self.repo.path, "R5", "spec", "Spec five", body="## Requirements\n\n1. One.\n\n## Baseline\n\nClean.")
+        self.brief = write_record(self.repo.path, 5, "brief", "Spec five", body="## Requirements\n\n1. One.\n\n## Baseline\n\nClean.")
 
     def blockers(self):
         code, out = self.repo.status("--focus", "blockers")
@@ -39,11 +45,19 @@ class BlockersCase(RunCase):
         self.assertEqual(code, 0, out)
         return out
 
-    def write_check(self):
+    def short(self, canonical):
+        return short_id(self.repo.path, canonical)
+
+    def write_check(self, brief=None):
+        brief = brief or self.brief
         checks = paths.checks_dir(self.repo.path)
         os.makedirs(checks, exist_ok=True)
-        with open(os.path.join(checks, "R5-1.md"), "w") as f:
-            f.write(CHECK)
+        self.design_check = check_id(brief, 1)
+        with open(os.path.join(checks, check_file(self.design_check)), "w") as f:
+            f.write(CHECK.format(brief=brief))
+
+    def id_list(self, *mids, indent="  "):
+        return "\n".join(f"{indent}- {self.finding_of(mid)}" for mid in self.in_report_order(*mids))
 
     def write_run(self, sections, instructions=(), statuses=()):
         self.write_merged(*(FINDING.format(n=n) for n in sections))
@@ -61,11 +75,11 @@ class BlockersTests(BlockersCase):
         self.assertNotIn("**Next:**", out)
 
     def test_a_stopped_handoff_appears_with_its_question(self):
-        self.repo.build_ok("add", "Five piece", "--spec", "R5", "--reqs", "1")
-        self.repo.build_ok("stop", "BUILD-1", "--question", "Which store holds it?")
+        entry = self.repo.logged("add", "Five piece", "--spec", self.brief, "--reqs", "1")
+        self.repo.build_ok("stop", entry, "--question", "Which store holds it?")
         out = self.blockers()
         self.assertIn("**Handoffs stopped on a question:**", out)
-        self.assertIn("BUILD-1", out)
+        self.assertIn(self.short(entry), out)
         self.assertIn("Which store holds it?", out)
         self.assertNotIn("Nothing blocking.", out)
         self.assertIn("1. Answer the question of the stopped handoff", out)
@@ -74,8 +88,9 @@ class BlockersTests(BlockersCase):
         self.write_check()
         out = self.blockers()
         self.assertIn("**Settle-first design questions:**", out)
-        self.assertIn("- BRIEF-5-1 (design check of BRIEF-5): BRIEF-5-1.Q-1", out)
-        self.assertNotIn("BRIEF-5 (brief", out)
+        check, brief = self.short(self.design_check), self.short(self.brief)
+        self.assertIn(f"- {check} (design check of {brief}):\n  - {check}.Q-1: Which store holds it?", out)
+        self.assertNotIn(f"{brief} (brief", out)
         self.assertNotIn("Q-2", out)
         self.assertIn("walk the design questions", out)
 
@@ -93,8 +108,15 @@ class BlockersTests(BlockersCase):
             instructions=[(2, "fix"), (3, "ignore")],
         )
         out = self.blockers()
-        self.assertIn("**Findings to fix before merging:** 2 (1, 2)", out)
+        self.assertIn(f"**Findings to fix before merging:** 2\n{self.id_list(1, 2, indent='')}\n", out)
         self.assertIn("work the queue", out)
+
+    def test_findings_to_fix_follow_report_order_not_merged_or_id_order(self):
+        self.write_run({1: "fix", 2: "fix", 3: "fix"})
+        self.write_number_rows([(2, 3, "fix"), (3, 1, "fix"), (1, 2, "fix")])
+        out = self.blockers()
+        in_report_order = "".join(f"- {self.finding_of(mid)}\n" for mid in (3, 1, 2))
+        self.assertIn(f"**Findings to fix before merging:** 3\n{in_report_order}", out)
 
     def test_a_fixed_finding_does_not_appear(self):
         self.write_run({1: "fix"}, statuses=[(1, "fixed")])
@@ -105,18 +127,92 @@ class BlockersTests(BlockersCase):
         self.assertIn("Nothing blocking.", self.blockers())
 
 
-def workspace_md(*rows):
-    return "| Repo | Worktree |\n| --- | --- |\n" + "".join(f"| {name} | {path} |\n" for name, path in rows)
+class WhenAnotherRunsNumbersTsvCannotBeReadTests(BlockersCase):
+    def write_other_run(self, text):
+        write_file(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000", "numbers.tsv"), text)
+
+    def test_status_prints_beside_an_old_form_numbers_tsv(self):
+        self.write_other_run("number\tmerged_id\tsection\n12\t7\tfix\n")
+        self.assertIn("Nothing blocking.", self.blockers())
+
+    def test_status_prints_beside_a_run_without_one(self):
+        os.makedirs(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000"))
+        self.assertIn("Nothing blocking.", self.blockers())
+
+    def test_status_prints_beside_a_numbers_tsv_that_is_not_text(self):
+        self.write_other_run("")
+        with open(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000", "numbers.tsv"), "wb") as f: f.write(b"\xff\xfe")
+        self.assertIn("Nothing blocking.", self.blockers())
+
+
+class WhenAFindingIdPrintedByStatusIsTypedBackTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.run_dir = os.path.join(paths.runs_dir(self.repo.path), "20261202-0900")
+        rows = {1: ids.worktree_id("api", "feat", ids.F, "k3f9xa2"), 2: ids.worktree_id("api", "feat", ids.F, "9bz3e1w")}
+        self.write_merged(defect(1, "a.py"), defect(2, "b.py"))
+        self.confirm(*rows)
+        self.write_target("branch", self.repo.git("rev-parse", "main"), self.repo.git("rev-parse", "HEAD"))
+        write_finding_rows(self.run_dir, ((finding, mid, "fix") for mid, finding in rows.items()))
+        link.link_latest(self.repo.path, self.run_dir)
+        self.printed = re.findall(r"F-[0-9a-z]+", self.blockers())
+
+    def test_status_prints_each_finding_by_a_short_id(self):
+        self.assertEqual(self.printed, ["F-k3f9", "F-9bz3"])
+
+    def test_render_report_sets_the_status_of_the_finding_it_names(self):
+        run_ok("render-report", self.run_dir, "--target", "t", "--repo", self.repo.path, "--set", f"{self.printed[1]}=fixed:abc1234")
+        self.assertEqual({mid: row["status"] for mid, row in run_files.read_status(self.run_dir).items()}, {2: "fixed"})
+
+    def test_stale_findings_records_the_judgment_of_the_finding_it_names(self):
+        run_ok("stale-findings", self.run_dir, "--repo", self.repo.path, "--record", f"{self.printed[1]}=still", "--through", "HEAD")
+        recorded = run_files.read_keyed(os.path.join(self.run_dir, "stale.tsv"), ("through", "verdict", "note", "date"))
+        self.assertEqual({mid: row["verdict"] for mid, row in recorded.items()}, {2: "still"})
+
+
+class ShortIdCase(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.write_check(write_record(self.repo.path, "4tn8v2c", "brief", "Spec four", at=10))
+
+
+class ShortIdTests(ShortIdCase):
+    def test_an_id_prints_with_the_shortest_number_its_kind_holds_once(self):
+        self.assertIn("- BRIEF-4tn8.CHECK-1 (design check of BRIEF-4tn8):\n  - BRIEF-4tn8.CHECK-1.Q-1: Which store holds it?", self.blockers())
+
+
+class WhenAnotherBriefStartsWithTheSameNumberTests(ShortIdCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.repo.path, "4tn8x0a", "brief", "Spec other", at=11)
+
+    def test_the_number_grows_until_it_holds_once(self):
+        self.assertIn("- BRIEF-4tn8v.CHECK-1 (design check of BRIEF-4tn8v):\n  - BRIEF-4tn8v.CHECK-1.Q-1: Which store holds it?", self.blockers())
+
+
+class SettleFirstListTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.write_check()
+        self.question = f"{self.short(self.design_check)}.Q-1"
+
+    def test_each_view_lists_a_settle_first_question_on_its_own_line(self):
+        for args in (("--focus", "design"), ("--focus", "implementation"), ("--area", self.brief), ()):
+            with self.subTest(args):
+                code, out = self.repo.status(*args)
+                self.assertEqual(code, 0, out)
+                self.assertIn(f"settle-first:\n  - {self.question}: Which store holds it?", out)
+                self.assertNotIn("settle-first: BRIEF", out)
+                self.assertNotIn(f"({self.question}", out)
 
 
 class BacklogStatusCase(BlockersCase):
     def setUp(self):
         super().setUp()
         self.write_workspace(("api", self.repo.path))
-        self.today = datetime.date.today().isoformat()
 
     def write_workspace(self, *rows):
-        write_file(paths.workspace(self.repo.path), workspace_md(*rows))
+        write_workspace(self.repo.path, rows)
 
     def add(self, kind, title, *extra):
         return add_backlog_item(self.repo.path, kind, title, *extra)
@@ -126,6 +222,9 @@ class BacklogStatusCase(BlockersCase):
 
     def idea(self, title="Phone digits", *extra):
         return self.add("idea", title, *extra)
+
+    def written_followup(self, number, at, title="Send exportId back"):
+        return write_backlog_item(self.repo.path, number, at=at, kind="followup", status="owed", scope="feat", title=title, extra="origin: web abc1234\n")
 
     def backlog(self, *args):
         return run_ok("backlog", args[0], self.repo.path, *args[1:])
@@ -156,12 +255,16 @@ class BacklogStatusCase(BlockersCase):
 
 class FollowUpsOwedHereTests(BacklogStatusCase):
     def test_an_owed_follow_up_shows_its_id_title_and_origin(self):
-        self.followup()
-        self.assertIn("- BL-1: Send exportId back (web abc1234)", self.full_status())
+        item = self.followup()
+        self.assertIn(f"- {self.short(item)}: Send exportId back (web abc1234)", self.full_status())
+
+    def test_an_id_outside_the_feature_prints_whole(self):
+        self.followup("Answer web:feat/y:BUILD-9bz3e1w")
+        self.assertIn(": Answer web:feat/y:BUILD-9bz3e1w (web abc1234)", self.full_status())
 
     def test_a_done_follow_up_is_counted_not_listed(self):
-        self.followup()
-        self.backlog("set", "BL-1", "done", "--ref", "1a2b3c4")
+        item = self.followup()
+        self.backlog("set", item, "done", "--ref", "1a2b3c4")
         self.assertIn("**Follow-ups owed here:** none open (1 done).", self.full_status())
 
     def test_a_follow_up_for_new_work_is_not_owed_here(self):
@@ -173,20 +276,26 @@ class FollowUpsOwedHereTests(BacklogStatusCase):
         self.assertIn("**Follow-ups owed here:** none.", self.full_status())
 
     def test_a_follow_up_with_no_title_line_is_still_counted(self):
-        self.followup()
-        drop_backlog_title(self.repo.path, "BL-1")
-        self.assertIn("**Follow-ups owed here:** 1 open.\n- BL-1 (follow-up (owed)):  (web abc1234)", self.full_status())
+        item = self.followup()
+        drop_backlog_title(self.repo.path, item)
+        self.assertIn(f"**Follow-ups owed here:** 1 open.\n- {self.short(item)} (follow-up (owed): ):  (web abc1234)", self.full_status())
+
+
+MARK = rf"api {ids.CREATED.pattern}\n"
 
 
 class StatusSeenTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
         self.followup()
-        self.followup("Second")
 
-    def test_a_status_writes_the_highest_id_of_each_backlog_it_read(self):
+    def test_a_status_writes_this_stores_mark_as_a_time(self):
         self.marking_status()
-        self.assertEqual(self.seen(), "api 2\n")
+        self.assertRegex(self.seen(), rf"\A{MARK}\Z")
+
+    def test_a_follow_up_filed_before_the_status_is_not_new_afterwards(self):
+        self.marking_status()
+        self.assertNotIn("(new)", self.full_status())
 
     def test_no_mark_leaves_it_untouched(self):
         self.full_status()
@@ -202,52 +311,146 @@ class StatusSeenTests(BacklogStatusCase):
         self.assertNotIn("(new)", self.full_status())
 
     def test_the_lines_of_other_backlogs_are_kept(self):
-        self.write_seen("web 9\n")
+        self.write_seen(f"web {created(0)}\nworker 9\n")
         self.marking_status()
-        self.assertEqual(self.seen(), "api 2\nweb 9\n")
+        self.assertRegex(self.seen(), rf"\Aweb {created(0)}\nworker 9\n{MARK}\Z")
+
+    def test_this_stores_line_is_replaced(self):
+        self.write_seen("api 2\n")
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\A{MARK}\Z")
 
 
-class WhenTheLastStatusSawTheFirstFollowUpTests(BacklogStatusCase):
+class StoreReadInOrder:
+    own = "api"
+
+    def __init__(self, events):
+        self.events = events
+
+    def items(self, store):
+        self.events.append("read")
+        return []
+
+
+class SeenMarkAndItemsTests(unittest.TestCase):
+    def setUp(self):
+        self.events = []
+        self.reader = StoreReadInOrder(self.events)
+
+    def test_takes_the_mark_before_reading_the_store(self):
+        with mock.patch.object(ids, "created", lambda: self.events.append("mark")):
+            status.seen_mark_and_items(self.reader, True)
+        self.assertEqual(self.events, ["mark", "read"])
+
+    def test_takes_no_mark_when_not_marking(self):
+        self.assertIsNone(status.seen_mark_and_items(self.reader, False)[0])
+
+
+class WhenTheStoreHoldsOnlyAnIdeaTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.followup()
-        self.write_seen("api 1\n")
-        self.followup("Second")
+        self.idea()
+
+    def test_a_status_still_writes_its_mark(self):
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\A{MARK}\Z")
+
+
+class TwoFollowUpsCase(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.first = self.written_followup("k3f9xa2", at=0, title="First")
+        self.second = self.written_followup("7qm2c0d", at=2, title="Second")
+
+
+class WhenTheMarkFallsBetweenThemTests(TwoFollowUpsCase):
+    def setUp(self):
+        super().setUp()
+        self.write_seen(f"api {created(1)}\n")
 
     def test_the_later_one_is_tagged_new(self):
-        self.assertIn("- BL-2: Second (web abc1234) (new)", self.full_status())
+        self.assertIn(f"- {self.short(self.second)}: Second (web abc1234) (new)", self.full_status())
+
+    def test_the_earlier_one_is_not(self):
+        self.assertIn(f"- {self.short(self.first)}: First (web abc1234)\n", self.full_status())
 
     def test_the_count_says_how_many_are_new(self):
         self.assertIn("**Follow-ups owed here:** 2 open, 1 new since the last status.", self.full_status())
 
 
-class WhenTheNewestItemIsNotAFollowUpOwedHereTests(BacklogStatusCase):
+class WhenTheMarkIsTheLaterOnesCreatedTimeTests(TwoFollowUpsCase):
     def setUp(self):
         super().setUp()
-        self.followup()
-        self.idea()
+        self.write_seen(f"api {created(2)}\n")
 
-    def test_a_status_marks_only_the_follow_up_it_showed(self):
-        self.marking_status()
-        self.assertEqual(self.seen(), "api 1\n")
+    def test_nothing_is_new(self):
+        self.assertNotIn("(new)", self.full_status())
 
 
-class WhenTheLastStatusShowedNoFollowUpTests(BacklogStatusCase):
+class WhenOnlyAnotherStoreHasAMarkTests(TwoFollowUpsCase):
     def setUp(self):
         super().setUp()
-        self.idea()
-        self.marking_status()
-        self.followup()
+        self.write_seen(f"web {created(1)}\n")
 
-    def test_the_first_follow_up_is_tagged_new(self):
-        self.assertIn("- BL-2: Send exportId back (web abc1234) (new)", self.full_status())
+    def test_nothing_is_new(self):
+        self.assertNotIn("(new)", self.full_status())
+
+
+class WhenSeenLinesAreMalformedTests(TwoFollowUpsCase):
+    def test_a_line_with_one_token_is_no_mark_and_is_kept(self):
+        self.write_seen("web\n")
+        self.assertNotIn("(new)", self.full_status())
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\Aweb\n{MARK}\Z")
+
+    def test_a_line_with_extra_tokens_is_no_mark_and_is_kept(self):
+        self.write_seen(f"web {created(0)} extra\n")
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\Aweb {created(0)} extra\n{MARK}\Z")
+
+    def test_this_stores_line_with_extra_tokens_tags_nothing_new_and_is_replaced(self):
+        self.write_seen(f"api {created(0)} extra\n")
+        self.assertNotIn("(new)", self.full_status())
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\A{MARK}\Z")
+
+    def test_this_stores_line_with_one_token_is_replaced(self):
+        self.write_seen("api\n")
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\A{MARK}\Z")
+
+    def test_blank_lines_are_dropped_when_the_mark_is_written(self):
+        self.write_seen(f"\n  \nweb {created(0)}\n\n")
+        self.marking_status()
+        self.assertRegex(self.seen(), rf"\Aweb {created(0)}\n{MARK}\Z")
+
+
+class WhenThisStoresLineHoldsNoTimeTests(TwoFollowUpsCase):
+    def setUp(self):
+        super().setUp()
+        self.write_seen("api 1\n")
+
+    def test_nothing_is_new(self):
+        self.assertNotIn("(new)", self.full_status())
+
+
+class WhenBothStoresHoldTheSameNumberTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.web = self.registered_repo("web", with_origin=False)
+        self.write_workspace(("api", self.repo.path), ("web", self.web.path))
+        self.own = self.written_followup("k3f9xa2", at=0)
+        write_backlog_item(self.web.path, "k3f9xa2", repo="web", title="Web's own")
+
+    def test_the_follow_up_owed_here_prints_whole(self):
+        self.assertIn(f"- {self.own}: Send exportId back (web abc1234)", self.full_status())
 
 
 class WhenHeadIsDetachedTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
         self.followup()
-        self.write_seen("api 0\n")
+        self.write_seen(f"api {created(0)}\n")
         self.detach()
 
     def test_says_the_follow_ups_owed_here_are_not_shown(self):
@@ -258,7 +461,7 @@ class WhenHeadIsDetachedTests(BacklogStatusCase):
 
     def test_a_status_leaves_the_seen_marks_as_they_were(self):
         self.marking_status()
-        self.assertEqual(self.seen(), "api 0\n")
+        self.assertEqual(self.seen(), f"api {created(0)}\n")
 
     def test_blockers_say_the_follow_ups_are_not_shown(self):
         self.assertIn("HEAD is detached; follow-ups owed here not shown.", self.blockers())
@@ -270,7 +473,7 @@ class WhenHeadIsDetachedTests(BacklogStatusCase):
 class RelatedWorktreeCase(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.web = init_repo(self.path("web"), with_origin=False)
+        self.web = self.registered_repo("web", with_origin=False)
         self.web.git("checkout", "-q", "-b", "feat/web")
         self.write_workspace(("api", self.repo.path), ("web", self.web.path))
         add_backlog_item(self.web.path, "followup", "Accept exportId", "--origin", "api abc1234")
@@ -280,6 +483,44 @@ class RelatedWorktreeCase(BacklogStatusCase):
 class RelatedWorktreeTests(RelatedWorktreeCase):
     def test_counts_their_open_follow_ups_and_those_this_repository_asked_for(self):
         self.assertIn("**Follow-ups owed by related worktrees:** web 2 open (1 from api).", self.full_status())
+
+    def test_lists_their_open_passes_one_per_line(self):
+        write_file(paths.passes(self.web.path), ledger_entry(pass_id(1), "edge-cases", 1, Status="open"))
+        self.assertIn(f"- passes in progress elsewhere:\n  - web {self.short(pass_id(1))} edge-cases (open)", self.full_status())
+
+
+class ReroutedTests(BacklogStatusCase):
+    def test_lists_a_rerouted_record_by_its_id(self):
+        decision = write_record(self.repo.path, 7, "decision", "Moved", body="## Decision\n\nrerouted: to web.")
+        self.assertIn(f"**Rerouted:** 1:\n- {self.short(decision)}", self.full_status())
+
+
+class WorkspaceRowNameTests(BacklogStatusCase):
+    def test_a_row_named_as_in_the_config_is_no_gap(self):
+        self.assertNotIn("workspace row", self.setup_gaps())
+
+    def test_a_row_whose_repo_cell_differs_from_the_config_names_both(self):
+        self.write_workspace(("app", self.repo.path))
+        manifest = os.path.relpath(paths.workspace(self.repo.path), self.repo.path)
+        self.assertIn(f"- workspace row app: {self.repo.path} is api in {self.config_file}; change the Repo cell to api in the workspace manifest ({manifest})", self.setup_gaps())
+
+    def test_a_row_whose_worktree_has_no_config_row_gives_the_setup_line(self):
+        web = init_repo(self.path("web"), with_origin=False)
+        self.write_workspace(("api", self.repo.path), ("web", web.path))
+        manifest = os.path.relpath(paths.workspace(self.repo.path), self.repo.path)
+        problem = config.UNLISTED.format(worktree=web.path, config=self.config_file)
+        self.assertIn(f"- workspace row web: {problem}; fix the row in the workspace manifest ({manifest}) or the config", self.setup_gaps())
+
+    def test_a_row_whose_directory_is_not_a_git_repository_names_the_row(self):
+        plain = self.path("plain")
+        os.makedirs(plain)
+        self.write_workspace(("api", self.repo.path), ("web", plain))
+        self.assertIn(f"- workspace row web: {config.NOT_A_REPOSITORY.format(plain)};", self.setup_gaps())
+
+    def test_a_row_whose_worktree_is_missing_gets_only_the_missing_gap(self):
+        gone = self.path("gone")
+        self.write_workspace(("api", self.repo.path), ("web", gone))
+        self.assertEqual([line for line in self.setup_gaps().splitlines() if gone in line], [f"- workspace row web: {gone} does not exist; fix the row in the workspace manifest ({os.path.relpath(paths.workspace(self.repo.path), self.repo.path)}) or create the worktree"])
 
 
 class WhenTheRelatedWorktreeIsDetachedTests(RelatedWorktreeCase):
@@ -296,6 +537,11 @@ class SetupTests(BlockersCase):
         add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
         code, out = self.repo.status("--setup")
         self.assertIn("name web but there is no review workspace", out)
+
+    def test_names_a_file_of_the_store_that_is_not_an_item(self):
+        store = os.path.join(paths.repo_dir(self.repo.path), "backlog")
+        write_file(os.path.join(store, "004.md"), "---\nid: BL-4\n---\n")
+        self.assertIn(f"- 004.md in {store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog", self.setup_gaps())
 
     def test_the_new_layout_asks_for_no_move(self):
         self.assertNotIn("old file layout", self.setup_gaps())
@@ -316,18 +562,105 @@ class WhenThePluginFilesHaveTheOldLayoutTests(BlockersCase):
         self.assertIn(f"- old file layout in .clerk-dev/: move it with python3 {script} {self.repo.path} (--dry-run first)", self.setup_gaps())
 
 
+class WhenTheWorktreeHasNoConfigRowTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
+        self.unconfigure()
+        self.configure()
+        self.problem = config.UNLISTED.format(worktree=self.repo.path, config=self.config_file)
+
+    def test_setup_lists_the_setup_line_as_a_gap(self):
+        self.assertIn(f"- {self.problem}", self.setup_gaps())
+
+    def test_setup_still_lists_the_gaps_that_need_no_name(self):
+        self.assertIn("- Purpose: no .clerk-dev/branch-notes.md", self.setup_gaps())
+
+    def test_setup_skips_the_checks_that_need_the_name(self):
+        self.assertNotIn("name web", self.setup_gaps())
+
+    def test_setup_lists_the_setup_line_once_when_a_workspace_row_names_this_worktree(self):
+        write_workspace(self.repo.path, [("api", self.repo.path)])
+        self.assertEqual(self.setup_gaps().count(self.problem), 1)
+
+    def test_every_other_focus_exits_with_the_setup_line(self):
+        for focus in ("all", "design", "implementation", "review", "blockers"):
+            with self.subTest(focus=focus):
+                self.assertEqual(self.repo.status("--focus", focus), (1, self.problem))
+
+    def test_setup_prints_its_ids_whole(self):
+        plan = write_record(self.repo.path, 4, "plan", "Plan", body="1. Step one.")
+        self.assertIn(f"- plan {plan} has no done line on step 1", self.setup_gaps())
+
+    def test_the_map_exits_with_the_setup_line(self):
+        self.assertEqual(self.repo.status("--map"), (1, self.problem))
+
+
+class WhenTheHubHasNoConfigRowTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.hub = init_repo(self.path("hub"), with_origin=False)
+        write_feature_md(self.hub.path)
+        write_file(paths.workspace(self.repo.path), f"Hub: {self.hub.path}\n")
+        self.problem = config.UNLISTED.format(worktree=self.hub.path, config=self.config_file)
+
+    def test_setup_lists_the_hubs_setup_line_as_a_gap(self):
+        self.assertIn(f"- {self.problem}", self.setup_gaps())
+
+    def test_setup_lists_it_once_when_a_workspace_row_names_the_hub(self):
+        write_workspace(self.repo.path, [("api", self.repo.path), ("hub", self.hub.path)], hub=self.hub.path)
+        self.assertEqual(self.setup_gaps().count(self.problem), 1)
+
+    def test_every_other_focus_exits_with_the_hubs_setup_line(self):
+        for focus in ("all", "design", "implementation", "review", "blockers"):
+            with self.subTest(focus=focus):
+                self.assertEqual(self.repo.status("--focus", focus), (1, self.problem))
+
+    def test_the_map_exits_with_the_hubs_setup_line(self):
+        self.assertEqual(self.repo.status("--map"), (1, self.problem))
+
+
+class WhenThereIsNoConfigTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.unconfigure()
+        self.problem = config.MISSING.format(self.config_file)
+
+    def test_setup_lists_the_missing_config_line_as_a_gap(self):
+        self.assertIn(f"- {self.problem}", self.setup_gaps())
+
+    def test_status_exits_with_it(self):
+        self.assertEqual(self.repo.status(), (1, self.problem))
+
+
+
+class WhenThereIsNoConfigWithWorkspaceRowsTests(BacklogStatusCase):
+    def test_setup_lists_the_missing_config_once(self):
+        web = init_repo(self.path("web"), with_origin=False)
+        self.write_workspace(("api", self.repo.path), ("web", web.path))
+        self.unconfigure()
+        self.assertEqual(self.setup_gaps().count("No clerk-dev config"), 1)
+
 class PreflightTests(BlockersCase):
     def test_counts_the_follow_ups_owed_on_this_branch(self):
         add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
         add_backlog_item(self.repo.path, "followup", "Later", "--origin", "web abc1234", "--scope", "new")
         self.assertIn("- Open follow-ups: 1", run_ok("preflight", self.repo.path))
 
+    def test_heads_the_block_with_the_config_name_and_the_branch(self):
+        self.assertIn("## api (feat)", run_ok("preflight", self.repo.path).splitlines())
+
+    def test_a_worktree_without_a_config_row_fails_its_block_with_the_setup_line(self):
+        self.unconfigure()
+        self.configure()
+        self.assertIn(f"preflight failed: {config.UNLISTED.format(worktree=self.repo.path, config=self.config_file)}", run_ok("preflight", self.repo.path))
+
 
 class ParkedIdeasTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        write_record(self.repo.path, "R6", "decision", "Delivery", extra="area: delivery\n", body="## Decision\n\nPoll.")
-        self.idea("Phone digits", "--area", "delivery", "--when", "after launch")
+        self.decision = write_record(self.repo.path, 6, "decision", "Delivery", extra="area: delivery\n", body="## Decision\n\nPoll.")
+        self.phone_digits = self.idea("Phone digits", "--area", "delivery", "--when", "after launch")
         self.idea("Fuzzy names")
         self.idea("New work", "--scope", "new")
 
@@ -341,15 +674,40 @@ class ParkedIdeasTests(BacklogStatusCase):
 
     def test_the_area_view_lists_the_areas_ideas_with_their_when(self):
         out = self.view("--area", "delivery")
-        self.assertIn("**Parked ideas:** 1\n- BL-1: Phone digits When: after launch.", out)
+        self.assertIn(f"**Parked ideas:** 1\n- {self.short(self.phone_digits)}: Phone digits When: after launch.", out)
 
     def test_the_area_view_lists_an_idea_with_no_title_line_by_its_id(self):
-        drop_backlog_title(self.repo.path, "BL-1")
-        self.assertIn("**Parked ideas:** 1\n- BL-1 (idea (open)):  When: after launch.", self.view("--area", "delivery"))
+        drop_backlog_title(self.repo.path, self.phone_digits)
+        self.assertIn(f"**Parked ideas:** 1\n- {self.short(self.phone_digits)} (idea (open): ):  When: after launch.", self.view("--area", "delivery"))
 
     def test_an_adopted_idea_is_no_longer_parked(self):
-        self.backlog("set", "BL-1", "adopted", "--ref", "DEC-6")
+        self.backlog("set", self.phone_digits, "adopted", "--ref", self.decision)
         self.assertIn("**Parked ideas:** 1 (feature-wide: 1)", self.view("--focus", "design"))
+
+
+class WhenAreaTextIsBlankTests(BacklogStatusCase):
+    def test_empty_area_text_exits_with_one_clear_line(self):
+        code, out = self.repo.status("--area", "")
+        self.assertEqual((code, out.splitlines()), (1, [AREA_NEEDS_TEXT]))
+
+    def test_whitespace_only_area_text_exits_with_one_clear_line(self):
+        code, out = self.repo.status("--area", "   ")
+        self.assertEqual((code, out.splitlines()), (1, [AREA_NEEDS_TEXT]))
+
+
+class WhenAnAreasNameAlsoResolvesAsAnIdTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.plan = write_record(self.repo.path, "test9x2", "plan", "Order", at=1)
+        self.decision = write_record(self.repo.path, 6, "decision", "Plan test", extra="area: plan-test\n", body="## Decision\n\nPoll.")
+
+    def test_the_area_is_shown_not_the_record(self):
+        code, out = self.repo.status("--area", "plan-test")
+        self.assertEqual(code, 0, out)
+        self.assertIn("## Where plan-test stands", out)
+
+    def test_the_same_text_alone_would_read_as_the_plan(self):
+        self.assertTrue(ids.resolve("plan-test", [self.plan], "PLAN"))
 
 
 class BacklogBlockTests(BacklogStatusCase):
@@ -362,42 +720,47 @@ class BacklogBlockTests(BacklogStatusCase):
         self.followup()
         self.assertIn("**Backlog:** 3 open (1 idea, 1 cleanup, 1 follow-up).", self.full_status())
 
-    def test_lists_the_oldest_three_open_items(self):
-        for title in ("First", "Second", "Third", "Fourth"):
-            self.idea(title)
-        out = self.full_status()
-        self.assertIn(f"- oldest: BL-3: Third (idea, since {self.today})", out)
-        self.assertNotIn("- oldest: BL-4", out)
+
+class WhenTheItemsNumbersAndDatesRunAgainstTheirOrderTests(BacklogStatusCase):
+    MADE = (("First", "z000001", "2026-12-04"), ("Second", "y000001", "2026-12-03"), ("Third", "x000001", "2026-12-02"), ("Fourth", "a000001", "2026-12-01"))
+
+    def setUp(self):
+        super().setUp()
+        self.items = [(write_backlog_item(self.repo.path, number, at=at, title=title, extra=f"date: {date}\n"), title, date) for at, (title, number, date) in enumerate(self.MADE)]
+
+    def test_the_oldest_are_the_first_three_in_order(self):
+        oldest = [line for line in self.full_status().splitlines() if line.startswith("- oldest: ")]
+        self.assertEqual(oldest, [f"- oldest: {self.short(item)}: {title} (idea, since {date})" for item, title, date in self.items[:3]])
 
 
 class WithAnOrphanTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
         self.repo.git("branch", "-q", "spike/gone")
-        self.idea("Will be orphaned", "--scope", "spike/gone")
+        self.orphan = self.idea("Will be orphaned", "--scope", "spike/gone")
         self.repo.git("branch", "-q", "-D", "spike/gone")
 
     def test_names_it_with_its_gone_branch(self):
-        self.assertIn("- orphaned: BL-1: Will be orphaned (idea, from spike/gone, branch gone)", self.full_status())
+        self.assertIn(f"- orphaned: {self.short(self.orphan)}: Will be orphaned (idea, from spike/gone, branch gone)", self.full_status())
 
     def test_offers_to_rescope_or_drop_it(self):
-        self.assertIn("Rescope the orphaned item BL-1 to new work, or drop it with a reason.", self.full_status())
+        self.assertIn(f"Rescope the orphaned item to new work, or drop it with a reason.\n   - {self.short(self.orphan)}: Will be orphaned", self.full_status())
 
 
 class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
         self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
-        self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        self.cleanup_item = self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
 
     def test_names_it_as_gone_from_origin_main(self):
-        self.assertIn("- gone: BL-1: Remove the flag (cleanup, EXPORT_V2_FLAG is gone from origin/main)", self.full_status())
+        self.assertIn(f"- gone: {self.short(self.cleanup_item)}: Remove the flag (cleanup, EXPORT_V2_FLAG is gone from origin/main)", self.full_status())
 
     def test_shows_the_last_fetch(self):
         self.assertRegex(self.full_status(), r"\n- last fetch: \d{4}-\d{2}-\d{2} ")
 
     def test_offers_to_mark_it_done(self):
-        self.assertIn("Mark the cleanup BL-1 done: its code is gone from origin/main.", self.full_status())
+        self.assertIn(f"Mark the cleanup done: its code is gone from origin/main.\n   - {self.short(self.cleanup_item)}: Remove the flag", self.full_status())
 
     def test_one_whose_code_is_still_on_origin_main_is_not_listed(self):
         self.repo.main_moves("EXPORT_V2_FLAG = true", rebase=False)
@@ -407,13 +770,13 @@ class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
 class WithAFollowUpForNewWorkTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.followup("Send exportId back", "--scope", "new")
+        self.followup_item = self.followup("Send exportId back", "--scope", "new")
 
     def test_lists_it_as_one_this_branch_could_take_up(self):
-        self.assertIn("- could take up here: BL-1: Send exportId back (follow-up, new work, web abc1234)", self.full_status())
+        self.assertIn(f"- could take up here: {self.short(self.followup_item)}: Send exportId back (follow-up, new work, web abc1234)", self.full_status())
 
     def test_offers_to_rescope_it_here(self):
-        self.assertIn("Take up the follow-up BL-1 on this branch by rescoping it to feat, or leave it for later.", self.full_status())
+        self.assertIn(f"Take up the follow-up on this branch by rescoping it to feat, or leave it for later.\n   - {self.short(self.followup_item)}: Send exportId back", self.full_status())
 
 
 class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
@@ -429,6 +792,64 @@ class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
     def test_says_once_that_cleanups_were_not_checked(self):
         unchecked = [l for l in self.full_status().splitlines() if l.startswith("- cleanups not checked: ")]
         self.assertEqual(len(unchecked), 1)
+
+
+class AreaArgumentTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.repo.path, "s000001", "plan", "The plan", extra="area: plans\n", body="1. Step. Done: when it is.", at=10)
+
+    def area(self, text):
+        return self.repo.status("--area", text)
+
+    def test_an_areas_name_that_reads_as_an_id_is_the_area(self):
+        self.assertIn("## Where plans stands", self.area("plans")[1])
+
+    def test_text_that_is_no_area_is_a_record_typed_as_any_id(self):
+        self.assertIn(f"## Where {self.short(self.brief)} Spec five (area feature-wide) stands", self.area(typed_id(self.brief))[1])
+
+    def test_text_naming_several_records_exits_listing_them(self):
+        first = write_record(self.repo.path, "4tn8v2c", "brief", "Spec four", at=11)
+        second = write_record(self.repo.path, "4tn8x0a", "brief", "Spec other", at=12)
+        self.assertEqual(self.area("brief-4tn8"), (1, f"brief-4tn8 names more than one id; give one of them: {first} or {second}"))
+
+    def test_text_that_is_neither_exits_naming_the_areas(self):
+        self.assertEqual(self.area("nowhere"), (1, "no area nowhere; the areas are: plans"))
+
+
+class WhenADisagreementCitesARecordByItsShortFormTests(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.printed = self.short(self.brief)
+        write_file(paths.overview(self.repo.path), f"# Overview\n\n## Open\n\n### Disagreements\n\n- {self.printed} and the plan disagree on the store.\n\n### Gaps\n\nNone.\n")
+
+    def test_the_area_view_lists_it_as_touching_the_record(self):
+        out = self.repo.status("--area", self.brief)[1]
+        self.assertIn(f"**Disagreements touching it:** 1\n- {self.printed} and the plan disagree on the store.", out)
+
+
+class ShortIdRoundTripTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.handoff = self.repo.logged("add", "Five piece", "--brief", self.brief, "--reqs", "1")
+        self.item = self.followup()
+        self.out = self.full_status()
+
+    def printed(self, kind, after):
+        return re.search(rf"({kind}-[{ids.ALPHABET}]+){re.escape(after)}", self.out).group(1)
+
+    def test_build_done_finds_the_handoff(self):
+        printed = self.printed(ids.BUILD, " (Five piece): handed off")
+        self.assertEqual(self.repo.logged("done", printed, "--commit", "HEAD"), self.handoff)
+
+    def test_backlog_show_finds_the_item(self):
+        printed = self.printed(ids.BL, ": Send exportId back")
+        self.assertIn(f"id: {self.item}\n", self.backlog("show", printed))
+
+    def test_status_area_finds_the_brief(self):
+        printed = self.printed(ids.BRIEF, " Spec five: 0 of 1")
+        code, out = self.repo.status("--area", printed)
+        self.assertIn(f"## Where {printed} Spec five (area feature-wide) stands", out)
 
 
 POSTED_HEADER = "merged_id\tstate\tnote\tdate\tthread_id\tcomment_id\turl\tpath\tline\tend_line\tside\tkind\treview_id\n"
@@ -452,18 +873,18 @@ class PostQueueCase(BlockersCase):
 class PostQueueTests(PostQueueCase):
     def test_without_posted_tsv_every_post_finding_is_queued(self):
         out = self.full_status()
-        self.assertIn("marked to post, not yet posted or changed since posting: 4 (1, 2, 3, 4)", out)
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 4\n{self.id_list(1, 2, 3, 4)}", out)
         self.assertIn('"post the review"', out)
 
     def test_only_drafted_and_edited_findings_are_queued(self):
         self.write_posted([(1, "drafted", ""), (2, "posted", "inline"), (3, "edited", "inline")])
         out = self.full_status()
-        self.assertIn("marked to post, not yet posted or changed since posting: 3 (1, 3, 4)", out)
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 3\n{self.id_list(1, 3, 4)}", out)
 
     def test_a_posted_finding_whose_note_changed_is_queued(self):
         self.write_posted([(n, "posted", "inline") for n in (1, 2, 3, 4)], notes={2: "an earlier note"})
         out = self.full_status()
-        self.assertIn("marked to post, not yet posted or changed since posting: 1 (2)", out)
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 1\n{self.id_list(2)}", out)
 
     def test_all_posted_and_unchanged_lists_nothing(self):
         self.write_posted([(n, "posted", "inline") for n in (1, 2, 3, 4)])
@@ -484,7 +905,7 @@ class WhenAFindingIsCoveredByAnotherTest(PostQueueCase):
         self.write("posted/groups.tsv", "merged_id\tlead\tdate\n2\t1\t2026-11-10\n")
 
     def test_the_lead_stands_for_the_group_in_the_post_queue(self):
-        self.assertIn("marked to post, not yet posted or changed since posting: 3 (1, 3, 4)", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 3\n{self.id_list(1, 3, 4)}", self.full_status())
 
 
 class WhenAFindingIgnoredEarlierIsMarkedPostTest(PostQueueCase):
@@ -493,7 +914,7 @@ class WhenAFindingIgnoredEarlierIsMarkedPostTest(PostQueueCase):
         self.write_status({4: ("wont-fix", "")})
 
     def test_it_is_still_queued(self):
-        self.assertIn("marked to post, not yet posted or changed since posting: 4 (1, 2, 3, 4)", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 4\n{self.id_list(1, 2, 3, 4)}", self.full_status())
 
 
 class CloseCase(PostQueueCase):
@@ -507,7 +928,7 @@ class CloseCase(PostQueueCase):
 
 class CloseStepTests(CloseCase):
     def test_names_the_fixed_findings_with_an_open_thread(self):
-        self.assertIn("Close the posted thread of finding 1; see Closing posted threads in the `review` skill.", self.full_status())
+        self.assertIn(f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.full_status())
 
     def test_names_nothing_when_no_thread_is_open(self):
         self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\n")
@@ -524,7 +945,7 @@ class WhenAGroupHoldsAnOpenMemberTest(CloseCase):
 
     def test_names_the_lead_once_every_member_is_fixed(self):
         self.write_status({1: ("fixed", "abc"), 2: ("fixed", "abc"), 3: ("fixed", "abc")})
-        self.assertIn("Close the posted thread of finding 1;", self.full_status())
+        self.assertIn(f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.full_status())
 
 
 class CreditsInStatusTests(PostQueueCase):
@@ -537,7 +958,7 @@ class CreditsInStatusTests(PostQueueCase):
         self.write_instructions({n: ("post", "") for n in (1, 2, 3, 4, 5)})
 
     def test_a_post_marked_credit_is_queued_to_post(self):
-        self.assertIn("marked to post, not yet posted or changed since posting: 5 (1, 2, 3, 4, 5)", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 5\n{self.id_list(1, 2, 3, 4, 5)}", self.full_status())
 
     def test_a_credit_is_not_counted_as_a_finding(self):
         self.assertIn("**Findings:** 4 in the report", self.full_status())
@@ -584,6 +1005,40 @@ class CurrentRunNamingTests(RunNamingCase):
         self.assertIn("- Latest run: `.clerk-dev/review.md` of branch", run_ok("preflight", self.repo.path))
 
 
+class WhenTheLatestRunIsInTheRunsDirectoryTests(RunNamingCase):
+    """Merged id 2 is shown first, and merged id 1, shown second, has the id that sorts first."""
+    def setUp(self):
+        super().setUp()
+        self.write_run({1: "fix", 2: "fix"})
+        self.write_number_rows([("k3f9xa2", 2, "fix"), ("9bz3e1w", 1, "fix")])
+
+    def test_lists_the_unmarked_findings_by_their_short_ids_and_titles_in_report_order(self):
+        self.assertIn("- unmarked in Fix before merging: 2\n  - F-k3f9: Finding 2\n  - F-9bz3: Finding 1\n", self.full_status())
+
+    def test_blockers_list_the_findings_to_fix_by_their_short_ids_and_titles_in_report_order(self):
+        self.assertIn("**Findings to fix before merging:** 2\n- F-k3f9: Finding 2\n- F-9bz3: Finding 1\n", self.blockers())
+
+    def test_lists_the_fixes_in_progress_by_their_short_ids_and_titles_in_report_order(self):
+        self.write_status({1: ("in-progress", "a.py"), 2: ("in-progress", "a.py")})
+        self.assertIn("- fix in progress (partly fixed or tests failed): 2\n  - F-k3f9: Finding 2\n  - F-9bz3: Finding 1\n", self.full_status())
+
+    def test_names_the_thread_to_close_by_its_short_id_and_title(self):
+        self.write("posted.tsv", POSTED_HEADER + "2\tposted\t\t\tT2\t2\t\ta.py\t1\t1\tRIGHT\tline\t\n")
+        self.write_status({2: ("fixed", "abc")})
+        self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\tby_viewer\n2\t2\tT2\topen\t0\t1\t1\t\td\t1\n")
+        self.assertIn("Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - F-k3f9: Finding 2", self.full_status())
+
+
+class WhenMoreThanTwelveFindingsAreListedTests(RunNamingCase):
+    def setUp(self):
+        super().setUp()
+        self.write_run({mid: "fix" for mid in range(1, 15)})
+
+    def test_the_list_is_cut_after_twelve_with_a_count_of_the_rest(self):
+        listed = "".join(f"  - {self.short(self.finding_of(mid))}: Finding {mid}\n" for mid in range(1, 13))
+        self.assertIn(f"- unmarked in Fix before merging: 14\n{listed}  - and 2 more\n", self.full_status())
+
+
 class WhenALaterRunIsCurrentTests(RunNamingCase):
     def setUp(self):
         super().setUp()
@@ -600,6 +1055,15 @@ class WhenAFeatureRunIsLinkedTests(RunNamingCase):
 
     def test_the_feature_review_names_review_feature_md(self):
         self.assertIn("**Feature review:** `.clerk-dev/review-feature.md` (the cross-repository check).", self.full_status())
+
+
+class NextLinesTests(unittest.TestCase):
+    def test_nests_a_steps_ids_under_a_one_digit_number(self):
+        self.assertEqual(status.next_lines([status.with_ids("First.", ["F-k3f9"])])[-1], "1. First.\n   - F-k3f9")
+
+    def test_nests_a_steps_ids_under_a_two_digit_number(self):
+        steps = ["Earlier."] * 9 + [status.with_ids("Tenth.", ["F-k3f9"])]
+        self.assertEqual(status.next_lines(steps)[-1], "10. Tenth.\n    - F-k3f9")
 
 
 if __name__ == "__main__":

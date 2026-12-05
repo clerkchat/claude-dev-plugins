@@ -1,7 +1,8 @@
 import json, os, re, subprocess, sys
 from collections import namedtuple
-import paths
-from records import load_script, section, table_rows
+import ids, paths, records
+from records import load_script
+from markdown_text import section, table_rows
 
 mf = load_script("merge-findings.py")
 
@@ -13,9 +14,9 @@ def merged_key(text):
 
 def read_rows(path, key=merged_key):
     if not os.path.exists(path): return []
-    with open(path, encoding="utf-8") as fh:
-        rows = [[cell.strip() for cell in line.rstrip("\n").split("\t")] for line in fh]
-    return [f for f in rows if key(f[0]) is not None]
+    with open(path, encoding="utf-8") as f:
+        rows = [[cell.strip() for cell in line.rstrip("\n").split("\t")] for line in f]
+    return [row for row in rows if key(row[0]) is not None]
 
 LINE_BREAKS = re.compile(r"[\t\r\n]")
 
@@ -26,7 +27,7 @@ def write_text(path, text):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     partial = f"{path}.{os.getpid()}.tmp"
     try:
-        with open(partial, "w", encoding="utf-8") as fh: fh.write(text)
+        with open(partial, "w", encoding="utf-8") as f: f.write(text)
         os.replace(partial, path)
     finally:
         if os.path.exists(partial): os.remove(partial)
@@ -35,23 +36,23 @@ def write_rows(path, header, rows):
     write_text(path, "".join("\t".join(map(tsv_cell, row)) + "\n" for row in [*([header] if header else []), *rows]))
 
 def read_keyed(path, fields, key=merged_key, defaults=None):
-    return {key(f[0]): {name: value or (defaults or {}).get(name, "") for name, value in zip(fields, f[1:] + [""] * len(fields))}
-            for f in read_rows(path, key) if len(f) > 1}
+    return {key(row[0]): {name: value or (defaults or {}).get(name, "") for name, value in zip(fields, row[1:] + [""] * len(fields))}
+            for row in read_rows(path, key) if len(row) > 1}
 
 def write_keyed(path, fields, rows, header="merged_id", order=sorted):
-    write_rows(path, (header, *fields) if header else None, ([str(k)] + [rows[k].get(f, "") for f in fields] for k in order(rows)))
+    write_rows(path, (header, *fields) if header else None, ([str(key)] + [rows[key].get(field, "") for field in fields] for key in order(rows)))
 
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 QUOTE_RE = re.compile(r"^>\s?")
 PROSE, FENCE_LINE, FENCE_BODY = "", "fence", "body"
 
 def quoted_rest(line):
-    m = QUOTE_RE.match(line)
-    return line[m.end():] if m else None
+    match = QUOTE_RE.match(line)
+    return line[match.end():] if match else None
 
 def closes_fence(line, fence):
-    s = line.rstrip()
-    return len(s) >= len(fence) and s == fence[0] * len(s)
+    stripped = line.rstrip()
+    return len(stripped) >= len(fence) and stripped == fence[0] * len(stripped)
 
 def fenced_lines(lines):
     fence, quoted = "", False
@@ -63,9 +64,9 @@ def fenced_lines(lines):
             else: yield line, FENCE_BODY
             continue
         quoted = rest is not None
-        m = FENCE_RE.match(rest if quoted else line)
-        if m: fence = m.group(1)
-        yield line, FENCE_LINE if m else PROSE
+        match = FENCE_RE.match(rest if quoted else line)
+        if match: fence = match.group(1)
+        yield line, FENCE_LINE if match else PROSE
 
 def open_fence(lines):
     fence = ""
@@ -73,12 +74,30 @@ def open_fence(lines):
         if kind == FENCE_LINE and quoted_rest(line) is None: fence = "" if fence else FENCE_RE.match(line).group(1)
     return fence
 
-def line_span(lo, hi):
-    return f"{lo}" + (f"-{hi}" if hi and hi != lo else "")
+FINDING_MARKER = re.compile(r"^<!-- finding \S+, merged (\d+),")
 
-def review_run(wt, label=None):
+def card_anchor(finding, mid, raw):
+    return f"<!-- finding {finding}, merged {mid}, verify/{mid}.md, raw: {raw} -->"
+
+def anchor_merged_id(line):
+    match = FINDING_MARKER.match(line)
+    return int(match.group(1)) if match else None
+
+def card_headings(lines):
+    headings, heading = {}, None
+    for i, (line, kind) in enumerate(fenced_lines(lines), 1):
+        if kind != PROSE: continue
+        if line.startswith("#### "): heading = i
+        mid = anchor_merged_id(line)
+        if mid is not None and heading is not None: headings.setdefault(mid, heading)
+    return headings
+
+def line_span(first_line, last_line):
+    return f"{first_line}" + (f"-{last_line}" if last_line and last_line != first_line else "")
+
+def review_run(worktree, label=None):
     """The review run (--run LABEL or the latest) when it has a merged report and a target, else None."""
-    run = os.path.realpath(paths.run(wt, label) if label else paths.latest(wt))
+    run = os.path.realpath(paths.run(worktree, label) if label else paths.latest(worktree))
     return run if os.path.exists(merged_path(run)) and os.path.exists(target_path(run)) else None
 
 def merged_path(run):
@@ -93,70 +112,75 @@ def target_path(run):
 def final_report_path(run):
     return os.path.join(run, "final-review-report.md")
 
-def entry_id(e):
-    digits = re.sub(r"\D", "", str(e.get("id", "")))
+def entry_id(entry):
+    digits = re.sub(r"\D", "", str(entry.get("id", "")))
     return int(digits) if digits else None
 
 def raw_entries(path, source="merged"):
-    with open(path, encoding="utf-8") as fh: text = fh.read()
-    return [e for block in mf.parse_blocks(text) for e in mf.parse_entries(block, source)]
+    with open(path, encoding="utf-8") as f: text = f.read()
+    return [entry for block in mf.parse_blocks(text) for entry in mf.parse_entries(block, source)]
 
 def read_merged(path):
     out = []
-    for e in raw_entries(path):
-        srcs = [x.strip() for x in str(e.get("sources", "")).split(",") if x.strip()]
-        e = mf.norm(e)
-        e["id"] = entry_id(e) or 0
-        if srcs: e["sources"] = srcs
-        out.append(e)
+    for entry in raw_entries(path):
+        srcs = [source.strip() for source in str(entry.get("sources", "")).split(",") if source.strip()]
+        entry = mf.norm(entry)
+        entry["id"] = entry_id(entry) or 0
+        if srcs: entry["sources"] = srcs
+        out.append(entry)
     return out
 
 def read_overrides(run):
-    o = {}
-    d = os.path.join(run, "overrides")
-    if not os.path.isdir(d): return o
-    for n in sorted(os.listdir(d)):
-        m = re.match(r"^(\d+)\.md$", n)
-        if not m: continue
-        text = open(os.path.join(d, n), encoding="utf-8").read()
-        entries = mf.parse_entries(["- lens: override"] + ["  " + l if not l.startswith("  ") and l.strip() else l for l in text.splitlines()], n)
+    overrides = {}
+    directory = os.path.join(run, "overrides")
+    if not os.path.isdir(directory): return overrides
+    for name in sorted(os.listdir(directory)):
+        match = re.match(r"^(\d+)\.md$", name)
+        if not match: continue
+        text = open(os.path.join(directory, name), encoding="utf-8").read()
+        entries = mf.parse_entries(["- lens: override"] + ["  " + line if not line.startswith("  ") and line.strip() else line for line in text.splitlines()], name)
         if entries:
-            e = entries[0]; e.pop("lens", None); e.pop("_source", None)
-            o[int(m.group(1))] = {k: v for k, v in e.items() if v}
-    return o
+            entry = entries[0]; entry.pop("lens", None); entry.pop("_source", None)
+            overrides[int(match.group(1))] = {k: v for k, v in entry.items() if v}
+    return overrides
 
 def read_findings(run):
     overrides = read_overrides(run)
     merged = read_merged(merged_path(run))
-    for e in merged:
-        over = overrides.get(e["id"], {})
-        for k, val in over.items():
-            e[k] = int(re.sub(r"\D", "", val) or 0) if k in ("line", "end_line") else val
-        if "line" in over and "end_line" not in over: e["end_line"] = e["line"]
+    for entry in merged:
+        over = overrides.get(entry["id"], {})
+        for key, val in over.items():
+            entry[key] = int(re.sub(r"\D", "", val) or 0) if key in ("line", "end_line") else val
+        if "line" in over and "end_line" not in over: entry["end_line"] = entry["line"]
     return merged
 
 def credit_ids(entries):
-    return {e["id"] for e in entries if mf.is_credit(e)}
+    return {entry["id"] for entry in entries if mf.is_credit(entry)}
 
 def read_titles(run):
-    t = {}
-    p = os.path.join(run, "titles.tsv")
-    if os.path.exists(p):
-        for line in open(p, encoding="utf-8"):
+    titles = {}
+    path = os.path.join(run, "titles.tsv")
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
             parts = line.rstrip("\n").split("\t", 1)
-            if len(parts) == 2 and parts[0].isdigit(): t[int(parts[0])] = parts[1].strip()
-    return t
+            if len(parts) == 2 and parts[0].isdigit(): titles[int(parts[0])] = parts[1].strip()
+    return titles
 
 def report_titles(run):
     titles = read_titles(run)
     titles.update({mid: over["title"] for mid, over in read_overrides(run).items() if "title" in over})
     return titles
 
-def title_of(e, titles):
-    t = titles.get(e["id"]) or e.get("title") or ""
-    if not t:
-        t = e.get("claim", "").split(". ")[0].split(", so ")[0].split(", but ")[0].rstrip(".")
-    return t.rstrip(". ")
+def title_of(entry, titles):
+    title = titles.get(entry["id"]) or entry.get("title") or ""
+    if not title:
+        title = entry.get("claim", "").split(". ")[0].split(", so ")[0].split(", but ")[0].rstrip(".")
+    return title.rstrip(". ")
+
+def report_title(run, mid):
+    """A finding's title as the run's report shows it, or None when merged.md does not hold it."""
+    entry = next((entry for entry in read_findings(run) if entry["id"] == mid), None)
+    return title_of(entry, report_titles(run)) if entry else None
 
 STATUS_FIELDS = ("status", "ref", "date")
 STATUS_DEFAULTS = {"status": "open"}
@@ -169,8 +193,8 @@ def read_status(run):
     """status.tsv: merged id, status, ref (commit, ticket, or reason), date."""
     return read_keyed(status_path(run), STATUS_FIELDS, defaults=STATUS_DEFAULTS)
 
-def write_status(run, st):
-    write_keyed(status_path(run), STATUS_FIELDS, st)
+def write_status(run, status):
+    write_keyed(status_path(run), STATUS_FIELDS, status)
 
 def status_row(status, mid):
     return status.get(mid, {name: STATUS_DEFAULTS.get(name, "") for name in STATUS_FIELDS})
@@ -183,27 +207,27 @@ COMMIT_TOKEN = re.compile(r"\b[0-9a-f]{7,40}\b")
 def commits_named(repo, text):
     toks = COMMIT_TOKEN.findall(text)
     if not toks: return []
-    r = subprocess.run(["git", "-C", repo, "cat-file", "--batch-check=%(objectname) %(objecttype)"],
-                       input="".join(t + "^{commit}\n" for t in toks), capture_output=True, text=True)
-    return [p[0] for p in (l.split() for l in r.stdout.splitlines()) if len(p) == 2 and p[1] == "commit"]
+    result = subprocess.run(["git", "-C", repo, "cat-file", "--batch-check=%(objectname) %(objecttype)"],
+                       input="".join(token + "^{commit}\n" for token in toks), capture_output=True, text=True)
+    return [parts[0] for parts in (line.split() for line in result.stdout.splitlines()) if len(parts) == 2 and parts[1] == "commit"]
 
 def commits_unknown(repo, text):
     known = commits_named(repo, text)
-    return list(dict.fromkeys(t for t in COMMIT_TOKEN.findall(text) if not any(k.startswith(t) for k in known)))
+    return list(dict.fromkeys(token for token in COMMIT_TOKEN.findall(text) if not any(known_sha.startswith(token) for known_sha in known)))
 
 def commits_path(run):
     return os.path.join(run, "commits.tsv")
 
-def log_commits(run, repo, mid, stt):
-    shas = commits_named(repo, stt.get("ref", ""))
+def log_commits(run, repo, mid, state):
+    shas = commits_named(repo, state.get("ref", ""))
     if not shas: return
     path = commits_path(run)
-    have = {tuple(r[:2]) for r in read_rows(path)}
-    new = [s for s in shas if (str(mid), s) not in have]
+    have = {tuple(row[:2]) for row in read_rows(path)}
+    new = [sha for sha in shas if (str(mid), sha) not in have]
     if not new: return
-    with open(path, "a", encoding="utf-8") as fh:
-        if not os.path.exists(path) or os.path.getsize(path) == 0: fh.write("merged_id\tcommit\tstatus\tdate\n")
-        for s in new: fh.write(f"{mid}\t{s}\t{stt['status']}\t{stt.get('date', '')}\n")
+    with open(path, "a", encoding="utf-8") as f:
+        if not os.path.exists(path) or os.path.getsize(path) == 0: f.write("merged_id\tcommit\tstatus\tdate\n")
+        for sha in new: f.write(f"{mid}\t{sha}\t{state['status']}\t{state.get('date', '')}\n")
 
 INSTRUCTION_FIELDS = ("choice", "note", "date", "also", "option")
 
@@ -215,25 +239,25 @@ def read_instructions(run):
     note, date, also (other ticked choices, comma separated), option (the
     labeled alternatives of the recommendation to follow, comma separated,
     only with fix). Free-text notes live in notes/<merged id>.md."""
-    ins = read_keyed(instructions_path(run), INSTRUCTION_FIELDS)
-    nd = os.path.join(run, "notes")
-    if os.path.isdir(nd):
-        for n in os.listdir(nd):
-            m = re.match(r"^(\d+)\.md$", n)
-            if m:
-                txt = read_text(os.path.join(nd, n))
-                if txt: ins.setdefault(int(m.group(1)), {"choice": "", "note": "", "date": "", "also": ""})["text"] = txt
-    return ins
+    instructions = read_keyed(instructions_path(run), INSTRUCTION_FIELDS)
+    notes_dir = os.path.join(run, "notes")
+    if os.path.isdir(notes_dir):
+        for name in os.listdir(notes_dir):
+            match = re.match(r"^(\d+)\.md$", name)
+            if match:
+                txt = read_text(os.path.join(notes_dir, name))
+                if txt: instructions.setdefault(int(match.group(1)), {"choice": "", "note": "", "date": "", "also": ""})["text"] = txt
+    return instructions
 
-def write_instructions(run, ins):
-    write_keyed(instructions_path(run), INSTRUCTION_FIELDS, {k: i for k, i in ins.items() if i.get("choice") or i.get("note") or i.get("also")})
-    nd = os.path.join(run, "notes")
-    for k, i in ins.items():
-        f = os.path.join(nd, f"{k}.md")
-        if i.get("text"):
-            os.makedirs(nd, exist_ok=True); open(f, "w", encoding="utf-8").write(i["text"].strip() + "\n")
-        elif os.path.exists(f):
-            os.remove(f)
+def write_instructions(run, instructions):
+    write_keyed(instructions_path(run), INSTRUCTION_FIELDS, {mid: instruction for mid, instruction in instructions.items() if instruction.get("choice") or instruction.get("note") or instruction.get("also")})
+    notes_dir = os.path.join(run, "notes")
+    for mid, instruction in instructions.items():
+        note_path = os.path.join(notes_dir, f"{mid}.md")
+        if instruction.get("text"):
+            os.makedirs(notes_dir, exist_ok=True); open(note_path, "w", encoding="utf-8").write(instruction["text"].strip() + "\n")
+        elif os.path.exists(note_path):
+            os.remove(note_path)
 
 DRAFT_ANCHOR = ("draft_path", "draft_line", "draft_end_line")
 DRAFT_FIELDS = (*DRAFT_ANCHOR, "draft_commit")
@@ -263,19 +287,19 @@ def review_ids(rows):
 def placement(note):
     if re.search(r"\bin the review body\b", note, re.I): return {"kind": "body"}
     for token in re.findall(r"\bon\s+`?([^\s`,;]+)", note):
-        m = re.match(r"^([^:]*[/.][^:]*?)(?::(\d+)(?:-(\d+))?)?$", token.rstrip(".:;)"))
-        if m:
-            line = int(m.group(2)) if m.group(2) else None
-            return {"path": m.group(1), "line": line, "end_line": int(m.group(3) or line or 0) or None}
+        match = re.match(r"^([^:]*[/.][^:]*?)(?::(\d+)(?:-(\d+))?)?$", token.rstrip(".:;)"))
+        if match:
+            line = int(match.group(2)) if match.group(2) else None
+            return {"path": match.group(1), "line": line, "end_line": int(match.group(3) or line or 0) or None}
     return None
 
-def located(e, note):
-    p = placement(note)
-    if p and p.get("kind") == "body": return None
-    return (p["path"], p["line"], p["end_line"]) if p else (e.get("file"), e.get("line"), e.get("end_line"))
+def located(entry, note):
+    placed = placement(note)
+    if placed and placed.get("kind") == "body": return None
+    return (placed["path"], placed["line"], placed["end_line"]) if placed else (entry.get("file"), entry.get("line"), entry.get("end_line"))
 
-def same_commit(a, b):
-    return bool(a and b) and (a.startswith(b) or b.startswith(a))
+def same_commit(left, right):
+    return bool(left and right) and (left.startswith(right) or right.startswith(left))
 
 Target = namedtuple("Target", "target base head")
 
@@ -303,20 +327,20 @@ def indent_of(line):
 def slice_fields(lines):
     fields, cur, key, indent = {}, None, None, None
     for line in lines:
-        m = SLICE_NAME.match(line)
-        if m: cur, key, indent = fields.setdefault(m.group(1).strip(), {}), None, None; continue
+        match = SLICE_NAME.match(line)
+        if match: cur, key, indent = fields.setdefault(match.group(1).strip(), {}), None, None; continue
         if line.startswith("#"): cur = None; continue
         if cur is None or not line.strip(): continue
-        m = SLICE_FIELD.match(line.strip())
-        if m and (indent is None or indent_of(line) <= indent): key, indent = m.group(1), indent_of(line); cur[key] = m.group(2).strip()
+        match = SLICE_FIELD.match(line.strip())
+        if match and (indent is None or indent_of(line) <= indent): key, indent = match.group(1), indent_of(line); cur[key] = match.group(2).strip()
         elif key: cur[key] = f"{cur[key]} {line.strip()}".strip()
     return fields
 
 def read_slices(run):
     text = read_text(os.path.join(run, "slices.md"))
-    by_name = {name: Slice(f.get("label") or name_as_label(name), f.get("summary", "")) for name, f in slice_fields(text.splitlines()).items()}
+    by_name = {name: Slice(fields.get("label") or name_as_label(name), fields.get("summary", "")) for name, fields in slice_fields(text.splitlines()).items()}
     order = [name for name in dict.fromkeys(re.split(r"[\s,`]+", section(text, "Order"))) if name in by_name]
-    return Slices(by_name, order, [Seam(*m.groups()) for m in map(SEAM.match, section(text, "Seams").splitlines()) if m])
+    return Slices(by_name, order, [Seam(*match.groups()) for match in map(SEAM.match, section(text, "Seams").splitlines()) if match])
 
 def label_of(slices, name):
     return slices.by_name[name].label if name in slices.by_name else name_as_label(name)
@@ -330,24 +354,24 @@ def plan_table(run, heading):
 
 def read_instances(run):
     rows = plan_table(run, "Instances")
-    return None if rows is None else [Instance(r["lens"], r["scope"], r["raw file"]) for r in rows]
+    return None if rows is None else [Instance(row["lens"], row["scope"], row["raw file"]) for row in rows]
 
 def read_not_run(run):
-    return [NotRun(r.get("lens", "").strip("`"), r.get("cause", "")) for r in plan_table(run, "Not run") or []]
+    return [NotRun(row.get("lens", "").strip("`"), row.get("cause", "")) for row in plan_table(run, "Not run") or []]
 
 def included_files(run):
     lines = read_text(os.path.join(run, "files.tsv")).splitlines()
     head = lines[0].split("\t") if lines else []
     return [row["file"] for row in (dict(zip(head, line.split("\t"))) for line in lines[1:]) if not row.get("excluded", "").strip()]
 
-def drafted_for(e, note, commit):
-    path, line, end = located(e, note) or ("", None, None)
-    lo, hi = sorted((line, end or line)) if line else (None, None)
-    return {"draft_path": path or "", "draft_line": str(lo or ""), "draft_end_line": str(hi or ""), "draft_commit": commit}
+def drafted_for(entry, note, commit):
+    path, line, end = located(entry, note) or ("", None, None)
+    first_line, last_line = sorted((line, end or line)) if line else (None, None)
+    return {"draft_path": path or "", "draft_line": str(first_line or ""), "draft_end_line": str(last_line or ""), "draft_commit": commit}
 
 def code_moved(row, now):
     if not row.get("draft_commit"): return False
-    return not same_commit(row["draft_commit"], now["draft_commit"]) or any(row.get(k, "") != now[k] for k in DRAFT_ANCHOR)
+    return not same_commit(row["draft_commit"], now["draft_commit"]) or any(row.get(field, "") != now[field] for field in DRAFT_ANCHOR)
 
 def posted_path(run, mid):
     return os.path.join(run, "posted", f"{mid}.md")
@@ -364,10 +388,10 @@ def kept_body_path(run, review_id, state="pending"):
 
 def kept_body_ids(run, states=KEPT_STATES):
     folder = os.path.join(run, "posted")
-    return {m.group(2) for m in map(KEPT_BODY.match, os.listdir(folder) if os.path.isdir(folder) else []) if m and m.group(1) in states}
+    return {match.group(2) for match in map(KEPT_BODY.match, os.listdir(folder) if os.path.isdir(folder) else []) if match and match.group(1) in states}
 
 def kept_body_text(run, review_id):
-    return next((t for t in (read_text(kept_body_path(run, review_id, s), None) for s in KEPT_STATES) if t is not None), "")
+    return next((text for text in (read_text(kept_body_path(run, review_id, state), None) for state in KEPT_STATES) if text is not None), "")
 
 def record_submitted(run, review_id):
     pending, submitted = kept_body_path(run, review_id), kept_body_path(run, review_id, "submitted")
@@ -398,15 +422,15 @@ def joined_replies(replies):
     return "; ".join(reply_line(author, text) for author, text in replies)
 
 def replies_cell(replies):
-    return json.dumps([list(r) for r in replies], ensure_ascii=False) if replies else ""
+    return json.dumps([list(reply) for reply in replies], ensure_ascii=False) if replies else ""
 
-def is_reply(r):
-    return isinstance(r, list) and len(r) == 2 and all(isinstance(part, str) for part in r)
+def is_reply(reply):
+    return isinstance(reply, list) and len(reply) == 2 and all(isinstance(part, str) for part in reply)
 
 def cell_replies(cell):
     replies = json.loads(cell) if cell else []
     if not (isinstance(replies, list) and all(map(is_reply, replies))): raise ValueError("replies are not a list of author and text pairs")
-    return [tuple(r) for r in replies]
+    return [tuple(reply) for reply in replies]
 
 def read_threads(run):
     rows = {}
@@ -458,19 +482,20 @@ def write_groups(run, rows):
 def lead_of(groups, mid):
     return merged_key(groups[mid]["lead"]) if mid in groups else None
 
-def number_of(mid, nums):
-    return nums.get(mid, f"#{mid}")
+def numbered(mid, finding_of):
+    return finding_of.get(mid) or f"the finding with merged id {mid}"
 
-def finding_word(number):
-    return f"finding {number}"
+def in_number_order(mids, finding_of):
+    position = {mid: i for i, mid in enumerate(finding_of)}
+    return sorted(mids, key=lambda mid: position.get(mid, len(position)))
 
-def numbered(mid, nums):
-    return finding_word(number_of(mid, nums))
+def findings_word(findings):
+    return f"findings {', '.join(findings)}"
 
-def covered_refusal(groups, mid, nums):
+def covered_refusal(groups, mid, finding_of):
     lead = lead_of(groups, mid)
     if lead is None: return None
-    return f"{numbered(mid, nums)} is covered by {numbered(lead, nums)}; draft it under {number_of(lead, nums)}"
+    return f"{numbered(mid, finding_of)} is covered by {numbered(lead, finding_of)}; draft it under {numbered(lead, finding_of)}"
 
 def members_of(groups):
     leads = {}
@@ -500,11 +525,23 @@ NUMBER_FIELDS = ("merged_id", "section")
 def numbers_path(run):
     return os.path.join(run, "numbers.tsv")
 
+def is_finding_id(text):
+    parsed = ids.parse(text)
+    return bool(parsed) and parsed.kind == ids.F and not parsed.parts
+
+def number_row(path, cells):
+    finding, mid, section = (cells + ["", ""])[:3]
+    if not is_finding_id(finding): sys.exit(f"{path}: {finding!r} is not a finding id")
+    if merged_key(mid) is None: sys.exit(f"{path}: {mid!r} is not a merged id")
+    return finding, int(mid), section
+
 def number_rows(run):
-    return [(n, int(r["merged_id"]), r["section"]) for n, r in read_keyed(numbers_path(run), NUMBER_FIELDS).items() if r["merged_id"].isdigit()]
+    """numbers.tsv after its header, one row per finding a render has shown: finding id, merged id, section."""
+    path = numbers_path(run)
+    return [number_row(path, row) for row in read_rows(path, key=lambda cell: cell or None)[1:]]
 
 def read_numbers(run):
-    return {mid: n for n, mid, _ in number_rows(run)}
+    return {mid: finding for finding, mid, _ in number_rows(run)}
 
 TRIAGE_SECTIONS = ("fix", "look", "existing", "debt")
 
@@ -512,13 +549,46 @@ def read_sections(run):
     return {mid: section for _, mid, section in number_rows(run)}
 
 def write_number_rows(run, rows):
-    write_keyed(numbers_path(run), NUMBER_FIELDS, rows, header="number", order=list)
+    write_keyed(numbers_path(run), NUMBER_FIELDS, rows, header="finding", order=list)
 
-def finding_id(spec, nums):
-    if spec.startswith("#"): return int(spec[1:])
-    by_number = {n: mid for mid, n in nums.items()}
-    if not spec.isdigit() or int(spec) not in by_number: sys.exit(f"finding {spec} not in numbers.tsv")
-    return by_number[int(spec)]
+def runs_of(worktree):
+    runs = paths.runs_dir(worktree)
+    return [os.path.join(runs, label) for label in sorted(os.listdir(runs))] if os.path.isdir(runs) else []
+
+def finding_ids_in_runs(worktree):
+    """The finding ids of every run of worktree; a run whose numbers.tsv cannot be read adds none."""
+    return list(dict.fromkeys(finding for run in runs_of(worktree) for finding, _, _ in records.readable(number_rows, run)))
+
+def finding_title(worktrees, finding):
+    """The title of a finding in the newest run of worktrees whose numbers.tsv
+    holds it, or None. A run or a worktree that cannot be read is passed over."""
+    every_run = (run for worktree in worktrees for run in records.readable(runs_of, worktree))
+    for run in sorted(every_run, key=run_label, reverse=True):
+        mid = next((mid for numbered, mid, _ in records.readable(number_rows, run) if numbered == finding), None)
+        if mid is not None: return records.readable(lambda path: report_title(path, mid), run) or None
+    return None
+
+def report_shortener(worktree, finding_ids):
+    """How a report shows a finding id: short among the feature ids of worktree
+    and finding_ids, or whole when the feature ids cannot be gathered."""
+    try: known = [*records.feature_ids(worktree), *finding_ids] if worktree else None
+    except (SystemExit, OSError): known = None
+    return (lambda finding: finding) if known is None else (lambda finding: ids.short(finding, known))
+
+# A typed word has no slots: a slot's ":" cannot be told from a flag's own separator.
+FINDING_REF = rf"(?:{ids.pattern(ids.F)}|[0-9A-Za-z]+(?:-[0-9A-Za-z]+)?)"
+
+def finding_texts(text):
+    """The finding texts of a comma-separated list, or None when it is not one.
+    A canonical id is matched whole, since its branch slot may hold a comma."""
+    return re.findall(FINDING_REF, text) if re.fullmatch(rf"{FINDING_REF}(?:,{FINDING_REF})*", text) else None
+
+def finding_id(text, finding_of, run):
+    by_finding = {finding: mid for mid, finding in finding_of.items()}
+    found = [finding for finding in ids.resolve(text, by_finding, ids.F) if finding in by_finding]
+    if not found: sys.exit(ids.short_prefix_refusal(text, ids.F) or f"{text} names no finding of this run; its findings are in {numbers_path(run)}")
+    if len(found) > 1: sys.exit(f"{text} names more than one finding; give one of them: {' or '.join(found)}")
+    return by_finding[found[0]]
 
 def reconcile_path(run, name):
     return os.path.join(run, "reconcile", name)
@@ -528,13 +598,13 @@ def run_label(run):
 
 def write_previous(run, label):
     os.makedirs(reconcile_path(run, ""), exist_ok=True)
-    with open(reconcile_path(run, "previous.txt"), "w", encoding="utf-8") as fh: fh.write(label + "\n")
+    with open(reconcile_path(run, "previous.txt"), "w", encoding="utf-8") as f: f.write(label + "\n")
 
-def previous_state(status, numbers, mid):
+def previous_state(status, finding_of, mid):
     row = status_row(status, mid)
-    return {"prev_number": str(numbers.get(mid, "")), "prev_status": row["status"], "prev_ref": row["ref"]}
+    return {"prev_finding": finding_of.get(mid, ""), "prev_status": row["status"], "prev_ref": row["ref"]}
 
-MATCH_FIELDS = ("prev_id", "how", "prev_number", "prev_status", "prev_ref", "cause")
+MATCH_FIELDS = ("prev_id", "how", "prev_finding", "prev_status", "prev_ref", "cause")
 
 def read_matches(run):
     return read_keyed(reconcile_path(run, "matches.tsv"), MATCH_FIELDS)
@@ -542,7 +612,7 @@ def read_matches(run):
 def write_matches(run, rows):
     write_keyed(reconcile_path(run, "matches.tsv"), MATCH_FIELDS, rows, header="cur_id", order=list)
 
-UNMATCHED_FIELDS = ("prev_number", "prev_status", "prev_ref", "location", "title")
+UNMATCHED_FIELDS = ("prev_finding", "prev_status", "prev_ref", "location", "title")
 
 def read_unmatched(run):
     return read_keyed(reconcile_path(run, "unmatched.tsv"), UNMATCHED_FIELDS)
@@ -562,10 +632,10 @@ def appended_path(run):
     return reconcile_path(run, "appended.tsv")
 
 def read_appended(run):
-    return {int(r[0]) for r in read_rows(appended_path(run))}
+    return {int(row[0]) for row in read_rows(appended_path(run))}
 
 def write_appended(run, ids):
-    write_rows(appended_path(run), ["merged_id"], ([str(i)] for i in sorted(set(ids))))
+    write_rows(appended_path(run), ["merged_id"], ([str(mid)] for mid in sorted(set(ids))))
 
 APPENDED_MAP_FIELDS = ("merged_id",)
 
@@ -573,7 +643,7 @@ def appended_map_path(run):
     return reconcile_path(run, "appended-map.tsv")
 
 def read_appended_map(run):
-    return {new: int(r["merged_id"]) for new, r in read_keyed(appended_map_path(run), APPENDED_MAP_FIELDS).items() if r["merged_id"].isdigit()}
+    return {new: int(row["merged_id"]) for new, row in read_keyed(appended_map_path(run), APPENDED_MAP_FIELDS).items() if row["merged_id"].isdigit()}
 
 def write_appended_map(run, amap):
     write_keyed(appended_map_path(run), APPENDED_MAP_FIELDS, {new: {"merged_id": str(mid)} for new, mid in amap.items()}, header="new_id", order=list)
@@ -592,10 +662,10 @@ def run_chain(run):
     return chain
 
 def found_on(run, mid):
-    m = read_matches(run).get(mid)
-    if not (m and m["how"] in CARRIED): return reviewed_head(run)
+    match = read_matches(run).get(mid)
+    if not (match and match["how"] in CARRIED): return reviewed_head(run)
     prev = previous_run(run)
-    return found_on(prev, merged_key(m["prev_id"])) if os.path.isdir(prev) else ""
+    return found_on(prev, merged_key(match["prev_id"])) if os.path.isdir(prev) else ""
 
 def read_reconcile(run):
     return {"label": read_text(reconcile_path(run, "previous.txt")), "matches": read_matches(run), "prior": read_prior(run),

@@ -86,6 +86,10 @@ class CommitFilesTest(CommitScriptCase):
         git(self.wt, "add", "-f", self.build_log_rel)
         self.assertRefused("feat(api): add a\n", shows=[self.build_log_rel])
 
+    def test_refuses_when_the_staged_changes_cannot_be_read(self):
+        write_file(os.path.join(self.wt, ".git", "index"), "not an index\n")
+        self.assertRefused("feat(api): add a\n", shows=["git diff --cached --name-only failed"])
+
     def test_commits_only_the_named_files(self):
         write_file(os.path.join(self.wt, "b.txt"), "b\n")
         git(self.wt, "add", "b.txt")

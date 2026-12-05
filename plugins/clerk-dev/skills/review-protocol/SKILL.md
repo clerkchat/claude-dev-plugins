@@ -240,7 +240,7 @@ likely it is to bite, and how badly, belong in `severity` and `impact`, not
 here. A real defect that only bites under rare conditions has high confidence
 and a lower severity, never a low confidence.
 
-Score every finding 0 to 100. Use these anchors:
+Score each finding from 0 to 100. Use these anchors:
 
 - 0: false positive, or does not survive a second look.
 - 25: plausible from the diff, but the code you could read does not confirm it.
@@ -436,7 +436,7 @@ Output one fenced block, then a `Coverage` section of one or two sentences:
 
 ```questions
 - lens: <your lens name>
-  record: <the id of the record the question is about, such as BRIEF-13>
+  record: <the id of the record the question is about, as it was given to you, such as :feat/x:BRIEF-4tn8v2c>
   where: <the record's section heading, or "whole">
   weight: settle-first | worth-settling | note
   question: <one question, answerable by a decision>
@@ -448,7 +448,7 @@ Output one fenced block, then a `Coverage` section of one or two sentences:
 ```
 
 At most eight questions; fewer is fine and none is a valid answer. Record ids
-stay as ids (BRIEF-13). Answer only in the `questions` block,
+stay as ids, in the form you were given them (:feat/x:BRIEF-4tn8v2c). Answer only in the `questions` block,
 never a `findings` block.
 
 ## Survey mode

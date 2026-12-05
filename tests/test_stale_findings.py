@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import RunCase, add_backlog_item, defect, init_repo, records, run_ok, write_file
+from helpers import RunCase, add_backlog_item, defect, records, run_ok, run_script, write_file
 import paths
 
 sf = records.load_script("stale-findings.py")
@@ -10,17 +10,17 @@ sf = records.load_script("stale-findings.py")
 class FollowUpCommitCase(RunCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.reviewed = self.repo.git("rev-parse", "HEAD")
         self.fix = self.repo.commit("feat: send exportId back")
         self.later = self.repo.commit("feat: other work")
         self.write_merged()
         self.write_target("branch", self.repo.base, self.reviewed)
-        add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
+        self.follow_up = add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
 
     def close_with(self, ref):
-        run_ok("backlog", "set", self.repo.path, "BL-1", "done", "--ref", ref)
+        run_ok("backlog", "set", self.repo.path, self.follow_up, "done", "--ref", ref)
 
     def full(self, short):
         return self.repo.git("rev-parse", short)
@@ -39,11 +39,11 @@ class FollowUpLabelTests(FollowUpCommitCase):
 
     def test_the_commit_a_follow_up_was_done_in_is_labelled_with_its_id(self):
         self.close_with(self.fix)
-        self.assertEqual(self.labels(), {self.full(self.fix): "BL-1"})
+        self.assertEqual(self.labels(), {self.full(self.fix): self.follow_up})
 
     def test_an_outcome_that_also_names_the_brief_still_labels_the_commit(self):
         self.close_with(f"{self.fix} (BRIEF-62)")
-        self.assertEqual(self.labels(), {self.full(self.fix): "BL-1"})
+        self.assertEqual(self.labels(), {self.full(self.fix): self.follow_up})
 
 
 class WhenTheWorkspaceNamesAMissingHubTests(FollowUpCommitCase):
@@ -53,7 +53,7 @@ class WhenTheWorkspaceNamesAMissingHubTests(FollowUpCommitCase):
         write_file(paths.workspace(self.repo.path), f"Hub: {self.path('gone')}\n")
 
     def test_the_commit_a_follow_up_was_done_in_is_still_labelled(self):
-        self.assertEqual(self.labels(), {self.full(self.fix): "BL-1"})
+        self.assertEqual(self.labels(), {self.full(self.fix): self.follow_up})
 
 
 class NarrowCoveredCase(FollowUpCommitCase):
@@ -153,6 +153,51 @@ class UnmarkedTests(RunCase):
     def test_leaves_out_a_finding_in_another_section(self):
         self.write_numbers({1: "fix", 2: "credit", 3: "credit"})
         self.assertEqual(self.unmarked(), [1])
+
+
+class ReportOrderCase(RunCase):
+    """Two open findings whose files changed since the review: merged id 2 is shown
+    first, and merged id 1, shown second, has the id that sorts first."""
+    def setUp(self):
+        super().setUp()
+        self.repo = self.registered_repo("work")
+        self.reviewed = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit("feat: touch a", "a.py")
+        self.repo.commit("feat: touch b", "b.py")
+        self.write_merged(defect(1, "a.py"), defect(2, "b.py"))
+        self.write_target("branch", self.repo.base, self.reviewed)
+        self.ids = self.write_number_rows([("x7qa4tn", 2, "fix"), ("9bz3e1w", 1, "fix")])
+
+    def stale_findings(self, *args):
+        return run_ok("stale-findings", self.run_dir, "--repo", self.repo.path, *args).splitlines()
+
+
+class CandidatesTests(ReportOrderCase):
+    def test_heads_the_first_column_finding(self):
+        self.assertEqual(self.stale_findings()[0], "finding\tmerged_id\tinstruction\tfile\tcommits\tlabels")
+
+    def test_lists_the_findings_by_their_whole_ids_in_report_order(self):
+        self.assertEqual([row.split("\t")[0] for row in self.stale_findings()[1:-1]], [self.ids[2], self.ids[1]])
+
+
+class OpenInTests(ReportOrderCase):
+    def test_lists_the_open_in_findings_by_their_whole_ids_in_report_order(self):
+        self.assertEqual([row.split("\t")[0] for row in self.stale_findings("--open-in", "a.py", "b.py")[1:]], [self.ids[2], self.ids[1]])
+
+
+class RecordTests(ReportOrderCase):
+    def record(self, spec):
+        return run_script("stale-findings", self.run_dir, "--repo", self.repo.path, "--record", spec, "--through", "HEAD")
+
+    def test_records_a_judgment_for_the_finding_its_typed_id_names(self):
+        self.record("F-9bz3=still")
+        self.assertEqual(list(sf.through_map(self.run_dir)), [1])
+
+    def test_refuses_a_merged_id_after_a_hash_with_the_usage(self):
+        self.assertEqual(self.record("#1=still"), (1, "bad --record '#1=still'; use <finding>=still, <finding>=resolved:<note>, <finding>=changed:<note>"))
+
+    def test_refuses_text_that_names_no_finding(self):
+        self.assertEqual(self.record("F-zzzz=still"), (1, f"F-zzzz names no finding of this run; its findings are in {os.path.realpath(self.run_dir)}/numbers.tsv"))
 
 
 if __name__ == "__main__":

@@ -3,12 +3,15 @@
 
 A feature's records are point-in-time documents: brainstorms, designs,
 decisions, pieces, plans, and briefs. Each is one Markdown file under
-records/ with YAML-like frontmatter, numbered on one sequence (STORM-1,
-DESIGN-2, DEC-3, ...) so any record can be cited by id. A record is written
-once; afterwards only its status changes, and a revision is a new record that
-supersedes it. The ledger's feature.md (paths.py feature-meta) holds the
-feature's name and summary; after every change this script rewrites the
-top-level feature.md (paths.py feature-md), the current records in one file.
+records/ with YAML-like frontmatter, and its id is :<hub branch>:<KIND>-<number>
+with a random number (:feat/x:DEC-x7qa4tn), so any record can be cited by id.
+Records are ordered by their created time. A command takes an id as typed: any
+case, with or without the dash, and a prefix of the number, at least four
+characters long, that names one record (dec-x7qa). A record is written once;
+afterwards only its status changes, and a revision is a new record that
+supersedes it. The ledger's feature.md (paths.py feature-meta) holds the feature's name and summary; after
+every change this script rewrites the top-level feature.md (paths.py
+feature-md), the current records in one file.
 
 A record may carry an area, a short name for the part of the problem it is
 about (auth, delivery). There is no list of areas: they are whatever the records
@@ -21,107 +24,75 @@ The hub is the worktree that holds the records: the worktree named on the
 Usage:
   records.py hub WORKTREE
   records.py start WORKTREE "Feature name" [--summary "..."]
-  records.py new WORKTREE TYPE "title" [--area A] [--repo R] [--from DEC-2,BRIEF-4] [--supersedes DEC-3]
+  records.py new WORKTREE TYPE "title" [--area A] [--repo R] [--from DEC-x7qa,BRIEF-4tn8] [--supersedes DEC-7qm2]
   records.py list WORKTREE [--type T] [--active] [--repo R] [--area A | --area -]
   records.py areas WORKTREE
-  records.py tag WORKTREE DEC-7 [--area A]    (no --area: feature-wide)
+  records.py tag WORKTREE DEC-x7qa [--area A]    (no --area: feature-wide)
   records.py rename-area WORKTREE OLD NEW
-  records.py path WORKTREE DEC-7
-  records.py discard WORKTREE DEC-7 [--note "..."]
-  records.py reactivate WORKTREE DEC-7
+  records.py path WORKTREE DEC-x7qa
+  records.py discard WORKTREE DEC-x7qa [--note "..."]
+  records.py reactivate WORKTREE DEC-x7qa
   records.py index WORKTREE             rewrite feature.md
   records.py digest WORKTREE            what an overview is written from
   records.py stamp-overview WORKTREE    after writing overview.md
   records.py overview-status WORKTREE
   records.py suggest WORKTREE           roll-up designs, plans, stale overview
-  records.py names WORKTREE PLAN-31 S C BRIEF-52.19 BUILD-15 ...   a short name for each id or code
-  records.py guidance WORKTREE [--area A | --for BRIEF-33|BRIEF-33.4|BRIEF-18-1.Q-6] [--context REVIEW-CONTEXT.md] [--out FILE]
+  records.py names WORKTREE PLAN-k3f9 S C BRIEF-4tn8.19 BUILD-9bz3 ...   one line per id or code: its short form and its name
+  records.py guidance WORKTREE [--area A | --for BRIEF-4tn8|BRIEF-4tn8.4|BRIEF-4tn8.CHECK-1.Q-6] [--context REVIEW-CONTEXT.md] [--out FILE]
                                         branch scope, branch guidance, the feature's active guidance, and the repository's Known noise
 
 Record frontmatter:
   ---
-  id: DEC-7
+  id: :feat/x:DEC-x7qa4tn
+  created: 2026-12-01T14:32:05.123Z
   type: decision
   title: Poll export status instead of pushing it over the websocket
-  date: 2026-10-16
+  date: 2026-12-01
   repo: api
   area: delivery
   status: active
-  from: DEC-2, BRIEF-5
-  supersedes: DEC-3
+  from: :feat/x:STORM-k3f9xa2, this session
+  supersedes: :feat/x:DEC-7qm2c0d
   ---
 """
-import argparse, datetime, importlib.util, json, os, re, subprocess, sys, tempfile, time
+import argparse, datetime, importlib.util, json, os, re, sys, tempfile, time
 from typing import NamedTuple
-import ids, paths
+import config, gitutil, ids, paths
+from markdown_text import LIST_RE, body_section, headings, section, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
+RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
 STATUSES = ("active", "superseded", "discarded")
-FIELDS = ("id", "type", "title", "date", "repo", "area", "status", "from", "supersedes", "superseded_by", "note")
-CITING = ("from", "supersedes", "superseded_by")
-NO_RECORDS = "none"
+FIELDS = ("id", "created", "type", "title", "date", "repo", "area", "status", "from", "supersedes", "superseded_by", "note")
+CREATED_FORM = "2026-12-01T14:32:05.123Z"
 
-def git_run(wt, *args):
-    return subprocess.run(["git", "-C", wt, *args], capture_output=True, text=True)
-
-def git_failure(wt, args, r):
-    return f"git {' '.join(args)} failed in {wt}: {'; '.join(r.stderr.strip().splitlines())}"
-
-def git(wt, *args, check=False):
-    r = git_run(wt, *args)
-    if check and r.returncode != 0: sys.exit(git_failure(wt, args, r))
-    return r.stdout.strip() if r.returncode == 0 else ""
-
-
-def workspace(wt):
+def workspace(worktree):
     """(hub worktree or None, {repo: worktree}) from the workspace manifest."""
-    p = paths.workspace(wt)
-    if not os.path.exists(p): return None, {}
-    text = open(p, encoding="utf-8").read()
-    repos = {r["Repo"]: r.get("Worktree", "") for r in table_rows(text) if r.get("Repo")}
-    m = re.search(r"^Hub:\s*(\S+)", text, re.M)
+    path = paths.workspace(worktree)
+    if not os.path.exists(path): return None, {}
+    text = open(path, encoding="utf-8").read()
+    repos = {row["Repo"]: row.get("Worktree", "") for row in table_rows(text) if row.get("Repo")}
+    match = re.search(r"^Hub:\s*(\S+)", text, re.M)
     hub = None
-    if m: hub = repos.get(m.group(1), m.group(1))
+    if match: hub = repos.get(match.group(1), match.group(1))
     return hub, repos
 
-def count_of(x): return x if isinstance(x, int) else len(x)
+def workspace_rows(worktree):
+    return {name: os.path.realpath(os.path.expanduser(path)) for name, path in workspace(worktree)[1].items()}
 
-def plural_s(x):
-    return "" if count_of(x) == 1 else "s"
+def row_named(rows, worktree):
+    real = os.path.realpath(worktree)
+    return next((name for name, path in rows.items() if path == real), None)
 
-def plural(x, word, say=str, form=None):
+def count_of(amount): return amount if isinstance(amount, int) else len(amount)
+
+def plural_s(amount):
+    return "" if count_of(amount) == 1 else "s"
+
+def plural(amount, word, say=str, form=None):
     """'3 words' for a count or a sized value; form is the irregular plural."""
-    n = count_of(x)
-    return f"{say(n)} {word if n == 1 else form or word + 's'}"
-
-def table_cells(line): return [c.strip() for c in line.strip().strip("|").split("|")]
-
-def table_separator(cells): return all(set(c) <= set("-: ") for c in cells)
-
-def table_rows(text):
-    rows, head = [], None
-    for line in text.splitlines():
-        if not line.lstrip().startswith("|"): head = None; continue
-        cells = table_cells(line)
-        if head is None: head = cells
-        elif not table_separator(cells): rows.append(dict(zip(head, cells)))
-    return rows
-
-def this_repo(wt, repos):
-    real = os.path.realpath(wt)
-    for name, path in repos.items():
-        if os.path.realpath(os.path.expanduser(path)) == real: return name
-    url = git(wt, "remote", "get-url", "origin")
-    if url: return re.sub(r"\.git$", "", url.rstrip("/").split("/")[-1].split(":")[-1])
-    common = common_dir(wt)
-    return os.path.basename(os.path.dirname(common) if common else real)
-
-def branch_name(wt): return git(wt, "rev-parse", "--abbrev-ref", "HEAD")
-
-def origin_head(wt): return git(wt, "rev-parse", "--abbrev-ref", "origin/HEAD").removeprefix("origin/")
-
-def remote_main(wt):
-    return git(wt, "rev-parse", "--abbrev-ref", "origin/HEAD") or next((r for r in ("origin/main", "origin/master") if git(wt, "rev-parse", "--verify", "-q", r)), "")
+    count = count_of(amount)
+    return f"{say(count)} {word if count == 1 else form or word + 's'}"
 
 def age(seconds):
     if seconds < 3600: return f"{int(seconds // 60)} minutes ago"
@@ -129,107 +100,181 @@ def age(seconds):
     return f"{int(seconds // 86400)} days ago"
 
 def last_fetch(common):
-    fh = os.path.join(common, "FETCH_HEAD")
-    if not os.path.exists(fh): return None
-    mtime = os.path.getmtime(fh)
+    fetch_head = os.path.join(common, "FETCH_HEAD")
+    if not os.path.exists(fetch_head): return None
+    mtime = os.path.getmtime(fetch_head)
     return datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"), age(time.time() - mtime)
 
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 def plugin_version():
     try:
-        with open(os.path.join(PLUGIN_ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as fh: return json.load(fh)["version"]
+        with open(os.path.join(PLUGIN_ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as f: return json.load(f)["version"]
     except Exception: return None
 
 def write_atomic(path, text):
     path = os.path.abspath(path)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=f".{os.path.basename(path)}.")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh: fh.write(text)
+    file_descriptor, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=f".{os.path.basename(path)}.")
+    with os.fdopen(file_descriptor, "w", encoding="utf-8") as f: f.write(text)
     os.replace(tmp, path)
 
-def hub(wt):
-    h, _ = workspace(wt)
-    if h and not os.path.isdir(h): sys.exit(f"hub worktree {h} (from {paths.workspace(wt)}) does not exist")
-    return os.path.abspath(h or wt)
+def hub(worktree):
+    hub_dir, _ = workspace(worktree)
+    if hub_dir and not os.path.isdir(hub_dir): sys.exit(f"hub worktree {hub_dir} (from {paths.workspace(worktree)}) does not exist")
+    return os.path.abspath(hub_dir or worktree)
 
-def started(h): return os.path.exists(paths.feature_meta(h))
+def started(hub_dir): return os.path.exists(paths.feature_meta(hub_dir))
 
 def feature_name(hub):
-    with open(paths.feature_meta(hub), encoding="utf-8") as fh: first = fh.readline()
+    with open(paths.feature_meta(hub), encoding="utf-8") as f: first = f.readline()
     return (first.strip().split(":", 1) + [""])[1].strip()
 
 def feature_summary(hub):
-    with open(paths.feature_meta(hub), encoding="utf-8") as fh: return body_section(fh.read(), "Summary")
+    with open(paths.feature_meta(hub), encoding="utf-8") as f: return body_section(f.read(), "Summary")
 
-def parse(p):
-    text = open(p, encoding="utf-8").read()
-    m = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
+def parse(path):
+    text = open(path, encoding="utf-8").read()
+    match = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
     meta = {}
-    if m:
-        for line in m.group(1).splitlines():
-            k, _, v = line.partition(":")
-            if k.strip(): meta[k.strip()] = v.strip()
-    meta["path"] = p
-    return meta, text[m.end():] if m else text
+    if match:
+        for line in match.group(1).splitlines():
+            key, _, value = line.partition(":")
+            if key.strip(): meta[key.strip()] = value.strip()
+    meta["path"] = path
+    return meta, text[match.end():] if match else text
 
 def render(meta, body, fields=FIELDS):
-    head = "".join(f"{k}: {meta[k]}\n" for k in fields if meta.get(k))
+    head = "".join(f"{field}: {meta[field]}\n" for field in fields if meta.get(field))
     return f"---\n{head}---\n{body}"
 
-def records(h):
-    rd = paths.records_dir(h)
-    if not os.path.isdir(rd): return []
-    out = [parse(os.path.join(rd, f))[0] for f in os.listdir(rd) if f.endswith(".md")]
-    rs = sorted((r for r in out if ids.kind_of(r.get("id", "")) == ids.RECORD), key=lambda r: ids.number(r["id"]))
-    types = types_of(rs)
-    return [cited_as(r, types) for r in rs]
+def record_file_metas(hub_dir):
+    records_dir = paths.records_dir(hub_dir)
+    if not os.path.isdir(records_dir): return []
+    return [parse(os.path.join(records_dir, filename))[0] for filename in sorted(os.listdir(records_dir)) if filename.endswith(".md")]
 
-def record_file_problems(h):
-    """Why record files go unread: no header with a record id (the body replaced the
-    header `new` wrote), or an id another file also uses. One message per problem."""
-    rd = paths.records_dir(h)
-    if not os.path.isdir(rd): return []
-    problems, owners = [], {}
-    for f in sorted(os.listdir(rd)):
-        if not f.endswith(".md"): continue
-        meta = parse(os.path.join(rd, f))[0]
-        if ids.kind_of(meta.get("id", "")) != ids.RECORD:
-            problems.append(f"{f} has no record header with an id: the body replaced the header records.py new wrote; the body belongs below the header, and this record is left out of the index")
-        else:
-            owners.setdefault(ids.number(meta["id"]), []).append((meta["id"], f))
-    for same in owners.values():
-        if len(same) > 1:
-            problems.append(f"{same[0][0]} is used by both {' and '.join(f for _, f in same)}; each record needs its own id")
-    return problems
+def record_problem(meta):
+    """Why a record file is not read as a record, or None when it is."""
+    filename = os.path.basename(meta["path"])
+    if not meta.get("id"):
+        return f"{filename} has no record header with an id: the body replaced the header records.py new wrote; the body belongs below the header, and this record is left out of the index"
+    parsed, rtype = ids.parse(meta["id"]), meta.get("type")
+    if not parsed or parsed.parts or rtype not in TYPES or parsed.kind != ids.KIND_OF_TYPE[rtype]:
+        return f"{filename} has the id {meta['id']} and the type {rtype or 'none'}: not the id records.py new writes for a record of a type it knows, such as :<branch>:{ids.DEC}-<number> for a decision; this record is left out of the index"
+    if not ids.is_created(meta.get("created")):
+        return f"{filename} has no created time in the form {CREATED_FORM}, so it has no place among the records; this record is left out of the index"
+    return None
 
-def types_of(rs): return {ids.number(r["id"]): ids.record_type(r["type"]) for r in rs if ids.record_type(r.get("type")) in TYPES}
+def records(hub_dir):
+    return sorted((meta for meta in record_file_metas(hub_dir) if record_problem(meta) is None), key=order_key)
 
-def cited_as(r, types):
-    typed = {"type": ids.record_type(r["type"])} if r.get("type") else {}
-    return {**r, **typed, "file_id": r["id"], "id": ids.canonical(r["id"], types), **{k: ids.rewrite(r[k], types) for k in CITING if r.get(k)}}
+def order(created, canonical):
+    """An id's order: the time it was made, then the id for ids made in the same millisecond."""
+    return (created, canonical)
 
-def resolver(rs):
-    types = types_of(rs)
-    return lambda text: ids.canonical(text, types)
+def order_key(record):
+    """The sort key of a record. records() is the one sort by it; every other
+    view of the records keeps the order records() returns them in."""
+    return order(record["created"], record["id"])
 
-def record_id(rs, text, rtype=None):
-    p = ids.read(text, ids.RECORD, ids.REF)
-    rtype = types_of(rs).get(p.n, rtype) if p else None
-    return ids.render(p, rtype) if rtype else ids.normalize(text)
+def newer(record, than): return order_key(record) > order_key(than)
 
-def find(h, rid):
-    rs = records(h)
-    rid = record_id(rs, rid)
-    r = next((r for r in rs if ids.same(r["id"], rid)), None)
-    if not r: sys.exit(f"{rid} not found in {paths.records_dir(h)}")
-    return r
+def made_after(record, time): return order_key(record) > order(time, record["id"])
 
-def set_fields(r, **kw):
-    meta, body = parse(r["path"])
-    for k, v in kw.items():
-        if v is None: meta.pop(k, None)
-        else: meta[k] = v
-    open(r["path"], "w", encoding="utf-8").write(render(meta, body))
+def in_order(path, entries, created_of):
+    """A ledger's entries in order, whatever their place in the file at path. An
+    entry with no created time has no order, so the read stops there."""
+    for entry in entries:
+        if not ids.is_created(created_of(entry)):
+            sys.exit(f"{path}: {entry['id']} has no Created time in the form {CREATED_FORM}; fix it by hand, nothing was written")
+    repeated = next((entry["id"] for i, entry in enumerate(entries) if entry["id"] in ids_of(entries[:i])), None)
+    if repeated: sys.exit(f"{path}: {repeated} is the id of more than one entry; give each entry its own id by hand, nothing was written")
+    return sorted(entries, key=lambda entry: order(created_of(entry), entry["id"]))
+
+def read_ledger(path, entry_re, new_entry, read_line, noun="entry"):
+    """The entries of a ledger file in order, read strictly: new_entry makes an
+    entry from an entry_re match, and read_line(entry, line) reads a line under
+    it, returning False for a line it does not recognize, which stops the read.
+    Prose before the first entry is the header."""
+    if not os.path.exists(path): return []
+    entries, cur = [], None
+    with open(path, encoding="utf-8") as f: lines = f.readlines()
+    for number, raw in enumerate(lines, 1):
+        line = raw.rstrip("\n")
+        if not line.strip(): continue
+        match = entry_re.match(line)
+        if match:
+            cur = new_entry(match); entries.append(cur); continue
+        if cur is None:
+            if line.startswith("#") or not line.startswith((" ", "-")): continue
+            sys.exit(f"{path}:{number}: unrecognized line before the first {noun}: {line!r}")
+        if not read_line(cur, line): sys.exit(f"{path}:{number}: unrecognized line in {cur['id']}: {line!r}; fix it by hand, nothing was written")
+    return in_order(path, entries, lambda entry: entry["f"].get("Created"))
+
+def ids_of(entries): return [entry["id"] for entry in entries]
+
+def ref_order(record_list):
+    """A sort key over a canonical id that names a record or one of its parts:
+    its record's place in record_list, a record before its parts, and an id whose
+    record the list does not hold last, by its text."""
+    position = {record["id"]: i for i, record in enumerate(record_list)}
+    def key(canonical):
+        record = record_for(record_list, canonical)
+        if record is None: return (1, canonical)
+        return (0, position[record["id"]], [int(part.number) for part in ids.parse(canonical).parts])
+    return key
+
+def record_file_problems(hub_dir):
+    """Why files go unread: a record file with no header, with an id or a created
+    time records.py does not write, or with an id another file also uses; and a
+    file of the checks directory that is neither a check nor a survey. One message
+    per problem."""
+    problems, owners = [], []
+    for meta in record_file_metas(hub_dir):
+        problem = record_problem(meta)
+        if problem:
+            problems.append(problem); continue
+        filename = os.path.basename(meta["path"])
+        owner = entry_with_id(owners, meta["id"])
+        if owner: owner["files"].append(filename)
+        else: owners.append({"id": meta["id"], "files": [filename]})
+    problems += [f"{owner['id']} is used by both {' and '.join(owner['files'])}; each record needs its own id" for owner in owners if len(owner["files"]) > 1]
+    strays = check_files(hub_dir, records(hub_dir)).strays
+    return problems + [f"{filename} in the checks directory is neither a check named <record>.{ids.CHECK}-<n>.md for a record of this feature nor a survey whose header holds its {ids.SURVEY} id and created time; it is left out of the checks" for filename in strays]
+
+def record_for(record_list, canonical):
+    """The record a canonical id names, itself or through one of its parts, or None."""
+    return entry_with_id(record_list, ids.top_level(canonical))
+
+def entry_with_id(entries, entry_id):
+    return next((entry for entry in entries if entry["id"] == entry_id), None)
+
+def find_entry(entries, text, *kinds):
+    """The entry typed text names, read as an id of one of the kinds; exits when
+    it names none of the entries or more than one."""
+    entry_id = ids.only(text, ids_of(entries), *kinds)
+    entry = entry_with_id(entries, entry_id)
+    if not entry: sys.exit(f"{entry_id} not found")
+    if ids_of(entries).count(entry_id) > 1: sys.exit(f"{entry_id} is the id of more than one entry; give each its own id by hand")
+    return entry
+
+def next_id(worktree, kind):
+    """A new id for an entry of a worktree's ledger. It exits when the worktree
+    has no row in the config or no branch, so call it before anything is written."""
+    return ids.worktree_id(config.repo_of(worktree).name, gitutil.branch_of(worktree), kind, ids.new_number())
+
+def next_feature_id(hub_dir, kind):
+    """A new id for an entry of a feature's ledger, under the hub's branch. It
+    exits when the hub has no branch, so call it before anything is written."""
+    return ids.feature_id(gitutil.branch_of(hub_dir), kind, ids.new_number())
+
+def find(hub_dir, text): return find_entry(records(hub_dir), text, *RECORD_KINDS)
+
+def set_fields(record, **fields):
+    meta, body = parse(record["path"])
+    for key, value in fields.items():
+        if value is None: meta.pop(key, None)
+        else: meta[key] = value
+    open(record["path"], "w", encoding="utf-8").write(render(meta, body))
 
 DESIGN_CHECK, SURVEY = "design check", "survey"
 OPEN_ITEMS = {DESIGN_CHECK: "design questions", SURVEY: "survey items"}
@@ -238,118 +283,152 @@ SENTENCE_END = rf"(?:\.\s|\.$|{BLANK_LINE}|\Z)"
 IN_PARAGRAPH = r"(?:.|\n(?![ \t\r]*\n))*?"
 HEADER_LINES = ((SURVEY, rf"^Surveyed [^:]*:{IN_PARAGRAPH}\bFor:\s*({IN_PARAGRAPH}){SENTENCE_END}"), (DESIGN_CHECK, rf"^Checked [^:]*:\s*({IN_PARAGRAPH}){SENTENCE_END}"))
 
-def check_header(text, name=""):
-    named_kind = SURVEY if ids.kind_of(name) == ids.SURVEY else None
+def check_header(text, check_id="", known=()):
+    parsed = ids.parse(check_id)
+    named_kind = SURVEY if parsed and parsed.kind == ids.SURVEY else None
     for kind, line in HEADER_LINES:
         if named_kind and kind != named_kind: continue
-        m = re.search(line, text, re.M)
-        if m: return kind, ids.records_in(m.group(1))
+        match = re.search(line, text, re.M)
+        if match: return kind, ids.cited(match.group(1), known, *RECORD_KINDS)
     return named_kind or DESIGN_CHECK, []
 
 def survey_target(text):
-    m = re.search(r"^# Survey:\s*(.+)$", text, re.M)
-    return m.group(1).strip() if m else "unnamed target"
+    match = re.search(r"^# Survey:\s*(.+)$", text, re.M)
+    return match.group(1).strip() if match else "unnamed target"
 
-def check_gloss(h, check_id, q, whole, item):
-    path = check_path(h, check_id)
+def check_gloss(hub_dir, check_id, number, whole, item):
+    path = check_path(hub_dir, check_id)
     if not os.path.exists(path): return None
-    if q is None: return whole(path)
-    it = question_in(path, q)
-    return item(path, it["text"]) if it else None
+    if number is None: return whole(path)
+    found = question_in(path, number)
+    return item(path, found["text"]) if found else None
 
-def records_cell(c): return ", ".join(c["records"]) or ("paths" if c["kind"] == SURVEY else "")
+def records_cell(check): return ", ".join(check["records"]) or ("paths" if check["kind"] == SURVEY else "")
 
-def question_in(path, q):
-    return next((i for i in items_mod().read(path) if ids.same(i["id"], ids.item(ids.QUESTION, q))), None)
+QUESTION = rf"{ids.Q}-\d+"
 
-def checks(h):
-    cd = paths.checks_dir(h)
-    if not os.path.isdir(cd): return []
-    canon = resolver(records(h))
+def question_id(number): return f"{ids.Q}-{number}"
+
+def question_number(text):
+    """The number of a question typed as Q-3, q3, or 3, or None for any other text."""
+    match = re.fullmatch(rf"(?:{ids.Q}-?)?(\d+)", text, re.I)
+    return int(match.group(1)) if match else None
+
+def question_ref(check_id, question): return ids.part(check_id, question_number(question), ids.Q)
+
+def question_in(path, number):
+    return entry_with_id(items_mod().read(path), question_id(number))
+
+def check_of_file(filename, record_ids):
+    """The id of the check a file of the checks directory holds: the record of
+    record_ids with the local name the file starts with, and the check's number.
+    None for any other file."""
+    local_name = ids.check_from_file(filename)
+    found = ids.resolve(local_name, record_ids) if local_name else []
+    return found[0] if len(found) == 1 and ids.part_kinds(ids.parse(found[0])) == ids.CHECK_PARTS else None
+
+def is_survey(meta):
+    """Whether a file of the checks directory is a survey: its header holds a
+    SURVEY id and a created time, and the file is named after the id."""
+    parsed = ids.parse(meta.get("id", ""))
+    return (bool(parsed) and parsed.kind == ids.SURVEY and not parsed.parts and ids.is_created(meta.get("created"))
+            and os.path.basename(meta["path"]) == ids.check_file(ids.local(meta["id"])))
+
+class CheckFiles(NamedTuple):
+    ids: list
+    strays: list
+
+def check_files(hub_dir, record_list):
+    """The ids of the checks directory's files, the checks of records first by
+    ref_order and the surveys after them in their own order, and the names of
+    the .md files that are neither."""
+    checks_dir = paths.checks_dir(hub_dir)
+    if not os.path.isdir(checks_dir): return CheckFiles([], [])
+    known = ids_of(record_list)
+    of_records, surveys, strays = [], [], []
+    for filename in sorted(os.listdir(checks_dir)):
+        if not filename.endswith(".md"): continue
+        check_id = check_of_file(filename, known)
+        meta = parse(os.path.join(checks_dir, filename))[0]
+        if check_id: of_records.append(check_id)
+        elif is_survey(meta): surveys.append(meta)
+        else: strays.append(filename)
+    return CheckFiles(sorted(of_records, key=ref_order(record_list)) + ids_of(sorted(surveys, key=order_key)), strays)
+
+def checks(hub_dir):
+    record_list = records(hub_dir)
+    known = ids_of(record_list)
     out = []
-    for f in sorted(check_files(cd), key=check_order):
-        name = ids.check_from_file(f)
-        text = open(os.path.join(cd, f), encoding="utf-8").read()
-        kind, named = check_header(text, name)
-        every = items_mod().read(os.path.join(cd, f))
+    for check_id in check_files(hub_dir, record_list).ids:
+        path = check_path(hub_dir, check_id)
+        kind, named = check_header(open(path, encoding="utf-8").read(), check_id, known)
+        every = items_mod().read(path)
         n_open = len(items_mod().not_done(every))
-        out.append({"name": canon(name), "kind": kind, "records": [canon(x) for x in named], "open": n_open, "closed": len(every) - n_open})
+        out.append({"name": check_id, "kind": kind, "records": named, "open": n_open, "closed": len(every) - n_open})
     return out
 
 
-def open_check_items(h, name): return items_mod().not_done(items_mod().read(check_path(h, name)))
+def open_check_items(hub_dir, name): return items_mod().not_done(items_mod().read(check_path(hub_dir, name)))
 
-def open_questions(h, name):
-    qs = open_check_items(h, name)
+def open_questions(hub_dir, name):
+    questions = open_check_items(hub_dir, name)
     first = items_mod().DESIGN_WEIGHTS[0]
-    return qs, [q["id"] for q in qs if q["fields"].get("Weight", "").startswith(first)]
+    return questions, [question["id"] for question in questions if question["fields"].get("Weight", "").startswith(first)]
 
-def open_checks(h, keep=None):
+def open_checks(hub_dir, keep=None):
     """(check, open items, settle-first question ids) for each check with open
     items that keep, when given, accepts."""
-    for c in checks(h):
-        if c["open"] and (keep is None or keep(c)):
-            yield (c, *open_questions(h, c["name"]))
+    for check in checks(hub_dir):
+        if check["open"] and (keep is None or keep(check)):
+            yield (check, *open_questions(hub_dir, check["name"]))
 
-def settle_refs(check, question_ids): return [ids.in_check(check["name"], q) for q in question_ids]
+def settle_refs(check, question_ids): return [question_ref(check["name"], question) for question in question_ids]
 
-def check_files(cd): return [f for f in os.listdir(cd) if ids.check_from_file(f) is not None] if os.path.isdir(cd) else []
+def check_path(hub_dir, check_id): return os.path.join(paths.checks_dir(hub_dir), ids.check_file(ids.local(check_id)))
 
-def check_order(f):
-    name = ids.check_from_file(f)
-    natural = [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", f)]
-    return (0, ids.sort_key(name)) if ids.kind_of(name) == ids.CHECK else (1, natural)
-
-def check_path(h, name):
-    cd = paths.checks_dir(h)
-    found = next((f for f in check_files(cd) if ids.check_from_file(f) == name or ids.same(ids.check_from_file(f), name)), None)
-    return os.path.join(cd, found or ids.check_file(name))
-
-def slug(s): return re.sub(r"[^a-z0-9]+", "-", s.lower())[:50].strip("-") or "untitled"
+def slug(text): return re.sub(r"[^a-z0-9]+", "-", text.lower())[:50].strip("-") or "untitled"
 
 GIST_SECTION = {"decision": "Decision", "guidance": "Rule", "brief": "Goal", "design": "Shape", "brainstorm": "Leaning"}
 TYPE_ORDER = ("guidance", "design", "pieces", "plan", "brief", "decision", "brainstorm")
-
-LIST_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
 
 def first_sentences(para, at_least=40):
     """Sentences from the start until at least `at_least` characters. Periods
     inside code spans and in e.g., i.e., etc., and vs. do not end a sentence."""
     spans = []
-    def hide(m):
-        spans.append(m.group(0)); return f"\x00{len(spans) - 1}\x00"
-    s = re.sub(r"`[^`]*`", hide, para)
-    s = re.sub(r"\b(e\.g|i\.e|etc|vs|cf)\.", lambda m: m.group(0).replace(".", "\x01"), s)
-    parts = re.split(r"(?<=[.!?])\s+", s)
+    def hide(match):
+        spans.append(match.group(0)); return f"\x00{len(spans) - 1}\x00"
+    sentence_text = re.sub(r"`[^`]*`", hide, para)
+    sentence_text = re.sub(r"\b(e\.g|i\.e|etc|vs|cf)\.", lambda match: match.group(0).replace(".", "\x01"), sentence_text)
+    parts = re.split(r"(?<=[.!?])\s+", sentence_text)
     out = ""
     for part in parts:
         out = (out + " " + part).strip()
         if len(out) >= at_least: break
     out = out.replace("\x01", ".")
-    return re.sub(r"\x00(\d+)\x00", lambda m: spans[int(m.group(1))], out)
+    return re.sub(r"\x00(\d+)\x00", lambda match: spans[int(match.group(1))], out)
 
-def gist(r, limit=220):
+def gist(record, limit=220):
     """The record's first sentences of substance: the start of its Decision,
     Goal, Shape, or Leaning section, else of its body; the first item of a
     list; when that ends in a colon, the first item of the list it
     introduces. Tables, headings, and code blocks are skipped."""
-    _, body = parse(r["path"])
+    _, body = parse(record["path"])
     body = re.sub(r"^# .*\n", "", body.lstrip("\n"), count=1)
-    sec = GIST_SECTION.get(r.get("type", ""))
+    sec = GIST_SECTION.get(record.get("type", ""))
     text = (body_section(body, sec) if sec else "") or re.sub(r"^## .*$", "", body, flags=re.M)
     text = re.sub(r"```.*?```", "", text, flags=re.S)
     blocks = []
     for block in re.split(r"\n\s*\n", text):
-        lines = [l for l in block.strip().splitlines() if l.strip() and not l.lstrip().startswith(("|", "#"))]
+        lines = [line for line in block.strip().splitlines() if line.strip() and not line.lstrip().startswith(("|", "#"))]
         if not lines: continue
         if LIST_RE.match(lines[0]):
             item = [LIST_RE.sub("", lines[0])]
-            for l in lines[1:]:
-                if LIST_RE.match(l): break
-                item.append(l.strip())
+            for line in lines[1:]:
+                if LIST_RE.match(line): break
+                item.append(line.strip())
             blocks.append(" ".join(item))
         else:
-            blocks.append(" ".join(l.strip() for l in lines))
+            blocks.append(" ".join(line.strip() for line in lines))
         if len(blocks) == 2: break
     if not blocks: return ""
     para = re.sub(r"\s+", " ", blocks[0]).strip()
@@ -359,104 +438,94 @@ def gist(r, limit=220):
     if len(para) > limit: para = para[:limit].rsplit(" ", 1)[0].rstrip(",;:") + " …"
     return para
 
-def ordered(rs):
-    return sorted(rs, key=lambda r: (TYPE_ORDER.index(r.get("type")) if r.get("type") in TYPE_ORDER else 9, ids.number(r["id"])))
+def type_rank(record): return TYPE_ORDER.index(record["type"]) if record.get("type") in TYPE_ORDER else len(TYPE_ORDER)
 
-def overview_state(h):
-    """(through id or None, basis in the file or None, current basis, ids added since)."""
-    rs = records(h)
-    basis = basis_of(rs)
-    p = paths.overview(h)
-    if not os.path.exists(p): return None, None, basis, [r["id"] for r in rs]
-    head = open(p, encoding="utf-8").read(600)
-    m = re.search(rf"through ({ids.pattern(ids.RECORD)}|{NO_RECORDS}) \(basis ([0-9a-f]+)\)", head)
-    if not m: return None, None, basis, [r["id"] for r in rs]
-    through = 0 if m.group(1) == NO_RECORDS else ids.number(m.group(1))
-    return resolver(rs)(m.group(1)), m.group(2), basis, [r["id"] for r in rs if ids.number(r["id"]) > through]
+def ordered(record_list):
+    """By type, each type in the order record_list holds, as records() gives it."""
+    return sorted(record_list, key=type_rank)
 
-def basis_of(rs):
+STAMP = re.compile(r"^Generated (\S+) \(basis ([0-9a-f]+)\)\.", re.M)
+
+def overview_state(hub_dir):
+    """(the time of the stamp or None, basis in the file or None, current basis, ids made since)."""
+    record_list = records(hub_dir)
+    basis = basis_of(record_list)
+    path = paths.overview(hub_dir)
+    match = STAMP.search(open(path, encoding="utf-8").read(600)) if os.path.exists(path) else None
+    if not match or not ids.is_created(match.group(1)): return None, None, basis, ids_of(record_list)
+    stamped = match.group(1)
+    return stamped, match.group(2), basis, [record["id"] for record in record_list if made_after(record, stamped)]
+
+def basis_of(record_list):
     import hashlib
-    key = "|".join(f"{r['file_id']}:{r.get('status', '')}:{r.get('area', '')}:{r.get('title', '')}" for r in rs)
+    key = "|".join(f"{record['id']}:{record.get('status', '')}:{record.get('area', '')}:{record.get('title', '')}" for record in record_list)
     return hashlib.sha1(key.encode()).hexdigest()[:10]
 
-def overview_line(h):
-    through, old, basis, added = overview_state(h)
-    if through is None:
-        missing = not os.path.exists(paths.overview(h))
+def overview_line(hub_dir):
+    stamped, old, basis, added = overview_state(hub_dir)
+    if stamped is None:
+        missing = not os.path.exists(paths.overview(hub_dir))
         return ("No overview yet" if missing else "The overview has no stamp") + "; say \"refresh the overview\"."
-    if old == basis: return f"Overview: [overview.md](overview.md), current (through {through})."
+    if old == basis: return f"Overview: [overview.md](overview.md), current (stamped {stamped})."
     since = f"; {', '.join(added)} came after" if added else "; statuses or areas changed since"
-    return f"Overview: [overview.md](overview.md), stale (through {through}{since}); say \"refresh the overview\"."
+    return f"Overview: [overview.md](overview.md), stale (stamped {stamped}{since}); say \"refresh the overview\"."
 
 GENERATED = "Generated by records.py from the feature's records after every change; never edit it, since edits are lost. A change of substance is a new record."
 PAST = ("superseded", "discarded")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 
-def by_area(rs):
-    areas = list(dict.fromkeys(r["area"] for r in rs if r.get("area")))
-    wide = [r for r in rs if not r.get("area")]
-    return ([("Feature-wide", wide)] if wide else []) + [(a, [r for r in rs if r.get("area") == a]) for a in areas]
+def by_area(record_list):
+    areas = list(dict.fromkeys(record["area"] for record in record_list if record.get("area")))
+    wide = [record for record in record_list if not record.get("area")]
+    return ([("Feature-wide", wide)] if wide else []) + [(area, [record for record in record_list if record.get("area") == area]) for area in areas]
 
-def demoted(text, by=2):
+def demoted(text, levels=2):
     out, fenced = [], False
     for line in text.splitlines():
         if FENCE_RE.match(line): fenced = not fenced
-        elif not fenced: line = re.sub(r"^#{1,6}(?=[ \t]|$)", lambda m: "#" * min(6, len(m.group(0)) + by), line)
+        elif not fenced: line = re.sub(r"^#{1,6}(?=[ \t]|$)", lambda match: "#" * min(6, len(match.group(0)) + levels), line)
         out.append(line)
     return "\n".join(out)
 
-def fate(r):
-    if r.get("superseded_by"): return f"superseded by {r['superseded_by']}"
-    if r.get("status") == "discarded" and r.get("note"): return f"discarded: {r['note']}"
-    return r.get("status", "")
+def fate(record):
+    if record.get("superseded_by"): return f"superseded by {record['superseded_by']}"
+    if record.get("status") == "discarded" and record.get("note"): return f"discarded: {record['note']}"
+    return record.get("status", "")
 
-def concatenate(h, wt):
-    if not started(h): return
-    out_path = paths.feature_md(h)
+def concatenate(hub_dir, worktree):
+    if not started(hub_dir): return
+    out_path = paths.feature_md(hub_dir)
     here = os.path.dirname(out_path)
-    rs = records(h)
-    groups = [(area, ordered(grp)) for area, grp in by_area([r for r in rs if r.get("status") not in PAST])]
-    current = [r for _, grp in groups for r in grp]
-    past = [r for r in rs if r.get("status") in PAST]
-    rows = [f"# Feature: {feature_name(h)}", "", GENERATED, "", "## Summary", "", feature_summary(h) or "None yet.", "", "## Contents", ""]
-    if len(rs) >= 5: rows += [overview_line(h), ""]
-    rows += [f"- {r['id']}: {r.get('title', '')}" for r in current] or ["No active records." if rs else "None yet."]
+    record_list = records(hub_dir)
+    groups = [(area, ordered(grp)) for area, grp in by_area([record for record in record_list if record.get("status") not in PAST])]
+    current = [record for _, grp in groups for record in grp]
+    past = [record for record in record_list if record.get("status") in PAST]
+    rows = [f"# Feature: {feature_name(hub_dir)}", "", GENERATED, "", "## Summary", "", feature_summary(hub_dir) or "None yet.", "", "## Contents", ""]
+    if len(record_list) >= 5: rows += [overview_line(hub_dir), ""]
+    rows += [f"- {record['id']}: {record.get('title', '')}" for record in current] or ["No active records." if record_list else "None yet."]
     rows.append("")
-    parked = backlog_mod().feature_ideas(wt)
+    parked = backlog_mod().feature_ideas(worktree)
     if parked:
         rows += ["## Ideas", "", f"Parked, {len(parked)}, in the backlog; `backlog.py list <worktree> --parked --full` shows them with why and when.", ""]
-        rows += [f"- **{i['qualified']}**{' (' + i['area'] + ')' if i.get('area') else ''}: {i.get('title', '')}" for i in parked] + [""]
-    cs = checks(h)
-    if cs:
+        rows += [f"- **{item['id']}**{' (' + item['area'] + ')' if item.get('area') else ''}: {item.get('title', '')}" for item in parked] + [""]
+    check_list = checks(hub_dir)
+    if check_list:
         rows += ["## Checks", "", "| Check | Records | Open | Closed |", "| --- | --- | --- | --- |"]
-        rows += [f"| [{c['name']}]({os.path.relpath(check_path(h, c['name']), here)}) | {records_cell(c)} | {c['open']} | {c['closed']} |" for c in cs] + [""]
+        rows += [f"| [{check['name']}]({os.path.relpath(check_path(hub_dir, check['name']), here)}) | {records_cell(check)} | {check['open']} | {check['closed']} |" for check in check_list] + [""]
     for area, grp in groups:
         rows += [f"## {area}", ""]
-        for r in grp: rows += [demoted(parse(r["path"])[1].strip()), ""]
+        for record in grp: rows += [demoted(parse(record["path"])[1].strip()), ""]
     if past:
         rows += ["## Superseded and discarded", ""]
-        rows += [f"- {r['id']}: [{r.get('title', '')}]({os.path.relpath(r['path'], here)}), {fate(r)}" for r in past] + [""]
+        rows += [f"- {record['id']}: [{record.get('title', '')}]({os.path.relpath(record['path'], here)}), {fate(record)}" for record in past] + [""]
     write_atomic(out_path, "\n".join(rows).rstrip("\n") + "\n")
 
-def rules(h, area=None):
+def rules(hub_dir, area=None):
     """Active guidance as (record, rule) pairs, feature-wide first, filtered
     to an area plus the feature-wide ones when one is given."""
-    rs = [r for r in records(h) if r.get("type") == "guidance" and r.get("status") == "active"]
-    if area is not None: rs = [r for r in rs if not r.get("area") or r.get("area") == area]
-    return [(r, gist(r, limit=400)) for r in sorted(rs, key=lambda r: (bool(r.get("area")), r.get("area", ""), ids.number(r["id"])))]
-
-def heading_line(heading, level=2):
-    return rf"^{'#' * level} {re.escape(heading)}[ \t]*$"
-
-def has_section(text, heading, level=2):
-    return re.search(heading_line(heading, level), text, re.M) is not None
-
-def section(text, heading, level=2):
-    m = re.search(rf"{heading_line(heading, level)}\n(.*?)(?=^#{{2,{level}}} |\Z)", text, re.S | re.M)
-    return m.group(1) if m else ""
-
-def body_section(body, heading):
-    return section(body, heading).strip()
+    record_list = [record for record in records(hub_dir) if record.get("type") == "guidance" and record.get("status") == "active"]
+    if area is not None: record_list = [record for record in record_list if not record.get("area") or record.get("area") == area]
+    return [(record, gist(record, limit=400)) for record in sorted(record_list, key=lambda record: record.get("area", ""))]
 
 def labeled(label, text):
     """A bold label and its text: inline for one paragraph, below it for lists
@@ -469,33 +538,10 @@ def rule_lines(heading, body, rule):
     return [f"### {heading}", "", body_section(body, "Rule") or rule, ""] + labeled("Why", body_section(body, "Why")) + labeled("Applies to", body_section(body, "Applies to"))
 
 
-def common_dir(wt): return git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
-
-class Worktree(NamedTuple):
-    path: str
-    branch: str
-
-def worktrees(wt, check=False):
-    out = []
-    for block in git(wt, "worktree", "list", "--porcelain", check=check).split("\n\n"):
-        fields = dict(line.partition(" ")[::2] for line in block.splitlines())
-        if fields.get("worktree"): out.append(Worktree(os.path.realpath(fields["worktree"]), fields.get("branch", "").removeprefix("refs/heads/")))
-    return out
-
-def repo_dir(wt): return os.path.join(common_dir(wt), "clerk-dev")
-
-def repo_context_path(wt): return os.path.join(repo_dir(wt), "repo-context.md")
-
-def setup_path(wt): return os.path.join(repo_dir(wt), "setup")
-
-def headings(text, marker):
-    parts = re.split(rf"^{marker} (.+?)[ \t]*$", text, flags=re.M)
-    return list(zip(parts[1::2], (b.strip() for b in parts[2::2])))
-
-def branch_notes(wt):
-    p = paths.notes(wt)
-    if not os.path.exists(p): return None, []
-    sections = dict(headings(open(p, encoding="utf-8").read(), "##"))
+def branch_notes(worktree):
+    path = paths.notes(worktree)
+    if not os.path.exists(path): return None, []
+    sections = dict(headings(open(path, encoding="utf-8").read(), "##"))
     return sections.get("Purpose", ""), headings(sections.get("Guidance", ""), "###")
 
 BRANCH_NAME_RE = re.compile(r"\b(?:feat|fix|chore|refactor|docs|test|hotfix|release)/[\w.-]+")
@@ -503,8 +549,8 @@ BRANCH_NAME_RE = re.compile(r"\b(?:feat|fix|chore|refactor|docs|test|hotfix|rele
 def code_named(text):
     for tok in re.findall(r"`([^`]+)`", text):
         if re.search(r"[/.(_]|[a-z][A-Z]", tok): return tok
-    m = BRANCH_NAME_RE.search(text)
-    return m.group(0) if m else None
+    match = BRANCH_NAME_RE.search(text)
+    return match.group(0) if match else None
 
 def lint(label, text):
     tok = code_named(text)
@@ -528,7 +574,7 @@ class PlainName(NamedTuple):
 def read_plain_names(path):
     if not path or not os.path.exists(path): return {}
     rows = table_rows(section(open(path, encoding="utf-8").read(), "Plain names"))
-    return {r["Lens"].strip("`"): PlainName(r.get("Say it as", ""), r.get("Described as", "")) for r in rows if r.get("Lens")}
+    return {row["Lens"].strip("`"): PlainName(row.get("Say it as", ""), row.get("Described as", "")) for row in rows if row.get("Lens")}
 
 def phrase_of(names, lens):
     return names[lens].phrase if lens in names else lens.replace("-", " ")
@@ -542,8 +588,8 @@ def joined(words):
 def branch_scope_rule():
     return body_section(open(TRACKING, encoding="utf-8").read(), "Branch scope")
 
-def guidance(wt, area=None, context=None):
-    purpose, branch_rules = branch_notes(wt)
+def guidance(worktree, area=None, context=None):
+    purpose, branch_rules = branch_notes(worktree)
     out = ["# Guidance", "", "These are the user's standing rules for this worktree, narrowest scope first: the branch, then the feature. A rule that cannot hold is raised, not silently broken.", "",
            "## Branch scope", "", branch_scope_rule(), "", "### Purpose", "", purpose or ("No branch notes in this worktree." if purpose is None else "The branch notes have no Purpose."), "",
            "## Branch guidance", ""]
@@ -552,194 +598,398 @@ def guidance(wt, area=None, context=None):
         out += [f"### {rule}", "", body, ""]
         warnings += lint("branch", rule)
     if not branch_rules: out += ["None.", ""]
-    h = hub(wt)
-    if started(h):
+    hub_dir = hub(worktree)
+    if started(hub_dir):
         out += ["## Feature guidance", ""]
-        feature_rules = rules(h, area)
-        for r, rule in feature_rules:
-            _, body = parse(r["path"])
-            out += rule_lines(f"{r['id']}. {r.get('title', '')}" + (f" ({r['area']})" if r.get("area") else ""), body, rule)
-            warnings += lint(r["id"], body_section(body, "Rule") or rule)
+        feature_rules = rules(hub_dir, area)
+        for record, rule in feature_rules:
+            _, body = parse(record["path"])
+            out += rule_lines(f"{record['id']}. {record.get('title', '')}" + (f" ({record['area']})" if record.get("area") else ""), body, rule)
+            warnings += lint(record["id"], body_section(body, "Rule") or rule)
         if not feature_rules: out += ["None.", ""]
     known = noise(context)
     if known: out += ["## Repository noise", "", "Patterns that look wrong but are intentional in this repository; do not report them.", "", known, ""]
     return "\n".join(out).rstrip("\n") + "\n", warnings
 
 def numbered(body):
-    return {int(re.match(r"\d+", t).group(0)): t.strip() for t in re.split(r"^(?=\d+\.\s)", body, flags=re.M)[1:]}
+    return {int(re.match(r"\d+", text).group(0)): text.strip() for text in re.split(r"^(?=\d+\.\s)", body, flags=re.M)[1:]}
 
-def plan_steps(r):
-    return numbered(parse(r["path"])[1].split("\n## ", 1)[0])
+def plan_steps(record):
+    return numbered(parse(record["path"])[1].split("\n## ", 1)[0])
 
-def misplaced_steps(r):
+def misplaced_steps(record):
     """Why a plan with no readable steps has none: its numbered steps sit under a
     `## ` heading, which plan_steps does not read. None when the plan has steps or none at all."""
-    if plan_steps(r): return None
-    under_heading = parse(r["path"])[1].partition("\n## ")[2]
+    if plan_steps(record): return None
+    under_heading = parse(record["path"])[1].partition("\n## ")[2]
     if not numbered(under_heading): return None
-    return f"plan {r['id']} has numbered steps under a '## ' heading; steps are read only directly under the title, before the first '## ' heading"
+    return f"plan {record['id']} has numbered steps under a '## ' heading; steps are read only directly under the title, before the first '## ' heading"
 
-def plan_step(h, ref):
-    p = ids.read(ref, ids.REF)
-    r = next((r for r in records(h) if p and ids.number(r["id"]) == p.n and r.get("type") == "plan"), None)
-    return r, plan_steps(r).get(p.sub) if r else None
+def plan_step(hub_dir, step):
+    """(the plan a canonical step id names, the step's text), each None when the hub has none."""
+    record = record_for(records(hub_dir), step) if ids.step_number(step) is not None else None
+    plan = record if record and record.get("type") == "plan" else None
+    return plan, plan_steps(plan).get(ids.step_number(step)) if plan else None
 
-def plan_pieces(h):
+def plan_pieces(hub_dir):
     """{code: name} of the plan's pieces, from the overview's Plan table, whose
     first column starts with the piece's code ("C core harness")."""
-    p = paths.overview(h)
-    if not os.path.exists(p): return {}
+    path = paths.overview(hub_dir)
+    if not os.path.exists(path): return {}
     out = {}
-    for line in section(open(p, encoding="utf-8").read(), "Plan").splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else []
-        mm = re.match(r"^([A-Z][A-Z0-9]{0,3})\s+(.+)$", cells[0]) if cells else None
-        if mm and mm.group(1) != "Piece": out[mm.group(1)] = re.sub(r"`", "", mm.group(2)).strip()
+    for line in section(open(path, encoding="utf-8").read(), "Plan").splitlines():
+        cells = table_cells(line) if line.strip().startswith("|") else []
+        match = re.match(r"^([A-Z][A-Z0-9]{0,3})\s+(.+)$", cells[0]) if cells else None
+        if match and match.group(1) != "Piece": out[match.group(1)] = re.sub(r"`", "", match.group(2)).strip()
     return out
 
 def load_script(name):
-    s = importlib.util.spec_from_file_location(name.replace(".py", ""), os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
-    m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
-    return m
+    spec = importlib.util.spec_from_file_location(name.replace(".py", ""), os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
 
-def names(wt, wanted):
-    h = hub(wt); recs = {ids.number(r["id"]): r for r in records(h)}
-    pieces = plan_pieces(h)
-    here = os.path.abspath(wt)
-    load = load_script
-    out = []
-    for raw in wanted:
-        x = raw.strip().rstrip(",.;:")
-        X = ids.normalize(x)
-        p = ids.parse(X)
-        kind = p.kind if p else None
-        name = None
-        try:
-            if kind == ids.RECORD and p.n in recs:
-                r = recs[p.n]; name = f"{r.get('type')}: {r.get('title')}" + ("" if r.get("status") in ("active", "") else f" ({r.get('status')})")
-            elif kind == ids.REF:
-                bm = load("build.py")
-                rid = recs[p.n]["id"] if p.n in recs else p.record
-                _, items = bm.spec_requirements(h, rid)
-                _, step = plan_step(h, X)
-                if items and p.sub in items: name = f"requirement of {rid}: {bm.label(items[p.sub])}"
-                elif step is not None: name = f"step {p.sub} of plan {rid}: {bm.step_piece(step)}"
-            elif kind == ids.CHECK:
-                name = check_gloss(h, ids.check(p.record, p.sub), p.q, lambda _: f"design check of {recs[p.n]['id'] if p.n in recs else p.record}", lambda _, t: f"design question: {t}")
-            elif kind == ids.SURVEY:
-                survey_of = lambda cp: f"survey of {survey_target(open(cp, encoding='utf-8').read())}"
-                name = check_gloss(h, ids.survey(p.n), p.q, survey_of, lambda cp, t: f"item {p.q} of {survey_of(cp)}: {t}")
-            elif kind == ids.BACKLOG:
-                bl = backlog_mod(); it = bl.lookup(here, X)
-                if it: name = f"{bl.kind_name(it)} ({it.get('status')})" + (f": {it['title']}" if it.get("title") else "")
-            elif kind in (ids.BUILD, ids.MILESTONE):
-                e = next((e for e in load("build.py").log_entries(here) if ids.same(e["id"], X)), None)
-                if e: name = ("milestone: " if kind == ids.MILESTONE else f"handoff for {e['f']['Record']}: " if e["f"].get("Record") else "handoff: ") + e["title"]
-            elif kind == ids.PASS:
-                e = next((e for e in load("passes.py").read(paths.passes(here)) if ids.same(e["id"], X)), None)
-                if e: name = f"pass: {e['title']}"
-            elif kind == ids.DEFERRED:
-                e = next((i for i in load("deferred.py").read(paths.deferred(here)) if ids.same(i["id"], X)), None)
-                if e: name = f"deferred item: {e['text']}"
-            if name is None and x in pieces: name = f"plan piece: {pieces[x]}"
-        except SystemExit:
-            pass
-        out.append(f"{x}: {name or 'unknown'}")
-    return out
+class Lookup(NamedTuple):
+    hub_dir: str
+    here: str
+    slots: tuple
+    record_list: list
+    known: frozenset
 
-ID_RE = re.compile(rf"(?<!\w)({ids.pattern(ids.CHECK, ids.SURVEY, ids.REF, ids.RECORD, ids.BUILD, ids.MILESTONE, ids.PASS, ids.BACKLOG, ids.DEFERRED)})(?![\w.]?\d)('s)?")
+def gloss_record(lookup, canonical, parsed):
+    record = entry_with_id(lookup.record_list, canonical)
+    if not record: return None
+    return f"{record.get('type')}: {record.get('title')}" + ("" if record.get("status") in ("active", "") else f" ({record.get('status')})")
 
-def gloss(wt, text, n=50):
-    """The text with each id's first plain mention followed by its short name,
-    so text shown to the user never leaves an id bare. An id already glossed
-    ("R31 (the chunk plan)", "the chunk plan (R31)") stays as it is, and so do
-    its later mentions and ids inside quotes, which are things to type."""
+def gloss_ref(lookup, canonical, parsed):
+    build_script = load_script("build.py")
+    rid, number = ids.top_level(canonical), ids.last_number(parsed)
+    _, items = build_script.spec_requirements(lookup.hub_dir, rid)
+    _, step = plan_step(lookup.hub_dir, canonical)
+    if items and number in items: return f"requirement of {rid}: {build_script.label(items[number])}"
+    if step is not None: return f"step {number} of plan {rid}: {build_script.step_piece(step)}"
+
+def gloss_check(lookup, canonical, parsed):
+    rid = ids.top_level(canonical)
+    question = ids.last_number(parsed) if ids.part_kinds(parsed) == ids.CHECK_QUESTION_PARTS else None
+    return check_gloss(lookup.hub_dir, ids.part(rid, parsed.parts[0].number, ids.CHECK), question, lambda _: f"design check of {rid}", lambda _, text: f"design question: {text}")
+
+GLOSS_BY_PARTS = {(): gloss_record, ids.STEP_PARTS: gloss_ref, ids.CHECK_PARTS: gloss_check, ids.CHECK_QUESTION_PARTS: gloss_check}
+
+def gloss_of_record(lookup, canonical, parsed):
+    gloss_parts = GLOSS_BY_PARTS.get(ids.part_kinds(parsed))
+    return gloss_parts(lookup, canonical, parsed) if gloss_parts else None
+
+def gloss_survey(lookup, canonical, parsed):
+    if ids.part_kinds(parsed) not in ((), ids.SURVEY_QUESTION_PARTS): return None
+    question = ids.last_number(parsed) if parsed.parts else None
+    survey_of = lambda file_path: f"survey of {survey_target(open(file_path, encoding='utf-8').read())}"
+    return check_gloss(lookup.hub_dir, ids.top_level(canonical), question, survey_of, lambda file_path, text: f"item {question} of {survey_of(file_path)}: {text}")
+
+def ledger_home(lookup, parsed):
+    """The worktree whose ledger holds an entry: the worktree of the feature whose
+    repository and branch are the id's, else the workspace row of the id's
+    repository, or None."""
+    slots = (parsed.repo, parsed.branch)
+    if slots == lookup.slots: return lookup.here
+    same = next((worktree for worktree in feature_worktrees(lookup.here) if readable(slots_of, worktree) == slots), None)
+    return same or workspace_rows(lookup.here).get(parsed.repo)
+
+def ledger_entry(lookup, canonical, parsed, read, path_of=lambda worktree: worktree):
+    home = ledger_home(lookup, parsed)
+    return entry_with_id(readable(read, path_of(home)), canonical) if home else None
+
+def gloss_build(lookup, canonical, parsed):
+    entry = ledger_entry(lookup, canonical, parsed, load_script("build.py").log_entries)
+    if not entry: return None
+    if parsed.kind == ids.MILE: prefix = "milestone: "
+    elif entry["f"].get("Record"): prefix = f"handoff for {entry['f']['Record']}: "
+    else: prefix = "handoff: "
+    return prefix + entry["title"]
+
+def gloss_pass(lookup, canonical, parsed):
+    entry = ledger_entry(lookup, canonical, parsed, load_script("passes.py").read, paths.passes)
+    if entry: return f"pass: {entry['title']}"
+
+def gloss_deferred(lookup, canonical, parsed):
+    entry = ledger_entry(lookup, canonical, parsed, load_script("deferred.py").read, paths.deferred)
+    if entry: return f"deferred item: {entry['text']}"
+
+def gloss_finding(lookup, canonical, parsed):
+    if parsed.parts: return None
+    import run_files  # imported here because run_files imports this module
+    title = run_files.finding_title(feature_worktrees(lookup.here), canonical)
+    return f"finding: {title}" if title else None
+
+def gloss_backlog(lookup, canonical, parsed):
+    if parsed.parts: return None
+    backlog_script = backlog_mod()
+    _, item = backlog_script.load(lookup.here, canonical)
+    return f"{backlog_script.kind_name(item)} ({item.get('status', '')}): {item.get('title', '')}"
+
+GLOSS_BY_KIND = {**{kind: gloss_of_record for kind in RECORD_KINDS}, ids.SURVEY: gloss_survey,
+                 ids.BUILD: gloss_build, ids.MILE: gloss_build, ids.PASS: gloss_pass, ids.DEFER: gloss_deferred, ids.BL: gloss_backlog,
+                 ids.F: gloss_finding}
+
+class Named(NamedTuple):
+    token: str
+    found: list
+    name: str | None
+
+def name_of(lookup, pieces, raw):
+    token = raw.strip().rstrip(",.;:")
+    found = [canonical for canonical in ids.resolve(token, lookup.known) if ids.top_level(canonical) in lookup.known]
+    parsed = ids.parse(found[0]) if len(found) == 1 else None
+    gloss_kind = GLOSS_BY_KIND.get(parsed.kind) if parsed else None
+    name = None
+    try:
+        if gloss_kind: name = gloss_kind(lookup, found[0], parsed)
+    except SystemExit:
+        pass
+    if name is None and token in pieces: name = f"plan piece: {pieces[token]}"
+    if name is None and not found: found, name = stored_name_of(lookup, token)
+    return Named(token, found, name or None)
+
+def stored_name_of(lookup, token):
+    """The id and the name a field stored for an id of another worktree, from the
+    token "<id> (<name>)" taken whole, for when that worktree's ledger is gone."""
+    stored = re.fullmatch(rf"({ids.pattern()}) \((.+)\)", token)
+    if not stored or not elsewhere(lookup.slots, stored[1]): return [], None
+    return [stored[1]], stored[2]
+
+def title_in(name):
+    """What a name says after its kind: "Poll export status" of "decision: Poll export status"."""
+    return name.partition(": ")[2] or name
+
+LEDGERS = (("build.py", paths.build_log), ("passes.py", paths.passes), ("deferred.py", paths.deferred))
+
+def readable(read, path):
+    """What read gives for path, or nothing when it cannot be read."""
+    try: return read(path)
+    except (SystemExit, OSError, UnicodeDecodeError): return []
+
+def feature_worktrees(worktree):
+    """This worktree, then the hub and each worktree the workspace's rows name, once each."""
+    here = os.path.realpath(worktree)
+    return list(dict.fromkeys((here, os.path.realpath(hub(worktree)), *workspace_rows(worktree).values())))
+
+def feature_ids(worktree):
+    """The canonical top-level ids of the reader's feature: the hub's records and
+    surveys; the build log, pass log, and deferred list of this worktree, of the
+    hub, and of each worktree the workspace's rows name; and the backlog ids of
+    the feature's stores; and the finding ids of the runs of those worktrees. Only
+    this worktree's own ledgers stop the read."""
+    hub_dir = hub(worktree)
+    record_list = records(hub_dir)
+    surveys = [check_id for check_id in check_files(hub_dir, record_list).ids if not ids.parse(check_id).parts]
+    readers = [(load_script(script).read, path_of) for script, path_of in LEDGERS]
+    here, *others = feature_worktrees(worktree)
+    entries = [entry for read, path_of in readers for entry in read(path_of(worktree))]
+    entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
+    import run_files  # imported here because run_files imports this module
+    findings = [finding for path in (here, *others) for finding in readable(run_files.finding_ids_in_runs, path)]
+    backlog_script = backlog_mod()
+    return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree)) + findings
+
+def stored_id(worktree, text, known):
+    """Typed text as a field stores it: the one id of known it names, or the text
+    as typed when it names none. Text that names several exits listing them, and
+    so does an id typed too short to name one. An id of another worktree is
+    stored with its name, so the citation stays readable once that worktree is
+    gone."""
+    if not ids.resolve(text, known):
+        refusal = ids.short_prefix_refusal(text, *ids.KINDS)
+        if refusal: sys.exit(refusal)
+        return text
+    found = ids.only(text, known)
+    name = names(worktree, [found], known)[0].name if elsewhere(slots_of(worktree), found) else None
+    return with_name(found, title_in(name)) if name else found
+
+def stored_ids(worktree, texts):
+    """Each typed text as stored_id stores it. The feature's ids are read only
+    when a text could name an id, so plain text such as "this session" needs no
+    hub."""
+    known = feature_ids(worktree) if any(ids.TYPED.fullmatch(text) for text in texts) else ()
+    return [stored_id(worktree, text, known) for text in texts]
+
+def with_name(canonical, title):
+    """A citation as a field stores it with the cited id's name."""
+    return f"{canonical} ({title})"
+
+def slots_of(worktree):
+    """(repository, branch) of a worktree: the slots of the ids its ledgers write."""
+    return config.repo_of(worktree).name, gitutil.branch_of(worktree)
+
+def elsewhere(slots, canonical):
+    """Whether a canonical id, cited from the worktree with slots, is an entry of
+    another worktree's ledger or runs."""
+    parsed = ids.parse(canonical)
+    return parsed.home == ids.WORKTREE and (parsed.repo, parsed.branch) != slots
+
+def names(worktree, wanted, known):
+    """One Named per wanted token: the token, the ids of known it names, and its
+    name, which is None unless it names one id that has one."""
+    hub_dir = hub(worktree)
+    lookup = Lookup(hub_dir, os.path.abspath(worktree), slots_of(worktree), records(hub_dir), frozenset(known))
+    pieces = plan_pieces(hub_dir)
+    return [name_of(lookup, pieces, raw) for raw in wanted]
+
+def name_line(entry, known):
+    """A line of the names command: the short form and the name, the ids a token
+    names when it names several, or unknown."""
+    if len(entry.found) > 1: return f"{entry.token}: more than one id: {' or '.join(sorted(entry.found))}"
+    if entry.name is None: return f"{entry.token}: unknown"
+    return f"{ids.short(entry.found[0], known) if entry.found else entry.token}: {shorten(entry.name, known)}"
+
+ID_RE = re.compile(rf"({ids.prose_pattern()})('s)?")
+
+def cut(text, limit):
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+class Gloss(NamedTuple):
+    after_mention: str
+    title: str
+    after_list_item: str
+
+NO_GLOSS = Gloss("", "", "")
+
+def canonical_mentions(matches, known):
+    """{mention: the canonical id it cites} for the id matches that cite one of known."""
+    canonical_of = {}
+    for mention in dict.fromkeys(match.group(1) for match in matches):
+        cited = ids.cited(mention, known)
+        if cited: canonical_of[mention] = cited[0]
+    return canonical_of
+
+def gloss_names(worktree, canonicals, known, limit):
+    """{canonical: Gloss} for each of the ids that has a name."""
+    glosses = {}
+    for entry in names(worktree, canonicals, known) if canonicals else []:
+        if entry.name is None: continue
+        name = shorten(entry.name, known)
+        glosses[entry.token] = Gloss(cut(name, limit), name.partition(": ")[2][:20], cut(title_in(name), limit))
+    return glosses
+
+def line_around(text, match):
+    return text[:match.start()].rsplit("\n", 1)[-1], text[match.end():].split("\n", 1)[0]
+
+def already_glossed(text, match, title):
+    before, after = text[:match.start()], text[match.end():]
+    named = title and after.lstrip(":").startswith(" " + title)
+    return named or (after.startswith(" (") and not after.startswith(" (new)")) or (before.endswith("(") and after.startswith(")"))
+
+def in_quotes(text, match):
+    before, _ = line_around(text, match)
+    return before.count('"') % 2 == 1 or before.count("`") % 2 == 1
+
+def is_list_item(text, match):
+    before, after = line_around(text, match)
+    return re.fullmatch(r"\s*- ", before) and not after
+
+def gloss(worktree, text, known, limit=50):
+    """The text with every id it cites in its short form and each one's first
+    plain mention followed by its short name, so text shown to the user never
+    leaves an id bare. An id already glossed ("<id> (the chunk plan)", "the
+    chunk plan (<id>)") stays as it is, and so do its later mentions and ids
+    inside quotes, which are things to type. An id that is the whole of a list
+    item ("- <id>") is followed by its title every time, as "- <id>: <title>"."""
     found = list(ID_RE.finditer(text))
-    mentioned = list(dict.fromkeys(m.group(1) for m in found))
-    known, titles = {}, {}
-    for line in names(wt, mentioned) if mentioned else []:
-        x, _, name = line.partition(": ")
-        if name == "unknown": continue
-        known[x] = name if len(name) <= n else name[:n].rsplit(" ", 1)[0].rstrip(",;:") + "…"
-        titles[x] = name.partition(": ")[2][:20]
-    def glossed(m):
-        before, after = text[:m.start()], text[m.end():]
-        named = titles.get(m.group(1)) and after.lstrip(":").startswith(" " + titles[m.group(1)])
-        return named or (after.startswith(" (") and not after.startswith(" (new)")) or (before.endswith("(") and after.startswith(")"))
-    def quoted(m):
-        line = text[:m.start()].rsplit("\n", 1)[-1]
-        return line.count('"') % 2 == 1 or line.count("`") % 2 == 1
-    done = {m.group(1) for m in found if glossed(m)}
-    def sub(m):
-        x = m.group(1)
-        if x in done or x not in known or quoted(m): return m.group(0)
-        done.add(x); return f"{m.group(0)} ({known[x]})"
+    canonical_of = canonical_mentions(found, known)
+    glosses = gloss_names(worktree, list(dict.fromkeys(canonical_of.values())), known, limit)
+    done = {canonical_of[match.group(1)] for match in found if match.group(1) in canonical_of and already_glossed(text, match, glosses.get(canonical_of[match.group(1)], NO_GLOSS).title)}
+    def sub(match):
+        canonical = canonical_of.get(match.group(1))
+        if canonical is None: return match.group(0)
+        shown = ids.short(canonical, known) + (match.group(2) or "")
+        if canonical not in glosses or in_quotes(text, match): return shown
+        if is_list_item(text, match):
+            done.add(canonical); return f"{shown}: {glosses[canonical].after_list_item}"
+        if canonical in done: return shown
+        done.add(canonical); return f"{shown} ({glosses[canonical].after_mention})"
     return ID_RE.sub(sub, text)
 
-def suggestions(h):
+def shorten(text, known):
+    """The text with every canonical id in it in its short form among known,
+    the feature ids."""
+    return re.sub(ids.pattern(), lambda match: ids.short(match.group(0), known), text)
+
+def displayed(worktree, text):
+    """The text as shown to the user: every id it cites short and named."""
+    return gloss(worktree, text, feature_ids(worktree))
+
+def area_designs(record_list):
+    """(area, active decisions, newest active design or None, the decisions newer
+    than it) for each area of the active records, feature-wide first. record_list
+    is in the order records() gives."""
+    live = [record for record in record_list if record.get("status") == "active"]
+    for area in sorted({record.get("area", "") for record in live}):
+        decs = [record for record in live if record.get("area", "") == area and record.get("type") == "decision"]
+        designs = [record for record in live if record.get("area", "") == area and record.get("type") == "design"]
+        newest = designs[-1] if designs else None
+        yield area, decs, newest, [record for record in decs if newest and newer(record, newest)]
+
+def suggestions(hub_dir):
     """Records worth writing: roll-up designs, plans, and a stale overview."""
-    rs = records(h); live = [r for r in rs if r.get("status") == "active"]
+    record_list = records(hub_dir); live = [record for record in record_list if record.get("status") == "active"]
     out = []
-    areas = sorted({r.get("area", "") for r in live}, key=lambda a: (a != "", a))
-    for a in areas:
-        decs = [r for r in live if r.get("area", "") == a and r.get("type") == "decision"]
-        des = [r for r in live if r.get("area", "") == a and r.get("type") == "design"]
-        name = a or "the feature-wide records"
-        if len(decs) >= 3 and not des:
+    for area, decs, newest, later in area_designs(record_list):
+        name = area or "the feature-wide records"
+        if len(decs) >= 3 and not newest:
             out.append(f"{name}: {len(decs)} active decisions and no design; roll them up into a design that cites them.")
-        elif des:
-            newest = max(des, key=lambda x: ids.number(x["id"]))
-            cited = {m.group(1) for m in ID_RE.finditer(parse(newest["path"])[1])}
-            later = [x["id"] for x in decs if ids.number(x["id"]) > ids.number(newest["id"]) and x["id"] not in cited]
-            if len(later) >= 3: out.append(f"{name}: design {newest['id']} predates {len(later)} active decisions ({', '.join(later)}); supersede it with one that includes them.")
-    plans = [r for r in live if r.get("type") in ("plan", "pieces")]
-    planlike = [r for r in live if r.get("type") == "decision" and re.search(r"\b(chunks|ordering|order of|sequenc\w*|dependencies|phases|milestones|pieces|plan|roadmap|breakdown)\b", r.get("title", ""), re.I)]
+        elif newest:
+            cited = set(ids.cited(parse(newest["path"])[1], ids_of(record_list)))
+            uncited = [record["id"] for record in later if record["id"] not in cited]
+            if len(uncited) >= 3: out.append(f"{name}: design {newest['id']} predates {len(uncited)} active decisions ({', '.join(uncited)}); supersede it with one that includes them.")
+    plans = [record for record in live if record.get("type") in ("plan", "pieces")]
+    planlike = [record for record in live if record.get("type") == "decision" and re.search(r"\b(chunks|ordering|order of|sequenc\w*|dependencies|phases|milestones|pieces|plan|roadmap|breakdown)\b", record.get("title", ""), re.I)]
     if not plans:
         if planlike:
-            cited = ", ".join(r["id"] for r in planlike)
+            cited = ", ".join(record["id"] for record in planlike)
             out.append(f"No plan yet, but {cited} set pieces or their order; file a plan (or pieces) record from {'them' if len(planlike) > 1 else 'it'}, so the order of work has one home.")
-        if not planlike and (len({r.get('area', '') for r in live}) > 2 or len(live) >= 10):
+        if not planlike and (len({record.get('area', '') for record in live}) > 2 or len(live) >= 10):
             out.append("No plan or pieces record yet; write one for the order of work.")
-    if len(rs) >= 5:
-        through, old, basis, added = overview_state(h)
-        if through is None or old != basis: out.append("The overview is missing or stale; refresh it.")
+    if len(record_list) >= 5:
+        stamped, old, basis, added = overview_state(hub_dir)
+        if stamped is None or old != basis: out.append("The overview is missing or stale; refresh it.")
     return out
 
 def built_specs(rows):
-    return {r.spec for r in rows if (r.items or r.dropped) and r.done >= set(r.items)}
+    return {row.spec for row in rows if (row.items or row.dropped) and row.done >= set(row.items)}
 
 class Built(NamedTuple):
     specs: set
     records: dict
     unread: list
 
-def commits_by_record(bm, entries, canon):
-    found = bm.built_records(entries, canon)
-    return {ref: [bm.commit_of(e) for e in found[ref]] for ref in sorted(found, key=ids.sort_key)}
+def commits_by_record(build_script, entries, record_list):
+    found = build_script.built_records(entries)
+    return {ref: [build_script.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=ref_order(record_list))}
 
 def cited(refs):
-    return ", ".join(f"{ref} ({', '.join(cs)})" for ref, cs in refs.items())
+    return ", ".join(f"{ref} ({', '.join(commits)})" for ref, commits in refs.items())
 
-def build_log(h):
-    bm = load_script("build.py")
-    _, repos = workspace(h)
+def build_log(hub_dir):
+    build_script = load_script("build.py")
+    repos = workspace_rows(hub_dir)
     lines, direct, built = [], [], Built(set(), {}, [])
-    canon = resolver(records(h))
-    for w in dict.fromkeys([h] + list(repos.values())):
-        repo = this_repo(w, repos)
-        if not os.path.isdir(w) or not os.access(w, os.R_OK | os.X_OK):
-            built.unread.append(repo); lines.append(f"{repo}: (worktree {w} {'cannot be read' if os.path.isdir(w) else 'does not exist'}; its build log is not counted)"); continue
-        if not os.path.exists(paths.build_log(w)): continue
+    record_list = records(hub_dir)
+    hub_repo = row_named(repos, hub_dir) or config.repo_of(hub_dir).name
+    repo_at = {}
+    for repo, worktree in [(hub_repo, os.path.realpath(hub_dir)), *repos.items()]: repo_at.setdefault(worktree, repo)
+    for worktree, repo in repo_at.items():
+        if not os.path.isdir(worktree) or not os.access(worktree, os.R_OK | os.X_OK):
+            built.unread.append(repo); lines.append(f"{repo}: (worktree {worktree} {'cannot be read' if os.path.isdir(worktree) else 'does not exist'}; its build log is not counted)"); continue
+        if not os.path.exists(paths.build_log(worktree)): continue
         try:
-            entries = bm.log_entries(w)
-            rows = bm.progress(w, entries)
+            entries = build_script.log_entries(worktree)
+            rows = build_script.progress(worktree, entries)
         except (SystemExit, OSError) as e:
             built.unread.append(repo); lines.append(f"{repo}: (build log unreadable: {e})"); continue
-        lines += [f"{repo}: {l}" for l in bm.progress_lines(rows)]
+        lines += [f"{repo}: {line}" for line in build_script.progress_lines(rows)]
         built.specs.update(built_specs(rows))
-        mine = commits_by_record(bm, entries, canon)
+        mine = commits_by_record(build_script, entries, record_list)
         if mine: direct.append(f"{repo}: records built directly: {cited(mine)}")
-        for ref, cs in mine.items(): built.records.setdefault(ref, []).extend(cs)
-    lines += direct + plan_lines(h, built, this_repo(h, repos))
+        for ref, commits in mine.items(): built.records.setdefault(ref, []).extend(commits)
+    lines += direct + plan_lines(hub_dir, built, hub_repo)
     return lines or ["nothing built yet"], built
 
 def successor(recs, rid):
@@ -748,223 +998,233 @@ def successor(recs, rid):
         seen.add(rid); rid = recs[rid]["superseded_by"]
     return rid
 
-def step_built(bm, ref, text, built, recs):
-    canon = resolver(recs.values())
-    named = [successor(recs, canon(x)) for x in ids.records_in(bm.step_piece(text), refs=False)]
-    return ref in built.records or (bool(named) and all(x in built.specs or x in built.records for x in named))
+def step_built(build_script, ref, text, built, recs, known):
+    named = [successor(recs, mention) for mention in ids.cited(build_script.step_piece(text), known, *RECORD_KINDS) if mention == ids.top_level(mention)]
+    return ref in built.records or (bool(named) and all(named_ref in built.specs or named_ref in built.records for named_ref in named))
 
-def steps_built(h, r, built):
-    bm = load_script("build.py")
-    recs = {x["id"]: x for x in records(h)}
-    steps = plan_steps(r)
-    return [n for n, text in steps.items() if step_built(bm, ids.ref(r["id"], n), text, built, recs)], len(steps)
+def steps_built(hub_dir, record, built):
+    build_script = load_script("build.py")
+    recs = {record["id"]: record for record in records(hub_dir)}
+    steps = plan_steps(record)
+    known = list(recs)
+    return [number for number, text in steps.items() if step_built(build_script, ids.part(record["id"], number), text, built, recs, known)], len(steps)
 
-def plan_lines(h, built, repo):
+def plan_lines(hub_dir, built, repo):
     out = []
-    for r in records(h):
-        if r.get("type") != "plan" or r.get("status") != "active": continue
-        done, _ = steps_built(h, r, built)
-        if done: out.append(f"{r.get('repo') or repo}: {r['id']} steps built: {', '.join(map(str, done))}")
+    for record in records(hub_dir):
+        if record.get("type") != "plan" or record.get("status") != "active": continue
+        done, _ = steps_built(hub_dir, record, built)
+        if done: out.append(f"{record.get('repo') or repo}: {record['id']} steps built: {', '.join(map(str, done))}")
     return out
 
-def built_mark(h, r, built):
-    if r["type"] not in load_script("build.py").BUILDABLE: return ""
+def built_mark(hub_dir, record, built):
+    if record["type"] not in load_script("build.py").BUILDABLE: return ""
     unproven = "unknown" if built.unread else "no"
-    if r["type"] == "brief": return f"; built: {'yes' if r['id'] in built.specs else unproven}"
-    if r["type"] == "decision":
-        cs = built.records.get(r["id"])
-        return f"; built: yes ({', '.join(cs)})" if cs else f"; built: {unproven}"
-    done, total = steps_built(h, r, built)
+    if record["type"] == "brief": return f"; built: {'yes' if record['id'] in built.specs else unproven}"
+    if record["type"] == "decision":
+        commits = built.records.get(record["id"])
+        return f"; built: yes ({', '.join(commits)})" if commits else f"; built: {unproven}"
+    done, total = steps_built(hub_dir, record, built)
     count, which = f"{len(done)} of {total} steps", ", ".join(map(str, done))
     if built.unread and len(done) < total: return f"; built: unknown (at least {count}" + (f": {which})" if done else ")")
     return f"; built: {count}" + (f" ({which})" if done else "")
 
-def idea_line(it):
-    bl = backlog_mod()
-    state = it.get("outcome") or f"parked. Why: {bl.prose(it, 'why') or '-'}. When: {bl.prose(it, 'when') or '-'}"
-    return f"- {it['qualified']} ({it.get('area') or 'feature-wide'}): {it.get('title', '')}. Status: {state}."
+def idea_line(item):
+    backlog_script = backlog_mod()
+    state = item.get("outcome") or f"parked. Why: {backlog_script.prose(item, 'why') or '-'}. When: {backlog_script.prose(item, 'when') or '-'}"
+    return f"- {item['id']} ({item.get('area') or 'feature-wide'}): {item.get('title', '')}. Status: {state}."
 
-def open_item_lines(h, c):
-    return [f"- {ids.in_check(c['name'], i['id'])} ({(i['fields'].get('Weight') or '?').split()[0]}): {i['text']}"
-            for i in open_check_items(h, c["name"])]
+def open_item_lines(hub_dir, check):
+    return [f"- {question_ref(check['name'], item['id'])} ({(item['fields'].get('Weight') or '?').split()[0]}): {item['text']}"
+            for item in open_check_items(hub_dir, check["name"])]
 
 def brief_open_items(body):
     return re.findall(r"^\s*[-*] \[ \] (.*)$", section(body, "Open items"), re.M)
 
-def digest(h, wt):
-    rs = records(h)
+def digest(hub_dir, worktree):
+    record_list = records(hub_dir)
     out = []
-    out += ["# Summary", "", feature_summary(h) or "(none)", ""]
-    live = [r for r in rs if r.get("status") == "active" and r.get("type") != "brainstorm"]
-    lines, built = build_log(h)
-    for r in sorted(live, key=lambda r: (r.get("area", ""), TYPE_ORDER.index(r["type"]) if r["type"] in TYPE_ORDER else 9, ids.number(r["id"]))):
-        _, body = parse(r["path"])
-        out += [f"===== {r['id']} {r['type']} (area: {r.get('area') or 'feature-wide'}; from: {r.get('from') or '-'}; supersedes: {r.get('supersedes') or '-'}{built_mark(h, r, built)})", body.strip(), ""]
+    out += ["# Summary", "", feature_summary(hub_dir) or "(none)", ""]
+    live = [record for record in record_list if record.get("status") == "active" and record.get("type") != "brainstorm"]
+    lines, built = build_log(hub_dir)
+    for record in sorted(live, key=lambda record: (record.get("area", ""), type_rank(record))):
+        _, body = parse(record["path"])
+        out += [f"===== {record['id']} {record['type']} (area: {record.get('area') or 'feature-wide'}; from: {record.get('from') or '-'}; supersedes: {record.get('supersedes') or '-'}{built_mark(hub_dir, record, built)})", body.strip(), ""]
     out += ["# Brainstorms (history; one line each)", ""]
-    out += [f"- {r['id']} ({r.get('area') or 'feature-wide'}): {r.get('title', '')}. {gist(r)}" for r in rs if r.get("type") == "brainstorm"] + [""]
-    out += ["# Superseded or discarded (ids only)", "", ", ".join(f"{r['id']} {r.get('status')}" for r in rs if r.get("status") in ("superseded", "discarded")) or "none", ""]
-    cs = checks(h)
+    out += [f"- {record['id']} ({record.get('area') or 'feature-wide'}): {record.get('title', '')}. {gist(record)}" for record in record_list if record.get("type") == "brainstorm"] + [""]
+    out += ["# Superseded or discarded (ids only)", "", ", ".join(f"{record['id']} {record.get('status')}" for record in record_list if record.get("status") in ("superseded", "discarded")) or "none", ""]
+    check_list = checks(hub_dir)
     for kind, words in OPEN_ITEMS.items():
-        out += [f"# Open {words}", ""] + [line for c in cs if c["kind"] == kind for line in open_item_lines(h, c)] + [""]
+        out += [f"# Open {words}", ""] + [line for check in check_list if check["kind"] == kind for line in open_item_lines(hub_dir, check)] + [""]
     out += ["# Build progress", ""] + lines
     out += ["", "# Ideas", ""]
-    out += [idea_line(it) for it in backlog_mod().feature_ideas(wt, include_closed=True)] or ["none"]
+    out += [idea_line(idea) for idea in backlog_mod().feature_ideas(worktree, include_closed=True)] or ["none"]
     out += ["", "# Open items in active briefs", ""]
-    for r in live:
-        if r["type"] != "brief": continue
-        _, body = parse(r["path"])
-        out += [f"- {r['id']}: {item}" for item in brief_open_items(body)]
+    for record in live:
+        if record["type"] != "brief": continue
+        _, body = parse(record["path"])
+        out += [f"- {record['id']}: {item}" for item in brief_open_items(body)]
     return "\n".join(out) + "\n"
 
-def stamp_overview(h, wt):
-    p = paths.overview(h)
-    if not os.path.exists(p): sys.exit(f"{p} does not exist; write it first")
-    rs = records(h)
-    last = rs[-1]["id"] if rs else NO_RECORDS
-    text = open(p, encoding="utf-8").read()
+def stamp_overview(hub_dir, worktree):
+    path = paths.overview(hub_dir)
+    if not os.path.exists(path): sys.exit(f"{path} does not exist; write it first")
+    stamped = ids.created()
+    text = open(path, encoding="utf-8").read()
     text = re.sub(r"^Generated .* \(basis [0-9a-f]+\)\..*\n+", "", text, flags=re.M)
     lines = text.split("\n", 1)
-    stamp = (f"Generated {datetime.date.today().isoformat()} through {last} (basis {basis_of(rs)}). Do not edit:"
+    stamp = (f"Generated {stamped} (basis {basis_of(records(hub_dir))}). Do not edit:"
              " regenerate it by saying \"refresh the overview\"; a change of substance is a new record.\n\n")
     text = lines[0] + "\n\n" + stamp + (lines[1].lstrip("\n") if len(lines) > 1 else "")
-    open(p, "w", encoding="utf-8").write(text)
-    concatenate(h, wt)
-    return last
+    open(path, "w", encoding="utf-8").write(text)
+    concatenate(hub_dir, worktree)
+    return stamped
 
 def items_mod(): return load_script("items.py")
 
 def backlog_mod(): return load_script("backlog.py")
 
-def area_for(wt, ref):
-    x = ids.normalize(ref)
-    p = ids.parse(x)
-    if not p or p.kind not in ids.RECORD_KINDS or names(wt, [x])[0].endswith(": unknown"): sys.exit(f"{ref} is not a record, requirement, or design question in this feature")
-    return find(hub(wt), p.record).get("area", "")
+def area_for(worktree, text):
+    record_list = records(hub(worktree))
+    known = ids_of(record_list)
+    ref = ids.only(text, known, *RECORD_KINDS)
+    if names(worktree, [ref], known)[0].name is None: sys.exit(f"{text} is not a record, requirement, or design question in this feature")
+    return record_for(record_list, ref).get("area", "")
 
-def area_of(h, rids):
-    """The area records share, or "" when they have none or differ."""
-    got = {find(h, i).get("area", "") for i in rids}
-    return got.pop() if len(got) == 1 else ""
+def stored_sources(worktree, text, record_list):
+    """(the parts of --from text as stored, the records they cite): one part per
+    comma, each stored as stored_ids gives it."""
+    parts = stored_ids(worktree, [part.strip() for part in text.split(",") if part.strip()] if text else [])
+    cited = [entry_with_id(record_list, part) for part in parts]
+    return parts, [record for record in cited if record]
 
-def start_feature(wt, name, summary=""):
-    h = hub(wt)
-    paths.ensure(h); os.makedirs(paths.records_dir(h), exist_ok=True)
-    p = paths.feature_meta(h)
-    if os.path.exists(p): sys.exit(f"{p} already exists")
-    _, repos = workspace(wt)
-    open(p, "w", encoding="utf-8").write(
-        f"# Feature: {name}\n\nStarted {datetime.date.today().isoformat()} in {this_repo(h, repos)} ({h}). Edit freely.\n\n"
+def inherited_area(old, cited):
+    """The area of a new record given none: the area of the record it supersedes,
+    else the one area its cited records share, else feature-wide."""
+    if old: return old.get("area", "")
+    areas = {record.get("area", "") for record in cited}
+    return areas.pop() if len(areas) == 1 else ""
+
+def start_feature(worktree, name, summary=""):
+    hub_dir = hub(worktree)
+    repo_name = config.repo_of(hub_dir).name
+    paths.ensure(hub_dir); os.makedirs(paths.records_dir(hub_dir), exist_ok=True)
+    path = paths.feature_meta(hub_dir)
+    if os.path.exists(path): sys.exit(f"{path} already exists")
+    open(path, "w", encoding="utf-8").write(
+        f"# Feature: {name}\n\nStarted {datetime.date.today().isoformat()} in {repo_name} ({hub_dir}). Edit freely.\n\n"
         f"## Summary\n\n{summary or 'One paragraph: what the feature is for and who it serves.'}\n")
-    concatenate(h, wt)
-    return p
+    concatenate(hub_dir, worktree)
+    return path
 
-def new_record(wt, rtype, title, src="", area=None, repo=None, supersedes=None):
-    h = hub(wt)
-    rs = records(h); num = ids.next_number([r["id"] for r in rs], ids.RECORD)
-    _, repos = workspace(wt)
-    old = find(h, supersedes) if supersedes else None
-    canon = resolver(rs)
-    parts = [x.strip() for x in src.split(",") if x.strip()] if src else []
-    parts = [canon(ids.normalize(x)) if ids.parse(ids.normalize(x)) else x for x in parts]
-    cited = [x for x in parts if ids.kind_of(x) == ids.RECORD and any(ids.same(r["id"], x) for r in rs)]
-    area = area if area is not None else (old.get("area", "") if old else area_of(h, cited) if cited else "")
-    meta = {"id": ids.record(num, rtype), "type": rtype, "title": title.rstrip("."), "date": datetime.date.today().isoformat(),
-            "repo": repo or this_repo(wt, repos), "area": slug(area) if area else "",
+def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=None):
+    hub_dir = hub(worktree)
+    record_id = next_feature_id(hub_dir, ids.KIND_OF_TYPE[rtype])
+    old = find(hub_dir, supersedes) if supersedes else None
+    parts, cited = stored_sources(worktree, src, records(hub_dir))
+    area = area if area is not None else inherited_area(old, cited)
+    meta = {"id": record_id, "created": ids.created(), "type": rtype, "title": title.rstrip("."), "date": datetime.date.today().isoformat(),
+            "repo": repo or config.repo_of(worktree).name, "area": slug(area) if area else "",
             "status": "" if rtype == "brainstorm" else "active",
             "from": ", ".join(parts),
             "supersedes": old["id"] if old else ""}
-    p = os.path.join(paths.records_dir(h), ids.record_file(num, rtype, slug(title)))
-    open(p, "w", encoding="utf-8").write(render(meta, f"\n# {meta['id']}. {meta['title']}\n\n"))
+    path = os.path.join(paths.records_dir(hub_dir), ids.record_file(ids.local(record_id), rtype, slug(title)))
+    open(path, "w", encoding="utf-8").write(render(meta, f"\n# {meta['id']}. {meta['title']}\n\n"))
     if old: set_fields(old, status="superseded", superseded_by=meta["id"])
-    concatenate(h, wt)
-    return meta, p
+    concatenate(hub_dir, worktree)
+    return meta, path
+
+WRITES_THEN_INDEXES = ("start", "new", "discard", "reactivate", "tag", "rename-area", "stamp-overview")
 
 def main():
-    ap = argparse.ArgumentParser()
-    sp = ap.add_subparsers(dest="cmd", required=True)
-    sp.add_parser("hub").add_argument("wt")
-    s = sp.add_parser("start"); s.add_argument("wt"); s.add_argument("name"); s.add_argument("--summary", default="")
-    n = sp.add_parser("new"); n.add_argument("wt"); n.add_argument("type", type=ids.record_type, choices=TYPES); n.add_argument("title")
-    n.add_argument("--repo"); n.add_argument("--from", dest="src"); n.add_argument("--supersedes"); n.add_argument("--area")
-    l = sp.add_parser("list"); l.add_argument("wt"); l.add_argument("--type", type=ids.record_type, choices=TYPES); l.add_argument("--active", action="store_true"); l.add_argument("--repo"); l.add_argument("--area")
-    sp.add_parser("areas").add_argument("wt")
-    tg = sp.add_parser("tag"); tg.add_argument("wt"); tg.add_argument("rid"); tg.add_argument("--area")
-    ra = sp.add_parser("rename-area"); ra.add_argument("wt"); ra.add_argument("old"); ra.add_argument("new")
-    pa = sp.add_parser("path"); pa.add_argument("wt"); pa.add_argument("rid")
-    di = sp.add_parser("discard"); di.add_argument("wt"); di.add_argument("rid"); di.add_argument("--note")
-    re_ = sp.add_parser("reactivate"); re_.add_argument("wt"); re_.add_argument("rid")
-    sp.add_parser("index").add_argument("wt")
-    for c in ("digest", "stamp-overview", "overview-status", "suggest"): sp.add_parser(c).add_argument("wt")
-    nm = sp.add_parser("names"); nm.add_argument("wt"); nm.add_argument("ids", nargs="+")
-    gd = sp.add_parser("guidance"); gd.add_argument("wt"); gd.add_argument("--area"); gd.add_argument("--for", dest="ref"); gd.add_argument("--context"); gd.add_argument("--out")
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="cmd", required=True)
+    subparsers.add_parser("hub").add_argument("wt")
+    start_parser = subparsers.add_parser("start"); start_parser.add_argument("wt"); start_parser.add_argument("name"); start_parser.add_argument("--summary", default="")
+    new_parser = subparsers.add_parser("new"); new_parser.add_argument("wt"); new_parser.add_argument("type", choices=TYPES); new_parser.add_argument("title")
+    new_parser.add_argument("--repo"); new_parser.add_argument("--from", dest="src"); new_parser.add_argument("--supersedes"); new_parser.add_argument("--area")
+    list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--type", choices=TYPES); list_parser.add_argument("--active", action="store_true"); list_parser.add_argument("--repo"); list_parser.add_argument("--area")
+    subparsers.add_parser("areas").add_argument("wt")
+    tag_parser = subparsers.add_parser("tag"); tag_parser.add_argument("wt"); tag_parser.add_argument("rid"); tag_parser.add_argument("--area")
+    rename_area_parser = subparsers.add_parser("rename-area"); rename_area_parser.add_argument("wt"); rename_area_parser.add_argument("old"); rename_area_parser.add_argument("new")
+    path_parser = subparsers.add_parser("path"); path_parser.add_argument("wt"); path_parser.add_argument("rid")
+    discard_parser = subparsers.add_parser("discard"); discard_parser.add_argument("wt"); discard_parser.add_argument("rid"); discard_parser.add_argument("--note")
+    reactivate_parser = subparsers.add_parser("reactivate"); reactivate_parser.add_argument("wt"); reactivate_parser.add_argument("rid")
+    subparsers.add_parser("index").add_argument("wt")
+    for command in ("digest", "stamp-overview", "overview-status", "suggest"): subparsers.add_parser(command).add_argument("wt")
+    names_parser = subparsers.add_parser("names"); names_parser.add_argument("wt"); names_parser.add_argument("ids", nargs="+")
+    guidance_parser = subparsers.add_parser("guidance"); guidance_parser.add_argument("wt"); guidance_parser.add_argument("--area"); guidance_parser.add_argument("--for", dest="ref"); guidance_parser.add_argument("--context"); guidance_parser.add_argument("--out")
+    args = parser.parse_args()
 
-    if a.cmd == "hub":
-        print(hub(a.wt)); return
-    if a.cmd == "guidance":
-        if a.ref and a.area is not None: sys.exit("--for and --area both choose the area; give one")
-        text, warnings = guidance(a.wt, area_for(a.wt, a.ref) if a.ref else a.area, a.context)
-        for w in warnings: print(w, file=sys.stderr)
-        if a.out:
-            os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-            open(a.out, "w", encoding="utf-8").write(text); print(a.out)
+    if args.cmd == "hub":
+        print(hub(args.wt)); return
+    if args.cmd == "guidance":
+        if args.ref and args.area is not None: sys.exit("--for and --area both choose the area; give one")
+        text, warnings = guidance(args.wt, area_for(args.wt, args.ref) if args.ref else args.area, args.context)
+        for warning in warnings: print(warning, file=sys.stderr)
+        if args.out:
+            os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+            open(args.out, "w", encoding="utf-8").write(text); print(args.out)
         else: sys.stdout.write(text)
         return
-    h = hub(a.wt)
-    if a.cmd == "start":
-        print(start_feature(a.wt, a.name, a.summary)); return
-    if not started(h):
-        sys.exit(f"no feature in {paths.feature_dir(h)}; start one with: records.py start {a.wt} \"name\"")
+    hub_dir = hub(args.wt)
+    # concatenate exits on a worktree with no config row, so look it up before a record changes.
+    if args.cmd in WRITES_THEN_INDEXES: config.repo_of(args.wt)
+    if args.cmd == "start":
+        print(start_feature(args.wt, args.name, args.summary)); return
+    if not started(hub_dir):
+        sys.exit(f"no feature in {paths.feature_dir(hub_dir)}; start one with: records.py start {args.wt} \"name\"")
 
-    if a.cmd == "new":
-        meta, p = new_record(a.wt, a.type, a.title, a.src, a.area, a.repo, a.supersedes)
-        print(f"{meta['id']} {p}" + (f" (area {meta['area']})" if meta["area"] else "") + (f" (supersedes {meta['supersedes']})" if meta["supersedes"] else ""))
-    elif a.cmd == "list":
-        for r in records(h):
-            if a.type and r.get("type") != a.type: continue
-            if a.repo and r.get("repo") != a.repo: continue
-            if a.area is not None and r.get("area", "") != ("" if a.area == "-" else a.area): continue
-            if a.active and (r.get("type") == "brainstorm" or r.get("status") != "active"): continue
-            extra = "; ".join(f"{k}: {r[k]}" for k in ("from", "supersedes", "superseded_by", "note") if r.get(k))
-            print(f"{r['id']} {r.get('type','')}: {r.get('title','')}  [{r.get('repo','')}{' ' + r['area'] if r.get('area') else ''} {r.get('date','')} {r.get('status','') or 'record'}{'; ' + extra if extra else ''}]  {os.path.relpath(r['path'], h)}")
-    elif a.cmd == "path":
-        print(find(h, a.rid)["path"])
-    elif a.cmd == "discard":
-        r = find(h, a.rid)
-        if r.get("type") == "brainstorm": sys.exit("brainstorms have no status; they stay as history")
-        set_fields(r, status="discarded", note=a.note); concatenate(h, a.wt); print(f"{r['id']} discarded")
-    elif a.cmd == "reactivate":
-        r = find(h, a.rid); set_fields(r, status="active", superseded_by=None, note=None); concatenate(h, a.wt); print(f"{r['id']} active")
-    elif a.cmd == "areas":
-        by = {}
-        for r in records(h):
-            k = r.get("area") or "(feature-wide)"
-            s = by.setdefault(k, {"n": 0, "active": 0, "last": ""})
-            s["n"] += 1; s["active"] += r.get("status") == "active"; s["last"] = max(s["last"], r.get("date", ""))
-        for k, s in by.items(): print(f"{k}\t{plural(s['n'], 'record')}, {s['active']} active, last {s['last']}")
-    elif a.cmd == "tag":
-        r = find(h, a.rid); set_fields(r, area=slug(a.area) if a.area else None); concatenate(h, a.wt)
-        print(f"{r['id']} " + (f"area {slug(a.area)}" if a.area else "feature-wide"))
-    elif a.cmd == "rename-area":
-        hit = [r for r in records(h) if r.get("area") == a.old]
-        if not hit: sys.exit(f"no record has area {a.old}")
-        for r in hit: set_fields(r, area=slug(a.new))
-        concatenate(h, a.wt); print(f"{len(hit)} records moved from {a.old} to {slug(a.new)}")
-    elif a.cmd == "index":
-        for problem in record_file_problems(h): print(f"warning: {problem}", file=sys.stderr)
-        for r in records(h):
-            problem = r.get("type") == "plan" and misplaced_steps(r)
+    if args.cmd == "new":
+        meta, path = new_record(args.wt, args.type, args.title, args.src, args.area, args.repo, args.supersedes)
+        print(f"{meta['id']} {path}" + (f" (area {meta['area']})" if meta["area"] else "") + (f" (supersedes {meta['supersedes']})" if meta["supersedes"] else ""))
+    elif args.cmd == "list":
+        for record in records(hub_dir):
+            if args.type and record.get("type") != args.type: continue
+            if args.repo and record.get("repo") != args.repo: continue
+            if args.area is not None and record.get("area", "") != ("" if args.area == "-" else args.area): continue
+            if args.active and (record.get("type") == "brainstorm" or record.get("status") != "active"): continue
+            extra = "; ".join(f"{field}: {record[field]}" for field in ("from", "supersedes", "superseded_by", "note") if record.get(field))
+            print(f"{record['id']} {record.get('type','')}: {record.get('title','')}  [{record.get('repo','')}{' ' + record['area'] if record.get('area') else ''} {record.get('date','')} {record.get('status','') or 'record'}{'; ' + extra if extra else ''}]  {os.path.relpath(record['path'], hub_dir)}")
+    elif args.cmd == "path":
+        print(find(hub_dir, args.rid)["path"])
+    elif args.cmd == "discard":
+        record = find(hub_dir, args.rid)
+        if record.get("type") == "brainstorm": sys.exit("brainstorms have no status; they stay as history")
+        set_fields(record, status="discarded", note=args.note); concatenate(hub_dir, args.wt); print(f"{record['id']} discarded")
+    elif args.cmd == "reactivate":
+        record = find(hub_dir, args.rid); set_fields(record, status="active", superseded_by=None, note=None); concatenate(hub_dir, args.wt); print(f"{record['id']} active")
+    elif args.cmd == "areas":
+        area_stats = {}
+        for record in records(hub_dir):
+            area = record.get("area") or "(feature-wide)"
+            stats = area_stats.setdefault(area, {"n": 0, "active": 0, "last": ""})
+            stats["n"] += 1; stats["active"] += record.get("status") == "active"; stats["last"] = max(stats["last"], record.get("date", ""))
+        for area, stats in area_stats.items(): print(f"{area}\t{plural(stats['n'], 'record')}, {stats['active']} active, last {stats['last']}")
+    elif args.cmd == "tag":
+        record = find(hub_dir, args.rid); set_fields(record, area=slug(args.area) if args.area else None); concatenate(hub_dir, args.wt)
+        print(f"{record['id']} " + (f"area {slug(args.area)}" if args.area else "feature-wide"))
+    elif args.cmd == "rename-area":
+        hit = [record for record in records(hub_dir) if record.get("area") == args.old]
+        if not hit: sys.exit(f"no record has area {args.old}")
+        for record in hit: set_fields(record, area=slug(args.new))
+        concatenate(hub_dir, args.wt); print(f"{len(hit)} records moved from {args.old} to {slug(args.new)}")
+    elif args.cmd == "index":
+        for problem in record_file_problems(hub_dir): print(f"warning: {problem}", file=sys.stderr)
+        for record in records(hub_dir):
+            problem = record.get("type") == "plan" and misplaced_steps(record)
             if problem: print(f"warning: {problem}", file=sys.stderr)
-        concatenate(h, a.wt); print(paths.feature_md(h))
-    elif a.cmd == "digest":
-        sys.stdout.write(digest(h, a.wt))
-    elif a.cmd == "stamp-overview":
-        print(f"overview stamped through {stamp_overview(h, a.wt)}")
-    elif a.cmd == "overview-status":
-        print(re.sub(r"\[overview.md\]\(overview.md\)", paths.overview(h), overview_line(h)))
-    elif a.cmd == "suggest":
-        print("\n".join(suggestions(h)) or "nothing to suggest")
-    elif a.cmd == "names":
-        print("\n".join(names(a.wt, a.ids)))
+        concatenate(hub_dir, args.wt); print(paths.feature_md(hub_dir))
+    elif args.cmd == "digest":
+        sys.stdout.write(digest(hub_dir, args.wt))
+    elif args.cmd == "stamp-overview":
+        print(f"overview stamped {stamp_overview(hub_dir, args.wt)}")
+    elif args.cmd == "overview-status":
+        print(re.sub(r"\[overview.md\]\(overview.md\)", paths.overview(hub_dir), overview_line(hub_dir)))
+    elif args.cmd == "suggest":
+        print("\n".join(suggestions(hub_dir)) or "nothing to suggest")
+    elif args.cmd == "names":
+        known = feature_ids(args.wt)
+        print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))
 
 if __name__ == "__main__": main()

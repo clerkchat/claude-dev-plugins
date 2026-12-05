@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Keep a feature's records while designing it - brainstorms, designs, decisions, pieces, plans, and briefs, grouped by the areas the thinking splits into - in the hub worktree. Use when the user says "start a feature", "let's brainstorm X", "capture this", "park that idea", "guidance: ...", "record this as guidance", "as a rule", "from now on", "let's skip that for now", "save that for later", "what ideas did we park", "split this out into its own area", "write this up as a brainstorm", "let's settle on", "record a decision", "we decided", "supersede DEC-3", "break this into pieces", "make a plan", "write the brief for", "write the spec for", "what did we decide about X", or "show the feature records".
+description: Keep a feature's records while designing it - brainstorms, designs, decisions, pieces, plans, and briefs, grouped by the areas the thinking splits into - in the hub worktree. Use when the user says "start a feature", "let's brainstorm X", "capture this", "park that idea", "guidance: ...", "record this as guidance", "as a rule", "from now on", "let's skip that for now", "save that for later", "what ideas did we park", "split this out into its own area", "write this up as a brainstorm", "let's settle on", "record a decision", "we decided", "supersede DEC-x7qa", "break this into pieces", "make a plan", "write the brief for", "write the spec for", "what did we decide about X", or "show the feature records".
 argument-hint: "[start <name> | brainstorm | design | decide | breakdown | plan | brief <piece> | list]"
 effort: high
 allowed-tools:
@@ -18,7 +18,7 @@ allowed-tools:
 
 # Feature records
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 Suggest a model as "The session's model" in `skills/review/tracking.md`
 describes, before the first question.
@@ -104,8 +104,8 @@ Areas are not declared up front.
   Write a decision record for each significant choice first, and cite them.
   Before writing Shape, take in the survey items (below).
 - **decision**: one choice per record, with what was rejected and why. When a
-  new choice changes an earlier one, `--supersedes DEC-<n>` and restate it ("When
-  a record changes another" below); never edit the old one. When the user drops one, `records.py discard <worktree> DEC-<n> --note
+  new choice changes an earlier one, `--supersedes DEC-x7qa` and restate it ("When
+  a record changes another" below); never edit the old one. When the user drops one, `records.py discard <worktree> DEC-x7qa --note
   "<why>"`.
 - **pieces**: `--from` the design. Each piece names its repository and its
   dependencies.
@@ -125,8 +125,8 @@ Areas are not declared up front.
   read both. When the piece changes the behavior of a brief that is already
   built, Approach names that brief and what changes ("When a record changes
   another" below). Any other list in a brief uses plain numbers, cited as
-  BRIEF-33.4, never with an id prefix (BL, DEFER, BUILD, MILE, PASS, Q, a
-  record type's prefix such as DEC, or the older letters I, D, B, M, P, R),
+  `<brief>.4`, never with an id prefix (BL, DEFER, BUILD, MILE, PASS, Q, F, or
+  a record type's prefix such as DEC),
   which clash with the plugin's ids. Every builder works from the brief, so draft it with a
   `general-purpose` subagent on `model: fable`, effort `high` (falling back to Opus at the same effort as Model fallback in the `review` skill describes):
   give it the brief template in `records.md`, the records the piece builds on
@@ -143,7 +143,7 @@ Survey items are the walked items of a survey (see Running a survey in the
 a design's Shape or a brief's Baseline or Approach, list the open items of each
 survey (`${CLAUDE_PLUGIN_ROOT}/scripts/items.py list <survey file> --open`)
 and take those that have an Instruction and whose Where falls in the code the
-record covers. Cite each as `SURVEY-<k>.Q-<n>` where it lands, refactors in
+record covers. Cite each as `<survey>.Q-<n>`, in its canonical form, where it lands, refactors in
 Baseline and traps in Requirements or Approach (both in Shape in a design), and
 once the record is written close it with `items.py status <survey file> Q-<n> fixed
 --ref <the record>`.
@@ -157,7 +157,7 @@ event, a schema), file it there as a `wanted:` follow-up, as "Follow-ups" in
 differs from today's, the need is what this repository builds against, and the
 item goes to the providing repository's backlog.
 File it once the record that relies on the shape is written, cite that record
-in `--from`, and say in one line what was filed and where ("filed api:BL-4:
+in `--from`, and say in one line what was filed and where ("filed BL-k3f9 in the api backlog:
 wanted GET /contacts?q= to match phoneNumber"). A shape the user is still
 undecided about stays an open question in the record, not a follow-up.
 
@@ -165,7 +165,7 @@ undecided about stays an open question in the record, not a follow-up.
 
 A record that changes any part of an active record supersedes it and states the
 whole current version: what still holds, and the change. No record amends
-another in part ("as PLAN-8, except ..."), because that moves the merge to read
+another in part ("as PLAN-k3f9, except ..."), because that moves the merge to read
 time, when the context is gone and each reader merges differently. The writer
 has the most context.
 
@@ -230,7 +230,7 @@ idea --from <record id, check question, or "this session"> --why "<what it
 would buy>" --when "<what would make it worth doing>"`, with `--area` when it
 belongs to one. The scope defaults to the hub's branch, so it is a feature
 idea, filed in the hub repository's backlog whichever worktree of the feature
-it is said in. One line to the user ("parked as BL-7"). Offer to park ideas
+it is said in. One line to the user ("parked as BL-m2xq"). Offer to park ideas
 the conversation drops without deciding, at most once per pause, listing them
 in a line each.
 
@@ -238,8 +238,8 @@ in a line each.
 <worktree> --parked --full`, the feature's open ideas as status counts them,
 each line naming its area, with its why and when under it. When the work reaches an
 idea's trigger, mention it in a line. When an idea is taken up, write the
-record it becomes and `backlog.py set <worktree> BL-7 adopted --ref <record
-id>`; when it is ruled out, `backlog.py set <worktree> BL-7 dropped --ref
+record it becomes and `backlog.py set <worktree> BL-m2xq adopted --ref <record
+id>`; when it is ruled out, `backlog.py set <worktree> BL-m2xq dropped --ref
 "<why>"`.
 
 ## The overview
@@ -263,8 +263,8 @@ be restated in full) or real conflicts for the user to decide; a built brief and
 a later brief that names its change in Approach are consistent, not a
 disagreement.
 When it returns, run `records.py stamp-overview <worktree>`, and tell the user
-the path. Its report cites bare ids; run `records.py names` on them and gloss
-each one in what you tell the user (the gaps and disagreements it found
+the path. Its report cites canonical ids; run `records.py names` on them and
+say each one in its short form with a gloss in what you tell the user (the gaps and disagreements it found
 especially), as "Talking to the user" requires. If the user wants something in it changed, that is a new or
 superseding record, then a refresh; never edit the overview itself.
 When it lists recording defects, fix them as "Recording defects" above

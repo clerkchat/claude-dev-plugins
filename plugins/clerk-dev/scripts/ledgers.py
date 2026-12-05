@@ -1,51 +1,51 @@
 import os
 from typing import NamedTuple
-from records import hub, load_script, this_repo, workspace, worktrees
-import paths
+from records import hub
+from gitutil import worktrees
+import build, config, passes, paths
 
-def workspace_rows(wt):
-    return {n: os.path.realpath(os.path.expanduser(p)) for n, p in workspace(wt)[1].items()}
-
-def related_worktrees(wt, rows):
-    real = os.path.realpath(wt)
+def related_worktrees(worktree, rows):
+    real = os.path.realpath(worktree)
     return [(name, path) for name, path in rows.items() if path != real and os.path.isdir(path)]
 
-def builders(wt, rows):
-    """(name, path) of the other worktrees building this feature: the
+def hub_or_none(worktree):
+    try: return os.path.realpath(hub(worktree))
+    except SystemExit: return None
+
+def builders(worktree, rows):
+    """(repo, name, path) of the other worktrees building this feature: the
     workspace's rows, and any worktree of this repository whose workspace
     file names this worktree's hub."""
-    try: mine = os.path.realpath(hub(wt))
-    except SystemExit: mine = ""
-    out = list(related_worktrees(wt, rows))
-    seen = {os.path.realpath(p) for _, p in out} | {os.path.realpath(wt)}
-    for p in (w.path for w in worktrees(wt)):
-        if p in seen or not os.path.isdir(p): continue
-        try: theirs = os.path.realpath(hub(p))
-        except SystemExit: continue
-        if mine and theirs == mine and p != mine:
-            out.append((f"{this_repo(p, {})} ({os.path.basename(p)})", p)); seen.add(p)
-    return out
+    mine = hub_or_none(worktree)
+    out = [(name, name, path) for name, path in related_worktrees(worktree, rows)]
+    seen = {os.path.realpath(path) for _, _, path in out} | {os.path.realpath(worktree), mine}
+    sharing = [path for path in dict.fromkeys(candidate.path for candidate in worktrees(worktree))
+               if path not in seen and os.path.isdir(path) and mine and hub_or_none(path) == mine]
+    if not sharing: return out
+    repo = config.repo_of(worktree).name
+    return out + [(repo, f"{repo} ({os.path.basename(path)})", path) for path in sharing]
 
 class BuildLog(NamedTuple):
     name: str
+    repo: str
     path: str
     entries: list
     err: str | None
     relinked: list
     unlinked: list
 
-def read_build(wt, name=""):
+def read_build(worktree, name="", repo=""):
     try:
-        found = load_script("build.py").log(wt)
-        return BuildLog(name, wt, found.entries, None, found.relinked, found.unlinked)
-    except SystemExit as e: return BuildLog(name, wt, [], str(e), [], [])
+        found = build.log(worktree)
+        return BuildLog(name, repo, worktree, found.entries, None, found.relinked, found.unlinked)
+    except SystemExit as e: return BuildLog(name, repo, worktree, [], str(e), [], [])
 
-def builder_logs(wt, rows):
-    return [read_build(p, name) for name, p in builders(wt, rows)]
+def builder_logs(worktree, rows):
+    return [read_build(path, name, repo) for repo, name, path in builders(worktree, rows)]
 
-def read_passes(wt):
+def read_passes(worktree):
     """The pass log's entries, or None with the reason when it cannot be read."""
-    p = paths.passes(wt)
-    if not os.path.exists(p): return [], None
-    try: return load_script("passes.py").read(p), None
+    path = paths.passes(worktree)
+    if not os.path.exists(path): return [], None
+    try: return passes.read(path), None
     except SystemExit as e: return [], str(e)

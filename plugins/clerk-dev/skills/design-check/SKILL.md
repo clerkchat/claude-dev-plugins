@@ -1,6 +1,6 @@
 ---
 name: design-check
-description: Check a feature's design, plan, pieces, or brief record against the review lenses before the code exists, or survey existing code for the refactors worth doing first and the traps already in it before a change is defined, and work through what comes back. Use when the user says "check the design", "design-check BRIEF-10", "run the lenses on the brief", "run the lenses on the spec", "what should we settle before building this", "poke holes in this", "review the plan", "go through the design questions", "survey <paths | record>", "survey this module", "what should we refactor first in <paths>", "survey the code for BRIEF-85", or "walk the survey". Not for reviewing a change; that is /clerk-dev:review.
+description: Check a feature's design, plan, pieces, or brief record against the review lenses before the code exists, or survey existing code for the refactors worth doing first and the traps already in it before a change is defined, and work through what comes back. Use when the user says "check the design", "design-check BRIEF-4tn8", "run the lenses on the brief", "run the lenses on the spec", "what should we settle before building this", "poke holes in this", "review the plan", "go through the design questions", "survey <paths | record>", "survey this module", "what should we refactor first in <paths>", "survey the code for BRIEF-4tn8", or "walk the survey". Not for reviewing a change; that is /clerk-dev:review.
 argument-hint: "[<record id>[,<record id>...] | survey <paths | record id> [--cap <n>]] [--lenses a,b | +a | -a] [walk]"
 effort: high
 allowed-tools:
@@ -20,7 +20,7 @@ allowed-tools:
 
 # Design check
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 Suggest a model as "The session's model" in `skills/review/tracking.md`
 describes, before the first question.
@@ -88,7 +88,7 @@ on; the run's own files go in `<checks>/<run>/`.
      same target (the kind says which files those are), by meaning, not
      wording. A match is not a new item: list it
      under the file's "Seen before" section with the earlier id and outcome
-     ("Do exports expire? BRIEF-9-1.Q-4: no change, deleted with the report"),
+     ("Do exports expire? :feat/x:BRIEF-9bz3e1w.CHECK-1.Q-4: no change, deleted with the report"),
      unless the target has changed in a way that reopens it; then keep it, and
      cite the earlier one in its Why.
    - Sort by the kind's weight order, then its location key.
@@ -152,16 +152,20 @@ the lenses", with these parts.
   note), then by record and section. Earlier runs are the index's checks of the
   same records.
 - **Area.** The area of the checked records.
-- **File.** `<subject>` is the first checked record's id (BRIEF-13;
-  `records.py names` gives its type). `<run>` is `<subject>-<k>`, where `<k>`
-  is one more than the highest existing check of it, counting older files
-  named with its old id (R13-1.md). Its `Checked <date>: BRIEF-13, DESIGN-10.` line names every
-  checked record, so the feature index lists the check under each. Format
-  below.
+- **File.** `<subject>` is the first checked record's id in its
+  canonical form (`:feat/x:BRIEF-4tn8v2c`; `records.py names` gives its type). `<run>` is
+  that id without its repository and branch, then `.CHECK-<k>`, where `<k>`
+  is one more than the highest existing check of that record: the first check
+  is `<checks>/BRIEF-4tn8v2c.CHECK-1.md`, with its own files in
+  `<checks>/BRIEF-4tn8v2c.CHECK-1/`. Its
+  `Checked <date>: :feat/x:BRIEF-4tn8v2c, :feat/x:DESIGN-k3f9xa2.` line names
+  every checked record by its canonical id, so the feature index lists the check
+  under each. Format below.
 - **Report.** The counts by weight, and the settle-first questions.
 
-Check files are not records: they have no record id and are not superseded. A
-question is cited as `BRIEF-13-1.Q-3`, or `Q-3` when the check in hand is clear.
+Check files are not records: they are not superseded, and a check is named by
+its record's id plus `.CHECK-<k>`. A
+question is cited as `:feat/x:BRIEF-4tn8v2c.CHECK-1.Q-3`, or `Q-3` when the check in hand is clear.
 
 ## Running a survey
 
@@ -169,7 +173,7 @@ A survey runs the lenses in survey mode on existing code, before a change to
 it is defined, through "Running the lenses", with these parts. It is asked as
 `survey <paths | record id> [--cap <n>]`, or in words ("survey this module",
 "what should we refactor first in src/export", "survey the code for
-BRIEF-85").
+BRIEF-4tn8").
 
 - **For.** `FOR` is the record given as the target, else the record the
   conversation is about, else `none`. The repository is `FOR`'s, else this
@@ -177,10 +181,15 @@ BRIEF-85").
 - **Target.** Paths: each a file or directory under the repository. A record:
   the paths in backticks in its body that exist under the repository; when it
   names none, say so, ask for paths, and stop.
-- **Files.** `<k>` is one more than the highest existing survey's. Resolve the
+- **Files.** Take the hub's branch with `git -C <hub> rev-parse --abbrev-ref
+  HEAD`. When it prints `HEAD`, the hub is on a detached HEAD and the survey
+  has no branch to be written under: say so, ask the user to check out a
+  branch, and stop. Then run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ids.py new
+  SURVEY`: its first line is `<survey>`, as in `SURVEY-h6w0r3m`, and its
+  second is the `created: <time>` line the file's header takes. Resolve the
   target with `${CLAUDE_PLUGIN_ROOT}/scripts/survey-files.py <repository>
   <path>... [--cap <n>] [--exclude <glob>]... --out
-  <checks>/SURVEY-<k>/files.txt`, which expands each
+  <checks>/<survey>/files.txt`, which expands each
   directory to its tracked files, drops what `measure-patch.py`'s default
   exclusions drop, and writes the absolute paths, sorted, one per line; that
   file is `FILES`. Pass as `--exclude` the globs of the `tests` and `config`
@@ -216,8 +225,10 @@ BRIEF-85").
   by file and line. Earlier runs are the surveys whose `Surveyed` line names a
   path in this target.
 - **Area.** `FOR`'s area, or none.
-- **File.** `<run>` is `SURVEY-<k>` and `<subject>` the target as given.
-  Format below.
+- **File.** `<run>` is `<survey>` and `<subject>` the target as given. The
+  file starts with a header of two lines between `---` lines: `id:
+  :<hub branch>:<survey>`, then the `created` line as `ids.py` printed it. Its
+  `Surveyed` line names `FOR` by its canonical id after `For:`. Format below.
 - **Report.** The counts by weight and by kind, and the do-first items. A
   survey with no items still writes its file, with the header, `Surveyed` and
   `Usage` lines and no items, and the report says per lens that it found
@@ -225,22 +236,23 @@ BRIEF-85").
   step 3 of "Running the lenses" is named in the report as not run, never
   counted as no items.
 
-A survey file is a check file over code: cited as `SURVEY-2`, its items as
-`SURVEY-2.Q-3`.
+A survey file is a check file over code: cited as `:feat/x:SURVEY-h6w0r3m`, its items as
+`:feat/x:SURVEY-h6w0r3m.Q-3`.
 
 ## Check file
 
 ```markdown
-# Design check: BRIEF-13 Design mode for lenses
+# Design check: :feat/x:BRIEF-4tn8v2c Design mode for lenses
 
-Checked 2026-10-16: BRIEF-13. Supporting: DESIGN-11, DEC-2, DEC-3. Lenses: completeness,
+Checked 2026-10-16: :feat/x:BRIEF-4tn8v2c. Supporting: :feat/x:DESIGN-k3f9xa2,
+:feat/x:DEC-x7qa4tn, :feat/x:DEC-7qm2c0d. Lenses: completeness,
 spec-conformance, design, naming-concepts.
 Usage: completeness 24k 25s, spec-conformance 27k 28s, design 26k 30s,
 naming-concepts 22k 25s.
 
 - [ ] Q-1. Should check files appear in the feature index?
   - Lens: completeness
-  - Where: BRIEF-13 Open items
+  - Where: :feat/x:BRIEF-4tn8v2c Open items
   - Weight: worth-settling
   - Why: Without an index entry, a later session finds the check only by
     listing the checks folder.
@@ -251,20 +263,24 @@ naming-concepts 22k 25s.
 
 ## Seen before
 
-- Do exports expire? BRIEF-9-1.Q-4: no change, deleted with the report (edge-cases).
+- Do exports expire? :feat/x:BRIEF-9bz3e1w.CHECK-1.Q-4: no change, deleted with the report (edge-cases).
 
 ## Dropped
 
-- Should exports poll? Answered by DEC-5 (completeness).
+- Should exports poll? Answered by :feat/x:DEC-5s2pd9y (completeness).
 ```
 
 ## Survey file
 
 ```markdown
+---
+id: :feat/x:SURVEY-h6w0r3m
+created: 2026-10-30T16:05:00.250Z
+---
 # Survey: src/export
 
-Surveyed 2026-10-30: src/export. For: BRIEF-85. Lenses: tech debt, design and
-reuse, naming, tenant isolation.
+Surveyed 2026-10-30: src/export. For: :feat/x:BRIEF-4tn8v2c. Lenses: tech debt,
+design and reuse, naming, tenant isolation.
 Usage: tech-debt 41k 62s, design 38k 55s, naming-concepts 30k 40s, tenancy
 52k 90s.
 
@@ -284,7 +300,7 @@ Usage: tech-debt 41k 62s, design 38k 55s, naming-concepts 30k 40s, tenancy
   - Status: open
 ```
 
-Seen before and Dropped follow as in a check file. It differs from a check file in its name, its `Surveyed` line in place of
+Seen before and Dropped follow as in a check file. It differs from a check file in its name, its header, its `Surveyed` line in place of
 `Checked` (the paths as given, or the record id and its paths; then `For:`),
 Kind and Size, and Where pointing at code rather than a record section. When lenses merged into one item
 disagree on Kind, it is `trap`. Where is the single `path:line` the lens

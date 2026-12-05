@@ -11,24 +11,24 @@ read(wt), which gives (number, url) or None.
 import argparse, os, sys
 import paths
 
-def read(wt):
+def read(worktree):
     try:
-        with open(paths.pr_posted(wt)) as f: number, url = f.read().rstrip("\n").split("\t")
+        with open(paths.pr_posted(worktree)) as f: number, url = f.read().rstrip("\n").split("\t")
     except (OSError, ValueError): return None
     return (int(number), url) if number.isdecimal() else None
 
-def record(wt, number, url):
-    os.makedirs(paths.ledger(wt), exist_ok=True)
-    with open(paths.pr_posted(wt), "w") as f: f.write(f"{number}\t{url}\n")
+def record(worktree, number, url):
+    os.makedirs(paths.ledger(worktree), exist_ok=True)
+    with open(paths.pr_posted(worktree), "w") as f: f.write(f"{number}\t{url}\n")
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="pr-posted.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    rec = sub.add_parser("record"); rec.add_argument("wt"); rec.add_argument("--number", type=int, required=True); rec.add_argument("--url", required=True)
-    sub.add_parser("show").add_argument("wt")
-    a = ap.parse_args(argv)
-    wt = os.path.abspath(a.wt)
-    if a.cmd == "record": record(wt, a.number, a.url)
-    elif posted := read(wt): print(*posted, sep="\t")
+    parser = argparse.ArgumentParser(prog="pr-posted.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    subparsers = parser.add_subparsers(dest="cmd", required=True)
+    record_parser = subparsers.add_parser("record"); record_parser.add_argument("wt"); record_parser.add_argument("--number", type=int, required=True); record_parser.add_argument("--url", required=True)
+    subparsers.add_parser("show").add_argument("wt")
+    args = parser.parse_args(argv)
+    worktree = os.path.abspath(args.wt)
+    if args.cmd == "record": record(worktree, args.number, args.url)
+    elif posted := read(worktree): print(*posted, sep="\t")
 
 if __name__ == "__main__": main()

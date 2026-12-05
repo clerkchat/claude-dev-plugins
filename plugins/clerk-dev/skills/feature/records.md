@@ -23,15 +23,15 @@ its checks, in a directory of its own that the scripts find
 <feature-dir>/
   feature.md                  name and summary
   records/
-    001-brainstorm-<slug>.md
-    002-decision-<slug>.md
-    003-brief-<slug>.md
+    STORM-k3f9xa2-brainstorm-<slug>.md
+    DEC-x7qa4tn-decision-<slug>.md
+    BRIEF-4tn8v2c-brief-<slug>.md
     ...
   checks/
-    BRIEF-13-1.md             a design check of BRIEF-13 (the design-check skill)
-    BRIEF-13-1/raw/<lens>.md  each lens's reply, verbatim
-    SURVEY-1.md               a survey of existing code (the design-check skill)
-    SURVEY-1/raw/<lens>.md    each lens's reply, verbatim
+    BRIEF-4tn8v2c.CHECK-1.md             a design check of BRIEF-4tn8v2c (the design-check skill)
+    BRIEF-4tn8v2c.CHECK-1/raw/<lens>.md  each lens's reply, verbatim
+    SURVEY-h6w0r3m.md                    a survey of existing code (the design-check skill)
+    SURVEY-h6w0r3m/raw/<lens>.md         each lens's reply, verbatim
 ```
 
 `overview.md` is the feature's current state in one read, generated from the
@@ -62,7 +62,7 @@ Record bodies and the overview carry diagrams as "Diagrams" in
   item or adding one is fine at any time.
 - **Restate in full.** A record that changes any part of an active record
   supersedes it and states the whole current version: what still holds, and the
-  change. No record amends another in part ("as PLAN-8, except ..."). When a change
+  change. No record amends another in part ("as PLAN-k3f9, except ..."). When a change
   touches one part of a large design or pieces record, restate that
   record, or first split the settled part into its own decision and supersede
   that. A brief whose piece is built (every requirement done or dropped in the
@@ -70,14 +70,14 @@ Record bodies and the overview carry diagrams as "Diagrams" in
   behavior names it and the change in its Approach. The procedure, including
   the check before writing, is "When a record changes another" in
   `skills/feature/SKILL.md`.
-- **Ids.** One sequence per feature, whatever the type, and each id is its
-  type's prefix and its number: STORM-1 (brainstorm), DESIGN-2, DEC-3
-  (decision), GUIDE-4 (guidance), PIECES-5 (pieces), PLAN-6, BRIEF-7
-  (brief). The number alone finds the record, so older ids (R7, and IDEAS-1 from before brainstorms were STORM-) still resolve. Parked ideas are backlog items, not records: BL-1 in the hub repository's backlog is unrelated to STORM-1.
-  Older records may say `type: spec` or `type: capabilities`: they read as a
-  brief and a pieces record, and are not rewritten.
-  The id is the handle in conversation ("DEC-3"), in other records (`from:`),
-  and in items that link to a decision.
+- **Ids.** An id is `:<hub branch>:<KIND>-<number>`, with a random number, and
+  its kind is its type's prefix: STORM (brainstorm), DESIGN, DEC (decision),
+  GUIDE (guidance), PIECES, PLAN, BRIEF (brief). "Naming ids" in
+  `skills/review/tracking.md` gives the forms an id takes and where each is
+  used. Parked ideas are backlog items, not records: `BL-k3f9` in the hub
+  repository's backlog is unrelated to any record.
+  The id is the handle in conversation ("DEC-x7qa"), in other records
+  (`from:`), and in items that link to a decision.
 - **Status.** `active`, `superseded` (by the record named in `superseded_by`),
   or `discarded` (with a `note`). Brainstorms have no status; they stay as
   history. "What is true now" is the code plus the active records.
@@ -112,7 +112,7 @@ area; never revise an old one, even when it turned out wrong. That is the point
 of keeping it.
 
 ```markdown
-# STORM-1. Polling vs push for export status
+# :feat/x:STORM-k3f9xa2. Polling vs push for export status
 
 ## Context
 
@@ -142,7 +142,7 @@ rejected alternatives for each significant choice go in decisions, which the
 design cites.
 
 ```markdown
-# DESIGN-4. Report exports: design
+# :feat/x:DESIGN-m2xq7dp. Report exports: design
 
 ## Problem
 
@@ -155,8 +155,8 @@ where each repository's part lies.
 
 ## Decisions
 
-- DEC-5: poll export status with backoff
-- DEC-6: exports are stored for 7 days
+- :feat/x:DEC-x7qa4tn: poll export status with backoff
+- :feat/x:DEC-xk2m9pd: exports are stored for 7 days
 
 ## Not doing
 
@@ -170,7 +170,7 @@ reviews, and fixes defer to active decisions. To refine one, write a new
 decision that supersedes it; to drop one, discard it with a note.
 
 ```markdown
-# DEC-5. Poll export status with backoff
+# :feat/x:DEC-x7qa4tn. Poll export status with backoff
 
 ## Decision
 
@@ -206,7 +206,7 @@ full with its why and what it applies to. Superseded and discarded rules show
 in `records.py list`.
 
 ```markdown
-# GUIDE-61. Capabilities wire in through explicit lists
+# :feat/x:GUIDE-4tn8c5r. Capabilities wire in through explicit lists
 
 ## Rule
 
@@ -225,7 +225,7 @@ codes; any new extension point.
 
 ## From
 
-BRIEF-30-1.Q-12, answered 2026-10-16.
+:feat/x:BRIEF-4tn8v2c.CHECK-1.Q-12, answered 2026-10-16.
 ```
 
 ### pieces
@@ -235,7 +235,7 @@ be built and reviewed on their own. Each piece names its repository and what it
 depends on.
 
 ```markdown
-# PIECES-7. Report exports: pieces
+# :feat/x:PIECES-p9ws3jh. Report exports: pieces
 
 1. **Export job** (api): create an export and run it in a worker. Depends on
    nothing.
@@ -253,12 +253,12 @@ done line, which may say "deferred items reviewed". Replanning writes a new
 plan that supersedes the old one.
 
 ```markdown
-# PLAN-8. Report exports: plan
+# :feat/x:PLAN-k3f9n6c. Report exports: plan
 
-1. api: pieces 1 and 2 (PIECES-7, brief BRIEF-9), behind the `report-exports` flag.
+1. api: pieces 1 and 2 (:feat/x:PIECES-p9ws3jh, brief :feat/x:BRIEF-4tn8v2c), behind the `report-exports` flag.
    Done: an export can be started and polled with the flag on; api review;
    deferred items reviewed.
-2. web: piece 3 (brief BRIEF-10); expect contract changes back to api from this
+2. web: piece 3 (brief :feat/x:BRIEF-9bz3q1a); expect contract changes back to api from this
    exploration. Done: the dialog exports a report end to end.
 3. Feature review across api and web.
 
@@ -276,7 +276,7 @@ completeness lens checks Open items, so keep both sections and keep
 requirements checkable.
 
 ```markdown
-# BRIEF-9. Export status endpoint
+# :feat/x:BRIEF-4tn8v2c. Export status endpoint
 
 ## Goal
 
@@ -315,19 +315,19 @@ being.
 ```
 
 Lists inside a brief other than Requirements and Open items use plain numbers,
-cited as BRIEF-9.4 (brief, then number). Never prefix list items with an id
-prefix (BL, DEFER, BUILD, MILE, PASS, Q, a record type's prefix such as
-DEC or BRIEF, or the older single letters I, D, B, M, P, R): those are the
+cited as `:feat/x:BRIEF-4tn8v2c.4` (brief, then number). Never prefix list items with an id
+prefix (BL, DEFER, BUILD, MILE, PASS, Q, F, or a record type's prefix such as
+DEC or BRIEF): those are the
 plugin's ids for backlog items, deferred items, handoffs, milestones,
-passes, questions, and records.
+passes, questions, findings, and records.
 
 ## Ideas
 
 Good ideas come up all the time that are not for now. Parking one keeps it
 from being lost or from creeping into the current work. A parked idea is an
 item of kind `idea` in the hub repository's backlog (`scripts/backlog.py`,
-`<git common dir>/clerk-dev/backlog/`), scoped to the hub's branch and numbered
-BL-1, BL-2, ... per repository, `<repo>:BL-1` from another repository:
+`<git common dir>/clerk-dev/backlog/`), scoped to the hub's branch and named
+`<repo>::BL-<number>`, as `web-app::BL-k3f9xa2`:
 
 - **Parked** (status open): the idea, where it came from (a record, a check
   question, "this session"), why it is worth having, and when to look at it
@@ -349,8 +349,8 @@ Records are history, split one decision per file, which is right for drilling
 in and wrong for skimming. `overview.md` is the other half: the feature as it
 stands now, in one read, generated from the active records and never edited by
 hand. A change of substance is a new record, after which the overview is
-regenerated. Its stamp line, written by `records.py stamp-overview`, says which
-records it is through; the index and status say when it is stale.
+regenerated. Its stamp line, written by `records.py stamp-overview`, holds the time the
+overview was stamped; the index and status say when it is stale.
 
 It is written from `records.py digest` alone, and every statement in it cites
 the records it comes from, so it can be checked against them. It adds no claim,
@@ -368,13 +368,13 @@ designs).
 ## Guidance
 
 Each active guidance rule, one line, feature-wide first, then by area:
-"GUIDE-61 (harness): capabilities wire in through explicit lists, never a
-registry." Omitted when there is none.
+":feat/x:GUIDE-4tn8c5r (harness): capabilities wire in through explicit lists,
+never a registry." Omitted when there is none.
 
 ## Shape
 
 How the solution works, in a few paragraphs, from the active designs, citing
-them and the decisions behind each part (DESIGN-30; DEC-21, DEC-22).
+them and the decisions behind each part (:feat/x:DESIGN-m2xq7dp; :feat/x:DEC-x7qa4tn, :feat/x:DEC-xk2m9pd).
 
 ## Plan
 
@@ -393,10 +393,10 @@ main ──► [C] core ──┬──► [A] assertions ──► [CA] capture
 
 | Piece | Repo | Branch | From | Depends on | Brief | Built |
 |---|---|---|---|---|---|---|
-| C core harness | api | `feat/core` | main | nothing (DEC-19, DEC-29) | BRIEF-32 | 9 of 32; BUILD-7 stopped |
-| B bisection | api | `feat/bisection` | C | C; adds `baselineTestRunId` (DEC-22) | none | not started |
+| C core harness | api | `feat/core` | main | nothing (:feat/x:DEC-x7qa4tn, :feat/x:DEC-xk2m9pd) | :feat/x:BRIEF-4tn8v2c | 9 of 32; `api:feat/x:BUILD-9bz3e1w` stopped |
+| B bisection | api | `feat/bisection` | C | C; adds `baselineTestRunId` (:feat/x:DEC-xk2m9pd) | none | not started |
 
-- Each PR targets the branch it starts from until that merges, then main (DEC-31).
+- Each PR targets the branch it starts from until that merges, then main (:feat/x:DEC-x7qa4tn).
 
 ## By area
 
@@ -405,7 +405,7 @@ main ──► [C] core ──┬──► [A] assertions ──► [CA] capture
 Two or three sentences on where the area stands. Then each active decision,
 one line:
 
-- DEC-22: `narrowing` is one result field, built by a ranked chain of localizers
+- :feat/x:DEC-xk2m9pd: `narrowing` is one result field, built by a ranked chain of localizers
   the core owns.
 
 ## Open
@@ -431,15 +431,15 @@ built, citing the commit, and fill the Plan table's Built cell as `built,
 Only two kinds, one bullet each naming both sides. A recording defect: a later
 record changes an earlier active one without superseding it, or relies on a
 superseded one; name the record that should supersede which, and say it is to
-be restated in full ("DEC-28 changes DEC-3's frozen-contract rule but does not
-supersede it; write a record superseding DEC-3 that restates it in full (DEC-3,
-DEC-28)."). A real conflict for the user to decide: records, or a record and
+be restated in full (":feat/x:DEC-xk2m9pd changes the frozen-contract rule of
+:feat/x:DEC-x7qa4tn but does not supersede it; write a record superseding
+:feat/x:DEC-x7qa4tn that restates it in full."). A real conflict for the user to decide: records, or a record and
 active guidance, that cannot both hold. A built brief and a later brief that
 names its change in Approach are consistent, not a disagreement.
 
 ## Parked
 
-One line per parked idea, by area, with when to look again (BL-4, harness:
+One line per parked idea, by area, with when to look again (`web-app::BL-k3f9xa2`, harness:
 streaming results; when a suite runs longer than a minute). "None." when there
 are none. The digest also lists adopted and dropped ideas; they are not
 parked, and an adopted idea is cited by the record it became wherever that
@@ -447,7 +447,7 @@ record is described, never reported as missing.
 
 ## Explored
 
-One line per brainstorm: what it explored (STORM-1: how to split the harness branch
+One line per brainstorm: what it explored (:feat/x:STORM-k3f9xa2: how to split the harness branch
 into chunks).
 ````
 

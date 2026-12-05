@@ -1,153 +1,226 @@
-import re
+#!/usr/bin/env python3
+import argparse, functools, re, secrets, sys
+from datetime import datetime, timezone
 from typing import NamedTuple
 
-RECORD, REF, CHECK, SURVEY = "record", "ref", "check", "survey"
-PASS, BUILD, MILESTONE, DEFERRED, QUESTION, BACKLOG = "pass", "build", "milestone", "deferred", "question", "backlog"
+KINDS = (STORM, DESIGN, DEC, GUIDE, PIECES, PLAN, BRIEF, PASS, BUILD, MILE, DEFER, BL, F, SURVEY, CHECK, Q) = (
+    "STORM", "DESIGN", "DEC", "GUIDE", "PIECES", "PLAN", "BRIEF", "PASS", "BUILD", "MILE", "DEFER", "BL", "F", "SURVEY", "CHECK", "Q")
+KIND_OF_TYPE = {"brainstorm": STORM, "design": DESIGN, "decision": DEC, "guidance": GUIDE, "pieces": PIECES, "plan": PLAN, "brief": BRIEF}
+RECORD_TYPES = tuple(KIND_OF_TYPE)
 
-RECORD_LEADS = {"brainstorm": "STORM-", "design": "DESIGN-", "decision": "DEC-", "guidance": "GUIDE-",
-                "pieces": "PIECES-", "plan": "PLAN-", "brief": "BRIEF-"}
-ITEM_LEADS = {PASS: "PASS-", BUILD: "BUILD-", MILESTONE: "MILE-", DEFERRED: "DEFER-", QUESTION: "Q-", BACKLOG: "BL-"}
-ALIASES = {"IDEAS-": RECORD, "R": RECORD, "P": PASS, "B": BUILD, "M": MILESTONE, "D": DEFERRED, "Q": QUESTION}
-QUALIFIED = (BACKLOG,)
-REPO_NAME = r"[A-Za-z0-9_.-]+"
-TYPE_ALIASES = {"spec": "brief", "capabilities": "pieces"}
-SURVEY_LEAD = "SURVEY-"
+REPOSITORY, FEATURE, WORKTREE = "repository", "feature", "worktree"
+HOMES = {(True, False): REPOSITORY, (False, True): FEATURE, (True, True): WORKTREE}
 
-RECORD_TYPES = tuple(RECORD_LEADS)
-ITEMS = tuple(ITEM_LEADS)
-RECORD_KINDS = (CHECK, REF, RECORD)
-ORDER = RECORD_KINDS + (SURVEY,) + ITEMS
+ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+NUMBER_LENGTH = 7
+SHORTEST = 4
+
+# Ends in "-": a class that adds characters to these puts them first, or the "-" makes a range.
+REPO_CHARS = "A-Za-z0-9_.-"
+REPO_NAME = f"[{REPO_CHARS}]+"
+BRANCH = r"[^\s:]*"
+KIND = "[A-Z]+"
+NUMBER = f"[{ALPHABET}]{{{NUMBER_LENGTH}}}"
+PARTS = rf"(?:\.(?:{KIND}-)?[0-9]+)*"
+
+DETACHED_REFUSAL = "HEAD is detached, so a {kind} id has no branch to be written under; check out a branch, then run this again"
+
+class Part(NamedTuple):
+    kind: str
+    number: str
 
 class Id(NamedTuple):
+    repo: str
+    branch: str
     kind: str
-    n: int
-    sub: int | None = None
-    q: int | None = None
-    record: str | None = None
-    repo: str | None = None
+    number: str
+    parts: tuple[Part, ...] = ()
 
-def record_type(name): return TYPE_ALIASES.get(name, name)
+    @property
+    def home(self): return HOMES.get((bool(self.repo), bool(self.branch)))
 
-def record(n, rtype):
-    if rtype not in RECORD_LEADS: raise ValueError(f"{rtype!r} is not a record type")
-    return f"{RECORD_LEADS[rtype]}{n}"
+def _group(name, body, named): return f"(?P<{name}>{body})" if named else f"(?:{body})"
 
-def item(kind, n): return f"{ITEM_LEADS[kind]}{n}"
-def qualified(repo, iid): return f"{repo}:{iid}" if repo else iid
-def ref(record_id, n): return f"{record_id}.{n}"
-def check(record_id, n): return f"{record_id}-{n}"
-def in_check(check_name, question_id): return f"{check_name}.{question_id}"
-def survey(n): return f"{SURVEY_LEAD}{n}"
+def _slots(named): return f"{_group('repo', f'(?:{REPO_NAME})?', named)}:{_group('branch', BRANCH, named)}:"
 
-def record_file(n, rtype, slug): return f"{n:03d}-{rtype}-{slug}.md"
-def check_file(check_name): return f"{check_name}.md"
-def check_from_file(filename): return filename[:-3] if filename.endswith(".md") else None
+def _shape(kinds=(), named=False):
+    kind = "|".join(map(re.escape, kinds)) or KIND
+    return f"{_slots(named)}{_group('kind', kind, named)}-{_group('number', NUMBER, named)}{_group('parts', PARTS, named)}"
 
-def _written(kind):
-    if kind == RECORD: return list(RECORD_LEADS.values())
-    if kind == SURVEY: return [SURVEY_LEAD]
-    return [ITEM_LEADS[kind]]
+PARSER = re.compile(_shape(named=True))
+TYPED_PART = r"\.(?:([A-Za-z]+)-?)?([0-9]+)"
+TYPED = re.compile(rf"(?:{_slots(True)})?(?P<lead>[0-9A-Za-z]+)(?:-(?P<prefix>[0-9A-Za-z]+))?(?P<parts>(?:{TYPED_PART})*)")
+PREFIX = re.compile(f"[{ALPHABET}]{{1,{NUMBER_LENGTH}}}")
+CHECK_FILE = re.compile(rf"(?P<local>{KIND}-{NUMBER}{PARTS}\.{CHECK}-[0-9]+)\.md")
 
-def _leads(kind): return _written(kind) + [lead for lead, k in ALIASES.items() if k == kind]
-
-def _alternatives(leads):
-    return "(?:" + "|".join(re.escape(p) for p in sorted(leads, key=len, reverse=True)) + ")"
-
-def _shape(kind, named):
-    def group(name, body): return f"(?P<{name}>{body})" if named else body
-    number = group("n", r"\d+")
-    question = r"(?:\." + _alternatives(_leads(QUESTION)) + group("q", r"\d+") + ")?"
-    if kind == SURVEY: return _alternatives(_leads(kind)) + number + question
-    if kind in ITEM_LEADS: return (f"(?:{group('repo', REPO_NAME)}:)?" if kind in QUALIFIED else "") + _alternatives(_leads(kind)) + number
-    rec = group("record", _alternatives(_leads(RECORD)) + number)
-    if kind == RECORD: return rec
-    if kind == REF: return rec + r"\." + group("sub", r"\d+")
-    return rec + "-" + group("sub", r"\d+") + question
-
-def pattern(*kinds): return "(?:" + "|".join(_shape(k, False) for k in ORDER if k in kinds) + ")"
-
-PARSERS = [(k, re.compile(_shape(k, True))) for k in ORDER]
-def _dashless():
-    stems = [lead[:-1] for lead in (*RECORD_LEADS.values(), *ITEM_LEADS.values(), SURVEY_LEAD, *ALIASES) if lead.endswith("-")]
-    return re.compile("^(" + "|".join(sorted(stems, key=len, reverse=True)) + r")(?=\d)")
-
-DASHLESS = _dashless()
-BARE = re.compile(r"(\d+)(?:\.(\d+))?")
-QUALIFIER = re.compile(rf"({REPO_NAME}:)?(.*)", re.S)
-
-def _int(text): return int(text) if text is not None else None
+def _parts(text): return tuple(Part(kind.upper(), number) for kind, number in re.findall(TYPED_PART, text))
 
 def parse(text):
-    if not text: return None
-    for kind, rx in PARSERS:
-        m = rx.fullmatch(text)
-        if m:
-            got = m.groupdict()
-            return Id(kind, int(got["n"]), _int(got.get("sub")), _int(got.get("q")), got.get("record"), got.get("repo"))
-    return None
+    match = PARSER.fullmatch(text or "")
+    return Id(match["repo"], match["branch"], match["kind"], match["number"], _parts(match["parts"])) if match else None
 
 def _parsed(text):
-    p = parse(text)
-    if p is None: raise ValueError(f"{text!r} is not an id")
-    return p
+    parsed = parse(text)
+    if parsed is None: raise ValueError(f"{text!r} is not a canonical id")
+    return parsed
 
-def kind_of(text):
-    p = parse(text)
-    return p.kind if p else None
+def _part_text(part): return f".{part.kind}-{part.number}" if part.kind else f".{part.number}"
 
-def number(text): return _parsed(text).n
+def _local(parsed): return f"{parsed.kind}-{parsed.number}" + "".join(map(_part_text, parsed.parts))
 
-def key(text):
-    p = parse(text)
-    return (*p[:4], p.repo) if p else None
+def render(parsed): return f"{parsed.repo}:{parsed.branch}:{_local(parsed)}"
 
-def same(a, b):
-    k = key(a)
-    return k is not None and k == key(b)
+def _built(built):
+    text = render(built)
+    if parse(text) != built: raise ValueError(f"{text!r} is not a canonical id")
+    return text
 
-def sort_key(text):
-    p = _parsed(text)
-    return (p.n,) if p.sub is None else (p.n, p.sub)
+def _named(repo):
+    if not repo: raise ValueError("this id needs a repository name; take it from the clerk-dev config")
+    return repo
 
-def next_number(texts, kind):
-    return max([p.n for p in map(parse, texts) if p and p.kind == kind] or [0]) + 1
+def _checked_out(branch, kind):
+    if not branch: sys.exit(DETACHED_REFUSAL.format(kind=kind))
+    return branch
 
-def normalize(text):
-    repo, rest = QUALIFIER.fullmatch(text.strip()).groups()
-    return (repo or "") + DASHLESS.sub(r"\1-", rest.upper(), count=1)
+def repository_id(repo, kind, number): return _built(Id(_named(repo), "", kind, number))
 
-def read(text, *kinds):
-    up = normalize(text)
-    p = parse(up)
-    if p: return p if p.kind in kinds else None
-    m = BARE.fullmatch(up)
-    if not m: return None
-    kind = REF if m.group(2) else next((k for k in kinds if k != REF), None)
-    return Id(kind, int(m.group(1)), _int(m.group(2))) if kind in kinds else None
+def feature_id(branch, kind, number): return _built(Id("", _checked_out(branch, kind), kind, number))
 
-def _with_question(name, q): return name if q is None else in_check(name, item(QUESTION, q))
+def worktree_id(repo, branch, kind, number): return _built(Id(_named(repo), _checked_out(branch, kind), kind, number))
 
-def render(p, rtype=None):
-    if p.kind == SURVEY: return _with_question(survey(p.n), p.q)
-    if p.kind in ITEM_LEADS: return qualified(p.repo, item(p.kind, p.n))
-    rec = record(p.n, rtype)
-    if p.kind == RECORD: return rec
-    if p.kind == REF: return ref(rec, p.sub)
-    return _with_question(check(rec, p.sub), p.q)
+def part(canonical, number, kind=""):
+    parsed = _parsed(canonical)
+    return _built(parsed._replace(parts=(*parsed.parts, Part(kind, str(number)))))
 
-def complete(text, kind, *also):
-    p = read(text, kind, *also)
-    return render(p) if p and p.kind in ITEM_LEADS else normalize(text)
+def local(canonical): return _local(_parsed(canonical))
 
-def canonical(text, types):
-    p = parse(text)
-    if p is None or (p.kind in RECORD_KINDS and p.n not in types): return text
-    return render(p, types.get(p.n))
+def top_level(canonical):
+    """A canonical id without its parts, or None for any other text."""
+    parsed = parse(canonical)
+    return render(parsed._replace(parts=())) if parsed else None
 
-def rewrite(text, types):
-    return re.sub(rf"\b{pattern(*ORDER)}\b", lambda m: canonical(m.group(0), types), text)
+def part_kinds(parsed): return tuple(part.kind for part in parsed.parts)
 
-def mentions(text, *kinds): return re.findall(rf"\b{pattern(*kinds)}\b", text)
+def last_number(parsed): return int(parsed.parts[-1].number)
 
-def records_in(text, refs=True):
-    return re.findall(rf"\b{pattern(RECORD)}\b" + ("" if refs else r"(?!\.\d)"), text)
+STEP_PARTS, CHECK_PARTS, CHECK_QUESTION_PARTS, SURVEY_QUESTION_PARTS = ("",), (CHECK,), (CHECK, Q), (Q,)
+
+def step_number(canonical):
+    """The number of an id that is one numbered part of a record (a plan step, a
+    requirement), or None for any other text."""
+    parsed = parse(canonical)
+    return last_number(parsed) if parsed and part_kinds(parsed) == STEP_PARTS else None
+
+def record_file(local_name, rtype, slug): return f"{local_name}-{rtype}-{slug}.md"
+
+def check_file(local_name): return f"{local_name}.md"
+
+def check_from_file(filename):
+    match = CHECK_FILE.fullmatch(filename)
+    return match["local"] if match else None
+
+def new_number(): return "".join(secrets.choice(ALPHABET) for _ in range(NUMBER_LENGTH))
+
+def created(at=None):
+    if at is not None and at.utcoffset() is None: raise ValueError(f"{at} has no time zone, so its UTC time is unknown")
+    return (at or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+CREATED = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
+
+def is_created(text): return bool(CREATED.fullmatch(text or ""))
+
+def pattern(*kinds): return rf"(?:(?<![:{REPO_CHARS}]){_shape(kinds)}(?!\w))"
+
+def mentions(text, *kinds): return re.findall(pattern(*kinds), text)
+
+# Refused after "/" and "." and before ".<word>", so a local name inside a path or a file name is not read as an id.
+def _short_shape(kinds):
+    kind = "|".join(map(re.escape, kinds)) or KIND
+    return rf"(?<![\w:/.-])(?:{kind})-[{ALPHABET}]{{{SHORTEST},{NUMBER_LENGTH}}}{PARTS}(?![\w-]|\.\w)"
+
+def prose_pattern(*kinds): return f"(?:{pattern(*kinds)}|{_short_shape(kinds)})"
+
+def cited(text, known, *kinds):
+    held = _known(known)
+    found = []
+    for mention in re.findall(prose_pattern(*kinds), text):
+        named = [mention] if parse(mention) else _resolved(mention, held, kinds)
+        if len(named) == 1: found += named
+    return found
+
+def _parsed_top_level(canonical):
+    parsed = _parsed(canonical)
+    if parsed.parts: raise ValueError(f"{canonical!r} is not a top-level id")
+    return parsed
+
+def _known(known): return _held(tuple(known))
+
+# Callers ask once per id mention with the same known, so it is parsed once.
+@functools.lru_cache(maxsize=16)
+def _held(known): return frozenset(_parsed_top_level(canonical) for canonical in known)
+
+def short(canonical, known):
+    parsed = _parsed(canonical)
+    top = parsed._replace(parts=())
+    same_kind = {other for other in _known(known) if other.kind == top.kind}
+    others = same_kind - {top}
+    if top not in same_kind or any(other.number == top.number for other in others): return canonical
+    shown = next(top.number[:length] for length in range(SHORTEST, NUMBER_LENGTH + 1)
+                 if not any(other.number.startswith(top.number[:length]) for other in others))
+    return _local(parsed._replace(number=shown))
+
+def _readings(typed, kinds):
+    read = {(kind.upper(), prefix.lower()) for kind, prefix in typed if kind.isalpha()}
+    return {(kind, prefix) for kind, prefix in read if PREFIX.fullmatch(prefix) and (not kinds or kind in kinds)}
+
+def _with_kind(lead, prefix): return [(lead[:i], lead[i:]) for i in range(1, len(lead))] if prefix is None else [(lead, prefix)]
+
+def _bare(lead, prefix, kinds): return [(kind, lead) for kind in kinds] if prefix is None else []
+
+def _typed_readings(typed, kinds):
+    with_kind = _readings(_with_kind(typed["lead"], typed["prefix"]), kinds)
+    return with_kind, with_kind | _readings(_bare(typed["lead"], typed["prefix"], kinds), kinds)
+
+def _long_enough(readings): return {(kind, prefix) for kind, prefix in readings if len(prefix) >= SHORTEST}
+
+def resolve(text, known, *kinds): return _resolved(text, _known(known), kinds)
+
+def _resolved(text, held, kinds):
+    typed = TYPED.fullmatch(text or "")
+    if not typed: return []
+    home = (typed["repo"], typed["branch"])
+    slotted = typed["repo"] is not None
+    if slotted: held = {other for other in held if (other.repo, other.branch) == home}
+    with_kind, readings = _typed_readings(typed, kinds)
+    prefixes = _long_enough(readings)
+    matches = {Id(*home, kind, prefix) for kind, prefix in with_kind if slotted and len(prefix) == NUMBER_LENGTH}
+    matches |= {other for other in held if any(other.kind == kind and other.number.startswith(prefix) for kind, prefix in prefixes)}
+    parts = _parts(typed["parts"])
+    return sorted(render(match._replace(parts=parts)) for match in matches)
+
+# An old counted id such as DEC-3 reads as a short prefix, and would name whichever id's random number starts with it.
+def short_prefix_refusal(text, *kinds):
+    typed = TYPED.fullmatch(text or "")
+    readings = _typed_readings(typed, kinds)[1] if typed else set()
+    if not readings or _long_enough(readings): return None
+    return f"{text} is too short to name an id: give at least {SHORTEST} characters of its number, as the plugin prints ids; an old counted id such as DEC-3 names nothing"
+
+def only(text, known, *kinds):
+    found = resolve(text, known, *kinds)
+    if not found: sys.exit(short_prefix_refusal(text, *kinds) or f"{text} names no id of this feature; type an id outside it whole, with its repository and branch")
+    if len(found) > 1: sys.exit(f"{text} names more than one id; give one of them: {' or '.join(found)}")
+    return found[0]
+
+def new(kind):
+    if not re.fullmatch(KIND, kind): sys.exit(f"{kind!r} is not a kind; give one in capital letters, as in SURVEY")
+    return [f"{kind}-{new_number()}", f"created: {created()}"]
+
+def main():
+    parser = argparse.ArgumentParser(description="Plugin ids, in the form <repo>:<branch>:<KIND-number>.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("new", help="a new number for KIND and its created time, for a writer that cannot call new_number").add_argument("kind", metavar="KIND")
+    args = parser.parse_args()
+    for line in new(args.kind): print(line)
+
+if __name__ == "__main__": main()

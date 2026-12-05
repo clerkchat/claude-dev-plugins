@@ -1,7 +1,7 @@
 ---
 name: review-fix
-description: Fix, address, or recheck a finding from a /clerk-dev:review report. Use whenever the user says "fix finding N", "fix 3 and 5 as recommended", "fix 4 but ...", "address finding N", "recheck N", "address the reviewer's comment", "do what the reviewer asked", or refers to a finding or a brought-in pull request comment in a .clerk-dev/ report and asks for a change. Hands each fix to the building skill's intake, which builds and commits it, then rechecks it with the original lens and updates the report's tracking.
-argument-hint: "N[,M...] [as recommended | but <adjustment>] [run label]"
+description: Fix, address, or recheck a finding from a /clerk-dev:review report. Use whenever the user says "fix F-k3f9", "fix F-k3f9 and F-9bz3 as recommended", "fix F-k3f9 but ...", "address F-k3f9", "recheck F-k3f9", "address the reviewer's comment", "do what the reviewer asked", or refers to a finding or a brought-in pull request comment in a .clerk-dev/ report and asks for a change. Hands each fix to the building skill's intake, which builds and commits it, then rechecks it with the original lens and updates the report's tracking.
+argument-hint: "<finding>[,<finding>...] [as recommended | but <adjustment>] [run label]"
 allowed-tools:
   - Bash(git add *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/commit.py *)
@@ -31,7 +31,7 @@ allowed-tools:
 
 # Fixing review findings
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 You coordinate; you do not edit code in this session. Every code change goes
 through the `building` skill's intake. The review run's files are the
@@ -41,7 +41,7 @@ layout, the finding anchors, and `numbers.tsv`.
 Run directory: `<run>`, from `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py <worktree> latest`, unless the user names a label (`paths.py <worktree> run <label>`). Scripts:
 `${CLAUDE_PLUGIN_ROOT}/scripts/render-report.py` (re-render;
 `--set
-N=STATUS[:REF]` records a status) and
+<finding>=STATUS[:REF]` records a status) and
 `${CLAUDE_PLUGIN_ROOT}/scripts/merge-findings.py`. To re-render, reuse the
 arguments recorded in the run's `scope.md` and `plan.md` (target, branch, base,
 head, counts) plus
@@ -66,7 +66,7 @@ items separate and commits clean.
 When the user's answer carries guidance (a rule beyond this case), or says
 `guidance: ...`, record it as "Guidance from answers" in
 `skills/review/tracking.md` describes, and say so in one line. An adjustment
-("fix 4, but keep the old name") is guidance when it would apply to other
+("fix F-k3f9, but keep the old name") is guidance when it would apply to other
 findings too, or when the user gives the same one a second time; a one-off
 adjustment stays in that finding's handoff and resolution only. A decision about
 one finding belongs in that finding's Notes, recorded as the `review-triage`
@@ -89,16 +89,20 @@ fixes and discussions.
 
 ## Fixing a finding
 
-"Fix finding N" (or "fix 3 and 5 as recommended", "fix 4 but use X") runs the
+"Fix F-k3f9" (or "fix F-k3f9 and F-9bz3 as recommended", "fix F-k3f9 but use X") runs the
 whole loop without further prompting: fix, test, commit, recheck, record. The
 request itself is the user's go-ahead to edit and commit for that finding, and
 for nothing wider.
 
-1. Resolve N through `numbers.tsv` and the card anchor to the merged id. A
+1. Resolve the finding to its id with `records.py names <worktree> <text>`, then
+   read its row in `numbers.tsv` for the merged id. Findings have no numbers: when
+   the user typed a bare number, ask which finding they mean, naming the
+   candidates, before fixing anything. Pass the finding's id, never the text as
+   typed, to every flag from here on. A
    finding in the `existing` section (the report's "Already on main") is a
    defect the branch did not introduce, and its recommendation is a separate
-   pull request. "Fix as recommended" on it, or "fix N" with nothing more, is
-   not a fix on this branch: record `--instruct N=defer:separate pull request`,
+   pull request. "Fix as recommended" on it, or "fix F-k3f9" with nothing more, is
+   not a fix on this branch: record `--instruct <finding>=defer:separate pull request`,
    apply Defer as "Items" in `skills/review/tracking.md` describes (the
    finding is the source), say so in one line, and stop. Fix it here only when
    the user says so explicitly ("fix it on this branch", or Fix as noted). The same holds for a
@@ -119,7 +123,7 @@ for nothing wider.
    it exists; for a pull request
    comment, its text and replies; and the text of a comment linked to the
    finding. When the instruction picks labeled alternatives ("Fix as recommended (a)",
-   `option` in `instructions.tsv`, or "fix 4 as recommended, option a"), the
+   `option` in `instructions.tsv`, or "fix F-k3f9 as recommended, option a"), the
    handoff gives only the picked alternatives as the recommendation and says the
    others were not chosen. When the instruction is "Fix as noted", the Notes are
    the design: put them first in the handoff, labeled as replacing the card's
@@ -139,16 +143,16 @@ for nothing wider.
    - A commit: recheck it, write the resolution, and record the outcome, as
      steps 5 to 8 describe.
    - `scope: out`, which Intake proposes for a finding rather than building:
-     record `--instruct N=discuss:<the scope reason>`, tell the user why, and
+     record `--instruct <finding>=discuss:<the scope reason>`, tell the user why, and
      change nothing. When the reason is deployed code that Purpose does not
      cover, propose the change and its rollout considerations, as Branch scope
      in `tracking.md` describes; if the user approves, add the area to Purpose
      under "Deployed code it changes on purpose" with a dated line, write the
      guidance file again, and hand the finding to Intake again.
    - Large, from Intake's sizing or a builder's `size: too big`: Growing an item
-     in the `building` skill marks the finding `in-progress:BRIEF-<n>`, and
+     in the `building` skill marks the finding `in-progress:<brief>`, and
      nothing more happens here; when the user says not to grow it, record
-     `--instruct N=discuss:<the route they chose>`.
+     `--instruct <finding>=discuss:<the route they chose>`.
    - The tests failed: record `in-progress` with the files, when Leftover
      edits in the `building` skill keeps them.
    - A question: nothing here; "After each handoff" settles it and re-sends
@@ -192,7 +196,7 @@ for nothing wider.
 ## Queue mode
 
 The triage skill works its fix queue in its own session through queue mode:
-the queue, in finding-number order, is handed to Intake in the `building`
+the queue, in report order, is handed to Intake in the `building`
 skill as one queue, which sorts it and grows the large ones, as
 Queues there describes, and runs the rest one finding at a time. Each
 finding's handoff is built as in step 2 and closed as in steps 4 to 7, with
@@ -200,7 +204,7 @@ these changes:
 
 - Nothing asks. A fix that would need the user's choice moves
   to discussion instead, where the user decides it.
-- Every stop is recorded `--instruct N=discuss:<reason>`, and the queue goes
+- Every stop is recorded `--instruct <finding>=discuss:<reason>`, and the queue goes
   on. The reason is the `scope:` reason for `scope: out`, the route the user
   chose for a large finding they said not to grow,
   `tests failed: <one line>` when the tests failed, and otherwise the question
@@ -211,9 +215,9 @@ these changes:
 Instead of step 8, print one line per finding and go to the next:
 
 ```
-27 fixed in 1a2b3c4
-27 partly fixed in 1a2b3c4: <what remains, a few words>   (after the second attempt)
-27 moved to discuss: <reason, a few words>
+<finding id> fixed in 1a2b3c4
+<finding id> partly fixed in 1a2b3c4: <what remains, a few words>   (after the second attempt)
+<finding id> moved to discuss: <reason, a few words>
 ```
 
 Each finding's commit, recheck, and record finish before the next one is
@@ -235,7 +239,7 @@ finding's lens; give the recheck agent the comment's text as the claim.
    When the review orchestrator rechecks against the whole branch during
    reconciliation, `git diff <BASE>..HEAD -- <the finding's files>`. For a
    manual `--recheck` with no commit named, the diff of the finding's files from
-   the run's `HEAD` to the working tree. Write it to `<run>/recheck/<id>.patch`,
+   the run's `HEAD` to the working tree. Write it to `<run>/recheck/<merged id>.patch`,
    without printing it.
 3. Run one instance of that lens agent (`clerk-dev:lens-<lens>`) in standard
    mode with `DIFF` set to that patch, `SCOPE: all`, `SLICES: none`, the usual
@@ -244,7 +248,7 @@ finding's lens; give the recheck agent the comment's text as the claim.
    tells the agent to answer whether the original finding is resolved, partly
    resolved, or unresolved, with evidence, and to report any new finding the fix
    introduced in the normal format.
-4. Write the agent's output to `<run>/recheck/<id>.md`. Resolved: record `fixed`
+4. Write the agent's output to `<run>/recheck/<merged id>.md`. Resolved: record `fixed`
    in `status.tsv` (with the commit hash if one was named, else the working
    tree), re-render, and say so in one sentence. When the render says the
    finding's posted thread is still open, the session talking to the user

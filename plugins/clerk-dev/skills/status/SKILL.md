@@ -12,7 +12,7 @@ allowed-tools:
 
 # Where the work stands
 
-When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-19, BUILD-15, MILE-1, BL-4, Q-3, PASS-3, finding numbers) gets a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the glosses with `records.py names`.
+When talking to the user, follow "Talking to the user" in `skills/review/tracking.md`: the feature first, the bookkeeping last or not at all, a choice opening with its situation and a worked example, and ids named: every id (DEC-x7qa, BUILD-9bz3, BL-k3f9, PASS-7qm2, F-k3f9) is said in its short form with a gloss of what it is on its first mention in each message, including in relayed subagent reports, list items, and labels; get the short form and the gloss with `records.py names`.
 
 If this conversation was compacted, re-read this file before going on: a
 compacted skill may be cut short, and the steps it drops are the ones that
@@ -39,7 +39,7 @@ the questions and open items of the briefs being built, and building steps.
 About the design ("where are we on the design", "are we ready to build",
 "what's unsettled", "what briefs are missing", "what specs are missing"):
 `--focus design`. About one area or piece ("where are we on the harness", "on
-bisection", "on BRIEF-52"): `--area <area>` or `--area BRIEF-<n>`, with the
+bisection", "on BRIEF-4tn8"): `--area <area>` or `--area <brief>`, with the
 area name as the records use it (the script lists them when the name is
 not one). About the review only ("status of the review", "what's left in the
 review"): `--focus review`. About what blocks the work ("what's blocking us",
@@ -56,8 +56,8 @@ backlog (its follow-ups and items, through `backlog.py`) and the hub
 repository's for the feature's parked ideas, the deferred items, and the passes and the build log here and in the other
 worktrees of the workspace file, the feature records and design checks in the
 hub, and the commits since the review. It starts no agent and changes nothing except its record of what it showed,
-which keeps one `<repo> <n>` line per backlog it read, the highest `BL-n` of the
-follow-ups owed here it showed there, so the next status can mark newer items as new. Pass `--run <label>` when the user names a run.
+which keeps one `<store name> <time>` line per backlog store it read, the time it
+showed the follow-ups owed here from that store, so the next status can mark items made after it as new. Pass `--run <label>` when the user names a run.
 
 Show its output as it is, starting with its first line, the feature's
 lifecycle strip, and then the map of where the work sits
@@ -83,10 +83,10 @@ new work or orphaned, that this branch could take up. Its steps are offers:
 after showing the output, ask in one line per offer, each item glossed, and on
 the user's yes act through `${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py`:
 
-- an orphan: `backlog.py rescope <worktree> BL-4 new`, or `backlog.py set
-  <worktree> BL-4 dropped --ref "<why>"`, asking the user why;
-- a gone cleanup: `backlog.py set <worktree> BL-4 done --ref <sha>`, with the
+- an orphan: `backlog.py rescope <worktree> BL-k3f9 new`, or `backlog.py set
+  <worktree> BL-k3f9 dropped --ref "<why>"`, asking the user why;
+- a gone cleanup: `backlog.py set <worktree> BL-k3f9 done --ref <sha>`, with the
   remote main's commit the check read (`git rev-parse --short origin/<main>`);
-- a follow-up to take up: `backlog.py rescope <worktree> BL-4 <this branch>`.
+- a follow-up to take up: `backlog.py rescope <worktree> BL-k3f9 <this branch>`.
 
 Say in one line what changed. What the user declines stays as it is.

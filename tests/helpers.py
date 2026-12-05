@@ -1,3 +1,5 @@
+import collections
+import datetime
 import glob
 import os
 import json
@@ -15,6 +17,7 @@ SCRIPTS = os.path.join(PLUGIN, "scripts")
 sys.path.insert(0, SCRIPTS)
 import config
 import gh_api
+import ids
 import paths
 import records
 import run_files
@@ -114,15 +117,171 @@ def write_file(path, text):
         f.write(text)
 
 
-def write_record(root, record_id, record_type, title, status="active", extra="", body=""):
-    records = paths.records_dir(root)
-    os.makedirs(records, exist_ok=True)
+def write_finding_rows(run, rows):
+    """Writes numbers.tsv from rows of (finding id, merged id, section), in the order given."""
+    run_files.write_number_rows(run, {finding: {"merged_id": str(mid), "section": section} for finding, mid, section in rows})
+
+
+def workspace_md(rows, hub=None):
+    table = "".join(f"| {name} | {path} |\n" for name, path in rows)
+    return (f"Hub: {hub}\n\n" if hub else "") + f"| Repo | Worktree |\n| --- | --- |\n{table}"
+
+
+def write_workspace(worktree, rows, hub=None):
+    write_file(paths.workspace(worktree), workspace_md(rows, hub))
+
+
+def exit_message(call, *arguments, **keywords):
+    try:
+        call(*arguments, **keywords)
+    except SystemExit as refused:
+        return refused.code
+    raise AssertionError(f"{call.__name__}{arguments} did not exit")
+
+
+CONFIRMED_VERDICT = "verdict: confirmed | confidence: 90 | severity: major"
+FIXTURE_REPO, FIXTURE_BRANCH = "api", "feat/x"
+FIXTURE_DAY = datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc)
+
+
+def id_number(number):
+    """A fixture's id number: a handwritten one as given, or a count padded to the length of one."""
+    return number if isinstance(number, str) else f"{number:07d}"
+
+
+def created(at):
+    """The created time of the fixture made `at` seconds into the fixture day, so fixtures order by `at`."""
+    return ids.created(FIXTURE_DAY + datetime.timedelta(seconds=at))
+
+
+def finding_id(number):
+    return ids.worktree_id(FIXTURE_REPO, FIXTURE_BRANCH, ids.F, id_number(number))
+
+
+def record_id(record_type, number):
+    return ids.feature_id(FIXTURE_BRANCH, ids.KIND_OF_TYPE[record_type], id_number(number))
+
+
+def ledger_id(kind, number):
+    return ids.worktree_id(FIXTURE_REPO, FIXTURE_BRANCH, kind, id_number(number))
+
+
+def build_id(number):
+    return ledger_id(ids.BUILD, number)
+
+
+def milestone_id(number):
+    return ledger_id(ids.MILE, number)
+
+
+def pass_id(number):
+    return ledger_id(ids.PASS, number)
+
+
+def deferred_id(number):
+    return ledger_id(ids.DEFER, number)
+
+
+def backlog_id(number, repo=FIXTURE_REPO):
+    return ids.repository_id(repo, ids.BL, id_number(number))
+
+
+def backlog_file(item_id):
+    return f"{ids.local(item_id)}.md"
+
+
+def backlog_path(worktree, item_id):
+    return os.path.join(paths.repo_dir(worktree), "backlog", backlog_file(item_id))
+
+
+def write_backlog_item(worktree, number, repo=FIXTURE_REPO, at=0, kind="idea", status="open", scope="new", title="An item", extra=""):
+    """Write an item made `at` into the store of worktree's repository, named `repo`; extra holds more header lines."""
+    item_id = backlog_id(number, repo)
+    write_file(backlog_path(worktree, item_id), f"---\n{header(item_id, created(at))}kind: {kind}\ntitle: {title}\nstatus: {status}\nscope: {scope}\n{extra}---\n\n# {item_id}. {title}\n")
+    return item_id
+
+
+def check_file(check):
+    return ids.check_file(ids.local(check))
+
+
+def survey_id(number):
+    return ids.feature_id(FIXTURE_BRANCH, ids.SURVEY, id_number(number))
+
+
+def check_id(parent_id, number):
+    return ids.part(parent_id, number, ids.CHECK)
+
+
+def question_id(check, number):
+    return ids.part(check, number, ids.Q)
+
+
+def ref_id(parent_id, number):
+    return ids.part(parent_id, number)
+
+
+def typed_id(canonical_id):
+    return ids.local(canonical_id).replace("-", "").lower()
+
+
+def printed_id(out):
+    return out.split()[0]
+
+
+def short_id(worktree, canonical):
+    """The form status prints a canonical id in: short among the ids of worktree's feature as the fixture holds them now."""
+    return ids.short(canonical, records.feature_ids(worktree))
+
+
+def record_file(number, record_type, title):
+    return ids.record_file(ids.local(record_id(record_type, number)), record_type, records.slug(title))
+
+
+def header(written_id, created_at):
+    return f"id: {written_id}\ncreated: {created_at}\n"
+
+
+def write_record_file(root, written_id, filename, record_type, title, status, extra, body, created_at):
+    records_path = paths.records_dir(root)
+    os.makedirs(records_path, exist_ok=True)
     text = (
-        f"---\nid: {record_id}\ntype: {record_type}\ntitle: {title}\n"
-        f"status: {status}\n{extra}---\n\n# {record_id}. {title}\n\n{body}\n"
+        f"---\n{header(written_id, created_at)}type: {record_type}\ntitle: {title}\n"
+        f"status: {status}\n{extra}---\n\n# {written_id}. {title}\n\n{body}\n"
     )
-    with open(os.path.join(records, record_id + ".md"), "w") as f:
+    with open(os.path.join(records_path, filename), "w") as f:
         f.write(text)
+
+
+def write_record(root, number, record_type, title, status="active", extra="", body="", at=None):
+    """Write a record made `at`, which defaults to its number, so records numbered by count order by it."""
+    new_id = record_id(record_type, number)
+    write_record_file(root, new_id, record_file(number, record_type, title), record_type, title, status, extra, body, created(number if at is None else at))
+    return new_id
+
+
+def check_path(root, check):
+    return os.path.join(paths.checks_dir(root), check_file(check))
+
+
+def write_check(root, check, text):
+    write_file(check_path(root, check), text)
+
+
+def write_survey(root, number, text, at=None):
+    survey = survey_id(number)
+    write_check(root, survey, f"---\n{header(survey, created(number if at is None else at))}---\n{text}")
+    return survey
+
+
+def ledger_entry(entry_id, title, at, box=" ", **fields):
+    """An entry of a build log, pass log, or deferred list made `at`; a field's label is its keyword, with _ for a space."""
+    lines = "".join(f"  - {label.replace('_', ' ')}: {value}\n" for label, value in fields.items())
+    return f"- [{box}] {entry_id}. {title}\n{lines}  - Created: {created(at)}\n\n"
+
+
+def record_path(root, target_id):
+    return records.find(root, target_id)["path"]
 
 
 def write_feature_md(root):
@@ -151,7 +310,7 @@ def write_log(root, text):
 def log_field(root, entry_id, key):
     on = False
     for line in read_log(root).split("\n"):
-        if re.match(rf"^- \[.\] {entry_id}\. ", line):
+        if re.match(rf"^- \[.\] {re.escape(entry_id)}\. ", line):
             on = True
         elif line.startswith("- ["):
             on = False
@@ -266,6 +425,9 @@ class Repo:
     def build_ok(self, *args):
         return run_ok("build", args[0], self.path, *args[1:])
 
+    def logged(self, *args):
+        return printed_id(self.build_ok(*args))
+
     def status(self, *args):
         return run_script("status", self.path, *args, "--no-mark")
 
@@ -290,33 +452,63 @@ class TempCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = os.path.realpath(tmp.name)
+        self.config_file = self.path("clerk-dev-config/local.md")
+        patcher = mock.patch.dict(os.environ, {config.ENV: self.config_file})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.configured = config.EMPTY
 
     def path(self, name):
         return os.path.join(self.tmp, name)
+
+    def configure(self, repos=(), pattern=None, after_create=None, main="main"):
+        rows = {repo.name: repo for repo in self.configured.repos} | {name: config.Repo(name, path, main) for name, path in repos}
+        lines = {key: value for key, value in (("pattern", pattern), ("after_create", after_create)) if value is not None}
+        self.configured = self.configured._replace(repos=list(rows.values()), **lines)
+        write_config(self.config_file, self.configured.repos, self.configured.pattern, self.configured.after_create)
+
+    def registered_repo(self, directory, name=None, with_origin=True):
+        repo = init_repo(self.path(directory), with_origin)
+        self.configure(repos=[(name or os.path.basename(directory), repo.path)])
+        return repo
+
+    def unconfigure(self):
+        os.remove(self.config_file)
+        self.configured = config.EMPTY
+
+
+FeatureRecords = collections.namedtuple(
+    "FeatureRecords", "decision old_decision new_decision plan brief_five brief_six brainstorm old_plan"
+)
 
 
 class FeatureRepoCase(TempCase):
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"))
+        self.repo = self.registered_repo("work")
         self.base = self.repo.base
         self.repo.git("checkout", "-q", "-b", "feat")
         self.c1 = self.repo.commit("feat: decision one")
         self.c2 = self.repo.commit("feat: plan step two")
         self.c3 = self.repo.commit("feat: spec six")
         self.c4 = self.repo.commit("feat: spec five piece")
-        self.write_records(self.repo.path)
+        self.feature = self.write_records(self.repo.path)
 
     def write_records(self, root):
         write_feature_md(root)
-        write_record(root, "R1", "decision", "Decision one", body="## Decision\n\nOne.")
-        write_record(root, "R2", "decision", "Old decision", "superseded", "superseded_by: R3\n", "## Decision\n\nOld.")
-        write_record(root, "R3", "decision", "New decision", "active", "supersedes: R2\n", "## Decision\n\nNew.")
-        write_record(root, "R4", "plan", "Active plan", body="1. Piece one, spec R5. Done: when five is built.\n2. Piece two, the second thing. Done: when it is.")
-        write_record(root, "R5", "spec", "Spec five", body="## Requirements\n\n1. Five one.\n2. Five two.")
-        write_record(root, "R6", "spec", "Spec six", body="## Requirements\n\n1. Six one.\n2. Six two.")
-        write_record(root, "R7", "brainstorm", "A brainstorm", body="Ideas.")
-        write_record(root, "R8", "plan", "Old plan", "superseded", "superseded_by: R4\n", "1. Old step. Done when old.")
+        decision = write_record(root, 1, "decision", "Decision one", body="## Decision\n\nOne.")
+        old_decision = record_id("decision", 2)
+        new_decision = record_id("decision", 3)
+        plan = record_id("plan", 4)
+        brief_five = record_id("brief", 5)
+        write_record(root, 2, "decision", "Old decision", "superseded", f"superseded_by: {new_decision}\n", "## Decision\n\nOld.")
+        write_record(root, 3, "decision", "New decision", "active", f"supersedes: {old_decision}\n", "## Decision\n\nNew.")
+        write_record(root, 4, "plan", "Active plan", body=f"1. Piece one, spec {brief_five}. Done: when five is built.\n2. Piece two, the second thing. Done: when it is.")
+        write_record(root, 5, "brief", "Spec five", body="## Requirements\n\n1. Five one.\n2. Five two.")
+        brief_six = write_record(root, 6, "brief", "Spec six", body="## Requirements\n\n1. Six one.\n2. Six two.")
+        brainstorm = write_record(root, 7, "brainstorm", "A brainstorm", body="Ideas.")
+        old_plan = write_record(root, 8, "plan", "Old plan", "superseded", f"superseded_by: {plan}\n", "1. Old step. Done when old.")
+        return FeatureRecords(decision, old_decision, new_decision, plan, brief_five, brief_six, brainstorm, old_plan)
 
 
 PLAN = """# Plan
@@ -356,6 +548,10 @@ def merged_md(*entries):
     return "```findings\n" + "".join(entries) + "```\n"
 
 
+def match_row(prev_id, how="line", prev_finding="", prev_status="open", prev_ref=""):
+    return {"prev_id": str(prev_id), "how": how, "prev_finding": prev_finding, "prev_status": prev_status, "prev_ref": prev_ref}
+
+
 class RunCase(TempCase):
     def setUp(self):
         super().setUp()
@@ -368,11 +564,42 @@ class RunCase(TempCase):
         with open(os.path.join(self.run_dir, name), encoding="utf-8") as f:
             return f.read()
 
+    def confirm(self, *mids):
+        for mid in mids: self.write(f"verify/{mid}.md", CONFIRMED_VERDICT)
+
+    def write_matches(self, matches, run_dir=None):
+        run_files.write_matches(run_dir or self.run_dir, matches)
+
     def write_merged(self, *entries):
         self.write("merged.md", merged_md(*entries))
 
     def write_numbers(self, sections):
-        self.write("numbers.tsv", "number\tmerged_id\tsection\n" + "".join(f"{m}\t{m}\t{s}\n" for m, s in sections.items()))
+        return self.write_number_rows((mid, mid, section) for mid, section in sections.items())
+
+    def write_numbers_backwards(self, sections):
+        return self.write_number_rows((number, mid, sections[mid]) for number, mid in enumerate(reversed(sections), 1))
+
+    def write_number_rows(self, rows):
+        """Rows of (id number, merged id, section) in the order given; returns {merged id: finding id}."""
+        written = {mid: (finding_id(number), section) for number, mid, section in rows}
+        write_finding_rows(self.run_dir, ((finding, mid, section) for mid, (finding, section) in written.items()))
+        return {mid: finding for mid, (finding, _) in written.items()}
+
+    def finding_of(self, mid):
+        return str(run_files.read_numbers(self.run_dir)[mid])
+
+    def findings_of(self, *mids):
+        return ",".join(self.finding_of(mid) for mid in mids)
+
+    def finding_name(self, mid):
+        return run_files.numbered(mid, run_files.read_numbers(self.run_dir))
+
+    def in_report_order(self, *mids):
+        report_order = list(run_files.read_numbers(self.run_dir))
+        return sorted(mids, key=report_order.index)
+
+    def listed(self, *mids):
+        return ", ".join(self.finding_of(mid) for mid in self.in_report_order(*mids))
 
     def write_instructions(self, rows):
         self.write("instructions.tsv", "merged_id\tchoice\tnote\tdate\talso\toption\n"
@@ -421,10 +648,23 @@ class GhRunCase(RunCase):
 
 
 class RenderRunCase(RunCase):
+    """Renders with --repo a registered repository on the fixture's branch, made once per class and only read."""
     DATE = "2026-11-05"
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        home = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(home.cleanup)
+        cls.fixture_repo = init_repo(os.path.join(os.path.realpath(home.name), FIXTURE_REPO), with_origin=False)
+        cls.fixture_repo.git("checkout", "-q", "-b", FIXTURE_BRANCH)
+
+    def setUp(self):
+        super().setUp()
+        self.configure(repos=[(FIXTURE_REPO, self.fixture_repo.path)])
+
     def args(self, *extra):
-        return (self.run_dir, "--target", "t", "--repo", self.tmp, "--date", self.DATE, "--wrap", "0", *extra)
+        return (self.run_dir, "--target", "t", "--repo", self.fixture_repo.path, "--date", self.DATE, "--wrap", "0", *extra)
 
     def render(self, *extra):
         return run_ok("render-report", *self.args(*extra))
@@ -442,8 +682,18 @@ class RenderRunCase(RunCase):
         self.assertIn(old, text)
         self.write("report.md", text.replace(old, new, 1))
 
-    def card(self, number):
-        return self.report().split(f"#### {number}. ", 1)[1].split("\n#### ", 1)[0].split("\n## ", 1)[0]
+    def shown_id(self, finding):
+        """A finding id as the report shows it: short among the feature's ids and the run's own."""
+        return ids.short(finding, [*records.feature_ids(self.fixture_repo.path), *run_files.read_numbers(self.run_dir).values()])
+
+    def report_id(self, mid):
+        return self.shown_id(run_files.read_numbers(self.run_dir)[mid])
+
+    def card(self, mid):
+        lines = self.report().split("\n")
+        heading = run_files.card_headings(lines)[mid]
+        title = lines[heading - 1].split(". ", 1)[1]
+        return "\n".join([title, *lines[heading:]]).split("\n#### ", 1)[0].split("\n## ", 1)[0]
 
     def instruction(self, mid):
         return run_files.read_instructions(self.run_dir).get(mid, {})

@@ -1,10 +1,8 @@
-import os
 import re
 import sys
 import unittest
 
-from helpers import SCRIPTS, TempCase, feature_md_link, init_repo, read_feature_md, run_ok, run_script, write_feature_md, write_file, write_record
-import paths
+from helpers import SCRIPTS, TempCase, check_id, check_path, feature_md_link, question_id, read_feature_md, record_id, run_ok, run_script, short_id, survey_id, write_feature_md, write_file, write_record, write_survey
 
 sys.path.insert(0, SCRIPTS)
 import records
@@ -34,44 +32,54 @@ def section(text, heading):
 
 
 class SurveyFileCase(TempCase):
-    target = "BRIEF-5"
+    target = None
 
     def setUp(self):
         super().setUp()
-        self.repo = init_repo(self.path("work"), with_origin=False)
+        self.repo = self.registered_repo("work", with_origin=False)
         self.root = self.repo.path
         write_feature_md(self.root)
-        write_record(self.root, "BRIEF-5", "brief", "Spec five", body=BRIEF_BODY)
-        self.survey = os.path.join(paths.checks_dir(self.root), "SURVEY-1.md")
-        write_file(self.survey, SURVEY.format(target=self.target))
+        self.brief = write_record(self.root, 5, "brief", "Spec five", body=BRIEF_BODY)
+        self.design_check = check_id(self.brief, 1)
+        self.survey_id = write_survey(self.root, 1, SURVEY.format(target=self.target or self.brief))
+        self.survey = check_path(self.root, self.survey_id)
 
     def status(self, *args):
         code, out = self.repo.status(*args)
         self.assertEqual(code, 0, out)
         return out
 
+    def short(self, canonical):
+        return short_id(self.root, canonical)
+
     def index(self):
         run_ok("records", "index", self.root)
         return read_feature_md(self.root)
 
     def survey_row(self, cells):
-        return f"| [SURVEY-1]({feature_md_link(self.root, self.survey)}) | {cells} |"
+        return f"| [{self.survey_id}]({feature_md_link(self.root, self.survey)}) | {cells} |"
 
 
 class SurveyHeaderTests(SurveyFileCase):
     def test_the_header_reader_returns_a_survey_and_its_for_record(self):
         with open(self.survey) as f:
-            self.assertEqual(records.check_header(f.read()), (records.SURVEY, ["BRIEF-5"]))
+            self.assertEqual(records.check_header(f.read()), (records.SURVEY, [self.brief]))
 
     def test_the_index_lists_the_survey_under_checks_with_its_record(self):
-        self.assertIn(self.survey_row("BRIEF-5 | 2 | 0"), self.index())
+        self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.index())
 
     def test_names_glosses_the_survey(self):
-        self.assertEqual(run_ok("records", "names", self.root, "SURVEY-1"), "SURVEY-1: survey of src/export")
+        self.assertEqual(run_ok("records", "names", self.root, self.survey_id), f"{self.short(self.survey_id)}: survey of src/export")
 
     def test_names_glosses_an_item_of_the_survey(self):
-        out = run_ok("records", "names", self.root, "SURVEY-1.Q-2")
-        self.assertEqual(out, "SURVEY-1.Q-2: item 2 of survey of src/export: Tenant missing on the export job")
+        item = question_id(self.survey_id, 2)
+        self.assertEqual(run_ok("records", "names", self.root, item), f"{self.short(item)}: item 2 of survey of src/export: Tenant missing on the export job")
+
+
+class SurveyItemTests(SurveyFileCase):
+    def test_changing_an_item_keeps_the_header(self):
+        run_ok("items", "status", self.survey, "q1", "fixed")
+        self.assertEqual(records.parse(self.survey)[0]["id"], self.survey_id)
 
 
 class SurveyForNoRecordTests(SurveyFileCase):
@@ -81,57 +89,61 @@ class SurveyForNoRecordTests(SurveyFileCase):
         self.assertIn(self.survey_row("paths | 2 | 0"), self.index())
 
     def test_no_brief_counts_it_as_its_design_check(self):
-        self.assertIn("- BRIEF-5 Spec five: not ready: no design check", self.status("--focus", "design"))
+        self.assertIn(f"- {self.short(self.brief)} Spec five: not ready: no design check", self.status("--focus", "design"))
 
 
 class SurveyNamesUnknownTests(SurveyFileCase):
     def test_a_survey_whose_file_is_missing_is_unknown(self):
-        self.assertEqual(run_ok("records", "names", self.root, "SURVEY-9"), "SURVEY-9: unknown")
+        self.assertEqual(run_ok("records", "names", self.root, survey_id(9)), f"{survey_id(9)}: unknown")
 
     def test_an_item_id_that_is_not_in_the_file_is_unknown(self):
-        self.assertEqual(run_ok("records", "names", self.root, "SURVEY-1.Q-9"), "SURVEY-1.Q-9: unknown")
+        item = question_id(self.survey_id, 9)
+        self.assertEqual(run_ok("records", "names", self.root, item), f"{item}: unknown")
 
     def test_an_item_of_a_missing_survey_is_unknown(self):
-        self.assertEqual(run_ok("records", "names", self.root, "SURVEY-9.Q-1"), "SURVEY-9.Q-1: unknown")
+        item = question_id(survey_id(9), 1)
+        self.assertEqual(run_ok("records", "names", self.root, item), f"{item}: unknown")
 
 
 class WrappedHeaderTests(unittest.TestCase):
     def test_a_surveyed_line_that_wraps_before_for_still_names_its_record(self):
-        text = "# Survey: x\n\nSurveyed 2026-11-03: BRIEF-85, src/a.py,\nsrc/b.py. For: BRIEF-85. Lenses: tech debt.\n"
-        self.assertEqual(records.check_header(text, "SURVEY-2"), (records.SURVEY, ["BRIEF-85"]))
+        brief = record_id("brief", 85)
+        text = f"# Survey: x\n\nSurveyed 2026-11-03: {brief}, src/a.py,\nsrc/b.py. For: {brief}. Lenses: tech debt.\n"
+        self.assertEqual(records.check_header(text, survey_id(2)), (records.SURVEY, [brief]))
 
     def test_a_checked_line_that_wraps_in_its_record_list_names_every_record(self):
-        text = "# Check\n\nChecked 2026-11-03: BRIEF-85,\nBRIEF-86. Lenses: tech debt.\n"
-        self.assertEqual(records.check_header(text, "BRIEF-85-1"), (records.DESIGN_CHECK, ["BRIEF-85", "BRIEF-86"]))
+        first, second = record_id("brief", 85), record_id("brief", 86)
+        text = f"# Check\n\nChecked 2026-11-03: {first},\n{second}. Lenses: tech debt.\n"
+        self.assertEqual(records.check_header(text, check_id(first, 1)), (records.DESIGN_CHECK, [first, second]))
 
     def test_a_surveyed_line_does_not_read_a_for_from_the_next_paragraph(self):
         for gap in ("\n\n", "\n  \n", "\r\n\r\n"):
             with self.subTest(gap=repr(gap)):
-                text = f"Surveyed 2026-11-03: src/a.py.{gap}For: BRIEF-9.\n"
-                self.assertEqual(records.check_header(text, "SURVEY-2"), (records.SURVEY, []))
+                text = f"Surveyed 2026-11-03: src/a.py.{gap}For: {record_id('brief', 9)}.\n"
+                self.assertEqual(records.check_header(text, survey_id(2)), (records.SURVEY, []))
 
 
 class SurveyWithoutSurveyedLineTests(SurveyFileCase):
     def setUp(self):
         super().setUp()
-        write_file(self.survey, "# Survey: src/export\n\nSurveyed on some day.\n")
+        write_survey(self.root, 1, "# Survey: src/export\n\nSurveyed on some day.\n")
 
     def test_the_header_reader_reads_the_file_as_a_survey_by_its_name(self):
-        self.assertEqual(records.check_header("Surveyed on some day.\n", "SURVEY-1"), (records.SURVEY, []))
+        self.assertEqual(records.check_header("Surveyed on some day.\n", survey_id(1)), (records.SURVEY, []))
 
     def test_the_index_lists_it_as_a_survey_of_paths(self):
         self.assertIn(self.survey_row("paths | 0 | 0"), self.index())
 
     def test_a_design_check_without_a_checked_line_stays_a_design_check(self):
-        self.assertEqual(records.check_header("# Check\n", "BRIEF-5-1"), (records.DESIGN_CHECK, []))
+        self.assertEqual(records.check_header("# Check\n", self.design_check), (records.DESIGN_CHECK, []))
 
 
 class SurveyStatusTests(SurveyFileCase):
     def test_a_survey_for_a_brief_is_not_its_design_check(self):
-        self.assertIn("- BRIEF-5 Spec five: not ready: no design check", self.status("--focus", "design"))
+        self.assertIn(f"- {self.short(self.brief)} Spec five: not ready: no design check", self.status("--focus", "design"))
 
     def test_the_feature_lists_the_survey_items_open(self):
-        self.assertIn("- survey items open in SURVEY-1 (survey of src/export): 2", self.status())
+        self.assertIn(f"- survey items open in {self.short(self.survey_id)} (survey of src/export): 2", self.status())
 
     def test_the_feature_counts_no_design_questions(self):
         out = self.status()
@@ -147,11 +159,11 @@ class SurveyDigestTests(SurveyFileCase):
     def test_lists_the_open_items_under_open_survey_items(self):
         self.assertEqual(
             section(self.digest, "Open survey items").strip().splitlines(),
-            ["- SURVEY-1.Q-1 (do-first): Extract the export query helper", "- SURVEY-1.Q-2 (worth-doing): Tenant missing on the export job"],
+            [f"- {question_id(self.survey_id, 1)} (do-first): Extract the export query helper", f"- {question_id(self.survey_id, 2)} (worth-doing): Tenant missing on the export job"],
         )
 
     def test_lists_no_survey_item_as_a_design_question(self):
-        self.assertNotIn("SURVEY-1", section(self.digest, "Open design questions"))
+        self.assertNotIn(self.survey_id, section(self.digest, "Open design questions"))
 
 
 class SurveyBoxCheckedButStatusOpenTests(SurveyFileCase):
@@ -162,14 +174,14 @@ class SurveyBoxCheckedButStatusOpenTests(SurveyFileCase):
         write_file(self.survey, text.replace("- [ ] Q-1.", "- [x] Q-1."))
 
     def test_the_index_counts_the_item_open(self):
-        self.assertIn(self.survey_row("BRIEF-5 | 2 | 0"), self.index())
+        self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.index())
 
     def test_the_feature_counts_the_item_open(self):
-        self.assertIn("- survey items open in SURVEY-1 (survey of src/export): 2", self.status())
+        self.assertIn(f"- survey items open in {self.short(self.survey_id)} (survey of src/export): 2", self.status())
 
     def test_the_digest_lists_the_item_open(self):
         digest = run_ok("records", "digest", self.root)
-        self.assertIn("- SURVEY-1.Q-1 (do-first)", section(digest, "Open survey items"))
+        self.assertIn(f"- {question_id(self.survey_id, 1)} (do-first)", section(digest, "Open survey items"))
 
 
 class ValidateSurveyItemsTests(SurveyFileCase):
@@ -214,10 +226,10 @@ class ValidateSurveyItemsTests(SurveyFileCase):
 class ValidateDesignCheckWeightTests(SurveyFileCase):
     def setUp(self):
         super().setUp()
-        self.check = os.path.join(paths.checks_dir(self.root), "CHECK-1.md")
+        self.check = check_path(self.root, self.design_check)
 
     def validate(self, weight):
-        write_file(self.check, f"# Check\n\nChecked 2026-10-30: BRIEF-5.\n\n- [ ] Q-1. A question\n  - Weight: {weight}\n  - Status: open\n")
+        write_file(self.check, f"# Check\n\nChecked 2026-10-30: {self.brief}.\n\n- [ ] Q-1. A question\n  - Weight: {weight}\n  - Status: open\n")
         return run_script("items", "validate", self.check)
 
     def test_accepts_a_design_check_weight(self):

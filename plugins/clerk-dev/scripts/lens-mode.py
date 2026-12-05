@@ -11,7 +11,7 @@ not exist, its concerns do not parse, or they do not all carry the mode's line.
 """
 import os, re, sys
 from collections import namedtuple
-import records
+import markdown_text
 
 AGENTS = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "agents")
 OPENERS = {
@@ -32,7 +32,7 @@ class ConcernError(Exception): pass
 
 def parse(lens, text):
     found = []
-    for line in (l.rstrip() for l in text.split("\n")):
+    for line in (raw.rstrip() for raw in text.split("\n")):
         where = f"lens-{lens}.md" + (f" concern {found[-1].number}" if found else "")
         if not line or line.startswith("### "): continue
         item, labeled = ITEM.fullmatch(line), LABELED.fullmatch(line)
@@ -42,35 +42,35 @@ def parse(lens, text):
             found[-1].lines.append([labeled.group(1), labeled.group(2)])
         elif CONTINUED.fullmatch(line) and found and found[-1].lines: found[-1].lines[-1][1] += " " + line.strip()
         else: raise ConcernError(f"{where}: cannot read '{line.strip()}'; a concern is 'N. **Title.**' with '   - Label: text' lines under it")
-    return [c._replace(lines=[tuple(l) for l in c.lines]) for c in found]
+    return [concern._replace(lines=[tuple(pair) for pair in concern.lines]) for concern in found]
 
 def concerns(lens):
-    p = os.path.join(AGENTS, f"lens-{lens}.md")
-    if not os.path.exists(p): raise ConcernError(f"no lens {lens}")
-    with open(p, encoding="utf-8") as f: return parse(lens, records.section(f.read(), "Concerns"))
+    path = os.path.join(AGENTS, f"lens-{lens}.md")
+    if not os.path.exists(path): raise ConcernError(f"no lens {lens}")
+    with open(path, encoding="utf-8") as f: return parse(lens, markdown_text.section(f.read(), "Concerns"))
 
-def line(concern, label): return next((text for l, text in concern.lines if l == label), None)
+def line(concern, label): return next((text for name, text in concern.lines if name == label), None)
 
 def na(text): return text[len(NA):].strip() if text.startswith(NA) else None
 
-def carries(found, label): return bool(found) and all(line(c, label) is not None for c in found)
+def carries(found, label): return bool(found) and all(line(concern, label) is not None for concern in found)
 
-def applies(found, label): return carries(found, label) and any(na(line(c, label)) is None for c in found)
+def applies(found, label): return carries(found, label) and any(na(line(concern, label)) is None for concern in found)
 
-def lenses(): return sorted(m.group(1) for m in (re.fullmatch(r"lens-(.+)\.md", f) for f in os.listdir(AGENTS)) if m)
+def lenses(): return sorted(match.group(1) for match in (re.fullmatch(r"lens-(.+)\.md", filename) for filename in os.listdir(AGENTS)) if match)
 
 def mode_text(lens, label):
     found = concerns(lens)
     if not found: raise ConcernError(f"lens-{lens}.md has no concerns under '## Concerns'")
     if not carries(found, label): raise ConcernError(f"lens-{lens}.md concerns do not all carry a '{label}:' line")
-    bullets = [f"- **{c.title}** {line(c, label)}" for c in found if na(line(c, label)) is None]
+    bullets = [f"- **{concern.title}** {line(concern, label)}" for concern in found if na(line(concern, label)) is None]
     return "\n".join([f"## {lens}: {label} mode", "", OPENERS[label], "", *bullets])
 
 def main():
     args = sys.argv[1:]
     if not args: sys.exit(USAGE)
     label = (args[1] if len(args) > 1 else "pass").capitalize()
-    if label not in LABELS: sys.exit(f"unknown mode {args[1]}; one of {', '.join(l.lower() for l in LABELS)}")
+    if label not in LABELS: sys.exit(f"unknown mode {args[1]}; one of {', '.join(known.lower() for known in LABELS)}")
     try:
         if args[0] != "--list": print(mode_text(args[0], label)); return
         for lens in lenses():

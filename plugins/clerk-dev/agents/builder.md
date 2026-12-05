@@ -100,6 +100,10 @@ is `stopped` whenever `size` is `too big`, `scope` is `out`, `questions:` is
 not "none", a guidance rule cannot hold, or tests fail; its reason is the stopping line's reason copied, not a further
 answer.
 
+Name every id in the form the handoff gave it, with its number whole
+(`:feat/x:DEC-x7qa4tn`), because the session reads the report back through
+scripts.
+
 ```
 status: <done | stopped: the stopping line's reason>
 size: <fits | too big: one sentence on what the work reaches beyond the handoff>
@@ -107,8 +111,8 @@ scope: <in | out: one-sentence reason>   (Branch scope)
 files: <paths changed, one per line, created ones marked "(new)", or "none">
 tests: <command run> -> <pass | fail: what failed>, or "not run: stopped before editing", or "not run: stopped"
 summary: <two or three sentences: what the change does and how, suitable as a commit body>
-requirements: <each requirement covered, as "BRIEF-52.7: done" or "BRIEF-52.7: partial: what is missing"; or "none" when the handoff cites no brief>
-decisions: <each decision applied and where, as "DEC-21: Target in harness/target.ts"; or "none">
+requirements: <each requirement covered, as ":feat/x:BRIEF-4tn8v2c.7: done" or ":feat/x:BRIEF-4tn8v2c.7: partial: what is missing"; or "none" when the handoff cites no brief>
+decisions: <each decision applied and where, as ":feat/x:DEC-x7qa4tn: Target in harness/target.ts"; or "none">
 choices: <local choices the records did not settle, one line each; or "none">
 questions: <shape-setting choices stopped on, each with the options seen; or "none">
 deviations: <"departs: ..." for where the result departs from the handoff, its recommendation, the reference, or a test, and why; "not addressed: ..." for anything in the handoff left undone, and why; or "none">
@@ -117,5 +121,5 @@ rollout: <"none" when only code new in this branch changed; else one or two sent
 cleanups: <"none", or one line per feature gate, compatibility branch, or deprecated shim the change adds, as "<key>: remove when <condition>", the key being the identifier as it appears in the code>
 follow-ups: <one line per repository that owes work, as "<repo>: changed|wanted: <contract>; needs: <behavior>": the contract as it changed (old to new) or the shape wanted (and how it differs from today's), and the behavior that repository must now handle or that this one builds against; no change to make there and no size; or "none">
 contract: <"none", or what changed for clients of this repository in one sentence, then "search:" and the terms a client's code would contain if it relies on the old contract, separated by " | ">
-findings: <one line per open finding the handoff listed whose recommendation the change conflicts with or makes obsolete, as "<number>: <why>"; or "none">
+findings: <one line per open finding the handoff listed whose recommendation the change conflicts with or makes obsolete, as "<finding>: <why>"; or "none">
 ```

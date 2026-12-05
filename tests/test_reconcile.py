@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 
-from helpers import SCRIPTS, RunCase, defect, merged_md, run_ok, write_file
+from helpers import SCRIPTS, RunCase, defect, match_row, merged_md, run_ok, write_file
 
 sys.path.insert(0, SCRIPTS)
 import run_files
@@ -19,8 +19,7 @@ class TwoRunsCase(RunCase):
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"))
         self.write_numbers({7: "fix", 8: "fix"})
         write_file(os.path.join(self.cur, "merged.md"), merged_md(defect(1, "a.py"), defect(2, "c.py")))
-        write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\tline\t7\topen\t\n")
+        self.write_matches({1: match_row(7, prev_finding=self.finding_of(7))}, self.cur)
 
 
 class SeedCase(TwoRunsCase):
@@ -32,8 +31,7 @@ class SeedCase(TwoRunsCase):
         return run_ok("reconcile", self.prev, self.cur, "--seed")
 
     def match_as(self, how):
-        write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   f"cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\t{how}\t7\topen\t\n")
+        self.write_matches({1: match_row(7, how, self.finding_of(7))}, self.cur)
 
     def cur_text(self, name):
         with open(os.path.join(self.cur, name), encoding="utf-8") as f:
@@ -42,9 +40,7 @@ class SeedCase(TwoRunsCase):
 
 class SeedStatusTest(SeedCase):
     def match(self, prev_status, prev_ref="reason"):
-        write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n"
-                   f"1\t7\tline\t7\t{prev_status}\t{prev_ref}\n")
+        self.write_matches({1: match_row(7, prev_finding=self.finding_of(7), prev_status=prev_status, prev_ref=prev_ref)}, self.cur)
 
     def seeded_status(self):
         self.seed()
@@ -99,7 +95,7 @@ class SeedPostedTest(SeedCase):
         self.assertIn("seeded 0 statuses and 1 posted findings from", self.out)
 
     def test_names_the_posted_findings_not_found_again(self):
-        self.assertIn("; 1 posted findings not found again (finding 8); their threads come in as pull request comments", self.out)
+        self.assertIn(f"; 1 posted findings not found again ({self.finding_name(8)}); their threads come in as pull request comments", self.out)
 
 
 def other_defect(mid, path):
@@ -130,7 +126,7 @@ class SeedLooseLineMatchTest(SeedOtherFindingCase):
         self.assertFalse(os.path.exists(os.path.join(self.cur, "posted", "close-1.md")))
 
     def test_names_the_posted_finding_left_behind(self):
-        self.assertIn("; 1 posted findings matched only loosely, so their postings were not carried (finding 7 with #1); "
+        self.assertIn(f"; 1 posted findings matched only loosely, so their postings were not carried ({self.finding_name(7)} with the finding with merged id 1); "
                       "their threads come in as pull request comments", self.out)
 
 
@@ -138,8 +134,7 @@ class SeedGroupTest(SeedCase):
     def setUp(self):
         super().setUp()
         write_file(os.path.join(self.cur, "merged.md"), merged_md(defect(1, "a.py"), defect(2, "b.py")))
-        write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\tjudge\t7\topen\t\n2\t8\tjudge\t8\topen\t\n")
+        self.write_matches({1: match_row(7, "judge", self.finding_of(7)), 2: match_row(8, "judge", self.finding_of(8))}, self.cur)
         run_files.write_groups(self.prev, {8: {"lead": "7", "date": "2026-11-10"}})
 
     def test_re_keys_the_group_row_when_lead_and_member_are_carried(self):
@@ -147,12 +142,10 @@ class SeedGroupTest(SeedCase):
         self.assertEqual(run_files.read_groups(self.cur), {2: {"lead": "1", "date": "2026-11-10"}})
 
     def test_leaves_the_group_behind_and_names_it_when_the_lead_is_not_carried(self):
-        self.match_as("text")
-        write_file(os.path.join(self.cur, "reconcile", "matches.tsv"),
-                   "cur_id\tprev_id\thow\tprev_number\tprev_status\tprev_ref\n1\t7\ttext\t7\topen\t\n2\t8\tjudge\t8\topen\t\n")
+        self.write_matches({1: match_row(7, "text", self.finding_of(7)), 2: match_row(8, "judge", self.finding_of(8))}, self.cur)
         out = self.seed()
         self.assertEqual(run_files.read_groups(self.cur), {})
-        self.assertIn("1 group left behind (finding 8 under finding 7)", out)
+        self.assertIn(f"1 group left behind ({self.finding_name(8)} under {self.finding_name(7)})", out)
 
 
 class SeedJudgedMatchTest(SeedOtherFindingCase):
@@ -252,9 +245,9 @@ class SeedWithoutAReviewTest(SeedCase):
 
 
 class SeedUnnumberedPostingTest(SeedCase):
-    def test_names_a_lost_posting_without_a_number_by_its_merged_id(self):
+    def test_names_a_lost_posting_without_a_row_by_its_merged_id(self):
         self.post({9: posted_row(6)})
-        self.assertIn("1 posted findings not found again (#9)", self.seed())
+        self.assertIn("1 posted findings not found again (the finding with merged id 9)", self.seed())
 
 
 class SeedOverACurrentPostingTest(SeedCase):
@@ -318,8 +311,8 @@ class AppendRecheckTest(AppendRecheckCase):
         self.append(self.prev)
 
     def test_records_the_appended_finding_as_a_recheck_match(self):
-        self.assertEqual({k: run_files.read_matches(self.cur)[3][k] for k in ("prev_id", "how", "prev_number")},
-                         {"prev_id": "8", "how": "recheck", "prev_number": "8"})
+        self.assertEqual({k: run_files.read_matches(self.cur)[3][k] for k in ("prev_id", "how", "prev_finding")},
+                         {"prev_id": "8", "how": "recheck", "prev_finding": self.finding_of(8)})
 
     def test_re_keys_the_posted_row_to_the_appended_id(self):
         self.assertEqual(run_files.read_posted(self.cur)[3]["comment_id"], "5")
@@ -344,6 +337,40 @@ class AppendWithoutAPreviousRunTest(AppendRecheckCase):
 
     def test_copies_no_posted_row(self):
         self.assertFalse(os.path.exists(os.path.join(self.cur, "posted.tsv")))
+
+
+class ProposedMatchCase(TwoRunsCase):
+    def propose(self):
+        run_ok("reconcile", self.prev, self.cur)
+
+    def cur_text(self, name):
+        with open(os.path.join(self.cur, name), encoding="utf-8") as f:
+            return f.read()
+
+
+class ProposedMatchTest(ProposedMatchCase):
+    def setUp(self):
+        super().setUp()
+        self.propose()
+
+    def test_heads_matches_tsv_with_the_previous_finding_column(self):
+        self.assertTrue(self.cur_text("reconcile/matches.tsv").startswith("cur_id\tprev_id\thow\tprev_finding\tprev_status\tprev_ref\tcause\n"))
+
+    def test_names_the_previous_finding_of_a_match_by_its_id(self):
+        self.assertEqual(run_files.read_matches(self.cur)[1]["prev_finding"], self.finding_of(7))
+
+    def test_names_an_unmatched_previous_finding_by_its_id(self):
+        self.assertEqual(run_files.read_unmatched(self.cur)[8]["prev_finding"], self.finding_of(8))
+
+
+class WhenThePreviousFindingHasNoRowTest(ProposedMatchCase):
+    def setUp(self):
+        super().setUp()
+        self.write_numbers({8: "fix"})
+        self.propose()
+
+    def test_leaves_the_previous_finding_empty(self):
+        self.assertEqual(run_files.read_matches(self.cur)[1]["prev_finding"], "")
 
 
 class JudgedTest(TwoRunsCase):
