@@ -67,7 +67,10 @@ WARNINGS_A_FRESH_INTERPRETER_HIDES = (ResourceWarning, DeprecationWarning, Pendi
 
 
 def run_in_process(name, *args, env=None):
-    path = os.path.join(SCRIPTS, name + ".py")
+    return run_path_in_process(os.path.join(SCRIPTS, name + ".py"), *args, env=env)
+
+
+def run_path_in_process(path, *args, env=None):
     stdout, stderr = io.StringIO(), io.StringIO()
     with (
         mock.patch.dict(os.environ, env or {}, clear=env is not None),
