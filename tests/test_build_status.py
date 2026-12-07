@@ -404,6 +404,16 @@ class WhenACompleteMilestoneComesFromThePlanTests(CompleteMilestoneCase):
         self.assertIn("go on to the plan's next milestone", self.everything())
 
 
+class WhenTheCompleteMilestonesPlanIsSupersededTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--step", ref_id(self.plan, 1))
+        write_record(self.repo.path, 4, "plan", "Active plan", status="superseded", body=plan_body(self.brief_five, self.decision_one, self.decision_three))
+
+    def test_names_no_next_milestone(self):
+        self.assertNotIn("go on to the plan's next milestone", self.everything())
+
+
 class WhenThePlansNextMilestoneIsAlreadyLoggedTests(CompleteMilestoneCase):
     def setUp(self):
         super().setUp()
@@ -757,23 +767,19 @@ class WhenAnotherBuilderLogsTheBriefTests(TempCase):
         self.other.build_ok("add", "First piece", "--brief", self.brief, "--reqs", "1")
 
     def test_the_brief_is_not_offered_as_own_work_to_start(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
+        out = self.repo.status_ok()
         self.assertNotIn("Start building", out)
 
     def test_the_other_builders_progress_on_the_brief_is_shown(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
+        out = self.repo.status_ok()
         self.assertIn("- other: BRIEF-0000 Spec five: 0 of 2 requirements done", out)
 
     def test_the_first_step_points_at_the_worktree_the_building_happens_in(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
+        out = self.repo.status_ok()
         self.assertIn("\n1. The building happens in other; its next steps are in a status asked there.", out)
 
     def test_the_purpose_is_not_a_step(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
+        out = self.repo.status_ok()
         self.assertNotIn("Start the work the Purpose describes", out)
 
 

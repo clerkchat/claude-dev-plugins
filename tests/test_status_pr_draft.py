@@ -149,6 +149,9 @@ class WhenAFollowUpIsAlsoOwedHereTests(WithAnActiveBriefCase):
     def test_leads_with_its_purpose(self):
         self.assertIn(PURPOSE_LEAD, self.repo.status_ok())
 
+    def test_is_not_told_to_start_building_what_its_commit_may_have_built(self):
+        self.assertNotIn(START_BUILDING_STEP, self.next_steps())
+
 
 class WithAFollowUpOwedHereCase(NotStartedCase):
     def setUp(self):

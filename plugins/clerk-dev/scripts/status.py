@@ -928,6 +928,10 @@ def building_elsewhere_steps(elsewhere):
     return [f"The building happens in {where}; its next steps are in a status asked there."]
 
 
+def first_building_steps(unlogged_briefs, elsewhere):
+    return building_elsewhere_steps(elsewhere) or start_building_steps(unlogged_briefs)
+
+
 def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, progress, own_work):
     worktree, hub_dir = here.worktree, here.hub_dir
     first, later = build_block(worktree, out, unreviewed, mine, progress, render=build.checklist_lines)
@@ -985,10 +989,8 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, p
         )
         later = [step for step in later if not step.startswith("Next handoff")]
     steps += later
-    if builds_elsewhere:
-        steps += building_elsewhere_steps(elsewhere)
-    elif not entries and not unlogged:
-        steps += start_building_steps(own_work.unlogged_briefs)
+    if not entries and not unlogged:
+        steps += first_building_steps(own_work.unlogged_briefs, elsewhere)
     return steps
 
 
@@ -1726,8 +1728,9 @@ def main():
         out += rerouted_lines(here)
         if not_started:
             # Not started means no build, pass, or review run, so those add no steps here.
-            start = first + start_building_steps(own_work.unlogged_briefs) + owed
-            steps = (start or building_elsewhere_steps(briefs_elsewhere(progress)) or [sentence(PURPOSE_START)]) + later + optional(chores)
+            unbuilt_briefs = own_work.unlogged_briefs if unbuilt(reader) else []
+            start = first + first_building_steps(unbuilt_briefs, briefs_elsewhere(progress)) + owed
+            steps = (start or [sentence(PURPOSE_START)]) + later + optional(chores)
         else:
             steps = owed + bfirst + pass_steps + first + review_steps + chores + blater + later
     else:

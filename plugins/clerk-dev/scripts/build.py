@@ -629,10 +629,10 @@ def owes_next_milestone(worktree, milestone, live):
     if number is None:
         return False
     plan, _ = records.plan_step(records.hub(worktree), step)
-    if not plan:
+    if not plan or plan.get("status") != "active":
         return False
     logged = [ids.step_number(other["f"]["Plan"]) for other in live if other["f"].get("Plan") and ids.top_level(other["f"]["Plan"]) == ids.top_level(step)]
-    return number == max(logged) and any(later > number for later in records.plan_steps(plan))
+    return number == max(other for other in logged if other is not None) and any(later > number for later in records.plan_steps(plan))
 
 
 def milestone_lines(worktree, entries):
