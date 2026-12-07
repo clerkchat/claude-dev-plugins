@@ -410,6 +410,25 @@ class WhenACompleteMilestoneComesFromThePlanTests(CompleteMilestoneCase):
         self.assertIn("go on to the plan's next milestone", self.everything())
 
 
+class WhenThePlansNextMilestoneIsAlreadyLoggedTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--step", ref_id(self.plan, 1))
+        self.repo.build_ok("milestone", "--step", ref_id(self.plan, 3), "--brief", self.brief_six, "--passes", "prep")
+
+    def test_names_no_next_milestone(self):
+        self.assertNotIn("go on to the plan's next milestone", self.everything())
+
+
+class WhenTheCompleteMilestoneIsThePlansLastStepTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--step", ref_id(self.plan, 5), "--brief", self.brief_five)
+
+    def test_names_no_next_milestone(self):
+        self.assertNotIn("go on to the plan's next milestone", self.everything())
+
+
 class HandoffsBuiltSinceTheReviewTests(StatusCase):
     def setUp(self):
         super().setUp()
