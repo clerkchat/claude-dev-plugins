@@ -191,8 +191,7 @@ def other_repos(here):
     return sorted(name for name in named if name and name != here.own_repo)
 
 
-def plan_gaps(hub_dir):
-    recs = records.records(hub_dir)
+def plan_gaps(recs):
     if not any(record.get("type") == "brief" and record.get("status") == "active" for record in recs):
         return []
     plans = [record for record in recs if record.get("type") == "plan" and record.get("status") == "active"]
@@ -327,7 +326,7 @@ def coverage_gaps(here):
 
 
 def plan_progress_gaps(here, built):
-    return plan_gaps(here.hub_dir) + milestone_drift(here.worktree, here.hub_dir, built) if here.featured else []
+    return plan_gaps(here.recs) + milestone_drift(here.worktree, here.hub_dir, built) if here.featured else []
 
 
 def name_gaps(here):
@@ -807,11 +806,11 @@ def piece_item(text, repos, default):
     return WorkItem(plain_words(text), repo, None)
 
 
-def work_items(hub_dir, repos, home):
+def work_items(recs, repos, home):
     """("step", the active plans' steps) or ("piece", the active pieces records'
     pieces), each with its repository: a leading `repo:` or a `(repo)` after a
     piece's name, else the record's."""
-    live = [record for record in records.records(hub_dir) if record.get("status") == "active"]
+    live = [record for record in recs if record.get("status") == "active"]
     plans = [record for record in live if record.get("type") == "plan"]
     if plans:
         return "step", [
@@ -879,7 +878,7 @@ def map_lines(here, mine, theirs):
         return []
     hub_dir = here.hub_dir
     home = config.repo_of(hub_dir).name
-    kind, planned = work_items(hub_dir, set(here.rows) | {here.own_repo, home}, home)
+    kind, planned = work_items(here.recs, set(here.rows) | {here.own_repo, home}, home)
     marked = marks(mine, planned, here.own_repo)
     if not marked and not theirs:
         return []
@@ -1074,7 +1073,7 @@ def design_view(here, out, logs):
     if not here.featured:
         out += ["", "**Design:** no feature records here or in a hub."]
         return ['Start a feature: "start a feature for <name>".']
-    recs = records.records(hub_dir)
+    recs = here.recs
     check_list = records.checks(hub_dir)
     overview = overview_parts(hub_dir)
     record_ids = records.ids_of(recs)
@@ -1205,7 +1204,7 @@ def area_view(here, out, name, logs):
     if here.hub_error:
         sys.exit(here.hub_error)
     hub_dir = here.hub_dir
-    recs = records.records(hub_dir)
+    recs = here.recs
     area, spec = area_or_record(recs, name)
     record_ids = records.ids_of(recs)
     label = (f"{spec['id']} {spec.get('title', '')}" if spec else "") + (f" (area {area or 'feature-wide'})" if spec else area or "feature-wide")
