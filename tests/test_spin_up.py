@@ -29,9 +29,12 @@ def item_args(items):
 class SpinUpCase(TempCase):
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+        self.env = {**GIT_ENV, "HOME": self.home, config.ENV: self.config_file}
+
+    def build_template(self):
         self.home = self.path("home")
         os.makedirs(self.home)
-        self.env = {**GIT_ENV, "HOME": self.home, config.ENV: self.config_file}
         self.api = self.registered_repo("api/api-main", "api")
 
     def idea(self, title="Phone digits"):
