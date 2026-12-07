@@ -58,10 +58,11 @@ Prints a short Markdown summary:
     and fixes have landed, the last step is the final pass.
     Follow-ups and cleanups owed here are steps with or without a review run.
     While the branch's own work has not started (no build log entry, no pass
-    log entry, no review run, and either open own work or no commits past
-    main), the list opens with the most specific start (open brainstorms,
-    settle-first design questions, the first brief no build log names, the
-    follow-ups and cleanups owed here, else the Purpose), the Purpose line
+    log entry, no review run, and either follow-ups or cleanups owed here or
+    no commits past main), the list opens with the most specific start (open
+    brainstorms, settle-first design questions, the first brief no build log
+    names, the follow-ups and cleanups owed here, else the worktrees the
+    building happens in, else the Purpose), the Purpose line
     replaces the review line, no review is suggested, and the backlog chores
     (rescope an orphan, mark a gone cleanup done, take up a follow-up) come
     last, each beginning "Optional: ".
@@ -929,6 +930,13 @@ def start_building_steps(briefs):
     return [f"Start building {briefs[0]['id']}: cut its requirements into handoffs and send the first (the building skill)."]
 
 
+def building_elsewhere_steps(elsewhere):
+    if not elsewhere:
+        return []
+    where = ", ".join(os.path.basename(path) for path in elsewhere)
+    return [f"The building happens in {where}; its next steps are in a status asked there."]
+
+
 def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, progress, own_work):
     worktree, hub_dir = here.worktree, here.hub_dir
     first, later = build_block(worktree, out, unreviewed, mine, progress, render=build.checklist_lines)
@@ -987,8 +995,7 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, p
         later = [step for step in later if not step.startswith("Next handoff")]
     steps += later
     if builds_elsewhere:
-        where = ", ".join(os.path.basename(path) for path in elsewhere)
-        steps.append(f"The building happens in {where}; its next steps are in a status asked there.")
+        steps += building_elsewhere_steps(elsewhere)
     elif not entries and not unlogged:
         steps += start_building_steps(unlogged_specs)
     return steps
@@ -1442,14 +1449,9 @@ def unbuilt(worktree):
 class OwnWork(NamedTuple):
     followups: list
     cleanups: list
-    brainstorms: list
     briefs: list
     recs: list
     specs: list
-
-    @property
-    def has_open_work(self):
-        return any((self.followups, self.cleanups, self.brainstorms, self.briefs))
 
 
 def own_work_of(here, reader, check, mine, progress, pass_entries):
@@ -1459,7 +1461,6 @@ def own_work_of(here, reader, check, mine, progress, pass_entries):
     return OwnWork(
         backlog.owed_here(reader, backlog.FOLLOWUP),
         [item for item in backlog.owed_here(reader, backlog.CLEANUP) if item["id"] not in gone],
-        unsettled_brainstorms(recs),
         unlogged_briefs(specs, mine.entries, progress),
         recs,
         specs,
@@ -1471,7 +1472,9 @@ def work_not_started(worktree, run, mine, pass_log, own_work):
     # A log that cannot be read is not an empty one.
     if run or mine.entries or mine.err or pass_entries or pass_err:
         return False
-    return own_work.has_open_work or unbuilt(worktree)
+    # Briefs and brainstorms do not count: one may have been built by hand, and
+    # either would keep such a branch from ever being offered a review.
+    return bool(own_work.followups or own_work.cleanups) or unbuilt(worktree)
 
 
 def review_section(worktree, run, head, out, not_started):
@@ -1736,7 +1739,7 @@ def main():
         if not_started:
             # Not started means no build, pass, or review run, so those add no steps here.
             start = first + start_building_steps(own_work.briefs) + owed
-            steps = (start or [sentence(PURPOSE_START)]) + later + optional(chores)
+            steps = (start or building_elsewhere_steps(briefs_elsewhere(progress)) or [sentence(PURPOSE_START)]) + later + optional(chores)
         else:
             steps = owed + bfirst + pass_steps + first + review_steps + chores + blater + later
     else:

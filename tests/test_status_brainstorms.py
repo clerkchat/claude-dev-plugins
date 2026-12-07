@@ -43,5 +43,14 @@ class WhenAnActiveRecordDoesNotSettleFromItTests(BrainstormStatusCase):
         self.assertIn(f"1. Pick up the brainstorm {short_id(self.repo.path, self.brainstorm)} Typed fragments", self.status())
 
 
+class WhenTheBranchHasACommitPastMainTests(BrainstormStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.commit("feat: the change")
+
+    def test_is_offered_a_review(self):
+        self.assertIn("Run a review", self.status())
+
+
 if __name__ == "__main__":
     unittest.main()

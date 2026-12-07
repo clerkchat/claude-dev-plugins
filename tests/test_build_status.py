@@ -753,6 +753,16 @@ class WhenAnotherBuilderLogsTheBriefTests(TempCase):
         self.assertEqual(code, 0, out)
         self.assertIn("- other: BRIEF-0000 Spec five: 0 of 2 requirements done", out)
 
+    def test_the_first_step_points_at_the_worktree_the_building_happens_in(self):
+        code, out = self.repo.status()
+        self.assertEqual(code, 0, out)
+        self.assertIn("\n1. The building happens in other; its next steps are in a status asked there.", out)
+
+    def test_the_purpose_is_not_a_step(self):
+        code, out = self.repo.status()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Start the work the Purpose describes", out)
+
 
 if __name__ == "__main__":
     unittest.main()

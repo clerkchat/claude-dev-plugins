@@ -1,12 +1,13 @@
 import os
 import unittest
 
-from helpers import RunCase, add_followup, add_idea, run_ok
+from helpers import RunCase, add_followup, add_idea, run_ok, write_feature_md, write_record
 import paths
 
 DRAFT_STEP = '"draft the PR description"'
 PURPOSE_LEAD = "**Purpose:** the widget."
 REVIEW_STEP = "Run a review"
+START_BUILDING_STEP = "Start building"
 
 
 class DraftStepCase(RunCase):
@@ -132,6 +133,30 @@ class WhenItsCommitsAreOnMainAndAChoreIsOfferedTests(NotStartedCase):
 
     def test_the_chore_follows_it_as_optional(self):
         self.assertIn("\n2. Optional: Rescope the orphaned item to new work", self.next_steps())
+
+
+class WithAnActiveBriefCase(NotStartedCase):
+    def setUp(self):
+        super().setUp()
+        write_feature_md(self.repo.path)
+        write_record(self.repo.path, 5, "brief", "Spec five")
+
+
+class WhenItsCommitIsPastMainAndOnlyTheBriefIsOpenTests(WithAnActiveBriefCase):
+    def test_is_offered_a_review(self):
+        self.assertIn(REVIEW_STEP, self.next_steps())
+
+    def test_is_not_told_to_start_building(self):
+        self.assertNotIn(START_BUILDING_STEP, self.next_steps())
+
+
+class WhenAFollowUpIsAlsoOwedHereTests(WithAnActiveBriefCase):
+    def setUp(self):
+        super().setUp()
+        add_followup(self.repo.path, "Send exportId back")
+
+    def test_leads_with_its_purpose(self):
+        self.assertIn(PURPOSE_LEAD, self.full_status())
 
 
 class WithAFollowUpOwedHereCase(NotStartedCase):

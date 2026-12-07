@@ -73,10 +73,11 @@ scoped to this branch, printed as **Cleanups owed here**) are steps with or
 without a review run.
 
 While the branch's own work has not started (no build log entry, no pass log
-entry, no review run, and either open own work or no commits past main), the
-order differs: Next opens with the most specific start (an open brainstorm, a
-settle-first design question, a brief no build log names, the follow-ups and
-cleanups owed here, else the Purpose), suggests no review, and puts the Backlog
+entry, no review run, and either follow-ups or cleanups owed here or no commits
+past main), the order differs: Next opens with the most specific start (an open
+brainstorm, a settle-first design question, a brief no build log names, the
+follow-ups and cleanups owed here, else the worktrees the building happens in,
+else the Purpose), suggests no review, and puts the Backlog
 block's steps last, each beginning "Optional: ". Confirm that first step, and do
 not suggest a review. Mention anything striking the list does not say, such as many staged
 and unstaged files at once, or a follow-up whose source no longer exists.
