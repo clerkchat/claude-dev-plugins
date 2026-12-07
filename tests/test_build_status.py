@@ -70,6 +70,9 @@ def progress_section(repo):
 class StatusCase(TempCase):
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+
+    def build_template(self):
         self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
         root = self.repo.path
@@ -527,6 +530,9 @@ class WorkspaceTests(StatusCase):
 class DecisionsOnlyCase(TempCase):
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+
+    def build_template(self):
         self.repo = self.registered_repo("nospec")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.write_decision(self.repo.path)

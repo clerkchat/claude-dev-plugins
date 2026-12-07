@@ -654,6 +654,9 @@ FeatureRecords = collections.namedtuple(
 class FeatureRepoCase(TempCase):
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+
+    def build_template(self):
         self.repo = self.registered_repo("work")
         self.base = self.repo.base
         self.repo.git("checkout", "-q", "-b", "feat")
@@ -817,19 +820,16 @@ class GhRunCase(RunCase):
 
 
 class RenderRunCase(RunCase):
-    """Renders with --repo a registered repository on the fixture's branch, made once per class and only read."""
+    """Renders with --repo a registered repository on the fixture's branch, only read."""
     DATE = "2026-11-05"
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        home = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(home.cleanup)
-        cls.fixture_repo = init_repo(os.path.join(os.path.realpath(home.name), FIXTURE_REPO), with_origin=False)
-        cls.fixture_repo.git("checkout", "-q", "-b", FIXTURE_BRANCH)
 
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+
+    def build_template(self):
+        self.fixture_repo = init_repo(self.path(FIXTURE_REPO), with_origin=False)
+        self.fixture_repo.git("checkout", "-q", "-b", FIXTURE_BRANCH)
         self.configure(repos=[(FIXTURE_REPO, self.fixture_repo.path)])
 
     def args(self, *extra):
