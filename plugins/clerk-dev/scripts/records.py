@@ -928,7 +928,7 @@ def area_designs(record_list):
         yield area, decs, newest, [record for record in decs if newest and newer(record, newest)]
 
 def suggestions(hub_dir):
-    """Records worth writing: roll-up designs, plans, and a stale overview."""
+    """Records worth writing: roll-up designs and plans."""
     record_list = records(hub_dir); live = [record for record in record_list if record.get("status") == "active"]
     out = []
     for area, decs, newest, later in area_designs(record_list):
@@ -947,10 +947,12 @@ def suggestions(hub_dir):
             out.append(f"No plan yet, but {cited} set pieces or their order; file a plan (or pieces) record from {'them' if len(planlike) > 1 else 'it'}, so the order of work has one home.")
         if not planlike and (len({record.get('area', '') for record in live}) > 2 or len(live) >= 10):
             out.append("No plan or pieces record yet; write one for the order of work.")
-    if len(record_list) >= 5:
-        stamped, old, basis, added = overview_state(hub_dir)
-        if stamped is None or old != basis: out.append("The overview is missing or stale; refresh it.")
     return out
+
+def overview_stale(hub_dir):
+    if len(records(hub_dir)) < 5: return False
+    stamped, old, basis, added = overview_state(hub_dir)
+    return stamped is None or old != basis
 
 def built_specs(rows):
     return {row.spec for row in rows if (row.items or row.dropped) and row.done >= set(row.items)}
@@ -1222,7 +1224,7 @@ def main():
     elif args.cmd == "overview-status":
         print(re.sub(r"\[overview.md\]\(overview.md\)", paths.overview(hub_dir), overview_line(hub_dir)))
     elif args.cmd == "suggest":
-        print("\n".join(suggestions(hub_dir)) or "nothing to suggest")
+        print("\n".join(suggestions(hub_dir) + (["The overview is missing or stale; refresh it."] if overview_stale(hub_dir) else [])) or "nothing to suggest")
     elif args.cmd == "names":
         known = feature_ids(args.wt)
         print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))

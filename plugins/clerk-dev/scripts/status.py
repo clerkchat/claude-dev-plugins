@@ -489,9 +489,9 @@ def feature_block(here, out):
         others += [f"  - {rname} {entry['id']} {entry['title']} ({pass_word(entry)})" for entry in live]
     if others: out += ["- passes in progress elsewhere:", *others]
     if len(recs) >= 5: out.append("- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir)))
-    for suggestion in [suggestion for suggestion in records.suggestions(hub_dir) if not suggestion.startswith("The overview")][:2]:
+    for suggestion in records.suggestions(hub_dir)[:2]:
         later.append(f"Records: {suggestion}")
-    if any(suggestion.startswith("The overview") for suggestion in records.suggestions(hub_dir)):
+    if records.overview_stale(hub_dir):
         later.append("Refresh the feature overview: \"refresh the overview\".")
     return first, later
 
@@ -777,9 +777,9 @@ def design_view(here, out, logs):
     if overview["disagreements"] or mixed:
         count = len(overview["disagreements"]) + len(mixed)
         first.append(f"Resolve the {count} {'disagreements' if not mixed else 'gaps and disagreements'} the overview lists, each with a new or superseding record, then refresh it.")
-    rolls = [suggestion for suggestion in records.suggestions(hub_dir) if not suggestion.startswith("The overview")]
+    rolls = records.suggestions(hub_dir)
     tail = rolls + ([f"Decide or defer the {plural(other, 'other open design question')}."] if other else [])
-    if any(suggestion.startswith("The overview") for suggestion in records.suggestions(hub_dir)): tail.append("Refresh the overview: \"refresh the overview\".")
+    if records.overview_stale(hub_dir): tail.append("Refresh the overview: \"refresh the overview\".")
     return first + list(dict.fromkeys(steps)) + tail
 
 def area_or_record(recs, name):
