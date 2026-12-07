@@ -855,15 +855,22 @@ def briefs_in_scope(recs, own_repo, entries, pass_entries):
     ]
 
 
+def unlogged_briefs(specs, entries, elsewhere):
+    accounted = logged_briefs(entries).union(*elsewhere.values())
+    return [record for record in specs if record["id"] not in accounted]
+
+
+def start_building_step(unlogged_specs):
+    return f"Start building {unlogged_specs[0]['id']}: cut its requirements into handoffs and send the first (the building skill)."
+
+
 def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, theirs):
     worktree, hub_dir = here.worktree, here.hub_dir
     first, later, elsewhere = build_block(worktree, out, unreviewed, mine, theirs, render=build.checklist_lines)
     entries = mine.entries
     recs = records.records(hub_dir) if here.featured else []
-    logged = logged_briefs(entries)
     specs = briefs_in_scope(recs, here.own_repo, entries, pass_entries)
-    accounted = logged.union(*elsewhere.values())
-    unlogged_specs = [record for record in specs if record["id"] not in accounted]
+    unlogged_specs = unlogged_briefs(specs, entries, elsewhere)
     if unlogged_specs:
         if not entries and not any(line.startswith("**Implementation:**") for line in out):
             out += ["", "**Implementation:** no handoffs logged in this worktree."]
@@ -919,7 +926,7 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, t
         where = ", ".join(os.path.basename(path) for path in elsewhere)
         steps.append(f"The building happens in {where}; its next steps are in a status asked there.")
     elif not entries and not unlogged and unlogged_specs:
-        steps.append(f"Start building {unlogged_specs[0]['id']}: cut its requirements into handoffs and send the first (the building skill).")
+        steps.append(start_building_step(unlogged_specs))
     return steps
 
 
@@ -1602,11 +1609,11 @@ def main():
         emit_view(worktree, out, strip)
         return
 
-    review, steps = review_section(worktree, run, head, out)
+    review, review_steps = review_section(worktree, run, head, out)
     reader = backlog.Reader(worktree)
     seen_at, own = seen_mark_and_items(reader, not args.no_mark)
     open_items = followups_section(here, reader, own, seen_at, out)
-    steps += backlog_section(worktree, reader, own, out)
+    chores = backlog_section(worktree, reader, own, out)
     pass_entries, pass_steps = passes_section(worktree, out)
     notes = next_step_lines(pass_entries, mine.entries)
     if args.focus == "implementation":
@@ -1621,7 +1628,9 @@ def main():
         bfirst, blater, _ = build_block(worktree, out, review.unreviewed, mine, theirs)
         first, later = feature_block(here, out)
         out += rerouted_lines(here)
-        steps = bfirst + pass_steps + first + steps + blater + later
+        steps = bfirst + pass_steps + first + review_steps + chores + blater + later
+    else:
+        steps = review_steps + chores
     first, later = findings_section(worktree, run, review, open_items, head, out) if run else ([], [])
     out += next_lines(first + steps + later, "start the work the Purpose describes; ask for it, and it goes through building." if fresh else "nothing pending.")
     emit(worktree, "\n".join(out), strip)
