@@ -927,14 +927,13 @@ def start_building_step(brief_id):
     return f"Start building {brief_id}: cut its requirements into handoffs and send the first (the building skill)."
 
 
-def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, progress):
+def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, progress, unlogged_specs):
     worktree, hub_dir = here.worktree, here.hub_dir
     first, later = build_block(worktree, out, unreviewed, mine, progress, render=build.checklist_lines)
     elsewhere = briefs_elsewhere(progress)
     entries = mine.entries
     recs = records.records(hub_dir) if here.featured else []
     specs = briefs_in_scope(recs, here.own_repo, entries, pass_entries)
-    unlogged_specs = unlogged_briefs(specs, entries, progress)
     if unlogged_specs:
         if not entries and not any(line.startswith("**Implementation:**") for line in out):
             out += ["", "**Implementation:** no handoffs logged in this worktree."]
@@ -1713,7 +1712,7 @@ def main():
     notes = next_step_lines(pass_entries, mine.entries)
     if args.focus == "implementation":
         out[:] = [out[0]] + setup_lines(gaps) + [line for line in out[1:] if line.startswith("**Working tree")]
-        steps = implementation_view(here, out, review.unreviewed, pass_steps, pass_entries, mine, progress)
+        steps = implementation_view(here, out, review.unreviewed, pass_steps, pass_entries, mine, progress, own_work.briefs)
         out += notes
         out += next_lines(steps, "nothing pending in the building.")
         emit_view(worktree, out, strip)
