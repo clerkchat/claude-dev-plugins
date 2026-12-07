@@ -18,15 +18,30 @@ DATE = "2026-11-06"
 
 
 def comment(gid, body, review_state, login="me"):
-    return {"databaseId": gid, "author": {"login": login}, "viewerDidAuthor": login == "me", "body": body, "url": f"u{gid}",
-            "pullRequestReview": {"state": review_state}}
+    return {
+        "databaseId": gid,
+        "author": {"login": login},
+        "viewerDidAuthor": login == "me",
+        "body": body,
+        "url": f"u{gid}",
+        "pullRequestReview": {"state": review_state},
+    }
 
 
 def thread(gid, state="COMMENTED", body="Looks off.", replies=(), reply_state=None, login="me", **fields):
     comments = [comment(gid, body, state, login)]
     comments += [comment(gid * 10 + n, r, reply_state or state, "you") for n, r in enumerate(replies, 1)]
-    return {"id": f"T{gid}", "path": "a.py", "line": 3, "originalLine": 3, "isResolved": False, "isOutdated": False,
-            "viewerCanResolve": True, "comments": {"nodes": comments}, **fields}
+    return {
+        "id": f"T{gid}",
+        "path": "a.py",
+        "line": 3,
+        "originalLine": 3,
+        "isResolved": False,
+        "isOutdated": False,
+        "viewerCanResolve": True,
+        "comments": {"nodes": comments},
+        **fields,
+    }
 
 
 def review(gid, state, body="Summary.", login="me"):
@@ -38,10 +53,14 @@ def conversation_comment(gid, body, login="alice"):
 
 
 def pull_request(threads=(), reviews=(), total=None, comments=(), review_total=None):
-    return {"number": 7, "url": "https://gh/pull/7", "headRefName": "feat",
-            "reviewThreads": {"totalCount": len(threads) if total is None else total, "nodes": list(threads)},
-            "reviews": {"totalCount": len(reviews) if review_total is None else review_total, "nodes": list(reviews)},
-            "comments": {"nodes": list(comments)}}
+    return {
+        "number": 7,
+        "url": "https://gh/pull/7",
+        "headRefName": "feat",
+        "reviewThreads": {"totalCount": len(threads) if total is None else total, "nodes": list(threads)},
+        "reviews": {"totalCount": len(reviews) if review_total is None else review_total, "nodes": list(reviews)},
+        "comments": {"nodes": list(comments)},
+    }
 
 
 def posted_row(comment_id, kind="line"):
@@ -204,8 +223,20 @@ class PostedThreadTest(PostedThreadCase):
         self.assertIn("Their comment.", self.read("merged.md"))
 
     def test_writes_its_row_under_the_finding(self):
-        self.assertEqual(self.row(40), {"comment_id": "1", "thread_id": "T1", "state": "open", "outdated": "0", "can_resolve": "1",
-                                        "by_viewer": "1", "line": "3", "replies": [("you", "Fair.")], "date": DATE})
+        self.assertEqual(
+            self.row(40),
+            {
+                "comment_id": "1",
+                "thread_id": "T1",
+                "state": "open",
+                "outdated": "0",
+                "can_resolve": "1",
+                "by_viewer": "1",
+                "line": "3",
+                "replies": [("you", "Fair.")],
+                "date": DATE,
+            },
+        )
 
     def test_marks_a_posting_the_fetch_did_not_return_missing(self):
         self.assertEqual((self.row(41)["state"], self.row(41)["thread_id"]), ("missing", "T2"))
@@ -365,8 +396,7 @@ class WhenTheCommentIsAlreadyLinkedTest(ApplyJudgedCase):
 
 class SeenTest(GhRunCase):
     def test_reads_back_what_it_wrote(self):
-        seen = {"thread:5": {"merged_id": "2", "skipped": ""}, "review:9": {"merged_id": "1", "skipped": ""},
-                "comment:3": {"merged_id": "", "skipped": "bot"}}
+        seen = {"thread:5": {"merged_id": "2", "skipped": ""}, "review:9": {"merged_id": "1", "skipped": ""}, "comment:3": {"merged_id": "", "skipped": "bot"}}
         pr_comments.write_seen(self.run_dir, seen)
         self.assertEqual(pr_comments.read_seen(self.run_dir), seen)
 
@@ -464,8 +494,7 @@ class ApprovalsTest(FoldInCase):
         self.assertEqual(self.approvals(), {})
 
     def test_keeps_a_reviewer_who_approved_after_requesting_changes(self):
-        self.fold(reviews=[review(2, "CHANGES_REQUESTED", "Not yet.", "bob"), review(3, "COMMENTED", "Hm.", "bob"),
-                           review(4, "APPROVED", "", "bob")])
+        self.fold(reviews=[review(2, "CHANGES_REQUESTED", "Not yet.", "bob"), review(3, "COMMENTED", "Hm.", "bob"), review(4, "APPROVED", "", "bob")])
         self.assertEqual(self.approvals(), {4: "bob"})
 
     def test_leaves_out_a_review_that_is_not_an_approval(self):
@@ -491,9 +520,13 @@ class ApprovalsTest(FoldInCase):
 
 class ShortlistTest(GhRunCase):
     def test_a_credit_is_never_a_candidate_for_a_comment(self):
-        self.write("merged.md", merged_md(
-            "- id: 1\n  lens: credit\n  file: a.py\n  line: 1\n  title: Looks off\n  claim: Looks off here.\n",
-            "- id: 2\n  lens: correctness\n  file: a.py\n  line: 1\n  title: Looks off\n  claim: Looks off here.\n"))
+        self.write(
+            "merged.md",
+            merged_md(
+                "- id: 1\n  lens: credit\n  file: a.py\n  line: 1\n  title: Looks off\n  claim: Looks off here.\n",
+                "- id: 2\n  lens: correctness\n  file: a.py\n  line: 1\n  title: Looks off\n  claim: Looks off here.\n",
+            ),
+        )
         folded = pr_comments.fold_in(self.run_dir, pull_request([thread(1, body="Looks off.")]), DATE)
         pr_comments.shortlist(self.run_dir, folded.new_ids)
         self.assertEqual(self.read("pr/candidates.tsv").split("\n")[1].split("\t")[1], "2")
@@ -544,9 +577,11 @@ class MainTest(GhRunCase):
     def test_fetches_the_pull_request_and_folds_it_in(self):
         self.write("merged.md", merged_md())
         graphql = {"data": {"repository": {"pullRequest": pull_request([thread(1, body="Real comment.")])}}}
-        with mock.patch.object(pr_comments, "graphql", return_value=graphql), \
-                mock.patch.object(pr_comments, "repo_owner_name", return_value=["o", "r"]), \
-                redirect_stderr(io.StringIO()):
+        with (
+            mock.patch.object(pr_comments, "graphql", return_value=graphql),
+            mock.patch.object(pr_comments, "repo_owner_name", return_value=["o", "r"]),
+            redirect_stderr(io.StringIO()),
+        ):
             self.run_main("--pr", "7", "--repo", self.tmp)
         self.assertIn("Real comment.", self.read("merged.md"))
 

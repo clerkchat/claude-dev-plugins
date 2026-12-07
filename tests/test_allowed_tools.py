@@ -7,9 +7,7 @@ from helpers import ROOT
 
 GIT_BROAD = re.compile(r"^Bash\(git(\s+\*)?\)$")
 GIT_PUSH = re.compile(r"^Bash\(git\b[^)]*\bpush\b")
-GH_PR_CHANGING = re.compile(
-    r"^Bash\(gh(\s+\*|\s+(pr|api)(\s+\*)?|\s+pr\s+(create|edit|merge|comment|close|review|ready|reopen)\b[^)]*)\)$"
-)
+GH_PR_CHANGING = re.compile(r"^Bash\(gh(\s+\*|\s+(pr|api)(\s+\*)?|\s+pr\s+(create|edit|merge|comment|close|review|ready|reopen)\b[^)]*)\)$")
 
 
 def frontmatter(path):
@@ -25,10 +23,10 @@ def allowed_tools(path):
     for i, line in enumerate(lines):
         if not line.startswith("allowed-tools:"):
             continue
-        inline = line[len("allowed-tools:"):].strip()
+        inline = line[len("allowed-tools:") :].strip()
         if inline:
             return [e.strip() for e in re.split(r",\s*(?=[A-Z])", inline)]
-        for item in lines[i + 1:]:
+        for item in lines[i + 1 :]:
             if not item.startswith(" ") and not item.startswith("-"):
                 break
             entries.append(item.strip().lstrip("- ").strip())

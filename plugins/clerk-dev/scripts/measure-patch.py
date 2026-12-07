@@ -11,10 +11,30 @@ line, and data files (json, csv, yaml, yml, sql, txt, tsv, ndjson) over 500
 changed lines or 40,000 bytes. Extra globs come from --exclude and match the
 full repo-relative path (fnmatch, so ** behaves like *).
 """
-import argparse, fnmatch, re, sys
 
-DEFAULT_GLOBS = ["**/*.lock","*.lock","**/*-lock.json","*-lock.json","**/yarn.lock","yarn.lock","**/dist/**","dist/**","**/build/**","build/**","**/*.generated.*","*.generated.*","**/__snapshots__/**","**/*.snap","*.snap","**/*.min.*","*.min.*"]
-DATA_EXT = (".json",".csv",".yaml",".yml",".sql",".txt",".tsv",".ndjson")
+import argparse, fnmatch, re
+
+DEFAULT_GLOBS = [
+    "**/*.lock",
+    "*.lock",
+    "**/*-lock.json",
+    "*-lock.json",
+    "**/yarn.lock",
+    "yarn.lock",
+    "**/dist/**",
+    "dist/**",
+    "**/build/**",
+    "build/**",
+    "**/*.generated.*",
+    "*.generated.*",
+    "**/__snapshots__/**",
+    "**/*.snap",
+    "*.snap",
+    "**/*.min.*",
+    "*.min.*",
+]
+DATA_EXT = (".json", ".csv", ".yaml", ".yml", ".sql", ".txt", ".tsv", ".ndjson")
+
 
 def measure(path):
     files, cur = [], None
@@ -23,43 +43,76 @@ def measure(path):
             match = re.match(r"^diff --git a/(.*?) b/(.*)$", line)
             if match:
                 cur = {"file": match.group(2).strip(), "bytes": 0, "added": 0, "removed": 0}
-                files.append(cur); continue
-            if cur is None: continue
+                files.append(cur)
+                continue
+            if cur is None:
+                continue
             cur["bytes"] += len(line.encode("utf-8"))
-            if line.startswith("+") and not line.startswith("+++"): cur["added"] += 1
-            elif line.startswith("-") and not line.startswith("---"): cur["removed"] += 1
+            if line.startswith("+") and not line.startswith("+++"):
+                cur["added"] += 1
+            elif line.startswith("-") and not line.startswith("---"):
+                cur["removed"] += 1
     return files
+
 
 def reason(file, globs):
     path = file["file"]
     for glob in globs:
-        if fnmatch.fnmatch(path, glob): return f"glob {glob}"
+        if fnmatch.fnmatch(path, glob):
+            return f"glob {glob}"
     changed = file["added"] + file["removed"]
-    if file["bytes"] > 10000 and changed and file["bytes"] / changed > 300: return "generated or minified (bytes per line)"
-    if path.lower().endswith(DATA_EXT) and (changed > 500 or file["bytes"] > 40000): return "data file over size limit"
+    if file["bytes"] > 10000 and changed and file["bytes"] / changed > 300:
+        return "generated or minified (bytes per line)"
+    if path.lower().endswith(DATA_EXT) and (changed > 500 or file["bytes"] > 40000):
+        return "data file over size limit"
     return ""
 
-def estimate_tokens(nbytes): return nbytes // 4
+
+def estimate_tokens(nbytes):
+    return nbytes // 4
+
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("patch"); parser.add_argument("--exclude", action="append", default=[])
-    parser.add_argument("--tsv"); parser.add_argument("--md")
+    parser.add_argument("patch")
+    parser.add_argument("--exclude", action="append", default=[])
+    parser.add_argument("--tsv")
+    parser.add_argument("--md")
     args = parser.parse_args()
     globs = DEFAULT_GLOBS + args.exclude
     files = measure(args.patch)
     for file in files:
         file["tokens"] = estimate_tokens(file["bytes"])
         file["excluded"] = reason(file, globs)
-    included = [file for file in files if not file["excluded"]]; excluded = [file for file in files if file["excluded"]]
-    rows = ["file\tbytes\tadded\tremoved\ttokens\texcluded"] + [f"{file['file']}\t{file['bytes']}\t{file['added']}\t{file['removed']}\t{file['tokens']}\t{file['excluded']}" for file in sorted(files, key=lambda file: -file['tokens'])]
-    if args.tsv: open(args.tsv,"w").write("\n".join(rows)+"\n")
-    report_lines = [f"files: {len(files)}, included: {len(included)} (~{sum(file['tokens'] for file in included):,} tokens), excluded: {len(excluded)} (~{sum(file['tokens'] for file in excluded):,} tokens)", "", "## Excluded", "| file | tokens | lines | reason |", "| --- | --- | --- | --- |"]
-    report_lines += [f"| {file['file']} | {file['tokens']:,} | +{file['added']} -{file['removed']} | {file['excluded']} |" for file in sorted(excluded, key=lambda file:-file['tokens'])] or ["| none | | | |"]
-    report_lines += ["", "## Included", "| file | tokens | lines |", "| --- | --- | --- |"] + [f"| {file['file']} | {file['tokens']:,} | +{file['added']} -{file['removed']} |" for file in sorted(included, key=lambda file:-file['tokens'])]
+    included = [file for file in files if not file["excluded"]]
+    excluded = [file for file in files if file["excluded"]]
+    rows = ["file\tbytes\tadded\tremoved\ttokens\texcluded"] + [
+        f"{file['file']}\t{file['bytes']}\t{file['added']}\t{file['removed']}\t{file['tokens']}\t{file['excluded']}"
+        for file in sorted(files, key=lambda file: -file["tokens"])
+    ]
+    if args.tsv:
+        open(args.tsv, "w").write("\n".join(rows) + "\n")
+    report_lines = [
+        f"files: {len(files)}, included: {len(included)} (~{sum(file['tokens'] for file in included):,} tokens), excluded: {len(excluded)} (~{sum(file['tokens'] for file in excluded):,} tokens)",
+        "",
+        "## Excluded",
+        "| file | tokens | lines | reason |",
+        "| --- | --- | --- | --- |",
+    ]
+    report_lines += [
+        f"| {file['file']} | {file['tokens']:,} | +{file['added']} -{file['removed']} | {file['excluded']} |"
+        for file in sorted(excluded, key=lambda file: -file["tokens"])
+    ] or ["| none | | | |"]
+    report_lines += ["", "## Included", "| file | tokens | lines |", "| --- | --- | --- |"] + [
+        f"| {file['file']} | {file['tokens']:,} | +{file['added']} -{file['removed']} |" for file in sorted(included, key=lambda file: -file["tokens"])
+    ]
     text = "\n".join(report_lines)
-    if args.md: open(args.md,"w").write(text+"\n")
+    if args.md:
+        open(args.md, "w").write(text + "\n")
     print(report_lines[0])
-    if not args.tsv and not args.md: print(text)
+    if not args.tsv and not args.md:
+        print(text)
 
-if __name__ == "__main__": main()
+
+if __name__ == "__main__":
+    main()

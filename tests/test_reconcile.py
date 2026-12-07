@@ -25,7 +25,8 @@ class TwoRunsCase(RunCase):
 class SeedCase(TwoRunsCase):
     def post(self, rows):
         run_files.write_posted(self.prev, rows)
-        for mid in rows: self.write(f"posted/{mid}.md", f"Posted text of {mid}.\n")
+        for mid in rows:
+            self.write(f"posted/{mid}.md", f"Posted text of {mid}.\n")
 
     def seed(self):
         return run_ok("reconcile", self.prev, self.cur, "--seed")
@@ -99,8 +100,10 @@ class SeedPostedTest(SeedCase):
 
 
 def other_defect(mid, path):
-    return (f"- id: {mid}\n  lens: correctness\n  severity: major\n  confidence: 90\n  file: {path}\n  line: 5\n"
-            f"  claim: Finding {mid} leaks a handle in the retry loop.\n  impact: It matters.\n  fix: Close it.\n")
+    return (
+        f"- id: {mid}\n  lens: correctness\n  severity: major\n  confidence: 90\n  file: {path}\n  line: 5\n"
+        f"  claim: Finding {mid} leaks a handle in the retry loop.\n  impact: It matters.\n  fix: Close it.\n"
+    )
 
 
 class SeedOtherFindingCase(SeedCase):
@@ -126,8 +129,11 @@ class SeedLooseLineMatchTest(SeedOtherFindingCase):
         self.assertFalse(os.path.exists(os.path.join(self.cur, "posted", "close-1.md")))
 
     def test_names_the_posted_finding_left_behind(self):
-        self.assertIn(f"; 1 posted findings matched only loosely, so their postings were not carried ({self.finding_name(7)} with the finding with merged id 1); "
-                      "their threads come in as pull request comments", self.out)
+        self.assertIn(
+            f"; 1 posted findings matched only loosely, so their postings were not carried ({self.finding_name(7)} with the finding with merged id 1); "
+            "their threads come in as pull request comments",
+            self.out,
+        )
 
 
 class SeedGroupTest(SeedCase):
@@ -311,8 +317,10 @@ class AppendRecheckTest(AppendRecheckCase):
         self.append(self.prev)
 
     def test_records_the_appended_finding_as_a_recheck_match(self):
-        self.assertEqual({k: run_files.read_matches(self.cur)[3][k] for k in ("prev_id", "how", "prev_finding")},
-                         {"prev_id": "8", "how": "recheck", "prev_finding": self.finding_of(8)})
+        self.assertEqual(
+            {k: run_files.read_matches(self.cur)[3][k] for k in ("prev_id", "how", "prev_finding")},
+            {"prev_id": "8", "how": "recheck", "prev_finding": self.finding_of(8)},
+        )
 
     def test_re_keys_the_posted_row_to_the_appended_id(self):
         self.assertEqual(run_files.read_posted(self.cur)[3]["comment_id"], "5")

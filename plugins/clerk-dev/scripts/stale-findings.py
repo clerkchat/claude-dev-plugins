@@ -36,6 +36,7 @@ Rows are in the report's order, and the finding column holds the whole id.
 Open means a status other than fixed, wont-fix, or deferred, and an
 instruction other than defer or ignore.
 """
+
 import argparse, datetime, os, re, sys
 import backlog
 from gitutil import git, is_ancestor
@@ -46,34 +47,42 @@ CLOSED_CHOICE = {"defer", "ignore"}
 QUEUED_CHOICE = {"fix", "noted", "discuss"}
 VERDICTS = {"still", "resolved", "changed"}
 
+
 def load_findings(run):
     return {rf.entry_id(entry): entry for entry in rf.raw_entries(rf.merged_path(run)) if rf.entry_id(entry) is not None and not rf.mf.is_credit(entry)}
+
 
 def state(run):
     status = rf.read_status(run)
     instr = {mid: instruction["choice"] for mid, instruction in rf.read_instructions(run).items()}
     return status, instr, rf.read_numbers(run)
 
+
 def plain_choice(instr, mid):
     return re.sub(r"\(.*\)$", "", instr.get(mid, ""))
 
+
 def is_open(mid, status, instr):
     return rf.status_of(status, mid) not in rf.CLOSED_STATUSES and plain_choice(instr, mid) not in CLOSED_CHOICE
+
 
 def open_findings(findings, status, instr, finding_of):
     """Merged ids of the findings with a row that are still open, in report order."""
     return rf.in_number_order([mid for mid in findings if mid in finding_of and is_open(mid, status, instr)], finding_of)
 
+
 def open_count(run):
     return len(open_findings(load_findings(run), *state(run)))
 
+
 def unmarked_findings(findings, status, instr, finding_of, sections):
     """Merged ids of open findings with a row and no choice yet, in a report section to triage."""
-    return [mid for mid in open_findings(findings, status, instr, finding_of)
-            if not plain_choice(instr, mid) and sections.get(mid) in rf.TRIAGE_SECTIONS]
+    return [mid for mid in open_findings(findings, status, instr, finding_of) if not plain_choice(instr, mid) and sections.get(mid) in rf.TRIAGE_SECTIONS]
+
 
 def unmarked(run):
     return unmarked_findings(load_findings(run), *state(run), rf.read_sections(run))
+
 
 def fix_commits(repo, status, run=None):
     """Every commit made to fix a finding. status.tsv keeps one ref per
@@ -88,6 +97,7 @@ def fix_commits(repo, status, run=None):
             text.append(open(os.path.join(rdir, name), encoding="utf-8").read())
     return set(rf.commits_named(repo, "\n".join(text)))
 
+
 def followup_labels(repo):
     """Commits that closed a follow-up, by full sha, to its id."""
     reader = backlog.Reader(repo)
@@ -95,10 +105,13 @@ def followup_labels(repo):
     labels = {}
     for item in followups:
         match = re.search(r"\bin ([0-9a-f]{7,40})\b", item.get("outcome", ""))
-        if not match: continue
+        if not match:
+            continue
         full = git(repo, "rev-parse", "--verify", "-q", match.group(1) + "^{commit}")
-        if full: labels[full] = item["id"]
+        if full:
+            labels[full] = item["id"]
     return labels
+
 
 def narrow_covered(repo):
     """Commits read by narrow reviews of this branch."""
@@ -106,28 +119,39 @@ def narrow_covered(repo):
     root = paths.runs_dir(repo)
     for run_name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         narrow_path = os.path.join(root, run_name, "narrow.txt")
-        if run_name.endswith("-feature") or not os.path.exists(narrow_path): continue
+        if run_name.endswith("-feature") or not os.path.exists(narrow_path):
+            continue
         lines = open(narrow_path).read().splitlines()
-        if len(lines) < 3: continue
+        if len(lines) < 3:
+            continue
         base, head = lines[1].strip(), lines[2].split()[0].strip()
-        if base == "HEAD" or not head: continue
+        if base == "HEAD" or not head:
+            continue
         covered.update(git(repo, "rev-list", f"{base}..{head}").splitlines())
     return covered
+
 
 def format_only(repo, sha):
     """True when a commit changes layout only: with whitespace and the
     trailing commas a formatter adds or drops removed, each file's removed
     lines read the same as its added lines."""
     diff = git(repo, "show", "--format=", "--unified=0", "--no-color", sha)
-    if not diff: return False
+    if not diff:
+        return False
     files, cur = {}, None
     for line in diff.splitlines():
-        if line.startswith("diff --git"): cur = files.setdefault(line, [[], []]); continue
-        if cur is None or line.startswith(("---", "+++")): continue
-        if line.startswith("-"): cur[0].append(line[1:])
-        elif line.startswith("+"): cur[1].append(line[1:])
+        if line.startswith("diff --git"):
+            cur = files.setdefault(line, [[], []])
+            continue
+        if cur is None or line.startswith(("---", "+++")):
+            continue
+        if line.startswith("-"):
+            cur[0].append(line[1:])
+        elif line.startswith("+"):
+            cur[1].append(line[1:])
     norm = lambda lines: re.sub(r",(?=[)\]}])", "", re.sub(r"\s+", "", "".join(lines)))
     return bool(files) and all(norm(old) == norm(new) for old, new in files.values())
+
 
 def classify_since(repo, run, reviewed, head):
     """Each first-parent commit in reviewed..head, oldest first, as (sha,
@@ -142,14 +166,21 @@ def classify_since(repo, run, reviewed, head):
     log = git(repo, "log", "--first-parent", "--reverse", "--format=%H%x09%P%x09%s", f"{reviewed}..{head}")
     for line in log.splitlines():
         sha, parents, subj = (line.split("\t") + ["", ""])[:3]
-        if sha in fups: kind = "follow-up"
-        elif sha in fixes: kind = "fix"
-        elif sha in narrow: kind = "narrow"
-        elif len(parents.split()) > 1: kind = "merge"
-        elif format_only(repo, sha): kind = "format"
-        else: kind = "unreviewed"
+        if sha in fups:
+            kind = "follow-up"
+        elif sha in fixes:
+            kind = "fix"
+        elif sha in narrow:
+            kind = "narrow"
+        elif len(parents.split()) > 1:
+            kind = "merge"
+        elif format_only(repo, sha):
+            kind = "format"
+        else:
+            kind = "unreviewed"
         out.append((sha, kind, subj))
     return out
+
 
 def reviewed_since(run, repo, advice=""):
     reviewed = rf.reviewed_head(run) or sys.exit("target.txt has no HEAD line")
@@ -157,6 +188,7 @@ def reviewed_since(run, repo, advice=""):
     if not is_ancestor(repo, reviewed, head):
         sys.exit(f"the reviewed commit {reviewed[:9]} is not an ancestor of HEAD (rebased?){advice}")
     return reviewed, head
+
 
 def cmd_delta(args, run, repo):
     reviewed, head = reviewed_since(run, repo)
@@ -166,15 +198,22 @@ def cmd_delta(args, run, repo):
         files = git(repo, "show", "--format=", "--name-only", "-m", "--first-parent", sha).split()
         print(f"{sha}\t{kind}\t{','.join(dict.fromkeys(files))}\t{subj}")
     kinds = [commit_kind for _, commit_kind, _ in rows]
-    print(f"{len(rows)} commits since {reviewed[:9]}: " + ", ".join(f"{kinds.count(commit_kind)} {commit_kind}" for commit_kind in dict.fromkeys(kinds)), file=sys.stderr)
+    print(
+        f"{len(rows)} commits since {reviewed[:9]}: " + ", ".join(f"{kinds.count(commit_kind)} {commit_kind}" for commit_kind in dict.fromkeys(kinds)),
+        file=sys.stderr,
+    )
+
 
 STALE_FIELDS = ("through", "verdict", "note", "date")
+
 
 def stale_path(run):
     return os.path.join(run, "stale.tsv")
 
+
 def through_map(run):
     return {mid: row["through"] for mid, row in rf.read_keyed(stale_path(run), STALE_FIELDS).items() if row["through"]}
+
 
 def candidates(run, repo, queued=False):
     """(reviewed commit, rows): one row per open finding whose file a commit
@@ -190,24 +229,30 @@ def candidates(run, repo, queued=False):
     rows = []
     for mid in open_findings(findings, status, instr, finding_of):
         choice = instr.get(mid, "")
-        if queued and plain_choice(instr, mid) not in QUEUED_CHOICE: continue
+        if queued and plain_choice(instr, mid) not in QUEUED_CHOICE:
+            continue
         file = str(findings[mid].get("file", "")).strip()
-        if not file: continue
+        if not file:
+            continue
         start = reviewed
         if mid in through and is_ancestor(repo, reviewed, through[mid]):
             start = through[mid]
         log = git(repo, "log", "--first-parent", "--reverse", "--format=%H", f"{start}..{head}", "--", file)
         commits = [commit for commit in log.splitlines() if commit and commit not in skip]
-        if not commits: continue
+        if not commits:
+            continue
         tags = sorted({labels[commit] for commit in commits if commit in labels})
         rows.append((finding_of[mid], str(mid), choice or "-", file, ",".join(commit[:9] for commit in commits), ",".join(tags) or "-"))
     return reviewed, rows
 
+
 def cmd_candidates(args, run, repo):
     reviewed, rows = candidates(run, repo, args.queued)
     print("finding\tmerged_id\tinstruction\tfile\tcommits\tlabels")
-    for row in rows: print("\t".join(row))
+    for row in rows:
+        print("\t".join(row))
     print(f"{len(rows)} open findings with code changed since {reviewed[:9]}", file=sys.stderr)
+
 
 def cmd_open_in(args, run, repo):
     findings = load_findings(run)
@@ -217,12 +262,15 @@ def cmd_open_in(args, run, repo):
     for mid in open_findings(findings, status, instr, finding_of):
         entry = findings[mid]
         file = os.path.normpath(str(entry.get("file", "")).strip() or ".")
-        if file not in wanted: continue
+        if file not in wanted:
+            continue
         claim = re.sub(r"\s+", " ", str(entry.get("claim", "")))[:200]
         print("\t".join([finding_of[mid], str(mid), instr.get(mid, "") or "-", file, str(entry.get("line", "")), claim]))
 
+
 def cmd_record(args, run, repo):
-    if not args.through: sys.exit("--record needs --through <sha>")
+    if not args.through:
+        sys.exit("--record needs --through <sha>")
     finding_of = rf.read_numbers(run)
     sha = git(repo, "rev-parse", args.through, check=True)
     path = stale_path(run)
@@ -237,9 +285,11 @@ def cmd_record(args, run, repo):
     rf.write_keyed(path, STALE_FIELDS, rows)
     print(f"recorded {len(args.record)} in {path}")
 
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("run"); parser.add_argument("--repo", default=".")
+    parser.add_argument("run")
+    parser.add_argument("--repo", default=".")
     parser.add_argument("--queued", action="store_true")
     parser.add_argument("--open-in", nargs="+", metavar="FILE")
     parser.add_argument("--record", action="append", default=[], metavar="<finding>=VERDICT[:NOTE]")
@@ -247,10 +297,15 @@ def main():
     parser.add_argument("--delta", action="store_true")
     args = parser.parse_args()
     run, repo = os.path.realpath(args.run), args.repo
-    if args.record: cmd_record(args, run, repo)
-    elif args.open_in: cmd_open_in(args, run, repo)
-    elif args.delta: cmd_delta(args, run, repo)
-    else: cmd_candidates(args, run, repo)
+    if args.record:
+        cmd_record(args, run, repo)
+    elif args.open_in:
+        cmd_open_in(args, run, repo)
+    elif args.delta:
+        cmd_delta(args, run, repo)
+    else:
+        cmd_candidates(args, run, repo)
+
 
 if __name__ == "__main__":
     main()

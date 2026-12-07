@@ -100,8 +100,7 @@ class HookCase(TempCase):
 
     def merge(self, onto):
         git(self.repo.path, "checkout", "-q", onto)
-        return subprocess.run(["git", "-C", self.repo.path, "merge", "--no-ff", "-m", "merge", "feat"],
-                              capture_output=True, text=True, env=GIT_ENV)
+        return subprocess.run(["git", "-C", self.repo.path, "merge", "--no-ff", "-m", "merge", "feat"], capture_output=True, text=True, env=GIT_ENV)
 
 
 class PreMergeCommitHookTest(HookCase):
@@ -125,7 +124,6 @@ class PreMergeCommitHookTest(HookCase):
     def test_passes_off_main(self):
         git(self.repo.path, "checkout", "-q", "-b", "other", "main")
         self.assertEqual(self.merge("other").returncode, 0)
-
 
 
 class ConflictedMergeHookTest(HookCase):
@@ -153,6 +151,7 @@ class ConflictedMergeHookTest(HookCase):
         git(self.repo.path, "merge", "--abort")
         self.repo.commit("docs on main", "notes.txt")
         self.assertEqual(git(self.repo.path, "log", "-1", "--format=%s"), "docs on main")
+
 
 class PluginVersionTest(unittest.TestCase):
     def test_reads_the_manifest_version(self):

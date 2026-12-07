@@ -43,7 +43,14 @@ class LedgerCase(TempCase):
         write_feature_md(self.root)
         self.brief = write_record(self.root, "4tn8v2c", "brief", "The brief", body=BRIEF_BODY, at=1)
         self.decision = write_record(self.root, "x7qa4tn", "decision", "Poll", at=2)
-        self.plan = write_record(self.root, "k3f9xa2", "plan", "The plan", body=f"1. Piece one, brief {self.brief}. Done: when built.\n2. Piece two, the second thing. Done: when it is.", at=3)
+        self.plan = write_record(
+            self.root,
+            "k3f9xa2",
+            "plan",
+            "The plan",
+            body=f"1. Piece one, brief {self.brief}. Done: when built.\n2. Piece two, the second thing. Done: when it is.",
+            at=3,
+        )
 
     def handoff(self, entry_id, title, at, requirements="1"):
         return ledger_entry(entry_id, title, at, Brief=self.brief, Requirements=requirements, Model="sonnet medium", Status="handed-off")
@@ -159,8 +166,11 @@ class BuildCommandsWithNoBranchCase(LedgerCase):
 
     def assertMakingAnEntryIsRefused(self, refusal_of):
         commands = {
-            ids.BUILD: (("add", "More", "--brief", self.brief, "--reqs", "2"), ("built", self.decision, "--commit", "HEAD"),
-                        ("drop", "--brief", self.brief, "--reqs", "5", "--why", "moved")),
+            ids.BUILD: (
+                ("add", "More", "--brief", self.brief, "--reqs", "2"),
+                ("built", self.decision, "--commit", "HEAD"),
+                ("drop", "--brief", self.brief, "--reqs", "5", "--why", "moved"),
+            ),
             ids.MILE: (("milestone", "--step", ref_id(self.plan, 1), "--passes", "prep"),),
         }
         for kind, made_by in commands.items():
@@ -204,8 +214,7 @@ class TypedEntryCase(LedgerCase):
     def setUp(self):
         super().setUp()
         self.wire, self.milestone = build_id("9bz3e1w"), milestone_id("3hd8w2k")
-        write_log(self.root, self.handoff(self.wire, "Wire it", 1)
-                  + ledger_entry(self.milestone, "Piece one", 3, Brief=self.brief, Passes="prep, tests"))
+        write_log(self.root, self.handoff(self.wire, "Wire it", 1) + ledger_entry(self.milestone, "Piece one", 3, Brief=self.brief, Passes="prep, tests"))
 
 
 class FindingAnEntryTests(TypedEntryCase):
@@ -433,7 +442,10 @@ class ProgressOrderTests(LedgerCase):
         self.made_earlier = write_record(self.root, "zzzzzzz", "brief", "Made earlier", body=BRIEF_BODY, at=0)
         self.not_held = record_id("brief", "0000000")
         briefs = (self.not_held, self.brief, self.made_earlier)
-        write_log(self.root, "".join(ledger_entry(build_id(at), "Piece", at, Brief=brief, Requirements="1", Status="handed-off") for at, brief in enumerate(briefs, 1)))
+        write_log(
+            self.root,
+            "".join(ledger_entry(build_id(at), "Piece", at, Brief=brief, Requirements="1", Status="handed-off") for at, brief in enumerate(briefs, 1)),
+        )
 
     def test_briefs_come_in_order_and_one_the_hub_does_not_hold_comes_last(self):
         rows = build.progress(self.root, build.read(paths.build_log(self.root)))
@@ -445,8 +457,11 @@ class LatestPassOfAFocusTests(LedgerCase):
         super().setUp()
         self.made_last = pass_id("0000000")
         title = f"tests on {self.brief}"
-        write_file(paths.passes(self.root), ledger_entry(self.made_last, title, 2, Piece=self.brief, Status="open")
-                   + ledger_entry(pass_id("zzzzzzz"), title, 1, Piece=self.brief, Status="abandoned"))
+        write_file(
+            paths.passes(self.root),
+            ledger_entry(self.made_last, title, 2, Piece=self.brief, Status="open")
+            + ledger_entry(pass_id("zzzzzzz"), title, 1, Piece=self.brief, Status="abandoned"),
+        )
 
     def test_it_is_the_one_made_last_whatever_its_place_in_the_file(self):
         self.assertEqual(build.pass_states(self.root, self.brief)["tests"]["id"], self.made_last)
@@ -518,8 +533,10 @@ class TypedPassTests(PassCase):
     def setUp(self):
         super().setUp()
         self.edge_cases, self.tests = pass_id("7qm2c0d"), pass_id("7qm3000")
-        write_file(paths.passes(self.root), ledger_entry(self.edge_cases, "edge-cases", 1, Status="open", Start="1a2b3c4")
-                   + ledger_entry(self.tests, "tests", 2, Status="abandoned"))
+        write_file(
+            paths.passes(self.root),
+            ledger_entry(self.edge_cases, "edge-cases", 1, Status="open", Start="1a2b3c4") + ledger_entry(self.tests, "tests", 2, Status="abandoned"),
+        )
 
     def test_any_typed_form_of_its_id_finds_a_pass(self):
         for text in ("7qm2", "pass-7qm2", "PASS7qm2c0d", self.edge_cases):
@@ -576,7 +593,9 @@ class PassesWithNoConfigRowTests(PassCase):
         self.unlist()
 
     def test_start_is_refused_and_writes_nothing(self):
-        self.assertEqual(run_script("passes", "start", self.root, "tests", "--lenses", "tests"), (1, config.UNLISTED.format(worktree=self.root, config=self.config_file)))
+        self.assertEqual(
+            run_script("passes", "start", self.root, "tests", "--lenses", "tests"), (1, config.UNLISTED.format(worktree=self.root, config=self.config_file))
+        )
         self.assertEqual(self.log_text(), self.before)
 
     def test_end_still_ends_the_pass(self):
@@ -647,9 +666,13 @@ class TypedDeferredItemCase(DeferredCase):
     def setUp(self):
         super().setUp()
         self.made_second, self.made_first = deferred_id("5s2pd9y"), deferred_id("zzzzzzz")
-        write_file(paths.deferred(self.root), "".join(
-            ledger_entry(item_id, "The retry has no backoff.", at, From="this session", Path="none", Open="all", Status="open")
-            for item_id, at in ((self.made_second, 2), (self.made_first, 1))))
+        write_file(
+            paths.deferred(self.root),
+            "".join(
+                ledger_entry(item_id, "The retry has no backoff.", at, From="this session", Path="none", Open="all", Status="open")
+                for item_id, at in ((self.made_second, 2), (self.made_first, 1))
+            ),
+        )
 
 
 class TypedDeferredItemTests(TypedDeferredItemCase):
@@ -677,7 +700,9 @@ class TypedDeferredItemTests(TypedDeferredItemCase):
 class SeveralDeferredItemsTests(DeferredCase):
     def test_text_that_names_several_items_lists_their_ids_and_changes_none(self):
         first, second = deferred_id("5s2pd9y"), deferred_id("5s2p000")
-        text = "".join(ledger_entry(item_id, "A gap.", at, From="this session", Path="none", Open="all", Status="open") for item_id, at in ((first, 1), (second, 2)))
+        text = "".join(
+            ledger_entry(item_id, "A gap.", at, From="this session", Path="none", Open="all", Status="open") for item_id, at in ((first, 1), (second, 2))
+        )
         write_file(paths.deferred(self.root), text)
         code, out = run_script("deferred", "close", self.root, "defer-5s2p")
         self.assertEqual((code, f"{second} or {first}" in out), (1, True), out)

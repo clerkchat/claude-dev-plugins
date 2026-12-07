@@ -4,7 +4,30 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, StartsFromTemplate, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_in_process, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
+from helpers import (
+    SCRIPTS,
+    StartsFromTemplate,
+    TempCase,
+    add_backlog_item,
+    add_cleanup,
+    add_followup,
+    add_idea,
+    backlog_id,
+    backlog_path,
+    finding_id,
+    git,
+    init_repo,
+    record_id,
+    run_in_process,
+    run_ok,
+    run_script,
+    typed_id,
+    write_backlog_item,
+    write_file,
+    write_finding_rows,
+    write_record,
+    write_workspace,
+)
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -12,6 +35,7 @@ import backlog
 import config
 import ids
 import records
+
 
 class BacklogCase(StartsFromTemplate, TempCase):
     def build_template(self):
@@ -170,7 +194,10 @@ class AddFromTests(BacklogCase):
 
     def test_text_naming_several_ids_exits_listing_them_and_files_nothing(self):
         other = write_record(self.feat, "k3f9b00", "decision", "Push the export", at=2)
-        self.assertEqual(self.refused("add", self.feat, "x", "--kind", "idea", "--from", "dec-k3f9"), f"dec-k3f9 names more than one id; give one of them: {other} or {self.decision}")
+        self.assertEqual(
+            self.refused("add", self.feat, "x", "--kind", "idea", "--from", "dec-k3f9"),
+            f"dec-k3f9 names more than one id; give one of them: {other} or {self.decision}",
+        )
         self.assertFalse(os.path.exists(self.backlog_dir(self.api)))
 
     def test_plain_text_is_stored_as_typed_when_the_hub_is_gone(self):
@@ -202,6 +229,7 @@ class ExclusiveCreateTests(BacklogCase):
             self.assertEqual(f.read(), before)
         self.assertEqual(code, 1)
         self.assertIn("already exists", stderr)
+
 
 class AddRefusalTests(BacklogCase):
     def test_a_detached_hub_needs_a_scope(self):
@@ -298,7 +326,10 @@ class SameNumberInBothBacklogsTests(TwoRepositoryCase):
         self.web_idea = write_backlog_item(self.web_feat, "k3f9xa2", repo="web", title="Web's own idea")
 
     def test_a_typed_id_is_refused_listing_both_canonical_ids(self):
-        self.assertEqual(self.refused("set", self.web_feat, "BL-k3f9", "adopted", "--ref", "DEC-x7qa"), f"BL-k3f9 names more than one id; give one of them: {self.hub_idea} or {self.web_idea}")
+        self.assertEqual(
+            self.refused("set", self.web_feat, "BL-k3f9", "adopted", "--ref", "DEC-x7qa"),
+            f"BL-k3f9 names more than one id; give one of them: {self.hub_idea} or {self.web_idea}",
+        )
 
     def test_the_hubs_whole_id_leaves_the_own_item_alone(self):
         self.ok("set", self.web_feat, self.hub_idea, "adopted", "--ref", "DEC-x7qa")
@@ -429,16 +460,26 @@ class UnreadFileTests(BacklogCase):
         return code, len(stderr.splitlines()), "Traceback" in stderr
 
     def test_a_file_named_in_the_old_form_is_named_on_stderr(self):
-        write_file(os.path.join(self.store, "004.md"), f"---\nid: BL-4\nkind: idea\nstatus: open\nscope: new\n---\n")
-        self.assertEqual(self.stderr_of("list", self.feat), [f"004.md in {self.store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog"])
+        write_file(os.path.join(self.store, "004.md"), "---\nid: BL-4\nkind: idea\nstatus: open\nscope: new\n---\n")
+        self.assertEqual(
+            self.stderr_of("list", self.feat), [f"004.md in {self.store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog"]
+        )
 
     def test_a_file_whose_id_its_name_does_not_give_is_named_on_stderr(self):
         write_backlog_item(self.feat, "m3f9xa2", repo="web")
-        self.assertEqual(self.stderr_of("list", self.feat), [f"BL-m3f9xa2.md in {self.store} has the id web::BL-m3f9xa2, not {backlog_id('m3f9xa2')}, the id its name gives; it is left out of the backlog"])
+        self.assertEqual(
+            self.stderr_of("list", self.feat),
+            [f"BL-m3f9xa2.md in {self.store} has the id web::BL-m3f9xa2, not {backlog_id('m3f9xa2')}, the id its name gives; it is left out of the backlog"],
+        )
 
     def test_a_file_without_a_created_time_is_named_on_stderr(self):
         self.write_without_created("m3f9xa2")
-        self.assertEqual(self.stderr_of("list", self.feat), [f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"])
+        self.assertEqual(
+            self.stderr_of("list", self.feat),
+            [
+                f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"
+            ],
+        )
 
     def test_an_unread_file_is_left_out_of_the_listing(self):
         self.write_without_created("m3f9xa2")
@@ -447,7 +488,10 @@ class UnreadFileTests(BacklogCase):
 
     def test_a_lookup_that_reaches_it_exits_with_that_line(self):
         self.write_without_created("m3f9xa2")
-        self.assertEqual(self.refused("show", self.feat, "bl-m3f9"), f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog")
+        self.assertEqual(
+            self.refused("show", self.feat, "bl-m3f9"),
+            f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog",
+        )
 
     def write_item_file(self, text):
         item_id = backlog_id("m3f9xa2")
@@ -456,7 +500,10 @@ class UnreadFileTests(BacklogCase):
 
     def test_a_file_with_no_front_matter_is_named_on_stderr_and_left_out(self):
         self.write_item_file("just prose\n")
-        self.assertEqual(self.stderr_of("list", self.feat), [f"BL-m3f9xa2.md in {self.store} has the id none, not {backlog_id('m3f9xa2')}, the id its name gives; it is left out of the backlog"])
+        self.assertEqual(
+            self.stderr_of("list", self.feat),
+            [f"BL-m3f9xa2.md in {self.store} has the id none, not {backlog_id('m3f9xa2')}, the id its name gives; it is left out of the backlog"],
+        )
 
     def test_a_file_with_malformed_header_lines_is_left_out_without_a_traceback(self):
         self.write_item_file("---\nno colon here\n: no key\n---\n")
@@ -467,11 +514,13 @@ class UnreadFileTests(BacklogCase):
         self.assertIn("has the id none", self.refused("show", self.feat, "bl-m3f9"))
 
     def test_a_file_that_is_not_text_is_named_on_stderr_and_left_out(self):
-        with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f: f.write(b"---\nid: \xff\xfe\n---\n")
+        with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f:
+            f.write(b"---\nid: \xff\xfe\n---\n")
         self.assertEqual(self.listing_outcome(), (0, 1, False))
 
     def test_a_lookup_of_a_file_that_is_not_text_exits_with_one_line(self):
-        with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f: f.write(b"---\nid: \xff\xfe\n---\n")
+        with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f:
+            f.write(b"---\nid: \xff\xfe\n---\n")
         self.refused("show", self.feat, "bl-m3f9")
 
     def test_a_directory_named_like_an_item_is_left_out_without_a_traceback(self):
@@ -490,14 +539,18 @@ class TypedIdTests(BacklogCase):
                 self.assertEqual(self.ok("path", self.feat, typed), backlog_path(self.feat, self.item))
 
     def test_text_naming_no_item_exits_with_the_message_of_ids_only(self):
-        self.assertEqual(self.refused("show", self.feat, "bl-zzzz"), "bl-zzzz names no id of this feature; type an id outside it whole, with its repository and branch")
+        self.assertEqual(
+            self.refused("show", self.feat, "bl-zzzz"), "bl-zzzz names no id of this feature; type an id outside it whole, with its repository and branch"
+        )
 
     def test_a_whole_id_of_another_kind_is_refused(self):
         decision = record_id("decision", "k3f9xa2")
         self.assertEqual(self.refused("show", self.feat, decision), f"{decision} is not a backlog id; a backlog id is <repo>::BL-<number>")
 
     def test_a_backlog_id_with_a_branch_is_refused(self):
-        self.assertEqual(self.refused("show", self.feat, "api:feat/x:BL-k3f9xa2"), "api:feat/x:BL-k3f9xa2 is not a backlog id; a backlog id is <repo>::BL-<number>")
+        self.assertEqual(
+            self.refused("show", self.feat, "api:feat/x:BL-k3f9xa2"), "api:feat/x:BL-k3f9xa2 is not a backlog id; a backlog id is <repo>::BL-<number>"
+        )
 
     def test_a_whole_id_whose_file_is_missing_names_the_store(self):
         missing = backlog_id("zzzzzzz")
@@ -510,7 +563,10 @@ class OldCountedIdTests(BacklogCase):
         self.item = write_backlog_item(self.feat, "4k9xa2b")
 
     def test_setting_a_status_by_one_is_refused_naming_the_four_character_minimum(self):
-        self.assertEqual(self.refused("set", self.feat, "BL-4", "adopted", "--ref", "STORM-1"), "BL-4 is too short to name an id: give at least 4 characters of its number, as the plugin prints ids; an old counted id such as DEC-3 names nothing")
+        self.assertEqual(
+            self.refused("set", self.feat, "BL-4", "adopted", "--ref", "STORM-1"),
+            "BL-4 is too short to name an id: give at least 4 characters of its number, as the plugin prints ids; an old counted id such as DEC-3 names nothing",
+        )
 
     def test_the_item_whose_number_starts_with_it_is_left_open(self):
         self.attempt("set", self.feat, "BL-4", "adopted", "--ref", "STORM-1")
@@ -598,7 +654,9 @@ class FollowUpLineTests(BacklogCase):
         self.assertEqual(self.listed("--owed"), [f"{self.item} followup owed feat/x: Handle exportId  [from web 7c1e2ab]"])
 
     def test_full_puts_contract_finding_and_instruction_under_it(self):
-        self.assertEqual(self.listed("--owed", "--full")[1:], ["  contract: changed: GET /download now requires exportId", "  finding: api 8", "  instruction: Refine"])
+        self.assertEqual(
+            self.listed("--owed", "--full")[1:], ["  contract: changed: GET /download now requires exportId", "  finding: api 8", "  instruction: Refine"]
+        )
 
 
 class IdeaLineTests(BacklogCase):
@@ -692,7 +750,10 @@ class InstructTests(BacklogCase):
         self.followup_item = self.followup()
 
     def test_sets_the_instruction_with_its_note(self):
-        self.assertEqual(self.ok("instruct", self.feat, self.followup_item, "fix as noted", "--note", "use the banner"), f"{self.followup_item}: Fix as noted: use the banner")
+        self.assertEqual(
+            self.ok("instruct", self.feat, self.followup_item, "fix as noted", "--note", "use the banner"),
+            f"{self.followup_item}: Fix as noted: use the banner",
+        )
         self.assertEqual(self.meta(self.followup_item)["instruction"], "Fix as noted: use the banner")
 
     def test_the_created_time_survives(self):

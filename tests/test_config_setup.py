@@ -65,10 +65,13 @@ class TwoRepositoriesTests(ScanCase):
         self.assertEqual(self.scan()[0], self.out)
 
     def test_every_repository_gets_a_row(self):
-        self.assertEqual(self.repos(), {
-            "api": config.Repo("api", self.api.path, "main"),
-            "web": config.Repo("web", self.web.path, "main"),
-        })
+        self.assertEqual(
+            self.repos(),
+            {
+                "api": config.Repo("api", self.api.path, "main"),
+                "web": config.Repo("web", self.web.path, "main"),
+            },
+        )
 
     def test_the_pattern_is_the_repo_parent_and_branch(self):
         self.assertEqual(self.proposal().pattern, "<repo parent>/<branch>")
@@ -214,7 +217,9 @@ class DuplicateNameTests(ScanCase):
 
     def test_write_refuses_the_proposal(self):
         self.scan()
-        self.assertEqual(self.write(), (1, f"Name api is on more than one row ({self.api.path}, {self.old.path}) in {self.out}; give each repository its own name"))
+        self.assertEqual(
+            self.write(), (1, f"Name api is on more than one row ({self.api.path}, {self.old.path}) in {self.out}; give each repository its own name")
+        )
 
     def test_write_writes_nothing(self):
         self.scan()
@@ -267,12 +272,14 @@ class WriteTests(ScanCase):
 
     def test_a_name_that_breaks_the_character_rule_is_refused(self):
         write_file(self.out, read(self.out).replace("| api ", "| a:i "))
-        self.assertEqual(self.write(), (1, f'Name "a:i" of the row for {self.api.path} in {self.out} may use only ASCII letters, digits, _, . and -; fix the Name'))
+        self.assertEqual(
+            self.write(), (1, f'Name "a:i" of the row for {self.api.path} in {self.out} may use only ASCII letters, digits, _, . and -; fix the Name')
+        )
         self.assertFalse(os.path.exists(self.config_path()))
 
     def test_a_blank_name_is_refused(self):
         write_file(self.out, read(self.out).replace("| api ", "|     "))
-        self.assertEqual(self.write(), (1, f'the row for {self.api.path} in {self.out} has no Name; give it one'))
+        self.assertEqual(self.write(), (1, f"the row for {self.api.path} in {self.out} has no Name; give it one"))
 
     def test_a_file_without_the_sections_is_refused(self):
         write_file(self.out, "# notes\n")
@@ -313,7 +320,9 @@ class RescanTests(ScanCase):
 
     def test_a_config_with_a_name_on_two_rows_is_noted_for_repair(self):
         write_file(self.config_path(), read(self.config_path()).replace("| web ", "| api-server "))
-        self.assertIn(f"Name api-server is on more than one row ({self.api.path}, {self.web.path}) in {self.out}; give each repository its own name", self.notes())
+        self.assertIn(
+            f"Name api-server is on more than one row ({self.api.path}, {self.web.path}) in {self.out}; give each repository its own name", self.notes()
+        )
 
     def test_a_registered_checkout_that_is_gone_is_noted(self):
         os.rename(self.web.path, self.path("code/web/moved"))

@@ -80,17 +80,22 @@ class NameRefusalTests(ConfigFileCase):
         return raised.exception.code
 
     def test_a_blank_name_is_refused(self):
-        self.assertEqual(self.refusal(("", "/x", "main")), f'the row for /x in {self.file} has no Name; give it one')
+        self.assertEqual(self.refusal(("", "/x", "main")), f"the row for /x in {self.file} has no Name; give it one")
 
     def test_a_name_with_a_colon_is_refused(self):
-        self.assertEqual(self.refusal(("web:app", "/x", "main")), f'Name "web:app" of the row for /x in {self.file} may use only ASCII letters, digits, _, . and -; fix the Name')
+        self.assertEqual(
+            self.refusal(("web:app", "/x", "main")),
+            f'Name "web:app" of the row for /x in {self.file} may use only ASCII letters, digits, _, . and -; fix the Name',
+        )
 
     def test_a_name_with_a_space_is_refused(self):
         self.assertIn('Name "web app"', self.refusal(("web app", "/x", "main")))
 
     def test_a_name_on_two_rows_is_refused(self):
-        self.assertEqual(self.refusal(("api", "/a", "main"), ("api", "/b", "main")),
-                         f"Name api is on more than one row (/a, /b) in {self.file}; give each repository its own name")
+        self.assertEqual(
+            self.refusal(("api", "/a", "main"), ("api", "/b", "main")),
+            f"Name api is on more than one row (/a, /b) in {self.file}; give each repository its own name",
+        )
 
     def test_the_raw_read_keeps_the_row_for_setup_to_note(self):
         write_config(self.file, [("", "/x", "main")])
@@ -104,7 +109,9 @@ class NameRefusalTests(ConfigFileCase):
 
     def test_show_refuses_in_one_line(self):
         write_config(self.file, [("web:app", "/x", "main")])
-        self.assertEqual(run_script("config", "show"), (1, f'Name "web:app" of the row for /x in {self.file} may use only ASCII letters, digits, _, . and -; fix the Name'))
+        self.assertEqual(
+            run_script("config", "show"), (1, f'Name "web:app" of the row for /x in {self.file} may use only ASCII letters, digits, _, . and -; fix the Name')
+        )
 
 
 class LookupTests(ConfigFileCase):
@@ -149,7 +156,9 @@ class RepoOfTests(ConfigFileCase):
 
     def test_without_a_row_it_exits_naming_the_worktree_the_path_and_the_setup_skill(self):
         other = init_repo(self.path("other"), with_origin=False)
-        self.assertEqual(self.stop(other.path), f"{other.path} has no row in the clerk-dev config at {self.file}; run the clerk-dev:setup skill to add its repository")
+        self.assertEqual(
+            self.stop(other.path), f"{other.path} has no row in the clerk-dev config at {self.file}; run the clerk-dev:setup skill to add its repository"
+        )
 
     def test_outside_git_it_exits_saying_so(self):
         plain = self.path("plain")
@@ -274,14 +283,17 @@ class CommandTests(ConfigFileCase):
 
     def test_show_prints_one_line_per_part(self):
         lines = run_ok("config", "show").splitlines()
-        self.assertEqual(lines, [
-            f"search root: {os.path.expanduser('~/code/work')}",
-            f"search root: {self.path('elsewhere')}",
-            f"repository: api {self.api.path} (main branch master)",
-            f"repository: web {os.path.expanduser('~/web/web-main')}",
-            "pattern: <repo parent>/<branch>",
-            "after create: make setup",
-        ])
+        self.assertEqual(
+            lines,
+            [
+                f"search root: {os.path.expanduser('~/code/work')}",
+                f"search root: {self.path('elsewhere')}",
+                f"repository: api {self.api.path} (main branch master)",
+                f"repository: web {os.path.expanduser('~/web/web-main')}",
+                "pattern: <repo parent>/<branch>",
+                "after create: make setup",
+            ],
+        )
 
     def test_name_prints_the_worktrees_name(self):
         self.assertEqual(run_ok("config", "name", self.api.path), "api")

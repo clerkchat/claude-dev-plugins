@@ -5,8 +5,23 @@ import unittest
 from helpers import PLUGIN
 
 REPORT_LINES = [
-    "status", "size", "scope", "files", "tests", "summary", "requirements", "decisions", "choices",
-    "questions", "deviations", "refactor", "rollout", "cleanups", "follow-ups", "contract", "findings",
+    "status",
+    "size",
+    "scope",
+    "files",
+    "tests",
+    "summary",
+    "requirements",
+    "decisions",
+    "choices",
+    "questions",
+    "deviations",
+    "refactor",
+    "rollout",
+    "cleanups",
+    "follow-ups",
+    "contract",
+    "findings",
 ]
 
 
@@ -28,7 +43,7 @@ class BuilderReportTest(unittest.TestCase):
 
     def test_puts_cleanups_between_rollout_and_follow_ups(self):
         at = self.lines.index("cleanups")
-        self.assertEqual(self.lines[at - 1:at + 2], ["rollout", "cleanups", "follow-ups"])
+        self.assertEqual(self.lines[at - 1 : at + 2], ["rollout", "cleanups", "follow-ups"])
 
 
 class CleanupsReaderTest(unittest.TestCase):

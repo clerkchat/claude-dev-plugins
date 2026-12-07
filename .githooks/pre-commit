@@ -1,3 +1,13 @@
 #!/bin/sh
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
+if [ -n "$staged" ]; then
+  if command -v uvx >/dev/null 2>&1; then
+    # checks the working tree's copy of each staged file, which is what is staged unless it was edited after git add
+    echo "$staged" | xargs uvx ruff check --quiet || exit 1
+    echo "$staged" | xargs uvx ruff format --check --quiet || { echo "commit refused: run uvx ruff format on the files above" >&2; exit 1; }
+  else
+    echo "pre-commit: uvx not found, so ruff did not check the staged Python files" >&2
+  fi
+fi
 git rev-parse -q --verify MERGE_HEAD >/dev/null || exit 0
 exec "$(dirname "$0")/pre-merge-commit"

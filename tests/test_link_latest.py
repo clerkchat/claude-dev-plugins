@@ -158,7 +158,6 @@ class WhenReviewMdIsNotALinkTest(LinkLatestCase):
             self.assertEqual(f.read(), "my notes\n")
 
 
-
 class RenderLinkCase(RenderRunCase):
     LABEL = RUN
 
