@@ -1,5 +1,6 @@
 import datetime
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -859,8 +860,8 @@ class CheckTests(CheckCase):
         self.remove_the_flag()
         self.assertEqual(self.check()[0], f"{self.iid} Remove EXPORT_V2_FLAG: EXPORT_V2_FLAG gone from origin/main")
 
-    def file_cleanup_from_the_feature(self, key):
-        write_file(os.path.join(self.feat, "feature.txt"), f"{key}\n")
+    def file_cleanup_from_the_feature(self, key, line=None):
+        write_file(os.path.join(self.feat, "feature.txt"), f"{line or key}\n")
         git(self.feat, "add", "feature.txt")
         git(self.feat, "commit", "-qm", f"add {key}")
         return run_ok("backlog", "add", self.feat, f"Remove {key}", "--kind", "cleanup", "--scope", "new", "--removes", key)
@@ -869,12 +870,22 @@ class CheckTests(CheckCase):
         unmerged = self.file_cleanup_from_the_feature("UNMERGED_FLAG")
         self.assertEqual(self.check()[1], f"{unmerged} Remove UNMERGED_FLAG: UNMERGED_FLAG absent from origin/main, but its code has not landed on origin/main")
 
+    def squash_merge_and_remove(self, key):
+        self.api.commit(key, "squashed.txt")
+        write_file(os.path.join(self.api.path, "squashed.txt"), "nothing here\n")
+        self.api.git("commit", "-qam", f"remove {key}")
+        self.api.git("push", "-q", "origin", "main")
+
     def test_a_squash_merged_then_removed_key_is_gone_though_matched_is_not_an_ancestor(self):
         squashed = self.file_cleanup_from_the_feature("SQUASHED_FLAG")
-        self.api.commit("SQUASHED_FLAG", "squashed.txt")
-        write_file(os.path.join(self.api.path, "squashed.txt"), "nothing here\n")
-        self.api.git("commit", "-qam", "remove the squashed flag")
-        self.api.git("push", "-q", "origin", "main")
+        self.squash_merge_and_remove("SQUASHED_FLAG")
+        self.assertEqual(self.check()[1], f"{squashed} Remove SQUASHED_FLAG: SQUASHED_FLAG gone from origin/main")
+
+    def test_a_squash_merged_then_removed_key_is_gone_though_matched_was_pruned(self):
+        squashed = self.file_cleanup_from_the_feature("SQUASHED_FLAG")
+        path = run_ok("backlog", "path", self.feat, squashed)
+        write_file(path, re.sub(r"(?m)^matched: .*$", "matched: 0123456789abcdef0123456789abcdef01234567", open(path).read()))
+        self.squash_merge_and_remove("SQUASHED_FLAG")
         self.assertEqual(self.check()[1], f"{squashed} Remove SQUASHED_FLAG: SQUASHED_FLAG gone from origin/main")
 
     def test_a_key_main_once_held_inside_a_longer_one_does_not_make_an_unmerged_cleanup_gone(self):
@@ -882,6 +893,15 @@ class CheckTests(CheckCase):
         git(self.feat, "reset", "-q", "--hard", "origin/main")
         unmerged = self.file_cleanup_from_the_feature("V2_FLAG")
         self.assertEqual(self.check()[1], f"{unmerged} Remove V2_FLAG: V2_FLAG absent from origin/main, but its code has not landed on origin/main")
+
+    def test_a_key_main_removed_after_the_fork_inside_a_longer_one_does_not_make_an_unmerged_cleanup_gone(self):
+        self.remove_the_flag()
+        unmerged = self.file_cleanup_from_the_feature("V2_FLAG")
+        self.assertEqual(self.check()[1], f"{unmerged} Remove V2_FLAG: V2_FLAG absent from origin/main, but its code has not landed on origin/main")
+
+    def test_a_key_with_regex_characters_and_a_non_word_edge_matches_literally_inside_a_line(self):
+        unmerged = self.file_cleanup_from_the_feature("v2.export(", line="run(v2.export(flag))")
+        self.assertIn(f"{unmerged} Remove v2.export(: v2.export( absent from origin/main", self.check()[1])
 
     def test_a_local_removal_not_on_origin_does_not_count(self):
         write_file(os.path.join(self.api.path, "flags.txt"), "nothing here\n")

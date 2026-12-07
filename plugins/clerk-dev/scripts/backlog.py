@@ -45,6 +45,8 @@ DETAILS = {**OWN_ARGS, FOLLOWUP: ("contract", "finding", "instruction")}
 DEFAULT_FROM = "this session"
 ITEM_FILE = re.compile(rf"{ids.BL}-(?P<number>{ids.NUMBER})\.md")
 REMOTE = "origin/"
+WORD_CHARS = "A-Za-z0-9_"
+ERE_SPECIAL = set("\\.[]()*+?{}|^$")
 
 
 class Store(NamedTuple):
@@ -446,8 +448,19 @@ def remote_ref(main):
     return REMOTE + main
 
 
+def is_word_char(char):
+    return bool(re.fullmatch(f"[{WORD_CHARS}]", char))
+
+
+def key_pattern(key):
+    literal = "".join("\\" + char if char in ERE_SPECIAL else char for char in key)
+    before = f"(^|[^{WORD_CHARS}])" if is_word_char(key[0]) else ""
+    after = f"([^{WORD_CHARS}]|$)" if is_word_char(key[-1]) else ""
+    return before + literal + after
+
+
 def present(store, key, ref):
-    args = ("grep", "-F", "-q", "-e", key, ref)
+    args = ("grep", "-E", "-q", "-e", key_pattern(key), ref)
     result = gitutil.git_run(store.wt, *args)
     if result.returncode > 1:
         sys.exit(gitutil.git_failure(store.wt, args, result))
@@ -458,7 +471,10 @@ def landed_on_main(store, ref, item):
     if gitutil.is_ancestor(store.wt, item["matched"], ref):
         return True
     fork_point = gitutil.merge_base(store.wt, item["matched"], ref)
-    return bool(fork_point and gitutil.git(store.wt, "log", "-1", "--format=%h", f"-S{item['removes']}", f"{fork_point}..{ref}"))
+    # matched is pruned once its branch is deleted and gc runs, and then all of main is the only range left to search.
+    since_fork = f"{fork_point}..{ref}" if fork_point else ref
+    pickaxe = ("--pickaxe-regex", f"-S{key_pattern(item['removes'])}")
+    return bool(gitutil.git(store.wt, "log", "-1", "--format=%h", *pickaxe, since_fork))
 
 
 def fate(store, ref, item):
