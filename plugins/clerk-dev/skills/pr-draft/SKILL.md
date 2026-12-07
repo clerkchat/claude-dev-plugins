@@ -34,13 +34,11 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 `checkpoint` skill writes down what is pending first.
 
 This skill writes, for each repository of a unit of work, the description a
-reviewer reads first: what the change adds, what the base lacks, and a
-walkthrough of the diff in the order a reviewer follows it. It gathers and
-checks; `style.md` next to this file says how the draft looks, with a worked
-example. Read `style.md` before writing anything and follow it.
-
-The walkthrough pays off most on a large change; for a small one, keep it to
-a few lines rather than skipping the skill.
+reviewer reads first, in the shape the change calls for: a few lines for a
+small change, the problem, cause, and fix for a fix, and a section per part
+for a larger change. It gathers and checks; `style.md` next to this file says
+how the draft looks, with a worked example per shape. Read `style.md` before
+writing anything and follow it.
 
 A first draft is rarely the last. The skill has three modes, picked from what
 the user asks:
@@ -101,28 +99,34 @@ For each repository, read:
 - the full commit messages: `git log --format='%h %s%n%b'
   origin/<base>..HEAD`;
 - `git diff --stat origin/<base>...HEAD`, then the diff itself, in full (by
-  the stage writers of step 6 when the diff is large);
-- why the change exists: the branch notes' Purpose, the feature's active
+  the part writers of step 6 when the diff is large);
+- why the change exists: the branch notes' Purpose, and the feature's active
   records (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py list <worktree>
   --active`, then the briefs, decisions, and designs that bear on this
-  repository), the open items in briefs (`records.py digest <worktree>`), and
-  the open deferred items (`paths.py <worktree> deferred`), and the worktree's open backlog
-  follow-ups this branch owes (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py
-  list <worktree> --owed`);
-  these become Left out on purpose items. Keep what a reviewer would weigh
-  before merging: wrong behavior and undecided design. Gaps (what the change
-  does not cover yet) stay out of the draft; they go in the report, for the
-  user to add while refining. A bug is kept only when a reviewer could hit it by using
-  the feature. Leave out process items (where the branch lands, review
-  order), internal cleanup nits, import and module layout, items another
-  repository has since fixed, and bugs in code the change does not touch
-  unless the change leans on it. An item the records have since settled is
-  dropped; a decided choice may still be described in the stage it shaped,
-  but not as open;
-- the latest review's deferred and discussed findings
-  (`.clerk-dev/review.md`), for Left out on purpose; with no report
-  there (a review planned but not run), there are none, and step 3's review
-  warning covers it;
+  repository);
+- what is open: the open items in briefs (`records.py digest <worktree>`),
+  the open deferred items (`paths.py <worktree> deferred`), the worktree's
+  open backlog follow-ups this branch owes (`python3
+  ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py list <worktree> --owed`), and the
+  latest review's deferred and discussed findings (`.clerk-dev/review.md`;
+  with no report there, a review planned but not run, there are none, and the
+  review warning below covers it). The open items stay out of the draft and
+  go to the report (step 9). Keep what a reviewer would weigh before merging:
+  known bugs, undecided design, and gaps (what the change does not cover
+  yet). A bug is kept only when a reviewer could hit it by using the feature.
+  Leave out process items (where the branch lands, review order), internal
+  cleanup nits, import and module layout, items another repository has since
+  fixed, and bugs in code the change does not touch unless the change leans
+  on it. An item the records have since settled is dropped; a decided choice
+  may still be described in the part it shaped, but not as open;
+- what the Description links (`style.md`): the base's pull request, when the
+  base is another branch with an open pull request (`gh pr view <base> -R
+  <owner>/<repo>`); the
+  pull requests of the branches stacked on this one (`git for-each-ref
+  --format='%(refname:short)' --contains HEAD refs/remotes`, less
+  `origin/HEAD` and this branch's own remote branch, then `gh pr view
+  <branch>` for each, else the branch name); and the review comment or issue
+  the change answers, from the commits, the records, or the user;
 - the pull request's current body, when there is one, and an earlier
   `.clerk-dev/pr-description.md`, when there is one: the author's own
   statement, to build on where it still holds;
@@ -141,8 +145,8 @@ When re-drafting, keep the user's edits. They are the differences between
 `.clerk-dev/pr-description.md` and the generated copy (`paths.py <worktree> pr-generated`),
 the copy of what the skill last wrote (step 8), together with the open notes
 for this pull request. Carry each into the new draft unless the code has
-changed under it, and then say so in the report. Re-read the open items:
-drop the ones settled since, and any subsection left empty.
+changed under it, and then say so in the report. Re-read the open items and
+drop the ones settled since.
 
 ## 4. The template
 
@@ -158,27 +162,20 @@ several, ask the user which. With no template at all, use the default in
 `style.md`. A template's headings, checkboxes, and order are kept and filled
 as `style.md` says.
 
-## 5. The spine
+## 5. The shape
 
-Before writing, find the spine: the flow a reviewer follows to understand the
-diff (a run's layers, a request's path, a record's lifecycle). Name it in one
-sentence, list its stages in order, and assign the diff's files to stages.
-Files of code the base already runs, outside the new feature's own code, go to
-one last stage for those changes, as `style.md` says, not to the flow stages
-that use them. On a stacked base, the feature is the code the unit's
-branches build (all of them, the base's share included), and only code the
-default branch already has goes to that last stage.
-Then list the non-test files no stage holds (`git diff --name-only`, less the
-assigned ones): each goes to a stage that uses it, else to "Other files,
-outside any stage". Do this before launching any writer, so no shared file
-falls between stages. A file is test-only when its name marks it so (`*.test.*`,
-`*.spec.*`, `__tests__/`, fixtures, factories) or nothing outside tests imports
-it; test-only files are assigned to no stage and counted in no size.
+Before writing, choose the draft's shape (`style.md`, Shapes) from the
+change's kind and its parts: small, fix, feature, or multi-part. The report
+names it (step 9), so the user can redirect it.
 
-Each stage's size comes from `git diff --numstat origin/<base>...HEAD --
-<files>`: the lines added outside tests, fixtures, factories, and test-only
-helpers, rounded as `style.md` says. A file in several stages is split evenly
-between them. Prep commits are not subtracted.
+For a feature or a multi-part change, list its parts, in the order
+`style.md` gives under Walkthrough for a multi-part change, and assign the
+diff's files to them. Then list the non-test files no part holds (`git diff
+--name-only`, less the assigned ones): each goes to a part that uses it, else
+to "Other files, outside any part". Do this before launching any writer, so
+no shared file falls between parts. A file is test-only when its name marks it
+so (`*.test.*`, `*.spec.*`, `__tests__/`, fixtures, factories) or nothing
+outside tests imports it; test-only files are assigned to no part.
 
 Sort the commits into groups by their
 types, as `skills/review/commits.md` maps them (prep to refactors, live to
@@ -189,85 +186,84 @@ is a change to deployed code; a commit that only adds code nothing on the base
 calls is new; CI and housekeeping changes are tooling; tests only is
 tests; docs only is docs; removing or changing a route, field, table, or check
 callers rely on is a break. A mixed commit goes under its riskiest group, in
-the order `commits.md` gives. A type is a claim, not proof: when a stage
+the order `commits.md` gives. A type is a claim, not proof: when a part
 writer finds that a commit typed refactor or chore changes behavior, the
 commit moves to changes to deployed code. On a stacked base, changes to
 deployed code and changes to code on the base are separate groups and may
 both appear. The groups are not written into the draft; they drive the
 behavior changes check of step 6.
 
-A small change (a fix in one place, a dependency bump, a few small edits, or
-a repository of a few hundred non-test lines in a larger unit) still gets a
-walkthrough, of one stage named for what it changes.
-
 ## 6. Write the draft
 
-The walkthrough comes first, then what is built from it.
+Write the draft in its shape, as `style.md` says. For a feature or a
+multi-part change, the parts' sections come first, then what is built from
+them.
 
-**Stages.** A diff is large when its non-test lines run past about 1k or the
-spine has more than three stages. A large diff is drafted with subagents from
-the start: launch one `general-purpose` subagent per stage (a few small stages
+**Parts.** A diff is large when its non-test lines run past about 1k or it
+has more than three parts. A large diff is drafted with subagents from
+the start: launch one `general-purpose` subagent per part (a few small parts
 may share one), all in one message, with `model: opus`. In a unit of several
 repositories, a repository whose diff is not large gets one subagent that
 writes its whole draft, launched in the same message. Write what every writer
-shares (the spine, the stage list with each stage's files, the terms several
-stages lean on with the stage that defines each, and the stage that owns each
+shares (the shape, the part list with each part's files, the terms several
+parts lean on with the part that explains each, and the part that owns each
 request and response type) to one brief in the scratchpad, and give each writer
-its path and its stage. Give each stage writer:
+its path and its part. Give each part writer:
 
 - the worktree and `origin/<base>`;
-- the spine, the full stage list (so it knows its neighbors), its stage, and
+- the shape, the full part list (so it knows its neighbors), its part, and
   its files;
-- the shared terms its stage defines, and those other stages define, so it
-  links rather than redefines;
-- the open items that bear on its stage, already in reviewer language;
+- the shared terms its part explains, and those other parts explain, so it
+  links rather than explains them again;
 - the notes for this repository and the open notes for this pull request
-  that bear on its stage (step 10);
-- the path of `style.md`, to write its section exactly as "Stages" and
+  that bear on its part (step 10);
+- the path of `style.md`, to write its section exactly as "Parts" and
   "Words" there say;
 - these rules: read its files' diff in full; check every Before cell against
   the base before writing it (`git show origin/<base>:<path>`, `git grep
   <pattern> origin/<base>`), and a claim about another service's behavior in
   that service's repository when it is checked out locally; leave out a claim
   it cannot check, returning it as a question; grep the base for each term it
-  leans on, and define at first use any the branch coins; write no open items
-  in its section and no line for files outside its stage; no internal ids
+  leans on, and explain at first use any the branch coins; write no open items
+  in its section and no line for files outside its part; no internal ids
   (records, findings, follow-ups, passes, handoffs), no local tooling, no
   placeholders, and no code comments in any code it quotes or writes; write
   no file.
 
-Each returns its stage section; its row of the contents table (section, what
-changes); its open items, each sorted as a known bug, a gap, or a design
-question (gaps go to the report, not the draft); the commits whose marker disagrees with what they do; capabilities
-a reviewer would ask "what can it do?" about, with where it put them; and the
-claims it left out; and the request and response fields its files add,
-remove, or rename, with the routes that carry them, for the types its stage
-owns. A field is owned by the stage whose files define its request or
-response type; other stages link to it rather than describe it again. For a smaller diff, write
-the stages yourself the same way. An open item two writers report links to
-the stage whose code has it.
+Each returns its part's section; for a multi-part change, its row of the
+contents table (section, what changes); its open items, each sorted as a
+known bug, a gap, or a design question, for the report; a diagram it would
+draw that passes the test in `style.md`, with what it shows; the commits whose
+marker disagrees with what they do; capabilities a reviewer would ask "what
+can it do?" about, with where it put them; the claims it left out; and the
+request and response fields its files add, remove, or rename, with the routes
+that carry them, for the types its part owns. A field is owned by the part
+whose files define its request or response type; other parts link to it
+rather than describe it again. For a smaller diff, write the parts yourself
+the same way, and write a small change or a fix yourself under the same
+rules. An open item two writers report goes under the part whose code has
+it.
 
-**The rest.** From the stages, write the Walkthrough's intro, diagram, and
-contents table; the Other files table; Left out on purpose, from every
-stage's open items; the Description with the sections that apply; and the
-template sections last. Then check that they agree: the table, the diagram,
-and the sections name the same stages in the same order, and every anchor
-link resolves to a heading; no section restates another (the Description
-lists no parts, the intro does not summarize the stages); each capability
-reviewers would ask about has one home, and a built one is not phrased as a
-design question; no open item contradicts a stage's After; every size is
-rounded. Any claim in the Description about the base is checked like the
-stages' are.
+**The rest.** From the parts, write a diagram and, for a multi-part change,
+the Walkthrough's contents table, each only where `style.md` says it belongs;
+the Other files table; the Description with the sections that apply; the TLDR
+where it belongs; and the template sections last. Then check that they agree:
+the contents table and the sections name the same parts in the same order,
+and every anchor link resolves to a heading; no section restates another (the
+Description lists no parts); a new route is described only in its part; each
+capability reviewers would ask about has one home. Any claim in the
+Description about the base is checked like the parts' are.
 
 Two checks are written out, not only made, and their lists go in the report
 (step 9):
 
 - **Behavior changes.** Each commit step 5 sorted under changes to deployed
-  code or to code on the base, with the stage and the Before/After row that
-  holds it. A change with no row gets one.
+  code or to code on the base, with the row or sentence that holds it (a
+  Before/After row in a part or in Client-facing changes, or the fix). A
+  change held nowhere gets one.
 - **Fields.** Each request and response field the writers returned, with the
-  Client-facing table and row that holds it. A field with no row gets one;
-  a removed field's row names what replaces it.
+  Client-facing row, or the new route's part, that holds it. A field held
+  nowhere gets a row; a removed field's row names what replaces it.
 
 ## 7. Several repositories
 
@@ -278,8 +274,8 @@ pass over all the drafts:
   with what each holds: number and link when `gh pr view` finds one in that
   worktree, else the branch name;
 - each defines the terms it shares with its siblings in the same words;
-- a known bug is listed in the draft of the repository whose code has it,
-  not repeated in its siblings';
+- a known bug is reported under the repository whose code has it, not
+  repeated for its siblings;
 - each deployment section states the deploy order and what depends on what,
   in the same words in every description. The order comes from the records
   and follow-ups that state a contract dependency; when none does, ask;
@@ -309,7 +305,14 @@ Per repository, in a few lines:
 
 - the draft's absolute path and its title;
 - the base, in one line ("Base: origin/master, the default branch");
-- the spine's stages, in one line;
+- the shape, in one line, with the parts for a feature or a multi-part change
+  ("Shape: multi-part, four parts: Scenario input, Turns that continue, Voice
+  call runtime, Grading and results"), so the user can redirect it; for a
+  multi-part change whose parts would split well into stacked pull requests
+  (each mergeable on its own, in order), say so in one more line, since
+  shorter pull requests are easier to review;
+- a diagram that passes the test in `style.md` but was left out because it
+  might not help, offered in one line;
 - the claims that could not be checked and the sections that could not be
   filled, if any;
 - the warning from step 3, if any, in one line;
@@ -319,11 +322,13 @@ Per repository, in a few lines:
 - the user's edits and open notes carried over, and any that no longer fit
   the code.
 
-Then the gaps the writers and records found, one line each, for the user to
-pick from while refining; then the rows skipped, one line each, and the next
-step: refine the draft, or
-ask to post the pull requests, which also links them to each other. No id is
-left bare.
+Then the open items the records and writers found (known bugs, design
+questions, and gaps), one line each, offered as backlog follow-ups: file the
+ones the user picks with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py add
+<worktree> "<the item>" --kind followup --scope <its branch>`, where the
+worktree is that of the repository whose code has the item. Then the rows skipped, one line each, and the
+next step: refine the draft, or ask to post the pull requests, which also
+links them to each other. No id is left bare.
 
 ## 10. Refine
 
@@ -345,7 +350,9 @@ change:
 ```
 
 The scope says where the change applies, proposed by the skill in one line
-for the user to correct:
+for the user to correct. A change that contradicts or goes beyond `style.md`
+is proposed as plugin, not repo, since a rule the style lacks would help any
+team:
 
 - **pr**: this pull request only; a later draft keeps the edit, and no rule
   is drawn.
