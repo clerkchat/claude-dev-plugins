@@ -9,6 +9,7 @@ allowed-tools:
   - Bash(git grep *)
   - Bash(git log *)
   - Bash(git ls-files *)
+  - Bash(git reflog show *)
   - Bash(git remote get-url *)
   - Bash(git rev-list *)
   - Bash(git rev-parse *)
@@ -71,16 +72,23 @@ The base is the branch the pull request merges into, per repository:
    --json number,url,baseRefName,body` (owner and repo from `git -C <worktree>
    remote get-url origin`), skipped silently when `gh` is missing or finds no
    pull request. Keep its number, link, and body for later steps;
-3. else the branch this one was cut from. The default is the workspace row's
-   `Main`, else `origin/HEAD`. Take the first commit after the merge base with
-   the default (`git rev-list --first-parent --reverse <merge base>..HEAD`)
-   and list the remote branches that hold it (`git for-each-ref
-   --format='%(refname:short)' --contains <that commit> refs/remotes`),
-   leaving out `origin/HEAD`, this branch's own remote branch, and any branch
-   that contains HEAD, since it was cut from this one. Of those and the
-   default, the base is the one whose merge base with HEAD has the fewest
-   commits after it (`git rev-list --count <its merge base>..HEAD`); ties go
-   to the default. With no default and no candidate, ask.
+3. else the branch this one was cut from, as its reflog records it: the last
+   line of `git reflog show --format=%gs <branch>` reads `branch: Created from
+   <start point>` when the branch was created here, and a start point that is
+   a branch other than the default is the base;
+4. else the closest branch that holds its first commit. The default is the
+   workspace row's `Main`, else `origin/HEAD`. Take the first commit after the
+   merge base with the default (`git rev-list --first-parent --reverse <merge
+   base>..HEAD`) and list the remote branches that hold it (`git for-each-ref
+   --format='%(refname:short)' --contains <that commit> refs/remotes`), leaving
+   out `origin/HEAD`, this branch's own remote branch, and any branch that
+   contains HEAD, since it was cut from this one. Of those and the default, the
+   base is the one whose merge base with HEAD has the fewest commits after it
+   (`git rev-list --count <its merge base>..HEAD`); ties go to the default.
+   With no default and no candidate, ask. A branch cut from this one before its
+   latest commit looks the same to git as a parent that moved on, so a base
+   other than the default chosen this way is named in the report as possibly
+   stacked on this branch.
 
 The base is always the remote-tracking ref (`origin/<base>`), never a local
 branch; never fetch. When the ref does not exist here, say so and ask the user

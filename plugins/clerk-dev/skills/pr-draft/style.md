@@ -16,7 +16,7 @@ judge alone belongs to the part it serves.
 | --- | --- | --- |
 | Small | it sits in one place, is a few edits of one kind (a rename, a dependency bump, a refactor with no behavior change), or is one config or registry entry | a "This PR" sentence or bullets |
 | Fix | it corrects wrong or slow behavior whose cause needs explaining | The problem, The cause, The fix |
-| Feature | it adds one or two new parts | a paragraph, then one `###` section per part |
+| Feature | it adds or changes one or two parts | a paragraph, then one `###` section per part |
 | Multi-part | it has three or more parts | a paragraph and "This PR" bullets, then a Walkthrough of the parts |
 
 A fix whose cause needs explaining takes the fix shape however many places it
