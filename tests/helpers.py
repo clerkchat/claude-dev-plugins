@@ -6,6 +6,7 @@ import io
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import tempfile
 import sys
@@ -483,6 +484,132 @@ class Repo:
         return log_error(self.path)
 
 
+def content(path):
+    if os.path.islink(path):
+        return os.fsencode(os.readlink(path))
+    if os.path.isfile(path):
+        with open(path, "rb") as f:
+            return f.read()
+    return b""
+
+
+def paths_under(tree):
+    return sorted(os.path.join(parent, name) for parent, directories, files in os.walk(tree) for name in directories + files)
+
+
+def naming(tree, directory):
+    needle = os.fsencode(directory)
+    return [os.path.relpath(path, tree) for path in paths_under(tree) if needle in content(path)]
+
+
+def is_text(data):
+    try:
+        data.decode()
+    except UnicodeDecodeError:
+        return False
+    return b"\0" not in data
+
+
+def files_to_rewrite(build_directory):
+    found = naming(build_directory, build_directory)
+    for relative in found:
+        path = os.path.join(build_directory, relative)
+        if os.path.islink(path):
+            raise AssertionError(f"build_template made the symlink {relative}, whose target {os.readlink(path)} names the build directory")
+        if not is_text(content(path)):
+            raise AssertionError(f"build_template made {relative}, which names the build directory and is not text")
+    return found
+
+
+def replace_in_file(path, old, new):
+    data = content(path)
+    with open(path, "wb") as f:
+        f.write(data.replace(os.fsencode(old), os.fsencode(new)))
+
+
+def relocated(value, built_in, tmp):
+    def moved(part):
+        return relocated(part, built_in, tmp)
+
+    kind = type(value)
+    if kind in (type(None), bool, int, float):
+        return value
+    if kind is str:
+        return value.replace(built_in, tmp)
+    if kind in (list, tuple):
+        return kind(map(moved, value))
+    if kind is dict:
+        return {moved(key): moved(item) for key, item in value.items()}
+    if isinstance(value, tuple) and hasattr(kind, "_fields"):
+        return kind(*map(moved, value))
+    if kind is Repo:
+        repo = Repo(value.path)
+        vars(repo).update(moved(vars(value)))
+        return repo
+    raise TypeError(f"a {kind.__name__} cannot be relocated")
+
+
+def relocated_attributes(attributes, built_in, tmp):
+    moved = {}
+    for name, value in attributes.items():
+        try:
+            moved[name] = relocated(value, built_in, tmp)
+        except TypeError as e:
+            raise AssertionError(f"build_template set self.{name}, which a template cannot hold: {e}") from None
+    return moved
+
+
+Template = collections.namedtuple("Template", "tree built_in files_naming_it attributes")
+
+
+def built_template(test, tree):
+    before = dict(vars(test))
+    test.build_template()
+    attributes = {name: value for name, value in vars(test).items() if name not in before or before[name] is not value}
+    # Relocating in place changes nothing; it refuses, before anything is stored, an attribute no test could take.
+    relocated_attributes(attributes, test.tmp, test.tmp)
+    files_naming_it = files_to_rewrite(test.tmp)
+    shutil.copytree(test.tmp, tree, symlinks=True)
+    return Template(tree, test.tmp, files_naming_it, attributes)
+
+
+def start_from(test, template):
+    # The test that built the template takes a copy too, so a test run alone starts from what it gets in a full run.
+    shutil.rmtree(test.tmp)
+    shutil.copytree(template.tree, test.tmp, symlinks=True)
+    for relative in template.files_naming_it:
+        replace_in_file(os.path.join(test.tmp, relative), template.built_in, test.tmp)
+    for name, value in relocated_attributes(template.attributes, template.built_in, test.tmp).items():
+        setattr(test, name, value)
+
+
+class TemplateStore:
+    def __init__(self):
+        self.templates = {}
+        self.directory = None
+
+    def template(self, test):
+        builder = type(test).build_template
+        if builder not in self.templates:
+            self.templates[builder] = built_template(test, self.new_tree())
+        return self.templates[builder]
+
+    def new_tree(self):
+        if self.directory is None:
+            self.directory = tempfile.TemporaryDirectory()
+            # unittest runs module cleanups at the end of a module even when it has no tearDownModule.
+            unittest.addModuleCleanup(self.drop)
+        return os.path.join(self.directory.name, str(len(self.templates)))
+
+    def drop(self):
+        self.templates.clear()
+        self.directory.cleanup()
+        self.directory = None
+
+
+TEMPLATES = TemplateStore()
+
+
 class TempCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -496,6 +623,12 @@ class TempCase(unittest.TestCase):
 
     def path(self, name):
         return os.path.join(self.tmp, name)
+
+    def build_template(self):
+        pass
+
+    def start_from_template(self):
+        start_from(self, TEMPLATES.template(self))
 
     def configure(self, repos=(), pattern=None, after_create=None, main="main"):
         rows = {repo.name: repo for repo in self.configured.repos} | {name: config.Repo(name, path, main) for name, path in repos}
