@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stderr
 from unittest import mock
 
-from helpers import SCRIPTS, PLAN, SLICES, RunCase, TempCase, build_id, defect, finding_id, init_repo, merged_md, plan_md, write_file, write_finding_rows
+from helpers import SCRIPTS, PLAN, SLICES, RunCase, TempCase, build_id, defect, finding_id, init_repo, plan_md, write_file, write_finding_rows
 
 sys.path.insert(0, SCRIPTS)
 import ids

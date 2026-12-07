@@ -352,7 +352,7 @@ def card(finding, entry, verdict, slices, names, repo, head, section):
             why = "Below the bar: the verifier had doubts" + (f": {doubt}." if doubt else ".")
         out += [code_spans(why), ""]
     if not is_pr(entry) and PR_LINKS.get(entry["id"]):
-        out += [f"Also raised on the pull request by " + ", ".join(sorted({"@" + comment.get("author", "someone") for comment in PR_LINKS[entry["id"]]})) + ".", ""]
+        out += ["Also raised on the pull request by " + ", ".join(sorted({"@" + comment.get("author", "someone") for comment in PR_LINKS[entry["id"]]})) + ".", ""]
     surfaced_by = re.sub(r"\D", "", str(entry.get("surfaced_by", "")))
     if surfaced_by:
         out += [f"Surfaced by the fix for {report_name(int(surfaced_by))}." if int(surfaced_by) in IDNUM else "Surfaced by a fix.", ""]

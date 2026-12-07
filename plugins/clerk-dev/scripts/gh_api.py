@@ -1,4 +1,4 @@
-import json, shutil, subprocess, sys
+import json, shutil, subprocess
 
 class GhError(SystemExit):
     pass

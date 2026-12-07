@@ -696,7 +696,7 @@ class CheckFileTests(ChecksCase):
         self.assertIn(f"- {question_id(self.check_id, 1)} (settle-first): Which store holds it?", self.records("digest"))
 
     def test_names_glosses_the_check(self):
-        self.assertEqual(self.records("names", self.check_id), f"BRIEF-zzzz.CHECK-1: design check of BRIEF-zzzz")
+        self.assertEqual(self.records("names", self.check_id), "BRIEF-zzzz.CHECK-1: design check of BRIEF-zzzz")
 
     def test_names_glosses_a_question_typed_in_any_form(self):
         for text in (question_id(self.check_id, 1), "brief-zzzz.check1.q1"):

@@ -429,7 +429,7 @@ class UnreadFileTests(BacklogCase):
         return code, len(stderr.splitlines()), "Traceback" in stderr
 
     def test_a_file_named_in_the_old_form_is_named_on_stderr(self):
-        write_file(os.path.join(self.store, "004.md"), f"---\nid: BL-4\nkind: idea\nstatus: open\nscope: new\n---\n")
+        write_file(os.path.join(self.store, "004.md"), "---\nid: BL-4\nkind: idea\nstatus: open\nscope: new\n---\n")
         self.assertEqual(self.stderr_of("list", self.feat), [f"004.md in {self.store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog"])
 
     def test_a_file_whose_id_its_name_does_not_give_is_named_on_stderr(self):

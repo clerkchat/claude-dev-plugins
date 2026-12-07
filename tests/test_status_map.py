@@ -1,4 +1,3 @@
-import os
 import unittest
 
 from helpers import TempCase, add_followup, add_idea, ref_id, short_id, write_feature_md, write_file, write_record

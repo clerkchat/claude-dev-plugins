@@ -11,7 +11,7 @@ line, and data files (json, csv, yaml, yml, sql, txt, tsv, ndjson) over 500
 changed lines or 40,000 bytes. Extra globs come from --exclude and match the
 full repo-relative path (fnmatch, so ** behaves like *).
 """
-import argparse, fnmatch, re, sys
+import argparse, fnmatch, re
 
 DEFAULT_GLOBS = ["**/*.lock","*.lock","**/*-lock.json","*-lock.json","**/yarn.lock","yarn.lock","**/dist/**","dist/**","**/build/**","build/**","**/*.generated.*","*.generated.*","**/__snapshots__/**","**/*.snap","*.snap","**/*.min.*","*.min.*"]
 DATA_EXT = (".json",".csv",".yaml",".yml",".sql",".txt",".tsv",".ndjson")

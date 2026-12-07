@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from helpers import SCRIPTS, SLICES, GhRunCase, RunCase, TempCase, exit_message, finding_id, init_repo, match_row, merged_md, plan_md, record_id, run_ok, write_file, write_finding_rows
+from helpers import SCRIPTS, SLICES, GhRunCase, TempCase, exit_message, finding_id, init_repo, match_row, merged_md, plan_md, record_id, run_ok, write_file, write_finding_rows
 
 sys.path.insert(0, SCRIPTS)
 import gh_api

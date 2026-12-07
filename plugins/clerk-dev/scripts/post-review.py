@@ -149,7 +149,7 @@ def pr_patch(repo, base, reviewed):
     return patch
 
 def read_hunks(patch):
-    hunks, path, old_left, new_left, line = {}, None, 0, 0, 0
+    hunks, path, old_left, new_left = {}, None, 0, 0
     for raw in patch.split("\n"):
         if old_left > 0 or new_left > 0:
             if raw.startswith("\\"): continue

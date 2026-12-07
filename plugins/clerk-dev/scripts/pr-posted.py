@@ -8,7 +8,7 @@ Usage:
 The file is one line, "number<TAB>url", replaced on each record. Readers call
 read(wt), which gives (number, url) or None.
 """
-import argparse, os, sys
+import argparse, os
 import paths
 
 def read(worktree):
