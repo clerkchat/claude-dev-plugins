@@ -16,6 +16,9 @@ import records
 class BacklogCase(TempCase):
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+
+    def build_template(self):
         self.api = self.registered_repo("api/api-main", "api", with_origin=False)
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.feat = self.worktree(self.api, "api/feat", "feat/x")
@@ -242,8 +245,8 @@ class AddRefusalTests(BacklogCase):
 
 
 class TwoRepositoryCase(BacklogCase):
-    def setUp(self):
-        super().setUp()
+    def build_template(self):
+        super().build_template()
         self.web = self.registered_repo("web/web-main", "web", with_origin=False)
         self.web_feat = self.worktree(self.web, "web/feat", "feat/web-x")
 
@@ -776,6 +779,9 @@ class HubWithRegistryTests(TwoRepositoryCase):
 class CheckCase(TempCase):
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+
+    def build_template(self):
         self.api = self.registered_repo("api/api-main", "api")
         self.feat = self.path("api/feat")
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
