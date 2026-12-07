@@ -877,6 +877,12 @@ class CheckTests(CheckCase):
         self.api.git("push", "-q", "origin", "main")
         self.assertEqual(self.check()[1], f"{squashed} Remove SQUASHED_FLAG: SQUASHED_FLAG gone from origin/main")
 
+    def test_a_key_main_once_held_inside_a_longer_one_does_not_make_an_unmerged_cleanup_gone(self):
+        self.remove_the_flag()
+        git(self.feat, "reset", "-q", "--hard", "origin/main")
+        unmerged = self.file_cleanup_from_the_feature("V2_FLAG")
+        self.assertEqual(self.check()[1], f"{unmerged} Remove V2_FLAG: V2_FLAG absent from origin/main, but its code has not landed on origin/main")
+
     def test_a_local_removal_not_on_origin_does_not_count(self):
         write_file(os.path.join(self.api.path, "flags.txt"), "nothing here\n")
         self.api.git("commit", "-qam", "remove the flag")

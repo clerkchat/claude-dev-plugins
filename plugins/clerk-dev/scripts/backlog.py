@@ -454,29 +454,26 @@ def present(store, key, ref):
     return result.returncode == 0
 
 
-def landed_on_main(store, main, item):
-    ref = remote_ref(main)
-    return gitutil.is_ancestor(store.wt, item["matched"], ref) or bool(gitutil.git(store.wt, "log", "-1", "--format=%h", f"-S{item['removes']}", ref))
+def landed_on_main(store, ref, item):
+    if gitutil.is_ancestor(store.wt, item["matched"], ref):
+        return True
+    fork_point = gitutil.merge_base(store.wt, item["matched"], ref)
+    return bool(fork_point and gitutil.git(store.wt, "log", "-1", "--format=%h", f"-S{item['removes']}", f"{fork_point}..{ref}"))
 
 
-def fate(store, main, item):
-    if present(store, item["removes"], remote_ref(main)):
+def fate(store, ref, item):
+    if present(store, item["removes"], ref):
         return PRESENT
-    return GONE if landed_on_main(store, main, item) else NOT_LANDED
-
-
-def removed(store, main, item):
-    return fate(store, main, item) == GONE
+    return GONE if landed_on_main(store, ref, item) else NOT_LANDED
 
 
 def checkable(item):
     return bool(item.get("removes") and item.get("matched"))
 
 
-def grep_line(store, main, item):
-    ref = remote_ref(main)
+def grep_line(store, ref, item):
     state = {PRESENT: f"still present on {ref}", GONE: f"gone from {ref}", NOT_LANDED: f"absent from {ref}, but its code has not landed on {ref}"}[
-        fate(store, main, item)
+        fate(store, ref, item)
     ]
     progress = f" (in progress: {item['ref']})" if item.get("ref") else ""
     return f"{item['id']} {item.get('title', '')}: {item['removes']} {state}{progress}"
@@ -501,7 +498,8 @@ def owed_cleanups(reader, store):
 def gone_cleanups(reader):
     greppable = [item for item in owed_cleanups(reader, reader.own) if checkable(item)]
     main = main_of(reader.own) if greppable else ""
-    return main, [item for item in greppable if removed(reader.own, main, item)]
+    ref = remote_ref(main)
+    return main, [item for item in greppable if fate(reader.own, ref, item) == GONE]
 
 
 def check(worktree, text=None):
@@ -514,8 +512,8 @@ def check(worktree, text=None):
         reader = Reader(worktree)
         store = reader.own
         cleanups = owed_cleanups(reader, store)
-    main = main_of(store) if any(map(checkable, cleanups)) else ""
-    lines = [grep_line(store, main, item) if checkable(item) else trigger_line(item) for item in cleanups]
+    ref = remote_ref(main_of(store)) if any(map(checkable, cleanups)) else ""
+    lines = [grep_line(store, ref, item) if checkable(item) else trigger_line(item) for item in cleanups]
     return lines + [fetch_line(store)]
 
 
