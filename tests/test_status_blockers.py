@@ -29,6 +29,9 @@ FINDING = "- id: {n}\n  lens: tests\n  severity: minor\n  file: a.py\n  line: 1\
 class BlockersCase(RunCase):
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+
+    def build_template(self):
         self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.run_dir = paths.latest(self.repo.path)
