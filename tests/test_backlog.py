@@ -820,10 +820,11 @@ class CheckTests(CheckCase):
         self.assertEqual(len(self.check()), 1)
 
     def test_an_unmatched_removes_is_not_checkable_and_never_gone(self):
-        path = run_ok("backlog", "path", self.feat, self.iid)
+        unmatched = run_ok("backlog", "add", self.feat, "Remove it again", "--kind", "cleanup", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        path = run_ok("backlog", "path", self.feat, unmatched)
         write_file(path, open(path).read().replace("matched:", "unused:"))
         self.remove_the_flag()
-        self.assertEqual(self.check()[0], f"{self.iid} Remove EXPORT_V2_FLAG: trigger: none, 0 days old, EXPORT_V2_FLAG not checkable")
+        self.assertEqual(self.check()[1], f"{unmatched} Remove it again: trigger: none, 0 days old, EXPORT_V2_FLAG not checkable")
 
     def test_a_trigger_only_cleanup_shows_its_trigger_and_age(self):
         second = run_ok("backlog", "add", self.feat, "Drop v1", "--kind", "cleanup", "--scope", "new", "--trigger", "all clients on v2")
