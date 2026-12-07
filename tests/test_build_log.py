@@ -172,8 +172,8 @@ class BuiltRefusalTests(FeatureRepoCase):
 
 
 class LoggedSampleCase(FeatureRepoCase):
-    def setUp(self):
-        super().setUp()
+    def build_template(self):
+        super().build_template()
         self.step = ref_id(self.feature.plan, 2)
         self.decision_entry = self.repo.logged("built", self.feature.decision, "--commit", self.c1)
         self.step_entry = self.repo.logged("built", self.step, "--commit", self.c2)
@@ -361,8 +361,7 @@ class RelinkTests(LoggedSampleCase):
 
 
 class EdgeTests(FeatureRepoCase):
-    def setUp(self):
-        TempCase.setUp(self)
+    def build_template(self):
         self.repo = self.registered_repo("edge")
         self.base = self.repo.base
         self.repo.git("checkout", "-q", "-b", "other")
