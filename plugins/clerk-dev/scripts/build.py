@@ -67,6 +67,7 @@ Entry format:
     - Created: 2026-12-01T14:40:11.004Z
     - Started: 2026-12-01
 """
+
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import entry_with_id, find_entry, ids_of, next_id, plural, read_ledger, write_atomic
@@ -79,7 +80,26 @@ STATES = ("handed-off", "stopped", "done", "abandoned", "dropped")
 OPEN = ("handed-off", "stopped")
 OLD_STATES = {"briefed": "handed-off"}
 OLD_FIELDS = {"Spec": "Brief"}
-FIELDS = ("Brief", "Record", "Piece", "Plan", "Requirements", "Passes", "Required", "Model", "Status", "Commit", "Subject", "Attempts", "Question", "Deviation", "Skipped", "Created", "Started", "Note")
+FIELDS = (
+    "Brief",
+    "Record",
+    "Piece",
+    "Plan",
+    "Requirements",
+    "Passes",
+    "Required",
+    "Model",
+    "Status",
+    "Commit",
+    "Subject",
+    "Attempts",
+    "Question",
+    "Deviation",
+    "Skipped",
+    "Created",
+    "Started",
+    "Note",
+)
 REPEATABLE = ("Question", "Deviation", "Skipped")
 NEW_KIND = {"add": ids.BUILD, "built": ids.BUILD, "drop": ids.BUILD, "milestone": ids.MILE}
 HEADER = """# Build log
@@ -98,13 +118,19 @@ class Log(NamedTuple):
     relinked: list
     unlinked: list
 
+
 def log(worktree):
     entries = read(paths.build_log(worktree))
     return Log(entries, *refind(worktree, entries))
 
-def log_entries(worktree): return log(worktree).entries
 
-def linked(entries): return [entry for entry in entries if entry["f"].get("Status") == "done" and entry["f"].get("Commit")]
+def log_entries(worktree):
+    return log(worktree).entries
+
+
+def linked(entries):
+    return [entry for entry in entries if entry["f"].get("Status") == "done" and entry["f"].get("Commit")]
+
 
 def refind(worktree, entries):
     done = linked(entries)
@@ -114,41 +140,65 @@ def refind(worktree, entries):
     for entry in moved:
         hits = [sha for sha, subject in own if entry["f"].get("Subject") and subject == entry["f"]["Subject"]]
         if len(hits) == 1:
-            entry["f"].update(commit_fields(worktree, hits[0])); relinked.append(entry["id"])
-        else: unlinked.append(entry)
+            entry["f"].update(commit_fields(worktree, hits[0]))
+            relinked.append(entry["id"])
+        else:
+            unlinked.append(entry)
     return relinked, unlinked
 
+
 def unlinked_reason(entry):
-    return f"\"{entry['f']['Subject']}\"" if entry["f"].get("Subject") else "no subject to re-find it by"
+    return f'"{entry["f"]["Subject"]}"' if entry["f"].get("Subject") else "no subject to re-find it by"
+
 
 def off_branch(worktree, full):
     own = branch_commits(worktree)
-    if any(sha == full for sha, _ in own): return ""
+    if any(sha == full for sha, _ in own):
+        return ""
     if not is_ancestor(worktree, full):
-        return "HEAD does not reach it, so status lists the entry as unlinked until HEAD does or it is re-linked" if own else "HEAD does not reach it, and nothing will flag that later"
+        return (
+            "HEAD does not reach it, so status lists the entry as unlinked until HEAD does or it is re-linked"
+            if own
+            else "HEAD does not reach it, and nothing will flag that later"
+        )
     base = branch_base(worktree)
-    if not base: return ""
-    return "it is on the main branch, older than this branch's base" if is_ancestor(worktree, full, base) else "it is a merge commit, which the branch's own commits leave out"
+    if not base:
+        return ""
+    return (
+        "it is on the main branch, older than this branch's base"
+        if is_ancestor(worktree, full, base)
+        else "it is a merge commit, which the branch's own commits leave out"
+    )
+
 
 def read_field(entry, line):
     match = FIELD_RE.match(line)
-    if not match: return False
+    if not match:
+        return False
     name, value = OLD_FIELDS.get(match.group(1), match.group(1)), match.group(2).strip()
-    if name in REPEATABLE: entry["multi"][name].append(value)
-    else: entry["f"][name] = OLD_STATES.get(value, value) if name == "Status" else value
+    if name in REPEATABLE:
+        entry["multi"][name].append(value)
+    else:
+        entry["f"][name] = OLD_STATES.get(value, value) if name == "Status" else value
     return True
 
-def read(path): return read_ledger(path, ENTRY_RE, lambda match: blank_entry(match.group(2), match.group(3)), read_field)
+
+def read(path):
+    return read_ledger(path, ENTRY_RE, lambda match: blank_entry(match.group(2), match.group(3)), read_field)
+
 
 def write(path, entries):
     out = [HEADER]
     for entry in entries:
         out.append(f"- [{'x' if entry['f'].get('Status') in ('done', 'abandoned', 'ready') else ' '}] {entry['id']}. {entry['title']}\n")
         for field in FIELDS:
-            if field in REPEATABLE: out += [f"  - {field}: {value}\n" for value in entry["multi"][field]]
-            elif entry["f"].get(field): out.append(f"  - {field}: {entry['f'][field]}\n")
+            if field in REPEATABLE:
+                out += [f"  - {field}: {value}\n" for value in entry["multi"][field]]
+            elif entry["f"].get(field):
+                out.append(f"  - {field}: {entry['f'][field]}\n")
         out.append("\n")
     write_atomic(path, "".join(out).rstrip("\n") + "\n")
+
 
 def reqs_of(entry):
     """[(number, state or None, note)] from a Requirements field such as
@@ -156,71 +206,95 @@ def reqs_of(entry):
     out = []
     for part in re.findall(r"\d+(?:\s+\w+)?(?:\s*\([^)]*\))?", entry["f"].get("Requirements", "")):
         match = re.match(r"(\d+)(?:\s+(done|partial))?(?:\s*\(([^)]*)\))?", part)
-        if match: out.append((int(match.group(1)), match.group(2), match.group(3) or ""))
+        if match:
+            out.append((int(match.group(1)), match.group(2), match.group(3) or ""))
     return out
+
 
 def fmt_reqs(requirements):
     return ", ".join(f"{number}" + (f" {status}" if status else "") + (f" ({note})" if note else "") for number, status, note in requirements)
 
+
 def blank_entry(eid, title, **fields):
     return {"id": eid, "title": title, "f": fields, "multi": {field: [] for field in REPEATABLE}}
+
 
 def new_entry(entries, eid, title, **fields):
     entry = blank_entry(eid, title, **fields, Created=ids.created(), Started=datetime.date.today().isoformat())
     entries.append(entry)
     return entry
 
+
 def requirement_number(spec, text):
     """The requirement of the brief spec that text names: its number, or typed
     text for its id. A number is read first, so it is never taken for the start
     of an id's number."""
-    if text.isdecimal(): return int(text)
+    if text.isdecimal():
+        return int(text)
     named = {ids.step_number(ref) for ref in ids.resolve(text, [spec] if spec else [], ids.BRIEF) if ids.top_level(ref) == spec} - {None}
-    if len(named) != 1: sys.exit(f"{text!r} is not a requirement of {spec or 'this entry, which has no brief'}; give the requirement's number, such as 4")
+    if len(named) != 1:
+        sys.exit(f"{text!r} is not a requirement of {spec or 'this entry, which has no brief'}; give the requirement's number, such as 4")
     return named.pop()
+
 
 def parse_reqs(spec, text):
     nums = sorted({requirement_number(spec, part) for part in re.split(r"[,\s]+", text) if part})
-    if not nums: sys.exit("--reqs names no requirement numbers")
+    if not nums:
+        sys.exit("--reqs names no requirement numbers")
     return nums
 
+
 COVERED_RE = re.compile(r"(.+?)\s*:\s*(done|partial)\s*(?::\s*(.*))?")
+
 
 def parse_covered(spec, text):
     """{requirement: (state, note)} from --covered text such as "4:done,5:partial: what is missing"."""
     covered = {}
     for part in re.split(r",(?=\s*(?:[^,\s]*\.)?\d+\s*:\s*(?:done|partial)\b)", text):
         match = COVERED_RE.fullmatch(part.strip())
-        if not match: sys.exit(f"cannot read {part!r} in --covered; use \"4:done,5:partial: what is missing\"")
+        if not match:
+            sys.exit(f'cannot read {part!r} in --covered; use "4:done,5:partial: what is missing"')
         covered[requirement_number(spec, match.group(1).strip())] = (match.group(2), (match.group(3) or "").strip())
     return covered
 
+
 def full_sha(worktree, sha):
     full = git(worktree, "rev-parse", "--verify", "-q", sha + "^{commit}")
-    if not full: sys.exit(f"{sha} is not a commit here")
+    if not full:
+        sys.exit(f"{sha} is not a commit here")
     return full
+
 
 def commit_fields(worktree, sha):
     full = full_sha(worktree, sha)
     return {"Commit": git(worktree, "rev-parse", "--short", full), "Subject": git(worktree, "log", "-1", "--format=%s", full)}
 
-def find(entries, bid): return find_entry(entries, bid, ids.BUILD, ids.MILE)
+
+def find(entries, bid):
+    return find_entry(entries, bid, ids.BUILD, ids.MILE)
+
 
 def spec_requirements(hub, spec_id):
     """{number: text} of a spec's top-level numbered Requirements, or None
     when the spec is not found."""
     record = entry_with_id(records.records(hub), spec_id)
-    if not record: return None, None
+    if not record:
+        return None, None
     _, body = records.parse(record["path"])
     items, cur = {}, None
     for line in section(body, "Requirements").splitlines():
         match = re.match(r"^(\d+)\.\s+(.*)", line)
-        if match: cur = int(match.group(1)); items[cur] = match.group(2).strip()
-        elif cur and line.startswith(" ") and line.strip(): items[cur] += " " + line.strip()
+        if match:
+            cur = int(match.group(1))
+            items[cur] = match.group(2).strip()
+        elif cur and line.startswith(" ") and line.strip():
+            items[cur] += " " + line.strip()
     return record, items
+
 
 def dropped_of(mine):
     return {number: entry for entry in mine if entry["f"].get("Status") == "dropped" for number, _, _ in reqs_of(entry)}
+
 
 class SpecProgress(NamedTuple):
     spec: str
@@ -231,19 +305,24 @@ class SpecProgress(NamedTuple):
     dropped: dict
 
     @property
-    def done(self): return {number for number, (status, _, _) in self.state.items() if status == "done"}
+    def done(self):
+        return {number for number, (status, _, _) in self.state.items() if status == "done"}
 
     @property
-    def built(self): return self.done & set(self.items)
+    def built(self):
+        return self.done & set(self.items)
 
     @property
-    def title(self): return self.record.get("title", "") if self.record else "(not found in the hub)"
+    def title(self):
+        return self.record.get("title", "") if self.record else "(not found in the hub)"
 
     @property
-    def partial(self): return sorted(number for number, (status, _, _) in self.state.items() if status == "partial")
+    def partial(self):
+        return sorted(number for number, (status, _, _) in self.state.items() if status == "partial")
 
     @property
-    def live(self): return [entry for entry in self.handoffs if entry["f"].get("Status") in OPEN]
+    def live(self):
+        return [entry for entry in self.handoffs if entry["f"].get("Status") in OPEN]
 
     @property
     def busy(self):
@@ -255,6 +334,7 @@ class SpecProgress(NamedTuple):
         busy = self.busy
         return [number for number in sorted(self.items) if number not in self.state and number not in busy]
 
+
 def totals(rows):
     """(requirements built, requirements counted) over rows, each brief counted
     once however many build logs report it."""
@@ -264,12 +344,18 @@ def totals(rows):
         built[row.spec] = built.get(row.spec, set()) | row.built
     return sum(map(len, built.values())), sum(map(len, items.values()))
 
+
 def hub_records(worktree):
     return records.records(records.hub(worktree))
 
-def hub_ids(worktree): return ids_of(hub_records(worktree))
 
-def spec_id(worktree, text): return find_entry(hub_records(worktree), text, ids.BRIEF)["id"]
+def hub_ids(worktree):
+    return ids_of(hub_records(worktree))
+
+
+def spec_id(worktree, text):
+    return find_entry(hub_records(worktree), text, ids.BRIEF)["id"]
+
 
 def progress(worktree, entries, spec=None):
     hub_dir = records.hub(worktree)
@@ -285,40 +371,62 @@ def progress(worktree, entries, spec=None):
         mine = [entry for entry_spec, entry in tagged if entry_spec == current_spec]
         gone = dropped_of(mine)
         items = {number: text for number, text in texts.items() if number not in gone}
-        out.append(SpecProgress(current_spec, record, items, requirement_states(mine, items), mine, {number: (entry, texts.get(number, "")) for number, entry in gone.items()}))
+        out.append(
+            SpecProgress(
+                current_spec, record, items, requirement_states(mine, items), mine, {number: (entry, texts.get(number, "")) for number, entry in gone.items()}
+            )
+        )
     return out
+
 
 def spec_of(entry, types):
     record = entry["f"].get("Record")
     return entry["f"].get("Brief") or (record if types.get(record) == "brief" else None)
 
+
 def covered(entry, items):
     return [(number, "done", "") for number in items] if entry["f"].get("Record") else reqs_of(entry)
+
 
 def requirement_states(mine, items):
     state = {}
     for entry in mine:
-        if entry["f"].get("Status") != "done": continue
+        if entry["f"].get("Status") != "done":
+            continue
         for number, status, note in covered(entry, items):
             status = status or "done"
-            if state.get(number, ("",))[0] != "done": state[number] = (status, note, entry["id"])
+            if state.get(number, ("",))[0] != "done":
+                state[number] = (status, note, entry["id"])
     return state
+
 
 def progress_lines(rows):
     lines = []
     for row in rows:
         spec, total, partial, left = row.spec, len(row.items), row.partial, row.not_started
-        head = f"{spec} {row.title}: {len(row.built)} of {total} requirements done" if total else f"{spec} {row.title}: {len(row.done)} requirements done (the brief lists none)"
-        if partial: head += f", {len(partial)} partial ({', '.join(ids.part(spec, number) for number in partial)})"
-        if row.dropped: head += f", {len(row.dropped)} dropped"
+        head = (
+            f"{spec} {row.title}: {len(row.built)} of {total} requirements done"
+            if total
+            else f"{spec} {row.title}: {len(row.done)} requirements done (the brief lists none)"
+        )
+        if partial:
+            head += f", {len(partial)} partial ({', '.join(ids.part(spec, number) for number in partial)})"
+        if row.dropped:
+            head += f", {len(row.dropped)} dropped"
         lines.append(head)
         in_progress = sorted(row.busy.keys() - row.state.keys())
-        if in_progress: lines.append(f"  in progress: {compress(spec, in_progress)}")
-        if left: lines.append(f"  not started: {compress(spec, left)}")
+        if in_progress:
+            lines.append(f"  in progress: {compress(spec, in_progress)}")
+        if left:
+            lines.append(f"  not started: {compress(spec, left)}")
         for entry in row.live:
             question = entry["multi"]["Question"][-1] if entry["multi"]["Question"] else ""
-            lines.append(f"  {entry['id']} {entry['title']}: {entry['f'].get('Status')}" + (f", on: {question}" if entry["f"].get("Status") == "stopped" and question else ""))
+            lines.append(
+                f"  {entry['id']} {entry['title']}: {entry['f'].get('Status')}"
+                + (f", on: {question}" if entry["f"].get("Status") == "stopped" and question else "")
+            )
     return lines
+
 
 def label(text, limit=72):
     """A requirement's text cut to its first clause, for one checklist line."""
@@ -328,12 +436,17 @@ def label(text, limit=72):
     match = re.match(r"(.+?)(?:[.;:](?:\s|$)|$)", hidden)
     hidden = match.group(1) if match else hidden
     text = re.sub(r"\x00(\d+)\x00", lambda match: spans[int(match.group(1))], hidden)
-    if text.count("(") > text.count(")"): text = text[:text.rfind("(")].rstrip()
-    if len(text) <= limit: return text
+    if text.count("(") > text.count(")"):
+        text = text[: text.rfind("(")].rstrip()
+    if len(text) <= limit:
+        return text
     cut = text[:limit].rsplit(" ", 1)[0]
-    if cut.count("`") % 2: cut = cut[:cut.rfind("`")].rstrip()
-    if cut.count("(") > cut.count(")"): cut = cut[:cut.rfind("(")].rstrip()
+    if cut.count("`") % 2:
+        cut = cut[: cut.rfind("`")].rstrip()
+    if cut.count("(") > cut.count(")"):
+        cut = cut[: cut.rfind("(")].rstrip()
     return cut.rstrip(",;:(") + "…"
+
 
 def checklist_lines(rows):
     out = []
@@ -343,41 +456,75 @@ def checklist_lines(rows):
         for number in sorted(set(items) | set(gone)):
             if number in gone:
                 entry, text = gone[number]
-                out.append(f"- [-] {number}. {label(text)} (dropped, {entry['id']}: {entry['f'].get('Note', '')})"); continue
+                out.append(f"- [-] {number}. {label(text)} (dropped, {entry['id']}: {entry['f'].get('Note', '')})")
+                continue
             status, note, built_by = state.get(number, (None, "", None))
-            if status == "done": out.append(f"- [x] {number}. {label(items[number])} ({built_by})")
+            if status == "done":
+                out.append(f"- [x] {number}. {label(items[number])} ({built_by})")
             elif number in busy:
-                entry = busy[number]; word = "stopped on a question" if entry["f"].get("Status") == "stopped" else "in progress"
+                entry = busy[number]
+                word = "stopped on a question" if entry["f"].get("Status") == "stopped" else "in progress"
                 out.append(f"- [ ] {number}. {label(items[number])} ({word}, {entry['id']})")
-            elif status == "partial": out.append(f"- [ ] {number}. {label(items[number])} (partial, {built_by}: {note or 'not finished'})")
-            else: out.append(f"- [ ] {number}. {label(items[number])}")
+            elif status == "partial":
+                out.append(f"- [ ] {number}. {label(items[number])} (partial, {built_by}: {note or 'not finished'})")
+            else:
+                out.append(f"- [ ] {number}. {label(items[number])}")
         out.append("")
     return out[:-1] if out else out
+
 
 def compress(spec, nums):
     runs = []
     for number in nums:
-        if runs and number == runs[-1][1] + 1: runs[-1][1] = number
-        else: runs.append([number, number])
-    return ", ".join(ids.part(spec, first) if first == last else f"{ids.part(spec, first)}, {ids.part(spec, last)}" if last == first + 1 else f"{ids.part(spec, first)} to {ids.part(spec, last)}" for first, last in runs)
+        if runs and number == runs[-1][1] + 1:
+            runs[-1][1] = number
+        else:
+            runs.append([number, number])
+    return ", ".join(
+        ids.part(spec, first)
+        if first == last
+        else f"{ids.part(spec, first)}, {ids.part(spec, last)}"
+        if last == first + 1
+        else f"{ids.part(spec, first)} to {ids.part(spec, last)}"
+        for first, last in runs
+    )
+
 
 def step_piece(text):
     text = re.sub(r"^\d+\.\s+", "", text)
     return re.sub(r"\s+", " ", re.split(r"\bDone:", text, maxsplit=1, flags=re.I)[0]).strip(" .;,:")
 
+
 def step_spec(text, known):
-    return next((ids.top_level(brief) for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text) for brief in ids.cited(match.group(1), known, ids.BRIEF)), None)
+    return next(
+        (ids.top_level(brief) for match in re.finditer(r"\b(?:brief|spec)s? (?=[\w:])(\S+)", text) for brief in ids.cited(match.group(1), known, ids.BRIEF)),
+        None,
+    )
+
 
 def plan_step_of(worktree, step):
     """(step, its text) for a canonical id that names a step of an active plan in the hub; exits for any other."""
     record, text = records.plan_step(records.hub(worktree), step)
-    if not record: sys.exit(f"{ids.top_level(step)} is not a plan record in the hub" if ids.step_number(step) is not None else f"{step} is not a plan step, which is a plan's id and the step's number, such as PLAN-k3f9.2")
-    if record.get("status") != "active": sys.exit(f"plan {record['id']} is {record.get('status')}" + (f" (by {record['superseded_by']})" if record.get("superseded_by") else "") + "; use a step of the active plan")
-    if text is None: sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {ids.step_number(step)}")
+    if not record:
+        sys.exit(
+            f"{ids.top_level(step)} is not a plan record in the hub"
+            if ids.step_number(step) is not None
+            else f"{step} is not a plan step, which is a plan's id and the step's number, such as PLAN-k3f9.2"
+        )
+    if record.get("status") != "active":
+        sys.exit(
+            f"plan {record['id']} is {record.get('status')}"
+            + (f" (by {record['superseded_by']})" if record.get("superseded_by") else "")
+            + "; use a step of the active plan"
+        )
+    if text is None:
+        sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {ids.step_number(step)}")
     return step, text
+
 
 BUILDABLE = ("decision", "plan", "brief")
 BUILDABLE_KINDS = tuple(ids.KIND_OF_TYPE[rtype] for rtype in BUILDABLE)
+
 
 def buildable(worktree, text):
     record_list = hub_records(worktree)
@@ -386,33 +533,49 @@ def buildable(worktree, text):
         step, step_text = plan_step_of(worktree, ref)
         return step, None, step_piece(step_text)
     record = entry_with_id(record_list, ref)
-    if not record: sys.exit(f"{ref} is not a record in the hub")
-    if record.get("status") != "active": sys.exit(f"{ref} is {record.get('status')}" + (f" by {record['superseded_by']}; build that record instead" if record.get("superseded_by") else ""))
-    if record.get("type") == "plan": sys.exit(f"{ref} is a plan; log its steps instead, such as {ids.part(ref, 1)}")
+    if not record:
+        sys.exit(f"{ref} is not a record in the hub")
+    if record.get("status") != "active":
+        sys.exit(f"{ref} is {record.get('status')}" + (f" by {record['superseded_by']}; build that record instead" if record.get("superseded_by") else ""))
+    if record.get("type") == "plan":
+        sys.exit(f"{ref} is a plan; log its steps instead, such as {ids.part(ref, 1)}")
     return ref, record, record.get("title", "")
+
 
 def built_records(entries):
     out = {}
     for entry in handoffs(entries):
-        if entry["f"].get("Record") and entry["f"].get("Status") == "done": out.setdefault(entry["f"]["Record"], []).append(entry)
+        if entry["f"].get("Record") and entry["f"].get("Status") == "done":
+            out.setdefault(entry["f"]["Record"], []).append(entry)
     return out
 
-def kind_of(entry): return ids.parse(entry["id"]).kind
 
-def handoffs(entries): return [entry for entry in entries if kind_of(entry) == ids.BUILD]
-def milestones(entries): return [entry for entry in entries if kind_of(entry) == ids.MILE]
+def kind_of(entry):
+    return ids.parse(entry["id"]).kind
+
+
+def handoffs(entries):
+    return [entry for entry in entries if kind_of(entry) == ids.BUILD]
+
+
+def milestones(entries):
+    return [entry for entry in entries if kind_of(entry) == ids.MILE]
+
 
 def pass_states(worktree, spec):
     """{focus: latest pass entry} for passes on this spec in the pass log."""
     path = paths.passes(worktree)
-    if not os.path.exists(path): return {}
+    if not os.path.exists(path):
+        return {}
     return {entry["title"].split(" on ")[0].strip(): entry for entry in passes.read(path) if entry["f"].get("Piece") == spec}
+
 
 class MilestoneView(NamedTuple):
     rows: list
     next: str | None
     ready: bool
     stage: str | None
+
 
 def milestone_view(worktree, milestone):
     """Rows of (focus, word, required); the next step and the focus of the
@@ -425,96 +588,188 @@ def milestone_view(worktree, milestone):
     for focus in plan:
         entry = states.get(focus)
         if focus in skipped:
-            rows.append((focus, f"skipped: {skipped[focus]}", focus in req)); continue
+            rows.append((focus, f"skipped: {skipped[focus]}", focus in req))
+            continue
         if not entry or entry["f"].get("Status") == "abandoned":
             rows.append((focus, "not run" if not entry else "abandoned", focus in req))
-            waiting.append((focus, f"draft {milestone['title']}: start the happy-path pass and send its handoffs" if focus == "happy-path" else f"run the {focus} pass on {milestone['f'].get('Brief')}" + (" (required)" if focus in req else "")))
+            waiting.append(
+                (
+                    focus,
+                    f"draft {milestone['title']}: start the happy-path pass and send its handoffs"
+                    if focus == "happy-path"
+                    else f"run the {focus} pass on {milestone['f'].get('Brief')}" + (" (required)" if focus in req else ""),
+                )
+            )
             continue
         status = entry["f"].get("Status")
         if status == "open":
             rows.append((focus, f"{entry['id']} open", focus in req))
-            waiting.append((focus, f"finish the draft ({entry['id']}), then end it" if focus == "happy-path" else f"finish pass {entry['id']} ({focus}), then end it"))
+            waiting.append(
+                (focus, f"finish the draft ({entry['id']}), then end it" if focus == "happy-path" else f"finish pass {entry['id']} ({focus}), then end it")
+            )
         elif status == "ended" and entry["f"].get("Note") != "no commits":
             rows.append((focus, f"{entry['id']} ended, not checked", focus in req))
             waiting.append((focus, f"check pass {entry['id']} ({focus})"))
         else:
             word = f"{entry['id']} " + ("no changes" if entry["f"].get("Note") == "no commits" and status == "ended" else "checked")
             label, open_count = (passes.check_findings(worktree, entry) or ("", 0)) if status == "checked" else ("", 0)
-            if open_count: word += f", {plural(open_count, 'open finding')}"
+            if open_count:
+                word += f", {plural(open_count, 'open finding')}"
             if open_count and focus in req:
-                waiting.append((focus, f"triage the {focus} pass's {plural(open_count, 'open finding')} (required): \"work the queue {label}\""))
+                waiting.append((focus, f'triage the {focus} pass\'s {plural(open_count, "open finding")} (required): "work the queue {label}"'))
             rows.append((focus, word, focus in req))
     stage, next_step = waiting[0] if waiting else (None, None)
     return MilestoneView(rows, next_step, not waiting, stage)
 
+
 def milestone_lines(worktree, entries):
     out, steps = [], []
     for milestone in milestones(entries):
-        if milestone["f"].get("Status") == "abandoned": continue
+        if milestone["f"].get("Status") == "abandoned":
+            continue
         rows, next_step, ready, _ = milestone_view(worktree, milestone)
         out.append(f"{milestone['id']} {milestone['title']} ({milestone['f'].get('Brief')}): " + ("complete" if ready else "in progress"))
         out.append("  " + "; ".join(f"{focus}{' (required)' if required else ''}: {word}" for focus, word, required in rows))
-        if next_step: steps.append(f"{milestone['id']} {milestone['title']}: {next_step}.")
-        elif ready: steps.append(f"{milestone['id']} {milestone['title']} is complete: its planned passes ran and required findings are triaged; go on to the plan's next milestone.")
+        if next_step:
+            steps.append(f"{milestone['id']} {milestone['title']}: {next_step}.")
+        elif ready:
+            steps.append(
+                f"{milestone['id']} {milestone['title']} is complete: its planned passes ran and required findings are triaged; go on to the plan's next milestone."
+            )
     return out, steps
+
 
 def main():
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(dest="cmd", required=True)
-    add_parser = subparsers.add_parser("add"); add_parser.add_argument("wt"); add_parser.add_argument("title"); add_parser.add_argument("--brief", "--spec", dest="brief", required=True)
-    add_parser.add_argument("--reqs", required=True); add_parser.add_argument("--model", default="sonnet"); add_parser.add_argument("--effort", default="medium")
-    done_parser = subparsers.add_parser("done"); done_parser.add_argument("wt"); done_parser.add_argument("bid"); done_parser.add_argument("--commit", required=True)
-    done_parser.add_argument("--covered"); done_parser.add_argument("--deviation", action="append", default=[])
-    stop_parser = subparsers.add_parser("stop"); stop_parser.add_argument("wt"); stop_parser.add_argument("bid"); stop_parser.add_argument("--question", required=True)
-    resend_parser = subparsers.add_parser("resend"); resend_parser.add_argument("wt"); resend_parser.add_argument("bid"); resend_parser.add_argument("--note"); resend_parser.add_argument("--model"); resend_parser.add_argument("--effort")
-    built_parser = subparsers.add_parser("built"); built_parser.add_argument("wt"); built_parser.add_argument("record"); built_parser.add_argument("--commit", required=True); built_parser.add_argument("--title")
-    relink_parser = subparsers.add_parser("relink"); relink_parser.add_argument("wt"); relink_parser.add_argument("bid", nargs="?"); relink_parser.add_argument("--commit")
-    records_parser = subparsers.add_parser("records"); records_parser.add_argument("wt")
-    drop_parser = subparsers.add_parser("drop"); drop_parser.add_argument("wt"); drop_parser.add_argument("--brief", "--spec", dest="brief", required=True); drop_parser.add_argument("--reqs", required=True); drop_parser.add_argument("--why", required=True)
-    abandon_parser = subparsers.add_parser("abandon"); abandon_parser.add_argument("wt"); abandon_parser.add_argument("bid"); abandon_parser.add_argument("--note")
-    note_parser = subparsers.add_parser("note"); note_parser.add_argument("wt"); note_parser.add_argument("bid"); note_parser.add_argument("text")
-    list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--open", action="store_true")
-    progress_parser = subparsers.add_parser("progress"); progress_parser.add_argument("wt"); progress_parser.add_argument("--brief", "--spec", dest="brief")
-    checklist_parser = subparsers.add_parser("checklist"); checklist_parser.add_argument("wt"); checklist_parser.add_argument("--brief", "--spec", dest="brief")
-    milestone_parser = subparsers.add_parser("milestone"); milestone_parser.add_argument("wt"); milestone_parser.add_argument("--step"); milestone_parser.add_argument("--brief", "--spec", dest="brief"); milestone_parser.add_argument("--piece")
-    milestone_parser.add_argument("--passes", required=True); milestone_parser.add_argument("--required")
-    skip_parser = subparsers.add_parser("skip"); skip_parser.add_argument("wt"); skip_parser.add_argument("mid"); skip_parser.add_argument("focus"); skip_parser.add_argument("--why", required=True)
-    milestones_parser = subparsers.add_parser("milestones"); milestones_parser.add_argument("wt")
+    add_parser = subparsers.add_parser("add")
+    add_parser.add_argument("wt")
+    add_parser.add_argument("title")
+    add_parser.add_argument("--brief", "--spec", dest="brief", required=True)
+    add_parser.add_argument("--reqs", required=True)
+    add_parser.add_argument("--model", default="sonnet")
+    add_parser.add_argument("--effort", default="medium")
+    done_parser = subparsers.add_parser("done")
+    done_parser.add_argument("wt")
+    done_parser.add_argument("bid")
+    done_parser.add_argument("--commit", required=True)
+    done_parser.add_argument("--covered")
+    done_parser.add_argument("--deviation", action="append", default=[])
+    stop_parser = subparsers.add_parser("stop")
+    stop_parser.add_argument("wt")
+    stop_parser.add_argument("bid")
+    stop_parser.add_argument("--question", required=True)
+    resend_parser = subparsers.add_parser("resend")
+    resend_parser.add_argument("wt")
+    resend_parser.add_argument("bid")
+    resend_parser.add_argument("--note")
+    resend_parser.add_argument("--model")
+    resend_parser.add_argument("--effort")
+    built_parser = subparsers.add_parser("built")
+    built_parser.add_argument("wt")
+    built_parser.add_argument("record")
+    built_parser.add_argument("--commit", required=True)
+    built_parser.add_argument("--title")
+    relink_parser = subparsers.add_parser("relink")
+    relink_parser.add_argument("wt")
+    relink_parser.add_argument("bid", nargs="?")
+    relink_parser.add_argument("--commit")
+    records_parser = subparsers.add_parser("records")
+    records_parser.add_argument("wt")
+    drop_parser = subparsers.add_parser("drop")
+    drop_parser.add_argument("wt")
+    drop_parser.add_argument("--brief", "--spec", dest="brief", required=True)
+    drop_parser.add_argument("--reqs", required=True)
+    drop_parser.add_argument("--why", required=True)
+    abandon_parser = subparsers.add_parser("abandon")
+    abandon_parser.add_argument("wt")
+    abandon_parser.add_argument("bid")
+    abandon_parser.add_argument("--note")
+    note_parser = subparsers.add_parser("note")
+    note_parser.add_argument("wt")
+    note_parser.add_argument("bid")
+    note_parser.add_argument("text")
+    list_parser = subparsers.add_parser("list")
+    list_parser.add_argument("wt")
+    list_parser.add_argument("--open", action="store_true")
+    progress_parser = subparsers.add_parser("progress")
+    progress_parser.add_argument("wt")
+    progress_parser.add_argument("--brief", "--spec", dest="brief")
+    checklist_parser = subparsers.add_parser("checklist")
+    checklist_parser.add_argument("wt")
+    checklist_parser.add_argument("--brief", "--spec", dest="brief")
+    milestone_parser = subparsers.add_parser("milestone")
+    milestone_parser.add_argument("wt")
+    milestone_parser.add_argument("--step")
+    milestone_parser.add_argument("--brief", "--spec", dest="brief")
+    milestone_parser.add_argument("--piece")
+    milestone_parser.add_argument("--passes", required=True)
+    milestone_parser.add_argument("--required")
+    skip_parser = subparsers.add_parser("skip")
+    skip_parser.add_argument("wt")
+    skip_parser.add_argument("mid")
+    skip_parser.add_argument("focus")
+    skip_parser.add_argument("--why", required=True)
+    milestones_parser = subparsers.add_parser("milestones")
+    milestones_parser.add_argument("wt")
     args = parser.parse_args()
     new_id = next_id(args.wt, NEW_KIND[args.cmd]) if args.cmd in NEW_KIND else None
-    paths.ensure(args.wt); path = paths.build_log(args.wt); found = log(args.wt); entries = found.entries
+    paths.ensure(args.wt)
+    path = paths.build_log(args.wt)
+    found = log(args.wt)
+    entries = found.entries
 
     if args.cmd == "add":
         spec = spec_id(args.wt, args.brief)
         nums = parse_reqs(spec, args.reqs)
-        entry = new_entry(entries, new_id, args.title.rstrip("."), Brief=spec, Requirements=", ".join(map(str, nums)),
-                      Model=f"{args.model} {args.effort}", Status="handed-off", Attempts="1")
-        write(path, entries); print(f"{entry['id']} handed off: {spec} requirements {', '.join(map(str, nums))}")
+        entry = new_entry(
+            entries,
+            new_id,
+            args.title.rstrip("."),
+            Brief=spec,
+            Requirements=", ".join(map(str, nums)),
+            Model=f"{args.model} {args.effort}",
+            Status="handed-off",
+            Attempts="1",
+        )
+        write(path, entries)
+        print(f"{entry['id']} handed off: {spec} requirements {', '.join(map(str, nums))}")
         return
     if args.cmd == "built":
         ref, record, title = buildable(args.wt, args.record)
         full = full_sha(args.wt, args.commit)
         if record and record.get("type") == "brief":
             has = [entry["id"] for entry in handoffs(entries) if entry["f"].get("Brief") == ref and entry["f"].get("Status") != "abandoned"]
-            if has: sys.exit(f"{ref} already has handoffs in the build log ({', '.join(has)}); log its remaining requirements as handoffs instead")
+            if has:
+                sys.exit(f"{ref} already has handoffs in the build log ({', '.join(has)}); log its remaining requirements as handoffs instead")
         first = next((entry for entry in built_records(entries).get(ref, []) if names_commit(entry, full)), None)
-        if first: sys.exit(f"{first['id']} already logs {ref} as built in {first['f']['Commit']}")
+        if first:
+            sys.exit(f"{first['id']} already logs {ref} as built in {first['f']['Commit']}")
         entry = new_entry(entries, new_id, (args.title or title).rstrip("."), Record=ref, Status="done", **commit_fields(args.wt, full))
         why = off_branch(args.wt, full)
-        write(path, entries); print(f"{entry['id']} built: {ref} in {entry['f']['Commit']}")
-        if why: print(f"note: {entry['f']['Commit']} is not on this branch: {why}; logged anyway", file=sys.stderr)
+        write(path, entries)
+        print(f"{entry['id']} built: {ref} in {entry['f']['Commit']}")
+        if why:
+            print(f"note: {entry['f']['Commit']} is not on this branch: {why}; logged anyway", file=sys.stderr)
         return
     if args.cmd == "relink":
-        if bool(args.bid) != bool(args.commit): sys.exit("give both an entry and --commit to re-link one by hand, or neither to persist the re-found commits")
+        if bool(args.bid) != bool(args.commit):
+            sys.exit("give both an entry and --commit to re-link one by hand, or neither to persist the re-found commits")
         if args.bid:
             entry = find(entries, args.bid)
-            if entry["f"].get("Status") != "done": sys.exit(f"{entry['id']} is {entry['f'].get('Status') or 'a milestone'}, not done")
+            if entry["f"].get("Status") != "done":
+                sys.exit(f"{entry['id']} is {entry['f'].get('Status') or 'a milestone'}, not done")
             entry["f"].update(commit_fields(args.wt, args.commit))
-            write(path, entries); print(f"{entry['id']} re-linked to {entry['f']['Commit']}")
+            write(path, entries)
+            print(f"{entry['id']} re-linked to {entry['f']['Commit']}")
             return
-        if found.relinked: write(path, entries); print(f"re-pointed: {', '.join(found.relinked)}")
-        for entry in found.unlinked: print(f"unlinked: {entry['id']} {entry['f']['Commit']} {unlinked_reason(entry)}")
-        if not found.relinked and not found.unlinked: print("nothing to re-point")
+        if found.relinked:
+            write(path, entries)
+            print(f"re-pointed: {', '.join(found.relinked)}")
+        for entry in found.unlinked:
+            print(f"unlinked: {entry['id']} {entry['f']['Commit']} {unlinked_reason(entry)}")
+        if not found.relinked and not found.unlinked:
+            print("nothing to re-point")
         return
     if args.cmd == "records":
         built = [(ref, entry) for ref, built_entries in built_records(entries).items() for entry in built_entries]
@@ -524,30 +779,38 @@ def main():
         spec = spec_id(args.wt, args.brief)
         nums = parse_reqs(spec, args.reqs)
         _, items = spec_requirements(records.hub(args.wt), spec)
-        if items is None: sys.exit(f"{spec} not found in the hub")
+        if items is None:
+            sys.exit(f"{spec} not found in the hub")
         unknown = [number for number in nums if number not in items]
-        if unknown: sys.exit(f"{spec} has no requirement {', '.join(map(str, unknown))}")
-        entry = new_entry(entries, new_id, f"Drop {compress(spec, nums)}", Brief=spec, Requirements=", ".join(map(str, nums)),
-                      Status="dropped", Note=args.why)
-        write(path, entries); print(f"{entry['id']} dropped: {compress(spec, nums)}")
+        if unknown:
+            sys.exit(f"{spec} has no requirement {', '.join(map(str, unknown))}")
+        entry = new_entry(entries, new_id, f"Drop {compress(spec, nums)}", Brief=spec, Requirements=", ".join(map(str, nums)), Status="dropped", Note=args.why)
+        write(path, entries)
+        print(f"{entry['id']} dropped: {compress(spec, nums)}")
         return
     if args.cmd == "milestone":
         step, text = plan_step_of(args.wt, ids.only(args.step, hub_ids(args.wt), ids.PLAN)) if args.step else (None, "")
         spec, piece = args.brief or step_spec(text, hub_ids(args.wt)), args.piece or step_piece(text)
-        if not spec or not piece: sys.exit(f"step {step} names no brief; add --brief" if step else "give --step, or --brief and --piece")
+        if not spec or not piece:
+            sys.exit(f"step {step} names no brief; add --brief" if step else "give --step, or --brief and --piece")
         spec = spec_id(args.wt, spec)
         plan = [name.strip() for name in args.passes.split(",") if name.strip()]
         known = list(catalogue())
         bad = [name for name in plan if known and name not in known]
-        if bad: sys.exit(f"not in the pass catalogue: {', '.join(bad)}; known: {', '.join(known)}")
+        if bad:
+            sys.exit(f"not in the pass catalogue: {', '.join(bad)}; known: {', '.join(known)}")
         req = [name.strip() for name in args.required.split(",")] if args.required else [name for name in plan if name == "security"]
         milestone = new_entry(entries, new_id, piece.rstrip("."), Brief=spec, Plan=step, Passes=", ".join(plan), Required=", ".join(req))
-        write(path, entries); print(f"{milestone['id']} planned" + (f" from {step}" if step else "") + f": {', '.join(plan)}" + (f"; required: {', '.join(req)}" if req else ""))
+        write(path, entries)
+        print(f"{milestone['id']} planned" + (f" from {step}" if step else "") + f": {', '.join(plan)}" + (f"; required: {', '.join(req)}" if req else ""))
         return
     if args.cmd == "skip":
         milestone = find(entries, args.mid)
-        if args.focus in [name.strip() for name in milestone["f"].get("Required", "").split(",")]: sys.exit(f"{args.focus} is required for {milestone['id']}; it cannot be skipped")
-        milestone["multi"]["Skipped"].append(f"{args.focus}: {args.why}"); write(path, entries); print(f"{milestone['id']}: {args.focus} skipped")
+        if args.focus in [name.strip() for name in milestone["f"].get("Required", "").split(",")]:
+            sys.exit(f"{args.focus} is required for {milestone['id']}; it cannot be skipped")
+        milestone["multi"]["Skipped"].append(f"{args.focus}: {args.why}")
+        write(path, entries)
+        print(f"{milestone['id']}: {args.focus} skipped")
         return
     if args.cmd == "checklist":
         print("\n".join(checklist_lines(progress(args.wt, entries, args.brief))) or "no handoffs logged")
@@ -560,15 +823,21 @@ def main():
         if args.cmd == "list":
             for entry in handoffs(entries):
                 status = entry["f"].get("Status")
-                if args.open and status in ("done", "abandoned", "dropped"): continue
-                what = f"{entry['f']['Record']}; {status}" if entry["f"].get("Record") else f"{entry['f'].get('Brief')}: {entry['f'].get('Requirements')}; {status}; {entry['f'].get('Model')}"
+                if args.open and status in ("done", "abandoned", "dropped"):
+                    continue
+                what = (
+                    f"{entry['f']['Record']}; {status}"
+                    if entry["f"].get("Record")
+                    else f"{entry['f'].get('Brief')}: {entry['f'].get('Requirements')}; {status}; {entry['f'].get('Model')}"
+                )
                 print(f"{entry['id']} {entry['title']}  [{what}" + (f"; {entry['f']['Commit']}" if entry["f"].get("Commit") else "") + "]")
         else:
             print("\n".join(progress_lines(progress(args.wt, entries, args.brief))) or "no handoffs logged")
         return
     entry = find(entries, args.bid)
     if args.cmd == "done":
-        if entry["f"].get("Status") in ("abandoned", "dropped"): sys.exit(f"{entry['id']} is {entry['f']['Status']}")
+        if entry["f"].get("Status") in ("abandoned", "dropped"):
+            sys.exit(f"{entry['id']} is {entry['f']['Status']}")
         commit = commit_fields(args.wt, args.commit)
         planned = {number for number, _, _ in reqs_of(entry)}
         cov = parse_covered(entry["f"].get("Brief"), args.covered) if args.covered else {}
@@ -576,62 +845,92 @@ def main():
         entry["f"]["Requirements"] = fmt_reqs(requirement_rows)
         entry["f"].update(commit, Status="done")
         entry["multi"]["Deviation"] += args.deviation
-        write(path, entries); print(f"{entry['id']} done in {entry['f']['Commit']}: {entry['f']['Requirements']}")
+        write(path, entries)
+        print(f"{entry['id']} done in {entry['f']['Commit']}: {entry['f']['Requirements']}")
     elif args.cmd == "stop":
-        entry["f"]["Status"] = "stopped"; entry["multi"]["Question"].append(args.question)
-        write(path, entries); print(f"{entry['id']} stopped: {args.question}")
+        entry["f"]["Status"] = "stopped"
+        entry["multi"]["Question"].append(args.question)
+        write(path, entries)
+        print(f"{entry['id']} stopped: {args.question}")
     elif args.cmd == "resend":
-        if entry["f"].get("Status") in ("done", "abandoned", "dropped"): sys.exit(f"{entry['id']} is {entry['f'].get('Status')}")
-        entry["f"]["Status"] = "handed-off"; entry["f"]["Attempts"] = str(int(entry["f"].get("Attempts", "1")) + 1)
+        if entry["f"].get("Status") in ("done", "abandoned", "dropped"):
+            sys.exit(f"{entry['id']} is {entry['f'].get('Status')}")
+        entry["f"]["Status"] = "handed-off"
+        entry["f"]["Attempts"] = str(int(entry["f"].get("Attempts", "1")) + 1)
         if args.model or args.effort:
             model, effort = (entry["f"].get("Model", "sonnet medium").split() + ["medium"])[:2]
             entry["f"]["Model"] = f"{args.model or model} {args.effort or effort}"
-        if args.note: entry["f"]["Note"] = args.note
-        write(path, entries); print(f"{entry['id']} handed off again (attempt {entry['f']['Attempts']}, {entry['f']['Model']})")
+        if args.note:
+            entry["f"]["Note"] = args.note
+        write(path, entries)
+        print(f"{entry['id']} handed off again (attempt {entry['f']['Attempts']}, {entry['f']['Model']})")
     elif args.cmd == "note":
-        if entry["f"].get("Status") not in OPEN: sys.exit(f"{entry['id']} is {entry['f'].get('Status') or 'a milestone'}, not an open handoff")
+        if entry["f"].get("Status") not in OPEN:
+            sys.exit(f"{entry['id']} is {entry['f'].get('Status') or 'a milestone'}, not an open handoff")
         text = " ".join(args.text.split())
-        if text: entry["f"]["Note"] = text
-        else: entry["f"].pop("Note", None)
-        write(path, entries); print(f"{entry['id']} note " + ("set" if text else "cleared"))
+        if text:
+            entry["f"]["Note"] = text
+        else:
+            entry["f"].pop("Note", None)
+        write(path, entries)
+        print(f"{entry['id']} note " + ("set" if text else "cleared"))
     elif args.cmd == "abandon":
         entry["f"]["Status"] = "abandoned"
-        if args.note: entry["f"]["Note"] = args.note
-        write(path, entries); print(f"{entry['id']} abandoned")
+        if args.note:
+            entry["f"]["Note"] = args.note
+        write(path, entries)
+        print(f"{entry['id']} abandoned")
+
 
 def catalogue():
     path = os.path.join(HERE, "..", "skills", "pass", "passes.md")
-    if not os.path.exists(path): return {}
+    if not os.path.exists(path):
+        return {}
     lenses = {}
     for line in open(path, encoding="utf-8"):
         match = re.match(r"^\|\s*([a-z][a-z-]*)\s*\|([^|]*)\|", line)
-        if match and match.group(1) not in ("pass", "category"): lenses[match.group(1)] = [lens.strip() for lens in match.group(2).split(",") if lens.strip()]
+        if match and match.group(1) not in ("pass", "category"):
+            lenses[match.group(1)] = [lens.strip() for lens in match.group(2).split(",") if lens.strip()]
     return lenses
+
 
 def branch_base(worktree):
     """The merge base with the remote main branch, or "" when there is none."""
     git(worktree, "rev-parse", "--git-dir", check=True)
     main = remote_main(worktree)
-    if not main or not git(worktree, "rev-parse", "--verify", "-q", "HEAD"): return ""
+    if not main or not git(worktree, "rev-parse", "--verify", "-q", "HEAD"):
+        return ""
     args = ("merge-base", "HEAD", main)
     result = git_run(worktree, *args)
-    if result.returncode > 1: sys.exit(git_failure(worktree, args, result))
+    if result.returncode > 1:
+        sys.exit(git_failure(worktree, args, result))
     return result.stdout.strip()
+
 
 def branch_commits(worktree):
     base = branch_base(worktree)
-    if not base: return []
+    if not base:
+        return []
     out = git(worktree, "log", "--no-merges", "--format=%H%x09%s", f"{base}..HEAD", check=True)
     return [(sha, subject.strip()) for sha, _, subject in (line.partition("\t") for line in out.split("\n") if line)]
 
-def merged(worktree): return bool(branch_base(worktree)) and not branch_commits(worktree)
+
+def merged(worktree):
+    return bool(branch_base(worktree)) and not branch_commits(worktree)
+
 
 # A branch with no commits past main also reads as merged, so landing needs a sign it had commits: a linked entry.
-def landed(worktree, entries): return bool(linked(entries)) and merged(worktree)
+def landed(worktree, entries):
+    return bool(linked(entries)) and merged(worktree)
 
-def commit_of(entry): return entry["f"].get("Commit") or "no commit logged"
+
+def commit_of(entry):
+    return entry["f"].get("Commit") or "no commit logged"
+
 
 def names_commit(entry, sha):
     return bool(entry["f"].get("Commit")) and sha.startswith(entry["f"]["Commit"])
 
-if __name__ == "__main__": main()
+
+if __name__ == "__main__":
+    main()

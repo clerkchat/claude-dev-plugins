@@ -25,8 +25,7 @@ class RepoFilesCase(TempCase):
         self.common = os.path.join(self.repo.path, ".git")
 
     def old_context(self, worktree, body):
-        write(os.path.join(worktree, ".claude", "skills", "review-context", "SKILL.md"),
-              "---\nname: review-context\n---\n\n" + body)
+        write(os.path.join(worktree, ".claude", "skills", "review-context", "SKILL.md"), "---\nname: review-context\n---\n\n" + body)
 
     def migrate(self, *args):
         return run_script("migrate-guidance", "repo-files", self.repo.path, *args)

@@ -28,6 +28,7 @@ from helpers import (
 import config
 import paths
 
+
 def plan_body(brief_five, decision_one, decision_three):
     return (
         f"1. Piece one, spec {brief_five}. Done: when five is built.\n"
@@ -39,6 +40,7 @@ def plan_body(brief_five, decision_one, decision_three):
 
 
 SPEC_BODY = "## Requirements\n\n1. {a}.\n2. {b}.\n\n## Baseline\n\nClean."
+
 
 def overview(brief_five):
     return f"""# Overview
@@ -154,7 +156,18 @@ class NamesTests(StatusCase):
         self.missing_requirement = ref_id(self.brief_six, 7)
 
     def names(self):
-        return run_script("records", "names", self.repo.path, self.decision_entry, self.step_entry, self.typed_piece, self.typed_step, ref_id(self.brief_five, 1), self.missing_step, self.missing_requirement)[1]
+        return run_script(
+            "records",
+            "names",
+            self.repo.path,
+            self.decision_entry,
+            self.step_entry,
+            self.typed_piece,
+            self.typed_step,
+            ref_id(self.brief_five, 1),
+            self.missing_step,
+            self.missing_requirement,
+        )[1]
 
     def test_a_record_entry_reads_as_a_handoff_for_its_record(self):
         self.assertIn(f"{self.short(self.decision_entry)}: handoff for {self.short(self.decision_one)}: Decision one", self.names())
@@ -264,7 +277,10 @@ class BacklogNamesTests(BacklogIdeasCase):
 
     def test_the_gloss_names_a_backlog_id_on_its_first_mention(self):
         shown = self.short(self.item)
-        self.assertEqual(records.gloss(self.repo.path, f"Take {self.item}, then {self.item} again.", records.feature_ids(self.repo.path)), f"Take {shown} (idea (open): Phone digits), then {shown} again.")
+        self.assertEqual(
+            records.gloss(self.repo.path, f"Take {self.item}, then {self.item} again.", records.feature_ids(self.repo.path)),
+            f"Take {shown} (idea (open): Phone digits), then {shown} again.",
+        )
 
 
 class AnotherRepositoryCase(BacklogIdeasCase):
@@ -296,7 +312,9 @@ class WhenBothStoresHoldTheSameNumberTests(AnotherRepositoryCase):
         self.assertEqual(self.names("BL-k3f9", wt=self.web.path), [f"BL-k3f9: more than one id: {self.hub_item} or {self.web_item}"])
 
     def test_names_reads_each_whole_id(self):
-        self.assertEqual(self.names(self.hub_item, self.web_item, wt=self.web.path), [f"{self.hub_item}: idea (open): Hub's own", f"{self.web_item}: idea (open): Web's own"])
+        self.assertEqual(
+            self.names(self.hub_item, self.web_item, wt=self.web.path), [f"{self.hub_item}: idea (open): Hub's own", f"{self.web_item}: idea (open): Web's own"]
+        )
 
 
 class DesignViewTests(StatusCase):
@@ -352,13 +370,18 @@ class AuditTests(StatusCase):
 class OtherRepositoryBriefTests(StatusCase):
     def setUp(self):
         super().setUp()
-        self.brief_twelve = write_record(self.repo.path, 12, "brief", "Spec twelve", extra="repo: elsewhere\n", body=SPEC_BODY.format(a="Twelve one", b="Twelve two"))
+        self.brief_twelve = write_record(
+            self.repo.path, 12, "brief", "Spec twelve", extra="repo: elsewhere\n", body=SPEC_BODY.format(a="Twelve one", b="Twelve two")
+        )
 
     def test_is_out_of_scope_when_no_log_names_it(self):
         self.assertNotIn(self.short(self.brief_twelve), self.implementation())
 
     def test_is_in_scope_when_a_pass_names_it(self):
-        write_file(paths.passes(self.repo.path), f"- [ ] {pass_id(1)}. tests on {self.brief_twelve}\n  - Piece: {self.brief_twelve}\n  - Status: open\n  - Created: {created(1)}\n")
+        write_file(
+            paths.passes(self.repo.path),
+            f"- [ ] {pass_id(1)}. tests on {self.brief_twelve}\n  - Piece: {self.brief_twelve}\n  - Status: open\n  - Created: {created(1)}\n",
+        )
         self.assertIn(f"- {self.short(self.brief_twelve)} Spec twelve: 2 requirements, none logged as built", self.implementation())
 
 
@@ -487,9 +510,7 @@ class WorkspaceTests(StatusCase):
 
     def test_a_plan_keeps_the_steps_proven_built_marked_unknown(self):
         self.break_other_log()
-        self.assertTrue(
-            digest_head(self.repo, self.plan).endswith("; built: unknown (at least 3 of 5 steps: 1, 2, 4))")
-        )
+        self.assertTrue(digest_head(self.repo, self.plan).endswith("; built: unknown (at least 3 of 5 steps: 1, 2, 4))"))
 
     def test_the_unreadable_log_is_reported_and_the_hubs_lines_stay(self):
         self.break_other_log()
@@ -672,6 +693,7 @@ class SupersededStepTests(TempCase):
         self.repo.build_ok("built", self.third, "--commit", "HEAD")
         self.repo.build_ok("built", self.new_other, "--commit", "HEAD")
         self.assertTrue(self.plan_mark().endswith("; built: 3 of 4 steps (1, 2, 4))"))
+
 
 class StartBuildingTests(TempCase):
     def test_a_brief_with_nothing_built_points_at_the_building_skill(self):

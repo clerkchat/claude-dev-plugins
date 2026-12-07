@@ -39,7 +39,8 @@ class RangeRunTests(TempCase):
         run = paths.run(wt, label)
         write_file(os.path.join(run, "target.txt"), text)
         write_file(os.path.join(run, "merged.md"), "")
-        if finished: write_file(os.path.join(run, "report.md"), "")
+        if finished:
+            write_file(os.path.join(run, "report.md"), "")
         return os.path.join(run, "target.txt")
 
     def test_none_without_runs(self):

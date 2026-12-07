@@ -106,32 +106,40 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(ids.worktree_id("web-app", "feat/x", ids.BUILD, "9bz3e1w"), BUILD)
 
     def test_a_blank_repo_where_the_home_needs_one_is_an_error(self):
-        blank = {"repository": lambda: ids.repository_id("", ids.BL, "k3f9xa2"),
-                 "worktree": lambda: ids.worktree_id("", "feat/x", ids.BUILD, "9bz3e1w")}
+        blank = {"repository": lambda: ids.repository_id("", ids.BL, "k3f9xa2"), "worktree": lambda: ids.worktree_id("", "feat/x", ids.BUILD, "9bz3e1w")}
         for home, build in blank.items():
             with self.subTest(home=home):
                 self.assertRaises(ValueError, build)
 
     def test_fields_that_make_no_canonical_id_are_an_error(self):
-        wrong = {"a lowercase kind": ("web-app", "feat/x", "build", "9bz3e1w"),
-                 "a number of four characters": ("web-app", "feat/x", "BUILD", "9bz3"),
-                 "a colon in the repo": ("web:app", "feat/x", "BUILD", "9bz3e1w"),
-                 "a space in the branch": ("web-app", "feat x", "BUILD", "9bz3e1w"),
-                 "a part in the number": ("web-app", "feat/x", "BUILD", "9bz3e1w.4")}
+        wrong = {
+            "a lowercase kind": ("web-app", "feat/x", "build", "9bz3e1w"),
+            "a number of four characters": ("web-app", "feat/x", "BUILD", "9bz3"),
+            "a colon in the repo": ("web:app", "feat/x", "BUILD", "9bz3e1w"),
+            "a space in the branch": ("web-app", "feat x", "BUILD", "9bz3e1w"),
+            "a part in the number": ("web-app", "feat/x", "BUILD", "9bz3e1w.4"),
+        }
         for why, fields in wrong.items():
             with self.subTest(why=why):
                 self.assertRaises(ValueError, ids.worktree_id, *fields)
 
     def test_a_repository_id_with_fields_that_make_no_canonical_id_is_an_error(self):
-        wrong = {"a lowercase kind": ("web-app", "bl", "k3f9xa2"), "a number of four characters": ("web-app", ids.BL, "k3f9"),
-                 "a slash in the repo": ("web/app", ids.BL, "k3f9xa2")}
+        wrong = {
+            "a lowercase kind": ("web-app", "bl", "k3f9xa2"),
+            "a number of four characters": ("web-app", ids.BL, "k3f9"),
+            "a slash in the repo": ("web/app", ids.BL, "k3f9xa2"),
+        }
         for why, fields in wrong.items():
             with self.subTest(why=why):
                 self.assertRaises(ValueError, ids.repository_id, *fields)
 
     def test_a_feature_id_with_fields_that_make_no_canonical_id_is_an_error(self):
-        wrong = {"a lowercase kind": ("feat/x", "dec", "x7qa4tn"), "a number of four characters": ("feat/x", ids.DEC, "x7qa"),
-                 "a space in the branch": ("feat x", ids.DEC, "x7qa4tn"), "a colon in the branch": ("feat:x", ids.DEC, "x7qa4tn")}
+        wrong = {
+            "a lowercase kind": ("feat/x", "dec", "x7qa4tn"),
+            "a number of four characters": ("feat/x", ids.DEC, "x7qa"),
+            "a space in the branch": ("feat x", ids.DEC, "x7qa4tn"),
+            "a colon in the branch": ("feat:x", ids.DEC, "x7qa4tn"),
+        }
         for why, fields in wrong.items():
             with self.subTest(why=why):
                 self.assertRaises(ValueError, ids.feature_id, *fields)
@@ -170,8 +178,7 @@ class PartTests(unittest.TestCase):
 
 class LocalNameTests(unittest.TestCase):
     def test_the_local_name_is_the_id_without_its_slots(self):
-        names = {BUILD: "BUILD-9bz3e1w", DECISION: "DEC-x7qa4tn", BACKLOG_ITEM: "BL-k3f9xa2",
-                 ":feat/x:BRIEF-x7qa4tn.CHECK-1.Q-6": "BRIEF-x7qa4tn.CHECK-1.Q-6"}
+        names = {BUILD: "BUILD-9bz3e1w", DECISION: "DEC-x7qa4tn", BACKLOG_ITEM: "BL-k3f9xa2", ":feat/x:BRIEF-x7qa4tn.CHECK-1.Q-6": "BRIEF-x7qa4tn.CHECK-1.Q-6"}
         for canonical, name in names.items():
             with self.subTest(canonical=canonical):
                 self.assertEqual(ids.local(canonical), name)
@@ -191,9 +198,18 @@ class FileNameTests(unittest.TestCase):
         self.assertEqual(ids.check_from_file("BRIEF-x7qa4tn.CHECK-1.md"), "BRIEF-x7qa4tn.CHECK-1")
 
     def test_any_other_file_name_gives_nothing(self):
-        others = ("DEC-x7qa4tn-decision-poll-export-status.md", "BRIEF-x7qa4tn.md", "BRIEF-x7qa4tn.CHECK-1.Q-6.md",
-                  "BRIEF-x7qa4tn.CHECK-1.txt", "BRIEF-x7qa4tn.CHECK-1", ":feat/x:BRIEF-x7qa4tn.CHECK-1.md",
-                  "brief-x7qa4tn.check-1.md", "BRIEF-13-1.md", "notes.md", "")
+        others = (
+            "DEC-x7qa4tn-decision-poll-export-status.md",
+            "BRIEF-x7qa4tn.md",
+            "BRIEF-x7qa4tn.CHECK-1.Q-6.md",
+            "BRIEF-x7qa4tn.CHECK-1.txt",
+            "BRIEF-x7qa4tn.CHECK-1",
+            ":feat/x:BRIEF-x7qa4tn.CHECK-1.md",
+            "brief-x7qa4tn.check-1.md",
+            "BRIEF-13-1.md",
+            "notes.md",
+            "",
+        )
         for filename in others:
             with self.subTest(filename=filename):
                 self.assertIsNone(ids.check_from_file(filename))
@@ -223,8 +239,7 @@ class CreatedTests(unittest.TestCase):
         self.assertEqual(ids.created(self.AT), "2026-12-01T14:32:05.123Z")
 
     def test_the_milliseconds_are_always_three_digits(self):
-        written = {0: "2026-12-01T14:32:05.000Z", 5000: "2026-12-01T14:32:05.005Z", 50000: "2026-12-01T14:32:05.050Z",
-                   999999: "2026-12-01T14:32:05.999Z"}
+        written = {0: "2026-12-01T14:32:05.000Z", 5000: "2026-12-01T14:32:05.005Z", 50000: "2026-12-01T14:32:05.050Z", 999999: "2026-12-01T14:32:05.999Z"}
         for microsecond, text in written.items():
             with self.subTest(microsecond=microsecond):
                 self.assertEqual(ids.created(self.AT.replace(microsecond=microsecond)), text)
@@ -234,7 +249,9 @@ class CreatedTests(unittest.TestCase):
 
     def test_a_time_without_a_zone_is_refused(self):
         class NoOffset(tzinfo):
-            def utcoffset(self, at): return None
+            def utcoffset(self, at):
+                return None
+
         for zone in (None, NoOffset()):
             with self.subTest(zone=zone), self.assertRaises(ValueError):
                 ids.created(self.AT.replace(tzinfo=zone))
@@ -255,9 +272,19 @@ class IsCreatedTests(unittest.TestCase):
         self.assertTrue(ids.is_created(ids.created()))
 
     def test_text_in_any_other_form_is_not(self):
-        others = ("", None, "2026-12-01", "2026-12-01T14:32:05Z", "2026-12-01T14:32:05.12Z", "2026-12-01T14:32:05.1234Z",
-                  "2026-12-01T14:32:05.123", "2026-12-01T14:32:05.123+00:00", "2026-12-01 14:32:05.123Z", " 2026-12-01T14:32:05.123Z",
-                  "2026-12-01T14:32:05.123Z\n")
+        others = (
+            "",
+            None,
+            "2026-12-01",
+            "2026-12-01T14:32:05Z",
+            "2026-12-01T14:32:05.12Z",
+            "2026-12-01T14:32:05.1234Z",
+            "2026-12-01T14:32:05.123",
+            "2026-12-01T14:32:05.123+00:00",
+            "2026-12-01 14:32:05.123Z",
+            " 2026-12-01T14:32:05.123Z",
+            "2026-12-01T14:32:05.123Z\n",
+        )
         for text in others:
             with self.subTest(text=text):
                 self.assertFalse(ids.is_created(text))
@@ -409,8 +436,14 @@ class ResolveTests(unittest.TestCase):
 
 class ResolveLeniencyTests(unittest.TestCase):
     def test_any_case_and_a_missing_dash_are_read(self):
-        typed = {"dec-X7QA": DECISION, "decx7qa": DECISION, "DECX7QA4TN": DECISION, "Bl-K3F9": BACKLOG_ITEM,
-                 "brief-x7qa.check1.q6": ":feat/x:BRIEF-x7qa4tn.CHECK-1.Q-6", "briefx7qa.CHECK1.4": ":feat/x:BRIEF-x7qa4tn.CHECK-1.4"}
+        typed = {
+            "dec-X7QA": DECISION,
+            "decx7qa": DECISION,
+            "DECX7QA4TN": DECISION,
+            "Bl-K3F9": BACKLOG_ITEM,
+            "brief-x7qa.check1.q6": ":feat/x:BRIEF-x7qa4tn.CHECK-1.Q-6",
+            "briefx7qa.CHECK1.4": ":feat/x:BRIEF-x7qa4tn.CHECK-1.4",
+        }
         for text, canonical in typed.items():
             with self.subTest(text=text):
                 self.assertEqual(ids.resolve(text, KNOWN), [canonical])
@@ -456,8 +489,14 @@ class ResolveNamedKindsTests(unittest.TestCase):
         self.assertEqual(ids.resolve("mile3hd8", KNOWN, ids.BUILD, ids.MILE), ["api:feat/x:MILE-3hd8w2k"])
 
     def test_text_with_no_kind_is_a_number_prefix_of_each_named_kind(self):
-        typed = {"9bz3e": [BUILD], "9BZ3": ["api:feat/x:BUILD-9bz3k2m", BUILD], "3hd8": ["api:feat/x:MILE-3hd8w2k"],
-                 "3hd8w2k.2": ["api:feat/x:MILE-3hd8w2k.2"], "api:feat/x:9bz3": ["api:feat/x:BUILD-9bz3k2m"], "zzzz": []}
+        typed = {
+            "9bz3e": [BUILD],
+            "9BZ3": ["api:feat/x:BUILD-9bz3k2m", BUILD],
+            "3hd8": ["api:feat/x:MILE-3hd8w2k"],
+            "3hd8w2k.2": ["api:feat/x:MILE-3hd8w2k.2"],
+            "api:feat/x:9bz3": ["api:feat/x:BUILD-9bz3k2m"],
+            "zzzz": [],
+        }
         for text, found in typed.items():
             with self.subTest(text=text):
                 self.assertEqual(ids.resolve(text, KNOWN, ids.BUILD, ids.MILE), found)
@@ -529,8 +568,17 @@ class ProsePatternTests(unittest.TestCase):
                 self.assertEqual(self.found(f"see {text}."), [])
 
     def test_a_local_name_inside_something_longer_is_not_found(self):
-        for text in ("records/DEC-x7qa4tn-decision-poll.md", "checks/BRIEF-4tn8v2c.CHECK-1.md", "BRIEF-4tn8v2c.CHECK-1.md", "backlog/BL-k3f9xa2.md",
-                     "BL-k3f9xa2.md", "DEC-x7qa4tnz", "aDEC-x7qa", "DEC-x7qa-old", "a.DEC-x7qa"):
+        for text in (
+            "records/DEC-x7qa4tn-decision-poll.md",
+            "checks/BRIEF-4tn8v2c.CHECK-1.md",
+            "BRIEF-4tn8v2c.CHECK-1.md",
+            "backlog/BL-k3f9xa2.md",
+            "BL-k3f9xa2.md",
+            "DEC-x7qa4tnz",
+            "aDEC-x7qa",
+            "DEC-x7qa-old",
+            "a.DEC-x7qa",
+        ):
             with self.subTest(text=text):
                 self.assertEqual(self.found(f"see {text} now"), [])
 
@@ -587,7 +635,10 @@ class OnlyTests(unittest.TestCase):
         self.assertIn("DEC-zzzz names no id of this feature", exit_message(ids.only, "DEC-zzzz", KNOWN))
 
     def test_a_prefix_shorter_than_four_characters_exits_naming_the_minimum(self):
-        self.assertEqual(exit_message(ids.only, "DEC-x7q", KNOWN), "DEC-x7q is too short to name an id: give at least 4 characters of its number, as the plugin prints ids; an old counted id such as DEC-3 names nothing")
+        self.assertEqual(
+            exit_message(ids.only, "DEC-x7q", KNOWN),
+            "DEC-x7q is too short to name an id: give at least 4 characters of its number, as the plugin prints ids; an old counted id such as DEC-3 names nothing",
+        )
 
     def test_an_old_counted_id_exits_the_same_way_though_one_id_starts_with_it(self):
         self.assertIn("is too short to name an id", exit_message(ids.only, "MILE-3", KNOWN))
@@ -606,8 +657,7 @@ class OnlyTests(unittest.TestCase):
 
 
 class KindTests(unittest.TestCase):
-    WRITTEN = ("STORM", "DESIGN", "DEC", "GUIDE", "PIECES", "PLAN", "BRIEF", "PASS", "BUILD", "MILE", "DEFER", "BL", "F",
-               "SURVEY", "CHECK", "Q")
+    WRITTEN = ("STORM", "DESIGN", "DEC", "GUIDE", "PIECES", "PLAN", "BRIEF", "PASS", "BUILD", "MILE", "DEFER", "BL", "F", "SURVEY", "CHECK", "Q")
 
     def test_one_tuple_holds_every_kind_the_plugin_writes(self):
         self.assertEqual(sorted(ids.KINDS), sorted(self.WRITTEN))
@@ -616,8 +666,7 @@ class KindTests(unittest.TestCase):
         self.assertEqual({kind: getattr(ids, kind) for kind in self.WRITTEN}, {kind: kind for kind in self.WRITTEN})
 
     def test_each_record_type_has_its_kind(self):
-        kinds = {"brainstorm": "STORM", "design": "DESIGN", "decision": "DEC", "guidance": "GUIDE", "pieces": "PIECES",
-                 "plan": "PLAN", "brief": "BRIEF"}
+        kinds = {"brainstorm": "STORM", "design": "DESIGN", "decision": "DEC", "guidance": "GUIDE", "pieces": "PIECES", "plan": "PLAN", "brief": "BRIEF"}
         self.assertEqual(ids.KIND_OF_TYPE, kinds)
 
     def test_the_record_types_are_the_mappings(self):

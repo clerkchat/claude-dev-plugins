@@ -9,7 +9,22 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from helpers import SCRIPTS, SLICES, GhRunCase, RunCase, TempCase, exit_message, finding_id, init_repo, match_row, merged_md, plan_md, record_id, run_ok, write_file, write_finding_rows
+from helpers import (
+    SCRIPTS,
+    SLICES,
+    GhRunCase,
+    TempCase,
+    exit_message,
+    finding_id,
+    init_repo,
+    match_row,
+    merged_md,
+    plan_md,
+    record_id,
+    run_ok,
+    write_file,
+    write_finding_rows,
+)
 
 sys.path.insert(0, SCRIPTS)
 import gh_api
@@ -38,8 +53,13 @@ FINDINGS = {1: ("src/a.py", "11-13"), 2: ("src/a.py", "30"), 3: ("src/b.py", "5"
 
 
 def thread_data(n):
-    return {"data": {"addPullRequestReviewThread": {"thread": {"id": f"PRRT_{n}", "comments": {"nodes": [
-        {"id": f"PRRC_{n}", "databaseId": 900 + n, "url": f"https://gh/c/{900 + n}"}]}}}}}
+    return {
+        "data": {
+            "addPullRequestReviewThread": {
+                "thread": {"id": f"PRRT_{n}", "comments": {"nodes": [{"id": f"PRRC_{n}", "databaseId": 900 + n, "url": f"https://gh/c/{900 + n}"}]}}
+            }
+        }
+    }
 
 
 NO_COMMENT = {"data": {"addPullRequestReviewThread": {"thread": None}}}
@@ -51,8 +71,15 @@ def thread_answer(variables):
 
 
 def review_comment(n, path, **fields):
-    return {"id": 900 + n, "node_id": f"PRRC_{n}", "html_url": f"https://gh/c/{900 + n}", "path": path, "body": f"Finding {n} text.",
-            "user": {"login": "me"}, **fields}
+    return {
+        "id": 900 + n,
+        "node_id": f"PRRC_{n}",
+        "html_url": f"https://gh/c/{900 + n}",
+        "path": path,
+        "body": f"Finding {n} text.",
+        "user": {"login": "me"},
+        **fields,
+    }
 
 
 class PostCase(GhRunCase):
@@ -62,8 +89,19 @@ class PostCase(GhRunCase):
         self.write_numbers(dict.fromkeys(FINDINGS, "fix"))
         self.write_target("pr 7", MERGE_BASE, HEAD)
         self.marks = {}
-        self.ctx = {"owner": "acme", "name": "widgets", "pr": 7, "head": HEAD, "merge_base": MERGE_BASE, "files": ["src/a.py", "src/b.py"],
-                    "pending": None, "review_ids": {"55"}, "comment_ids": {"901"}, "comments": [], "viewer": "me"}
+        self.ctx = {
+            "owner": "acme",
+            "name": "widgets",
+            "pr": 7,
+            "head": HEAD,
+            "merge_base": MERGE_BASE,
+            "files": ["src/a.py", "src/b.py"],
+            "pending": None,
+            "review_ids": {"55"},
+            "comment_ids": {"901"},
+            "comments": [],
+            "viewer": "me",
+        }
         patcher = mock.patch.object(post, "fetch_pr", side_effect=lambda *a: self.ctx)
         self.fetch_pr = patcher.start()
         self.addCleanup(patcher.stop)
@@ -77,16 +115,36 @@ class PostCase(GhRunCase):
     def mark(self, mid, note="", text=None):
         self.marks[mid] = note
         self.write_instructions({m: ("post", n) for m, n in self.marks.items()})
-        if text is not False: self.write(f"posted/{mid}.md", text or f"Finding {mid} text.")
+        if text is not False:
+            self.write(f"posted/{mid}.md", text or f"Finding {mid} text.")
 
     def pend(self, commit=HEAD, comments=None, body="", review_id=55):
-        self.ctx["pending"] = {"id": review_id, "node_id": f"PRR_{review_id}", "commit_id": commit, "html_url": f"https://gh/r/{review_id}",
-                               "body": body, "comments": comments or {}}
+        self.ctx["pending"] = {
+            "id": review_id,
+            "node_id": f"PRR_{review_id}",
+            "commit_id": commit,
+            "html_url": f"https://gh/r/{review_id}",
+            "body": body,
+            "comments": comments or {},
+        }
 
     def posted_row(self, mid, state="posted", **fields):
-        row = {"state": state, "note": self.marks.get(mid, ""), "kind": "line", "path": "src/a.py", "line": "11", "end_line": "11",
-               "side": "RIGHT", "thread_id": "PRRT_1", "comment_id": "901", "url": "https://gh/c/901", "review_id": "55", **fields}
-        rows = run_files.read_posted(self.run_dir); rows[mid] = row
+        row = {
+            "state": state,
+            "note": self.marks.get(mid, ""),
+            "kind": "line",
+            "path": "src/a.py",
+            "line": "11",
+            "end_line": "11",
+            "side": "RIGHT",
+            "thread_id": "PRRT_1",
+            "comment_id": "901",
+            "url": "https://gh/c/901",
+            "review_id": "55",
+            **fields,
+        }
+        rows = run_files.read_posted(self.run_dir)
+        rows[mid] = row
         run_files.write_posted(self.run_dir, rows)
 
     def group(self, lead, *members):
@@ -171,7 +229,8 @@ class IncrementalCase(PostCase):
         self.write_merged(finding(1, "src/a.py", "10"))
 
     def commit(self, subject, files):
-        for name, text in files.items(): write_file(os.path.join(self.git.path, name), text)
+        for name, text in files.items():
+            write_file(os.path.join(self.git.path, name), text)
         self.git.git("add", "-A")
         self.git.git("commit", "-qm", subject)
         return self.git.git("rev-parse", "HEAD")
@@ -204,7 +263,8 @@ def carried(run, label, how="carried"):
 
 def earlier_run(path, head, carried_from=None):
     write_file(os.path.join(path, "target.txt"), f"pr 7\n{MERGE_BASE}\n{head}\n")
-    if carried_from: carried(path, carried_from)
+    if carried_from:
+        carried(path, carried_from)
 
 
 class CarriedFindingCase(IncrementalCase):
@@ -267,8 +327,7 @@ class WhenTheCodeAtACarriedFindingsLinesChangedTest(CarriedFindingCase):
         self.assertEqual(self.thread_vars(1)["body"], "Use this:\n```\nfixed()\n```")
 
     def test_flags_it_in_the_preview(self):
-        self.assertIn(f"  fallback: the code at the found lines (src/a.py:10 on {self.first[:9]}) changed since; sent on the file",
-                      self.main())
+        self.assertIn(f"  fallback: the code at the found lines (src/a.py:10 on {self.first[:9]}) changed since; sent on the file", self.main())
 
 
 class WhenTheRunThatFoundACarriedFindingIsGoneTest(CarriedFindingCase):
@@ -288,8 +347,10 @@ class WhenTheRunThatFoundACarriedFindingIsGoneTest(CarriedFindingCase):
 class AnchorTest(PostCase):
     def test_anchors_a_range_on_the_right_side(self):
         self.mark(1)
-        self.assertEqual({k: v for k, v in self.thread_vars(1).items() if k not in ("pullRequestReviewId", "body")},
-                         {"path": "src/a.py", "subjectType": "LINE", "line": 13, "side": "RIGHT", "startLine": 11, "startSide": "RIGHT"})
+        self.assertEqual(
+            {k: v for k, v in self.thread_vars(1).items() if k not in ("pullRequestReviewId", "body")},
+            {"path": "src/a.py", "subjectType": "LINE", "line": 13, "side": "RIGHT", "startLine": 11, "startSide": "RIGHT"},
+        )
 
     def test_orders_a_range_whose_end_comes_before_its_start(self):
         self.write_merged(finding(1, "src/a.py", "13-11"))
@@ -346,7 +407,9 @@ class CreditTheReportDroppedTest(CreditCase):
 
     def test_refuses_a_credit_shown_before_and_now_hidden_naming_the_flag_that_clears_it(self):
         self.number_credit("hidden")
-        self.assertIn(f"{self.finding_name(6)}: it is a credit the report no longer shows; clear its Post with --instruct {self.finding_of(6)}=none", self.refusal())
+        self.assertIn(
+            f"{self.finding_name(6)}: it is a credit the report no longer shows; clear its Post with --instruct {self.finding_of(6)}=none", self.refusal()
+        )
 
     def test_skips_one_already_posted(self):
         self.posted_row(6)
@@ -396,8 +459,22 @@ class PostedTextTest(PostCase):
 
 
 class DraftedForOtherCodeCase(PostCase):
-    DRAFTED_HERE = {"state": "drafted", "kind": "", "path": "", "line": "", "end_line": "", "side": "", "thread_id": "", "comment_id": "",
-                    "url": "", "review_id": "", "draft_path": "src/a.py", "draft_line": "11", "draft_end_line": "13", "draft_commit": HEAD}
+    DRAFTED_HERE = {
+        "state": "drafted",
+        "kind": "",
+        "path": "",
+        "line": "",
+        "end_line": "",
+        "side": "",
+        "thread_id": "",
+        "comment_id": "",
+        "url": "",
+        "review_id": "",
+        "draft_path": "src/a.py",
+        "draft_line": "11",
+        "draft_end_line": "13",
+        "draft_commit": HEAD,
+    }
 
     def setUp(self):
         super().setUp()
@@ -431,7 +508,8 @@ class DraftedForOtherCodeTest(DraftedForOtherCodeCase):
 
 class RefusalTest(PostCase):
     def test_refuses_a_file_outside_the_pull_request(self):
-        self.mark(1); self.mark(4)
+        self.mark(1)
+        self.mark(4)
         self.assertIn(f"{self.finding_name(4)}: its file src/c.py is not in the pull request", self.refusal())
 
     def test_refuses_a_finding_without_posted_text(self):
@@ -474,10 +552,15 @@ class LocalPathTest(PostCase):
 
 
 class SecretTest(PostCase):
-    CASES = {"-----BEGIN RSA PRIVATE KEY-----": "a private key", "ghp_" + "A1b2" * 9: "a GitHub token",
-             "github_pat_" + "A1b2" * 6: "a GitHub token", "sk-" + "a1B2" * 6: "an API key",
-             "xoxb-" + "12345" * 3: "an API key", "AKIA" + "ABCDEFGH12345678": "an AWS access key",
-             "ASIA" + "ABCDEFGH12345678": "an AWS access key"}
+    CASES = {
+        "-----BEGIN RSA PRIVATE KEY-----": "a private key",
+        "ghp_" + "A1b2" * 9: "a GitHub token",
+        "github_pat_" + "A1b2" * 6: "a GitHub token",
+        "sk-" + "a1B2" * 6: "an API key",
+        "xoxb-" + "12345" * 3: "an API key",
+        "AKIA" + "ABCDEFGH12345678": "an AWS access key",
+        "ASIA" + "ABCDEFGH12345678": "an AWS access key",
+    }
 
     def test_refuses_each_kind_naming_the_finding(self):
         for text, what in self.CASES.items():
@@ -527,9 +610,16 @@ class SuspectRunWarningTest(PostCase):
 
 
 class InternalMaterialWarningTest(PostCase):
-    CASES = {".clerk-dev/latest/merged.md": "a .clerk-dev path", "~/code/x": "a home-directory path", record_id("decision", "x7qa4tn"): "a plugin id",
-             finding_id("k3f9xa2"): "a plugin id", "confidence 90": "a confidence", "the security lens": "a lens", "merged id 7": "a merged id",
-             "20261105-1200-branch": "a run label"}
+    CASES = {
+        ".clerk-dev/latest/merged.md": "a .clerk-dev path",
+        "~/code/x": "a home-directory path",
+        record_id("decision", "x7qa4tn"): "a plugin id",
+        finding_id("k3f9xa2"): "a plugin id",
+        "confidence 90": "a confidence",
+        "the security lens": "a lens",
+        "merged id 7": "a merged id",
+        "20261105-1200-branch": "a run label",
+    }
 
     def test_warns_on_each_kind_in_the_preview(self):
         for text, what in self.CASES.items():
@@ -568,8 +658,10 @@ class ShortIdWarningTest(PostCase):
     def test_without_the_feature_ids_it_warns_of_canonical_ids_only(self):
         unconfigured = self.path("plain")
         os.makedirs(unconfigured)
-        self.assertEqual([self.warnings(text, unconfigured) for text in ("Look at F-k3f9 here.", f"Look at {finding_id('k3f9xa2')} here.")],
-                         [[], [f"warning: the text names a plugin id: {finding_id('k3f9xa2')}"]])
+        self.assertEqual(
+            [self.warnings(text, unconfigured) for text in ("Look at F-k3f9 here.", f"Look at {finding_id('k3f9xa2')} here.")],
+            [[], [f"warning: the text names a plugin id: {finding_id('k3f9xa2')}"]],
+        )
 
 
 class IssueReferenceTest(PostCase):
@@ -620,7 +712,8 @@ class MentionWarningTest(PostCase):
 class NoWriteCallTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(3)
+        self.mark(1)
+        self.mark(3)
         self.pend()
         self.posted_row(1, state="edited")
 
@@ -736,8 +829,9 @@ class AfterAReReviewOfAPendingReviewTest(PostCase):
         super().setUp()
         prev = self.path("prev")
         write_file(os.path.join(prev, "merged.md"), merged_md(finding(7, "src/a.py", "11")))
-        run_files.write_posted(prev, {7: {"state": "posted", "kind": "line", "path": "src/a.py", "line": "11", "comment_id": "901",
-                                          "thread_id": "PRRT_1", "review_id": "55"}})
+        run_files.write_posted(
+            prev, {7: {"state": "posted", "kind": "line", "path": "src/a.py", "line": "11", "comment_id": "901", "thread_id": "PRRT_1", "review_id": "55"}}
+        )
         write_file(os.path.join(prev, "posted", "7.md"), "Finding 7 text.\n")
         write_file(os.path.join(prev, "posted", "pending-55.md"), "My summary.\n")
         self.write_matches({1: match_row(7)})
@@ -752,7 +846,8 @@ class AfterAReReviewOfAPendingReviewTest(PostCase):
 class RepostTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(3)
+        self.mark(1)
+        self.mark(3)
 
     def test_skips_a_finding_already_posted_and_unchanged(self):
         self.posted_row(1)
@@ -764,11 +859,12 @@ class RepostTest(PostCase):
         self.assertEqual(self.call_for(1)["variables"], {"pullRequestReviewCommentId": "PRRC_901", "body": "Finding 1 text."})
 
 
-
 class GroupCase(PostCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(2); self.mark(3)
+        self.mark(1)
+        self.mark(2)
+        self.mark(3)
 
     def record(self, spec):
         return self.main("--group", spec)
@@ -855,7 +951,10 @@ class UngroupTest(GroupCase):
 
     def test_says_what_it_removed(self):
         self.main("--ungroup", self.finding_of(1))
-        self.assertIn(f"{self.finding_name(2)}: no longer covered by {self.finding_name(1)}\n{self.finding_name(3)}: no longer covered by {self.finding_name(1)}", self.err)
+        self.assertIn(
+            f"{self.finding_name(2)}: no longer covered by {self.finding_name(1)}\n{self.finding_name(3)}: no longer covered by {self.finding_name(1)}",
+            self.err,
+        )
 
     def test_refuses_a_finding_in_no_group(self):
         self.assertIn(f"nothing removed; not in a group: {self.finding_name(4)}", self.refusal("--ungroup", self.findings_of(2, 4)))
@@ -867,10 +966,12 @@ class UngroupTest(GroupCase):
 
 class TypedFindingCase(PostCase):
     """Merged id 2 is shown first, and merged id 1, shown second, has the id that sorts first."""
+
     def setUp(self):
         super().setUp()
         self.ids = self.write_number_rows([("x7qa4tn", 2, "fix"), ("9bz3e1w", 1, "fix"), *((f"{mid}aaaaaa", mid, "fix") for mid in (3, 4, 5))])
-        self.mark(1); self.mark(2)
+        self.mark(1)
+        self.mark(2)
 
 
 class TypedFindingTest(TypedFindingCase):
@@ -929,7 +1030,8 @@ class WhenTheLeadHasAnEditedTextTest(GroupCase):
 class GroupedPreviewTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(2, text=False)
+        self.mark(1)
+        self.mark(2, text=False)
         self.group(1, 2)
 
     def test_lists_the_member_only_as_covered_by_the_lead(self):
@@ -945,7 +1047,8 @@ class GroupedPreviewTest(PostCase):
 class WithoutGroupsTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(3)
+        self.mark(1)
+        self.mark(3)
         self.preview, self.posted = self.main(), self.calls()
         run_files.write_groups(self.run_dir, {})
 
@@ -962,8 +1065,10 @@ class WhenNothingIsMarkedPostTest(PostCase):
         self.write("posted/review.md", "Nice work\noverall.")
 
     def test_creates_the_pending_review_with_the_body(self):
-        self.assertEqual(self.calls(), [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews",
-                                         "fields": {"commit_id": HEAD, "body": "Nice work overall."}, "as": "review"}])
+        self.assertEqual(
+            self.calls(),
+            [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews", "fields": {"commit_id": HEAD, "body": "Nice work overall."}, "as": "review"}],
+        )
 
     def test_sets_the_body_of_a_pending_review_this_run_has_not_posted_to(self):
         self.pend()
@@ -1003,8 +1108,10 @@ class WhenItPostedOnlyTheBodyTest(PostCase):
         self.assertIn("sent the review body to review 55", self.posted)
 
     def test_submit_approve_accepts_the_pending_review(self):
-        self.assertEqual(self.payload("--submit", "approve"), [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews/55/events",
-                                                                "fields": {"event": "APPROVE", "body": "Nice work."}}])
+        self.assertEqual(
+            self.payload("--submit", "approve"),
+            [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews/55/events", "fields": {"event": "APPROVE", "body": "Nice work."}}],
+        )
 
 
 def answered_review(review_id):
@@ -1029,7 +1136,8 @@ class SubmittedReviewCase(PostCase):
     def re_review(self, matches=None):
         prev, self.run_dir = self.run_dir, self.path("cur")
         os.makedirs(self.run_dir)
-        for name in ("merged.md", "numbers.tsv", "target.txt"): shutil.copy(os.path.join(prev, name), self.run_dir)
+        for name in ("merged.md", "numbers.tsv", "target.txt"):
+            shutil.copy(os.path.join(prev, name), self.run_dir)
         self.write_matches(matches or {})
         run_ok("reconcile", prev, self.run_dir, "--seed")
         self.write("posted/review.md", "Reviewed the 2 commits since the last review.")
@@ -1059,12 +1167,29 @@ class AfterAReReviewOfASubmittedBodyOnlyReviewTest(SubmittedReviewCase):
         self.assertEqual(run_files.kept_body_ids(self.run_dir, ("earlier",)), {"55"})
 
     def test_post_opens_a_new_review_with_the_new_body(self):
-        self.assertEqual(self.calls(), [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews",
-                                         "fields": {"commit_id": HEAD, "body": "Reviewed the 2 commits since the last review."}, "as": "review"}])
+        self.assertEqual(
+            self.calls(),
+            [
+                {
+                    "method": "POST",
+                    "path": "repos/acme/widgets/pulls/7/reviews",
+                    "fields": {"commit_id": HEAD, "body": "Reviewed the 2 commits since the last review."},
+                    "as": "review",
+                }
+            ],
+        )
 
     def test_submit_approve_accepts_the_new_review(self):
-        self.assertEqual(self.post_and_approve(), [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews/56/events",
-                                                    "fields": {"event": "APPROVE", "body": "Reviewed the 2 commits since the last review."}}])
+        self.assertEqual(
+            self.post_and_approve(),
+            [
+                {
+                    "method": "POST",
+                    "path": "repos/acme/widgets/pulls/7/reviews/56/events",
+                    "fields": {"event": "APPROVE", "body": "Reviewed the 2 commits since the last review."},
+                }
+            ],
+        )
 
 
 class AfterAReReviewOfASubmittedReviewWithCommentsTest(SubmittedReviewCase):
@@ -1091,7 +1216,8 @@ class PublishedCase(PostCase):
 class WhenAPublishedCommentChangedTest(PublishedCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(3)
+        self.mark(1)
+        self.mark(3)
         self.posted_row(1, state="edited")
 
     def test_post_leaves_it_as_it_is(self):
@@ -1099,7 +1225,9 @@ class WhenAPublishedCommentChangedTest(PublishedCase):
 
     def test_post_says_it_was_not_sent(self):
         self.calls()
-        self.assertIn(f"not sent: {self.finding_name(1)} changed since posting, and GitHub already shows the comment; --update-published {self.finding_of(1)}", self.err)
+        self.assertIn(
+            f"not sent: {self.finding_name(1)} changed since posting, and GitHub already shows the comment; --update-published {self.finding_of(1)}", self.err
+        )
 
     def test_preview_lists_it_under_its_own_heading(self):
         self.assertIn(f"published; changes on GitHub at once:\n{self.finding_name(1)}: Finding 1\n", self.main())
@@ -1111,17 +1239,22 @@ class WhenAPublishedCommentChangedTest(PublishedCase):
         self.assertNotIn(f"{self.finding_name(1)}:", self.main().split("published; changes on GitHub at once:")[0])
 
     def test_update_published_edits_it_through_rest(self):
-        self.assertEqual(self.update_calls(), [{"method": "PATCH", "path": "repos/acme/widgets/pulls/comments/901",
-                                                "fields": {"body": "Finding 1 text."}, "finding": 1}])
+        self.assertEqual(
+            self.update_calls(), [{"method": "PATCH", "path": "repos/acme/widgets/pulls/comments/901", "fields": {"body": "Finding 1 text."}, "finding": 1}]
+        )
 
     def test_update_published_refuses_a_finding_whose_comment_is_not_published_and_changed(self):
-        self.assertIn(f"nothing sent; not a published comment changed since posting: {self.finding_name(3)}",
-                      self.refusal("--update-published", self.findings_of(1, 3), "--dry-run"))
+        self.assertIn(
+            f"nothing sent; not a published comment changed since posting: {self.finding_name(3)}",
+            self.refusal("--update-published", self.findings_of(1, 3), "--dry-run"),
+        )
 
     def test_update_published_lists_the_refused_findings_in_report_order(self):
         self.write_numbers_backwards(dict.fromkeys(FINDINGS, "fix"))
-        self.assertIn(f"not a published comment changed since posting: {self.finding_name(4)}, {self.finding_name(3)}",
-                      self.refusal("--update-published", self.findings_of(3, 4), "--dry-run"))
+        self.assertIn(
+            f"not a published comment changed since posting: {self.finding_name(4)}, {self.finding_name(3)}",
+            self.refusal("--update-published", self.findings_of(3, 4), "--dry-run"),
+        )
 
 
 class SubmittedBodyCommentCase(PublishedCase):
@@ -1132,8 +1265,9 @@ class SubmittedBodyCommentCase(PublishedCase):
         self.body_comment(1)
 
     def body_comment(self, mid):
-        self.posted_row(mid, state="edited", kind="body", path="", line="", end_line="", side="", thread_id="", comment_id="",
-                        url="https://gh/r/54", review_id="54")
+        self.posted_row(
+            mid, state="edited", kind="body", path="", line="", end_line="", side="", thread_id="", comment_id="", url="https://gh/r/54", review_id="54"
+        )
 
 
 class WhenABodyCommentOfASubmittedReviewChangedTest(SubmittedBodyCommentCase):
@@ -1170,8 +1304,11 @@ class WhenABodyCommentOfASubmittedReviewChangedTest(SubmittedBodyCommentCase):
         self.assertIn(f"changed since posting: --update-published {self.finding_of(1)} updates the body of submitted review 54", self.main())
 
     def test_shows_the_new_body_of_that_review_under_published(self):
-        self.assertRegex(self.main(), r"published; changes on GitHub at once:\n(.*\n)*body of submitted review 54:\n"
-                                      r"    Comments from my review of this pull request\.\n\n    Finding 1 reworded\.")
+        self.assertRegex(
+            self.main(),
+            r"published; changes on GitHub at once:\n(.*\n)*body of submitted review 54:\n"
+            r"    Comments from my review of this pull request\.\n\n    Finding 1 reworded\.",
+        )
 
 
 class WhenTwoBodyCommentsOfASubmittedReviewChangedTest(SubmittedBodyCommentCase):
@@ -1181,8 +1318,10 @@ class WhenTwoBodyCommentsOfASubmittedReviewChangedTest(SubmittedBodyCommentCase)
         self.body_comment(2)
 
     def test_refuses_to_send_one_without_the_other(self):
-        self.assertIn(f"the body of submitted review 54 also holds the changed text of {self.finding_name(2)}; name it too",
-                      self.refusal("--update-published", self.finding_of(1), "--dry-run"))
+        self.assertIn(
+            f"the body of submitted review 54 also holds the changed text of {self.finding_name(2)}; name it too",
+            self.refusal("--update-published", self.finding_of(1), "--dry-run"),
+        )
 
     def test_sends_one_body_for_both(self):
         self.assertEqual([c["path"] for c in self.update_calls(1, 2)], ["repos/acme/widgets/pulls/7/reviews/54"])
@@ -1194,11 +1333,13 @@ class DeletedOnGitHubTest(PostCase):
         self.ctx["comment_ids"] = set()
 
     def test_posts_a_comment_deleted_on_github_again(self):
-        self.mark(1); self.posted_row(1)
+        self.mark(1)
+        self.posted_row(1)
         self.assertEqual(self.call_for(1)["graphql"], "addPullRequestReviewThread")
 
     def test_says_so_in_the_preview(self):
-        self.mark(1); self.posted_row(1)
+        self.mark(1)
+        self.posted_row(1)
         self.assertIn("its earlier comment is no longer on GitHub (review 55)", self.main())
 
     def test_posts_a_body_comment_of_a_deleted_review_again(self):
@@ -1239,19 +1380,19 @@ class SubmitTest(PostCase):
         self.stub("rest", side_effect=gh_api.GhError("cannot approve your own pull request"))
         with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
             post.main([self.run_dir, "--submit", "approve"])
-        self.assertIn("GitHub answered with an error; possibly on GitHub: POST repos/acme/widgets/pulls/7/reviews/55/events",
-                      str(raised.exception))
+        self.assertIn("GitHub answered with an error; possibly on GitHub: POST repos/acme/widgets/pulls/7/reviews/55/events", str(raised.exception))
 
     def test_refuses_a_review_body_holding_a_secret(self):
         self.write("posted/review.md", "Key: AKIAABCDEFGH12345678")
-        self.assertIn("the review body: its text holds what looks like an AWS access key: AKIAABCDEFGH...",
-                      self.refusal("--submit", "comment", "--dry-run"))
+        self.assertIn("the review body: its text holds what looks like an AWS access key: AKIAABCDEFGH...", self.refusal("--submit", "comment", "--dry-run"))
 
     def test_refuses_a_pending_comment_holding_a_secret(self):
         self.ctx["comments"] = [review_comment(1, "src/a.py", line=11, body="Key: ghp_" + "A1b2" * 9)]
         self.pend(comments={901: "PRRC_1"})
-        self.assertIn(f"the comment of {self.finding_name(1)}: its text holds what looks like a GitHub token: ghp_A1b2A1b2...",
-                      self.refusal("--submit", "comment", "--dry-run"))
+        self.assertIn(
+            f"the comment of {self.finding_name(1)}: its text holds what looks like a GitHub token: ghp_A1b2A1b2...",
+            self.refusal("--submit", "comment", "--dry-run"),
+        )
 
     def test_shows_the_review_body_warnings(self):
         self.write("posted/review.md", "Thanks @octocat.")
@@ -1274,8 +1415,10 @@ class SubmitTest(PostCase):
         self.assertEqual(self.submit("comment")[0]["fields"]["body"], "My summary.")
 
     def test_sends_the_verdict_with_the_review_body(self):
-        self.assertEqual(self.submit("request-changes"), [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews/55/events",
-                                                           "fields": {"event": "REQUEST_CHANGES", "body": post.DEFAULT_BODY}}])
+        self.assertEqual(
+            self.submit("request-changes"),
+            [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews/55/events", "fields": {"event": "REQUEST_CHANGES", "body": post.DEFAULT_BODY}}],
+        )
 
 
 class WhenSubmittingABodyOnlyPendingReviewTest(PostCase):
@@ -1535,28 +1678,36 @@ class WhenThereIsNoTerminalOnUpdatePublishedTest(WhenThereIsNoTerminalTests, Con
 class LiveCase(PostCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(3)
+        self.mark(1)
+        self.mark(3)
         self.graphql = self.stub("graphql", side_effect=lambda q, v, cwd: thread_answer(v))
         self.rest = self.stub("rest", return_value={"id": 55, "node_id": "PRR_55", "html_url": "https://gh/r/55"})
         self.listed = self.stub("rest_list", return_value=[])
 
     def graphql_rejects(self, refused):
         def answer(query, variables, cwd):
-            if refused(query, variables): raise gh_api.GhError("rejected")
+            if refused(query, variables):
+                raise gh_api.GhError("rejected")
             return thread_answer(variables)
+
         self.graphql.side_effect = answer
 
     def graphql_answers(self, path, reply):
         def answer(query, variables, cwd):
-            if variables.get("path") != path: return thread_answer(variables)
-            if isinstance(reply, BaseException): raise reply
+            if variables.get("path") != path:
+                return thread_answer(variables)
+            if isinstance(reply, BaseException):
+                raise reply
             return reply
+
         self.graphql.side_effect = answer
 
     def rest_rejects(self, method, error=None):
         def answer(m, path, fields, cwd):
-            if m == method: raise error or gh_api.GhError("refused")
+            if m == method:
+                raise error or gh_api.GhError("refused")
             return {"id": 55, "node_id": "PRR_55", "html_url": "https://gh/r/55"}
+
         self.rest.side_effect = answer
 
     def deleted_comments(self):
@@ -1583,9 +1734,20 @@ class LivePostTest(LiveCase):
     def test_records_each_posted_comment_in_posted_tsv(self):
         self.main("--post")
         row = run_files.read_posted(self.run_dir)[1]
-        self.assertEqual({k: row[k] for k in ("state", "thread_id", "comment_id", "url", "kind", "line", "end_line", "side", "review_id")},
-                         {"state": "posted", "thread_id": "PRRT_1", "comment_id": "901", "url": "https://gh/c/901", "kind": "range",
-                          "line": "11", "end_line": "13", "side": "RIGHT", "review_id": "55"})
+        self.assertEqual(
+            {k: row[k] for k in ("state", "thread_id", "comment_id", "url", "kind", "line", "end_line", "side", "review_id")},
+            {
+                "state": "posted",
+                "thread_id": "PRRT_1",
+                "comment_id": "901",
+                "url": "https://gh/c/901",
+                "kind": "range",
+                "line": "11",
+                "end_line": "13",
+                "side": "RIGHT",
+                "review_id": "55",
+            },
+        )
 
     def test_asks_nothing_at_the_terminal(self):
         self.main("--post")
@@ -1595,8 +1757,9 @@ class LivePostTest(LiveCase):
         self.graphql.side_effect = [thread_data(1), gh_api.GhError("rejected"), {"data": {}}]
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
             post.main([self.run_dir, "--post"])
-        self.assertEqual((self.graphql.call_args_list[-1].args[1], self.rest.call_args.args[:2]),
-                         ({"id": "PRRC_1"}, ("DELETE", "repos/acme/widgets/pulls/7/reviews/55")))
+        self.assertEqual(
+            (self.graphql.call_args_list[-1].args[1], self.rest.call_args.args[:2]), ({"id": "PRRC_1"}, ("DELETE", "repos/acme/widgets/pulls/7/reviews/55"))
+        )
 
 
 class GroupedPostCase(LiveCase):
@@ -1668,31 +1831,37 @@ class WhenTheLeadsCommentIsGoneFromGitHubAndNoLongerMarkedPostTest(GroupedPostCa
 class WhenAGroupHasAPublishedLeadTest(PublishedCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(3)
+        self.mark(1)
+        self.mark(3)
         self.group(1, 3)
         self.posted_row(1, state="edited")
 
     def test_update_published_edits_the_leads_comment_alone(self):
-        self.assertEqual(self.update_calls(), [{"method": "PATCH", "path": "repos/acme/widgets/pulls/comments/901",
-                                                "fields": {"body": "Finding 1 text."}, "finding": 1}])
+        self.assertEqual(
+            self.update_calls(), [{"method": "PATCH", "path": "repos/acme/widgets/pulls/comments/901", "fields": {"body": "Finding 1 text."}, "finding": 1}]
+        )
 
     def test_update_published_refuses_the_member(self):
-        self.assertIn(f"nothing sent; not a published comment changed since posting: {self.finding_name(3)}",
-                      self.refusal("--update-published", self.finding_of(3), "--dry-run"))
+        self.assertIn(
+            f"nothing sent; not a published comment changed since posting: {self.finding_name(3)}",
+            self.refusal("--update-published", self.finding_of(3), "--dry-run"),
+        )
 
 
 class WhenSubmittingAGroupTest(PostCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(3)
+        self.mark(1)
+        self.mark(3)
         self.group(1, 3)
         self.pend()
         self.posted_row(1)
 
     def test_sends_the_verdict_with_the_review_body_as_for_the_lead_alone(self):
-        self.assertEqual(self.payload("--submit", "comment"),
-                         [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews/55/events",
-                           "fields": {"event": "COMMENT", "body": post.DEFAULT_BODY}}])
+        self.assertEqual(
+            self.payload("--submit", "comment"),
+            [{"method": "POST", "path": "repos/acme/widgets/pulls/7/reviews/55/events", "fields": {"event": "COMMENT", "body": post.DEFAULT_BODY}}],
+        )
 
 
 class WhenTheLeadOfAMemberIsNotPostedTest(GroupedPostCase):
@@ -1767,8 +1936,7 @@ class WhenUpdatingAChangedBodyCommentOfASubmittedReviewTest(SubmittedBodyComment
         self.assertEqual(run_files.read_posted(self.run_dir)[1]["state"], "posted")
 
     def test_sends_nothing_else(self):
-        self.assertEqual((self.graphql.call_count, [c.args[:2] for c in self.rest.call_args_list]),
-                         (0, [("PUT", "repos/acme/widgets/pulls/7/reviews/54")]))
+        self.assertEqual((self.graphql.call_count, [c.args[:2] for c in self.rest.call_args_list]), (0, [("PUT", "repos/acme/widgets/pulls/7/reviews/54")]))
 
 
 class WhenPostingWithAChangedBodyCommentOfASubmittedReviewTest(SubmittedBodyCommentCase, LiveCase):
@@ -1795,9 +1963,10 @@ class WhenAnEarlierBatchReachedGitHubUnrecordedTest(LiveCase):
     def test_records_it(self):
         self.main("--post")
         row = run_files.read_posted(self.run_dir)[1]
-        self.assertEqual({k: row[k] for k in ("state", "comment_id", "url", "kind", "line", "end_line", "review_id")},
-                         {"state": "posted", "comment_id": "901", "url": "https://gh/c/901", "kind": "range", "line": "11", "end_line": "13",
-                          "review_id": "55"})
+        self.assertEqual(
+            {k: row[k] for k in ("state", "comment_id", "url", "kind", "line", "end_line", "review_id")},
+            {"state": "posted", "comment_id": "901", "url": "https://gh/c/901", "kind": "range", "line": "11", "end_line": "13", "review_id": "55"},
+        )
 
     def test_records_one_in_a_submitted_review_under_that_review(self):
         self.ctx["pending"] = None
@@ -1897,8 +2066,7 @@ class WhenGitHubErrsOnACommentItMayHaveAddedTest(LiveCase):
         self.assertIn("rolled back; nothing from this batch is left on GitHub", self.rejected())
 
     def test_says_the_comment_may_be_left_when_it_finds_none(self):
-        self.assertIn(f"GitHub answered with an error; rolled back; possibly on GitHub: {self.finding_name(3)}'s comment on pending review 55",
-                      self.rejected())
+        self.assertIn(f"GitHub answered with an error; rolled back; possibly on GitHub: {self.finding_name(3)}'s comment on pending review 55", self.rejected())
 
 
 class WhenGitHubErrsOnTheReviewItMayHaveCreatedTest(LiveCase):
@@ -1913,8 +2081,7 @@ class WhenGitHubErrsOnTheReviewItMayHaveCreatedTest(LiveCase):
 
     def test_names_the_pending_review_it_left(self):
         self.listed.return_value = ANOTHER_PENDING
-        self.assertIn("a pending review this batch began (pending review 56 is on the pull request now and was left as it is",
-                      self.rejected())
+        self.assertIn("a pending review this batch began (pending review 56 is on the pull request now and was left as it is", self.rejected())
 
     def test_says_a_review_may_be_left_when_it_finds_none(self):
         self.assertIn("GitHub answered with an error; possibly on GitHub: a pending review this batch began", self.rejected())
@@ -1962,8 +2129,11 @@ class WhenPostedTsvCannotBeWrittenTest(LiveCase):
         self.addCleanup(patcher.stop)
 
     def test_names_what_it_posted(self):
-        self.assertIn("posted.tsv was not updated; this batch is on GitHub:\n  review 55 https://gh/r/55\n"
-                      f"  {self.finding_name(1)}: comment 901 https://gh/c/901\n  {self.finding_name(3)}: comment 903 https://gh/c/903", self.stopped(OSError))
+        self.assertIn(
+            "posted.tsv was not updated; this batch is on GitHub:\n  review 55 https://gh/r/55\n"
+            f"  {self.finding_name(1)}: comment 901 https://gh/c/901\n  {self.finding_name(3)}: comment 903 https://gh/c/903",
+            self.stopped(OSError),
+        )
 
 
 class LiveUpdateRollbackTest(LiveCase):
@@ -1986,7 +2156,8 @@ class LiveUpdateRollbackTest(LiveCase):
 class SaveDraftsCase(PostCase):
     def setUp(self):
         super().setUp()
-        self.mark(1); self.mark(3)
+        self.mark(1)
+        self.mark(3)
         self.answer = self.path("answer.md")
 
     def answer_name(self, mid):
@@ -2058,7 +2229,9 @@ class WhenTheAnswerBreaksTheShapeTest(SaveDraftsCase):
         self.assertIn(f"{self.finding_name(2)} is not marked Post", self.refused(self.answer_part(2, "comment", "Two.")))
 
     def test_refuses_a_finding_answered_twice(self):
-        self.assertIn(f"{self.finding_name(1)} is answered twice", self.refused(self.answer_part(1, "comment", "One."), self.answer_part(1, "comment", "Again.")))
+        self.assertIn(
+            f"{self.finding_name(1)} is answered twice", self.refused(self.answer_part(1, "comment", "One."), self.answer_part(1, "comment", "Again."))
+        )
 
     def test_refuses_an_empty_answer(self):
         write_file(self.answer, "\n")
@@ -2082,7 +2255,10 @@ class WhenTheAnswerNamesAFindingByItsLocalNameTest(SaveDraftsCase):
         self.assertIn(f"{self.finding_name(1)}: comment", self.err)
 
     def test_refuses_a_finding_answered_twice_under_two_names(self):
-        self.assertIn(f"{self.finding_name(1)} is answered twice", self.refused(self.answer_part(1, "comment", "One."), f"## {self.finding_of(1)}: comment\n\n````\nAgain.\n````"))
+        self.assertIn(
+            f"{self.finding_name(1)} is answered twice",
+            self.refused(self.answer_part(1, "comment", "One."), f"## {self.finding_of(1)}: comment\n\n````\nAgain.\n````"),
+        )
 
 
 class WhenTheAnswerNamesAFindingByItsMergedIdTest(SaveDraftsCase):
@@ -2099,7 +2275,10 @@ class GroupedSaveDraftsTest(SaveDraftsCase):
         self.group(1, 3)
 
     def test_refuses_a_members_number(self):
-        self.assertIn(f"nothing saved; {self.finding_name(3)} is covered by {self.finding_name(1)}; draft it under {self.finding_of(1)}", self.refused(self.answer_part(3, "comment", "Three.")))
+        self.assertIn(
+            f"nothing saved; {self.finding_name(3)} is covered by {self.finding_name(1)}; draft it under {self.finding_of(1)}",
+            self.refused(self.answer_part(3, "comment", "Three.")),
+        )
 
     def test_saves_the_leads_draft(self):
         self.save(self.answer_part(1, "comment", "One."))
@@ -2107,8 +2286,15 @@ class GroupedSaveDraftsTest(SaveDraftsCase):
 
 
 UNSPLIT = [("security", "all"), ("completeness", "all"), ("credit", "all")]
-SPLIT = [("sql", "webhook-schema"), ("rollout", "webhook-schema"), ("security", "delivery"), ("concurrency", "delivery"),
-         ("contracts", "all"), ("completeness", "all"), ("credit", "all")]
+SPLIT = [
+    ("sql", "webhook-schema"),
+    ("rollout", "webhook-schema"),
+    ("security", "delivery"),
+    ("concurrency", "delivery"),
+    ("contracts", "all"),
+    ("completeness", "all"),
+    ("credit", "all"),
+]
 SENTENCE = "The comments cover\nthe retry path."
 
 
@@ -2202,8 +2388,10 @@ class WhenTheRunIsSplitTest(RenderBodyCase):
 
     def test_describes_each_focus_that_ran_once_in_the_legend(self):
         legend = self.rendered().split("**Focuses**\n", 1)[1].split("\n\n", 1)[0].splitlines()
-        self.assertEqual([line.split(":")[0] for line in legend],
-                         ["- security", "- rollout and rollback", "- concurrency", "- database queries", "- agreements between parts", "- completeness"])
+        self.assertEqual(
+            [line.split(":")[0] for line in legend],
+            ["- security", "- rollout and rollback", "- concurrency", "- database queries", "- agreements between parts", "- completeness"],
+        )
 
     def test_gives_each_focus_its_description(self):
         self.assertIn("\n- database queries: indexes, ordering, migration locks\n", self.rendered())
@@ -2215,8 +2403,10 @@ class NotRunLineTest(RenderBodyCase):
         return [line for line in self.rendered().splitlines() if line.startswith("Not run:")]
 
     def test_names_each_focus_a_choice_cut_with_its_cause(self):
-        self.assertEqual(self.not_run(("design", "removed"), ("tenancy", "quick")),
-                         ["Not run: tenant isolation (quick review), design and reuse (left out for this review)."])
+        self.assertEqual(
+            self.not_run(("design", "removed"), ("tenancy", "quick")),
+            ["Not run: tenant isolation (quick review), design and reuse (left out for this review)."],
+        )
 
     def test_is_absent_when_the_table_has_no_rows(self):
         self.assertEqual(self.not_run(), [])
@@ -2322,8 +2512,10 @@ class WhenTheBlockIsNeverClosedBelowAnEarlierFoldTest(RenderBodyCase):
         return f"{FOLD_OPEN}\n\n**Whole change**: x\n- security\n\n{FOLD_CLOSE}"
 
     def render_over(self, below_fold):
-        self.write("posted/review.md", "\n\n".join(filter(None, ["Mine.", "Reviewed `ccccccc..ddddddd` (3 files), as one piece.",
-                                                                   START, self.fold(), below_fold])) + "\n")
+        self.write(
+            "posted/review.md",
+            "\n\n".join(filter(None, ["Mine.", "Reviewed `ccccccc..ddddddd` (3 files), as one piece.", START, self.fold(), below_fold])) + "\n",
+        )
         return self.rendered()
 
     def test_writes_one_fold(self):
@@ -2481,11 +2673,12 @@ class WhenAPartSummaryNamesInternalMaterialTest(RenderBodyCase):
 
 
 class FetchPrCase(GhRunCase):
-    LISTS = {"repos/o/r/pulls/7/files": [{"filename": "a.py"}],
-             "repos/o/r/pulls/7/reviews": [{"id": 1, "state": "COMMENTED"},
-                                           {"id": 2, "node_id": "N2", "state": "PENDING", "commit_id": HEAD, "body": "Mine."}],
-             "repos/o/r/pulls/7/comments": [{"id": 8}],
-             "repos/o/r/pulls/7/reviews/2/comments": [{"id": 9, "node_id": "C9"}]}
+    LISTS = {
+        "repos/o/r/pulls/7/files": [{"filename": "a.py"}],
+        "repos/o/r/pulls/7/reviews": [{"id": 1, "state": "COMMENTED"}, {"id": 2, "node_id": "N2", "state": "PENDING", "commit_id": HEAD, "body": "Mine."}],
+        "repos/o/r/pulls/7/comments": [{"id": 8}],
+        "repos/o/r/pulls/7/reviews/2/comments": [{"id": 9, "node_id": "C9"}],
+    }
 
     VIEW = json.dumps({"headRefOid": HEAD, "baseRefOid": "c" * 40})
 
@@ -2493,11 +2686,13 @@ class FetchPrCase(GhRunCase):
         return self.VIEW if args[0] == "pr" else MERGE_BASE + "\n"
 
     def fetch(self, origin):
-        with mock.patch.object(gh_api, "repo_owner_name", return_value=origin.split("/")), \
-             mock.patch.object(gh_api, "pr_number", return_value=7), \
-             mock.patch.object(gh_api, "viewer_login", return_value="me"), \
-             mock.patch.object(gh_api, "gh", side_effect=self.answer) as self.gh, \
-             mock.patch.object(gh_api, "rest_list", side_effect=lambda path, cwd: self.LISTS[path]):
+        with (
+            mock.patch.object(gh_api, "repo_owner_name", return_value=origin.split("/")),
+            mock.patch.object(gh_api, "pr_number", return_value=7),
+            mock.patch.object(gh_api, "viewer_login", return_value="me"),
+            mock.patch.object(gh_api, "gh", side_effect=self.answer) as self.gh,
+            mock.patch.object(gh_api, "rest_list", side_effect=lambda path, cwd: self.LISTS[path]),
+        ):
             return post.fetch_pr("/w", self.run_dir, 7, HEAD)
 
 
@@ -2525,8 +2720,7 @@ class FetchPrTest(FetchPrCase):
         self.assertEqual([c["id"] for c in self.ctx["comments"]], [8, 9])
 
     def test_finds_the_merge_base_of_the_reviewed_commit_with_the_base(self):
-        self.assertEqual((self.ctx["merge_base"], self.gh.call_args_list[-1].args[0][1]),
-                         (MERGE_BASE, f"repos/o/r/compare/{'c' * 40}...{HEAD}"))
+        self.assertEqual((self.ctx["merge_base"], self.gh.call_args_list[-1].args[0][1]), (MERGE_BASE, f"repos/o/r/compare/{'c' * 40}...{HEAD}"))
 
 
 class WhenTheCheckoutIsAForkTest(FetchPrCase):
@@ -2620,8 +2814,7 @@ class ReviewedCommitTest(GhRunCase):
 
 
 def reply_data(n):
-    return {"data": {"addPullRequestReviewThreadReply": {"comment": {"databaseId": 950 + n, "url": f"https://gh/c/{950 + n}",
-                                                                     "author": {"login": "me"}}}}}
+    return {"data": {"addPullRequestReviewThreadReply": {"comment": {"databaseId": 950 + n, "url": f"https://gh/c/{950 + n}", "author": {"login": "me"}}}}}
 
 
 RESOLVED = {"data": {"resolveReviewThread": {"thread": {"isResolved": True}}}}
@@ -2645,7 +2838,8 @@ class CloseCase(PostCase):
         return super().main(*args, "--repo", self.repo.path)
 
     def compare(self, args, cwd, stdin=None):
-        if not args[1].startswith("repos/acme/widgets/compare/"): self.refuse_gh(args, cwd)
+        if not args[1].startswith("repos/acme/widgets/compare/"):
+            self.refuse_gh(args, cwd)
         return self.fix_on_head + "\n"
 
     def closable_finding(self, mid, ref=None, **thread):
@@ -2658,8 +2852,18 @@ class CloseCase(PostCase):
         self.write_status(self.statuses)
 
     def thread(self, mid, **fields):
-        self.threads[mid] = {"comment_id": str(900 + mid), "thread_id": f"PRRT_{mid}", "state": "open", "outdated": "0",
-                             "can_resolve": "1", "by_viewer": "1", "line": "11", "replies": [], "date": "2026-11-06", **fields}
+        self.threads[mid] = {
+            "comment_id": str(900 + mid),
+            "thread_id": f"PRRT_{mid}",
+            "state": "open",
+            "outdated": "0",
+            "can_resolve": "1",
+            "by_viewer": "1",
+            "line": "11",
+            "replies": [],
+            "date": "2026-11-06",
+            **fields,
+        }
         run_files.write_threads(self.run_dir, self.threads)
 
     def offered(self):
@@ -2756,8 +2960,10 @@ class WhenGitHubDoesNotKnowTheFixTest(CloseCase):
         self.gh.side_effect = gh_api.GhError("gh api repos/acme/widgets/compare failed: gh: Not Found (HTTP 404)")
 
     def test_refuses_to_close_it(self):
-        self.assertIn(f"{self.finding_name(1)}: GitHub cannot compare its fix {self.sha[:7]} with the pull request's head {HEAD[:7]}",
-                      self.refusal("--close", self.finding_of(1), "--dry-run"))
+        self.assertIn(
+            f"{self.finding_name(1)}: GitHub cannot compare its fix {self.sha[:7]} with the pull request's head {HEAD[:7]}",
+            self.refusal("--close", self.finding_of(1), "--dry-run"),
+        )
 
 
 class WhenTheStatusNamesNoFixCommitTest(CloseCase):
@@ -2783,12 +2989,13 @@ class CloseDryRunTest(CloseCase):
 
     def test_replies_then_resolves_each_thread_in_turn(self):
         self.closable_finding(2)
-        self.assertEqual([(c["graphql"], c["finding"]) for c in self.close_calls(2, 1)],
-                         [(graphql, mid) for mid in self.in_report_order(2, 1) for graphql in ("addPullRequestReviewThreadReply", "resolveReviewThread")])
+        self.assertEqual(
+            [(c["graphql"], c["finding"]) for c in self.close_calls(2, 1)],
+            [(graphql, mid) for mid in self.in_report_order(2, 1) for graphql in ("addPullRequestReviewThreadReply", "resolveReviewThread")],
+        )
 
     def test_sends_to_the_thread_of_the_posted_comment(self):
-        self.assertEqual([c["variables"].get("pullRequestReviewThreadId", c["variables"].get("threadId")) for c in self.close_calls()],
-                         ["PRRT_1", "PRRT_1"])
+        self.assertEqual([c["variables"].get("pullRequestReviewThreadId", c["variables"].get("threadId")) for c in self.close_calls()], ["PRRT_1", "PRRT_1"])
 
     def test_says_looks_fixed_in_the_short_sha(self):
         self.assertEqual(self.reply_body(), self.looks_fixed)
@@ -2832,8 +3039,7 @@ class WhenTheViewerAlreadyRepliedAndCannotResolveTest(CloseCase):
         self.thread(1, replies=[("me", self.looks_fixed)], can_resolve="0")
 
     def test_says_the_listing_keeps_the_thread_open(self):
-        self.assertIn("  reply: already sent; you cannot resolve the thread, so --close keeps it open and no longer offers it",
-                      self.main("--close"))
+        self.assertIn("  reply: already sent; you cannot resolve the thread, so --close keeps it open and no longer offers it", self.main("--close"))
 
     def test_sends_nothing(self):
         self.assertEqual(self.close_calls(), [])
@@ -2861,8 +3067,10 @@ class WhenSomeoneAnsweredTheViewersReplyTest(CloseCase):
 class CloseRefusalTest(CloseCase):
     def test_refuses_a_finding_that_is_not_closable(self):
         self.posted_row(2)
-        self.assertIn(f"nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): {self.finding_name(2)}",
-                      self.refusal("--close", self.findings_of(1, 2), "--dry-run"))
+        self.assertIn(
+            f"nothing sent; not closable (a thread you posted, still open, marked fixed, not kept open): {self.finding_name(2)}",
+            self.refusal("--close", self.findings_of(1, 2), "--dry-run"),
+        )
 
     def test_lists_the_findings_that_are_not_closable_in_report_order(self):
         self.write_numbers_backwards(dict.fromkeys(FINDINGS, "fix"))
@@ -3006,8 +3214,9 @@ class WhenGitHubRejectsAResolveTest(LiveCloseCase):
         self.graphql.side_effect = [reply_data(1), RESOLVED, reply_data(2), gh_api.GhError("rejected")]
 
     def test_names_the_threads_done_and_where_it_stopped(self):
-        self.assertIn(f"the close stopped at {self.finding_name(2)}: replied; not resolved; done before it: {self.finding_name(1)}: replied and resolved",
-                      self.stopped())
+        self.assertIn(
+            f"the close stopped at {self.finding_name(2)}: replied; not resolved; done before it: {self.finding_name(1)}: replied and resolved", self.stopped()
+        )
 
     def test_keeps_the_threads_done(self):
         self.stopped()
@@ -3084,10 +3293,24 @@ class RefreshThreadsTest(GhRunCase):
     def setUp(self):
         super().setUp()
         run_files.write_posted(self.run_dir, {1: {"state": "posted", "kind": "line", "comment_id": "901", "thread_id": "PRRT_1"}})
-        live = {"reviewThreads": {"nodes": [{"id": "PRRT_1", "isResolved": True, "isOutdated": False, "viewerCanResolve": True,
-                                              "path": "src/a.py", "line": 11, "originalLine": 11, "comments": {"nodes": [
-                                                  {"databaseId": 901, "author": {"login": "me"}, "body": "Text.", "url": "u",
-                                                   "pullRequestReview": {"state": "COMMENTED"}}]}}]}}
+        live = {
+            "reviewThreads": {
+                "nodes": [
+                    {
+                        "id": "PRRT_1",
+                        "isResolved": True,
+                        "isOutdated": False,
+                        "viewerCanResolve": True,
+                        "path": "src/a.py",
+                        "line": 11,
+                        "originalLine": 11,
+                        "comments": {
+                            "nodes": [{"databaseId": 901, "author": {"login": "me"}, "body": "Text.", "url": "u", "pullRequestReview": {"state": "COMMENTED"}}]
+                        },
+                    }
+                ]
+            }
+        }
         fetch = mock.patch.object(post.pc, "fetch", return_value=live)
         self.fetch = fetch.start()
         self.addCleanup(fetch.stop)
@@ -3142,8 +3365,10 @@ class WhenTheFixCommitIsNotInThisCloneTest(CloseCase):
     def setUp(self):
         super().setUp()
         self.set_status(1, "fixed", f"{self.UNKNOWN} (fix)")
-        self.reason = (f"its status names {self.UNKNOWN}, which is not a commit in this clone; "
-                       "fetch it if it is one, or reword the status or keep the thread open with --keep-open")
+        self.reason = (
+            f"its status names {self.UNKNOWN}, which is not a commit in this clone; "
+            "fetch it if it is one, or reword the status or keep the thread open with --keep-open"
+        )
 
     def test_refuses_to_close_it(self):
         self.assertIn(f"nothing sent; {self.finding_name(1)}: {self.reason}", self.refusal("--close", self.finding_of(1), "--dry-run"))
@@ -3160,8 +3385,10 @@ class WhenTheFixCommitIsNotInThisCloneTest(CloseCase):
 
     def test_names_every_unknown_token(self):
         self.set_status(1, "fixed", f"{self.UNKNOWN} and 1234567")
-        self.assertIn(f"its status names {self.UNKNOWN} and 1234567, which are not commits in this clone; fetch them if they are",
-                      self.refusal("--close", self.finding_of(1), "--dry-run"))
+        self.assertIn(
+            f"its status names {self.UNKNOWN} and 1234567, which are not commits in this clone; fetch them if they are",
+            self.refusal("--close", self.finding_of(1), "--dry-run"),
+        )
 
 
 class WhenTheStatusNamesATicketNumberTest(CloseCase):
@@ -3170,9 +3397,11 @@ class WhenTheStatusNamesATicketNumberTest(CloseCase):
         self.set_status(1, "fixed", "see ticket 1234567")
 
     def test_refuses_to_close_it_saying_the_number_may_not_be_a_commit(self):
-        self.assertIn(f"nothing sent; {self.finding_name(1)}: its status names 1234567, which is not a commit in this clone; "
-                      "fetch it if it is one, or reword the status or keep the thread open with --keep-open",
-                      self.refusal("--close", self.finding_of(1), "--dry-run"))
+        self.assertIn(
+            f"nothing sent; {self.finding_name(1)}: its status names 1234567, which is not a commit in this clone; "
+            "fetch it if it is one, or reword the status or keep the thread open with --keep-open",
+            self.refusal("--close", self.finding_of(1), "--dry-run"),
+        )
 
 
 if __name__ == "__main__":

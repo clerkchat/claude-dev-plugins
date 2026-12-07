@@ -25,6 +25,18 @@ scripts and tests use the Python standard library only. A single module needs
 write to the repository's own files; copy what they change into a temporary
 directory.
 
+## Lint and format
+
+Ruff runs through `uvx`, so it is a development tool and never a dependency of
+the installed plugin. Run `uvx ruff check .` and `uvx ruff format .` from the
+repository root; `ruff.toml` selects only the pyflakes rules, syntax errors,
+and the import placement rule, since layout is the formatter's job. The
+`.githooks/pre-commit` hook runs both checks on the staged Python files and
+skips them with a warning when `uvx` is not installed.
+`.git-blame-ignore-revs` lists commits that only changed layout; run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone so
+`git blame` skips them.
+
 ## Code style
 
 The scripts are Python using the standard library only, so the installed
@@ -39,6 +51,11 @@ plugin needs nothing beyond `python3`.
 - A module that other scripts import by attribute (`run_files`, `records`)
   keeps its public names stable, because tests and other scripts reach them by
   name. That includes the short module aliases they reach (`rf`, `mf`, `pc`).
+- Every import sits at the top of its file, and a hyphenated script is loaded
+  there with `load_script`, so an import cycle fails when the module loads
+  rather than on one untested path. Ruff's `PLC0415` enforces it. Tests that
+  patch a module attribute still work because callers read the name off the
+  module at call time (`post.rf`, `post.pc`).
 - Write a comment only for a non-obvious why, a constraint, or a gotcha. Names
   and small functions carry the rest, and the reason for a change goes in its
   commit message.

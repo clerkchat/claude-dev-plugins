@@ -76,8 +76,10 @@ class MigrateCase(TempCase):
 
 class OldNamesTest(MigrateCase):
     def test_names_each_plugin_file_left_in_the_old_layout(self):
-        self.assertEqual(migrate_layout.old_names(self.wt),
-                         [RUN, FEATURE_RUN, "build.md", "passes.md", "status-seen-backlog", "workspace.md", "feature", "latest", "latest-feature"])
+        self.assertEqual(
+            migrate_layout.old_names(self.wt),
+            [RUN, FEATURE_RUN, "build.md", "passes.md", "status-seen-backlog", "workspace.md", "feature", "latest", "latest-feature"],
+        )
 
     def test_names_nothing_once_migrated(self):
         self.migrate_ok()
@@ -106,8 +108,10 @@ class WhenMigratedTest(MigrateCase):
         self.assertEqual(read(paths.workspace(self.wt)), WORKSPACE)
 
     def test_leaves_only_the_user_facing_files_and_the_users_own_on_top(self):
-        self.assertEqual(sorted(os.listdir(paths.clerk_dev(self.wt))),
-                         [".ledger", "branch-notes.md", "feature.md", "logs", "notes", "overview.md", "review-feature.md", "review.md"])
+        self.assertEqual(
+            sorted(os.listdir(paths.clerk_dev(self.wt))),
+            [".ledger", "branch-notes.md", "feature.md", "logs", "notes", "overview.md", "review-feature.md", "review.md"],
+        )
 
     def test_leaves_the_users_notes_and_logs(self):
         self.assertEqual({n: read(old(self.wt, n)) for n in USER_FILES}, USER_FILES)
@@ -131,8 +135,7 @@ class WhenMigratedTest(MigrateCase):
         self.assertEqual(read(paths.overview(self.wt)), OVERVIEW)
 
     def test_the_feature_meta_keeps_only_the_name_and_summary(self):
-        self.assertEqual(read(paths.feature_meta(self.wt)),
-                         "# Feature: Layout\n\nStarted 2026-11-01 in repo. Edit freely.\n\n## Summary\n\nMove the files.\n")
+        self.assertEqual(read(paths.feature_meta(self.wt)), "# Feature: Layout\n\nStarted 2026-11-01 in repo. Edit freely.\n\n## Summary\n\nMove the files.\n")
 
     def test_makes_feature_md_from_the_records(self):
         self.assertIn(f"### {DECISION}. Keep the ledger hidden", read_feature_md(self.wt))

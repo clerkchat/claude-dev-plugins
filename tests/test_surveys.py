@@ -2,7 +2,24 @@ import re
 import sys
 import unittest
 
-from helpers import SCRIPTS, TempCase, check_id, check_path, feature_md_link, question_id, read_feature_md, record_id, run_ok, run_script, short_id, survey_id, write_feature_md, write_file, write_record, write_survey
+from helpers import (
+    SCRIPTS,
+    TempCase,
+    check_id,
+    check_path,
+    feature_md_link,
+    question_id,
+    read_feature_md,
+    record_id,
+    run_ok,
+    run_script,
+    short_id,
+    survey_id,
+    write_feature_md,
+    write_file,
+    write_record,
+    write_survey,
+)
 
 sys.path.insert(0, SCRIPTS)
 import records
@@ -159,7 +176,10 @@ class SurveyDigestTests(SurveyFileCase):
     def test_lists_the_open_items_under_open_survey_items(self):
         self.assertEqual(
             section(self.digest, "Open survey items").strip().splitlines(),
-            [f"- {question_id(self.survey_id, 1)} (do-first): Extract the export query helper", f"- {question_id(self.survey_id, 2)} (worth-doing): Tenant missing on the export job"],
+            [
+                f"- {question_id(self.survey_id, 1)} (do-first): Extract the export query helper",
+                f"- {question_id(self.survey_id, 2)} (worth-doing): Tenant missing on the export job",
+            ],
         )
 
     def test_lists_no_survey_item_as_a_design_question(self):

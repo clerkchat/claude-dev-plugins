@@ -14,6 +14,7 @@ import run_files
 sf = records.load_script("stale-findings.py")
 final_report = records.load_script("final-report.py")
 
+
 def credit(mid, path, line=20):
     return (
         f"- id: {mid}\n  lens: credit\n  slice: api\n  confidence: 90\n  file: {path}\n  line: {line}\n"
@@ -164,8 +165,10 @@ class CreditInstructTest(CreditCase):
         self.assertEqual(self.instruction(9)["choice"], "post")
 
     def test_refuses_another_choice_naming_the_two(self):
-        self.assertIn(f"{self.finding_name(9)} is a credit: use <finding>=post[:note], <finding>=ignore[:note], <finding>=none",
-                      self.render_fails("--instruct", f"{self.finding_of(9)}=fix"))
+        self.assertIn(
+            f"{self.finding_name(9)} is a credit: use <finding>=post[:note], <finding>=ignore[:note], <finding>=none",
+            self.render_fails("--instruct", f"{self.finding_of(9)}=fix"),
+        )
 
     def test_refuses_a_status_by_its_id(self):
         self.assertIn(f"{self.finding_name(9)} is a credit, which has no status", self.render_fails("--set", f"{self.finding_of(9)}=fixed:abc1234"))
@@ -704,6 +707,7 @@ class FinalReportCategoryLinesTest(RunCase):
 
 class FinalReportOrderTest(RunCase):
     """Merged id 8 is shown first, and merged id 7, shown second, has the id that sorts first."""
+
     def setUp(self):
         super().setUp()
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"))
@@ -712,7 +716,11 @@ class FinalReportOrderTest(RunCase):
 
     def test_lists_the_open_findings_in_report_order(self):
         run_ok("final-report", self.run_dir)
-        still_open = [line.removeprefix("- Still open: ").split(". ", 1)[0] for line in self.read("final-review-report.md").splitlines() if line.startswith("- Still open")]
+        still_open = [
+            line.removeprefix("- Still open: ").split(". ", 1)[0]
+            for line in self.read("final-review-report.md").splitlines()
+            if line.startswith("- Still open")
+        ]
         self.assertEqual(still_open, [self.ids[8], self.ids[7]])
 
 

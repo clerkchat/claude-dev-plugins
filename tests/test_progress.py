@@ -8,6 +8,7 @@ import records
 
 progress = records.load_script("progress.py")
 
+
 class StateTest(RunCase):
     def setUp(self):
         super().setUp()
