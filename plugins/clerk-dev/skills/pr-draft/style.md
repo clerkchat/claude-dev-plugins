@@ -1,43 +1,49 @@
 # Pull request description style
 
-How a draft looks. One style for every team: the order of sections, the shape
-of each, the rules for tables, diagrams, sizes, and words, the default
-template, and a worked example. `SKILL.md` says how the content is gathered
-and checked.
+How a draft looks. One style for every team: the shape a draft takes, the
+rules for each of its sections, tables, diagrams, and words, the default
+template, and a worked example per shape. `SKILL.md` says how the content is
+gathered and checked.
 
-## Order
+## Shapes
 
-```
-## Title
-## Description
-  the problem                   (a few sentences)
-  what this PR does             ("This PR:", then goals and boundaries as bullets)
-  what extending it would take  (when the PR is a first step)
-  sibling pull requests         (a bullet list, for several repositories)
-  ### Where <the new piece> fits (when it joins existing pieces that do similar work)
-  ### Scope change              (when it applies)
-  ### Client-facing changes     (when it applies)
-## Walkthrough
-  intro sentence, spine diagram, contents table
-  ### <Stage> ...               (one per stage)
-  ### Changes to <existing code> (code the base already runs, when any)
-  Other files, outside any stage (collapsed)
-## Left out on purpose          (when it applies)
-  ### Known bugs / follow-ups
-  ### Design questions
-<the template's other sections, in its order, or the default template>
-```
+A draft takes one of four shapes, chosen by the change's kind and its parts. A
+part is a piece of the change a reviewer judges on its own: a new route, a
+table and what writes it, a DSL, a fix to one code path. A piece too small to
+judge alone belongs to the part it serves.
+
+| Shape | When | What the Description holds |
+| --- | --- | --- |
+| Small | it sits in one place, is a few edits of one kind (a rename, a dependency bump, a refactor with no behavior change), or is one config or registry entry | a "This PR" sentence or bullets |
+| Fix | it corrects wrong or slow behavior whose cause needs explaining | The problem, The cause, The fix |
+| Feature | it adds or changes one or two parts | a paragraph, then one `###` section per part |
+| Multi-part | it has three or more parts | a paragraph and "This PR" bullets, then a Walkthrough of the parts |
+
+A fix whose cause needs explaining takes the fix shape however many places it
+touches. A change to a request or response field, or to deployed behavior
+callers see, is never small: it takes the fix shape when it corrects that
+behavior, else the feature shape. Otherwise the smallest shape that fits wins,
+so a refactor gets a "This PR" sentence and no part section.
+
+The table is everything a shape always has, and the worked examples at the
+end show each. Anything else (a TLDR, a snippet, Client-facing changes, a
+contents table, a diagram, evidence for a fix) belongs only where its rule
+below says, and only when a reviewer would miss it if it were gone. A drafter
+told to find one produces a weak one.
 
 The title is its own first section, apart from the body, so the user copies
 each into its own field on GitHub. When the template has a Description
-heading, the Description fills it and the Walkthrough follows it; the
-template's other sections come after, in the template's order. Every
-description has a Walkthrough, however small the change.
+heading, the Description fills it; the template's other sections follow the
+Description (and the Walkthrough), in the template's order.
 
-Each fact has one home. The Description says why the change exists; the
-Walkthrough's contents table lists its parts; each stage says what changes in
-it. No section summarizes another, and no list of the parts appears anywhere
-but the contents table.
+Each fact has one home. The Description says why the change exists and what
+it sets out to do; each part's section says what changes in that part. No
+section summarizes another.
+
+Open questions and known bugs are not in the draft: the skill reports them and
+offers them as follow-ups. A `## Discussion` section, before the template's
+sections, is written only when the user asks for one, each alternative in it
+as one paragraph.
 
 ## Title
 
@@ -45,117 +51,106 @@ One line, under about 70 characters, naming what the change adds: "CRM contact
 sync: retries and conflict resolution". No ticket or PR number, no emoji, no kind
 prefix.
 
+## TLDR
+
+A `## TLDR` between the Title and the Description belongs when the change has
+one headline outcome a reviewer should take away: one sentence in plain, short
+words naming it ("A full sync of a team's history was O(n²), now O(n)."). A
+small change has none, because its title does that job.
+
 ## Description
 
 The Description is a newcomer's first contact with the change. Reviewers range
 from the code's owners to people new to it; err toward explaining.
 
-- **No base line.** GitHub shows the branch the PR merges into; never say it
-  in prose. Compare as Before and After.
-- **The problem.** A few sentences: what is wrong or missing today, in plain
-  words. No dense paragraph that also carries the solution.
-- **What this PR does.** "This PR:" then bullets, one per goal or boundary,
-  each led by a bold phrase ("**is a proof of concept**, scoped to ...",
-  "**puts that in the query-builder library** ..."): what it sets out to do,
-  how, where it lives, and what it deliberately does not cover. Goals, not
-  parts: the contents table lists the parts. It defines no terms beyond what
-  the bullets need; the stages define the rest.
-- **What extending it would take**, when the PR is a first step (a proof of
-  concept, one path converted of many): a sentence or two on what would
-  follow if the direction holds.
+- **Stacked on.** When the base is another open pull request's branch, the
+  Description's first line links that pull request and says what it holds:
+  "Stacked on [#3108](<url>), which renames `contact.data` to `data_old`."
+  Otherwise there is no base line: GitHub shows the branch the PR merges into.
+- **After the PR.** Every statement describes the state after the PR. The
+  context a newcomer needs to place the change (what a table holds, what a
+  route serves) belongs; prose about what was missing before does not. A fix
+  is the one exception: its problem and cause describe the wrong behavior, and
+  say plainly that it is the behavior before the PR.
+- **What it answers.** When the change answers a review comment or an issue,
+  the Description links it after the problem, or after the opening paragraph
+  when there is no problem: "This was raised in the review of #3004, in [this
+  comment](<url>)."
+- **This PR.** "This PR:" then bullets, each led by a bold phrase ("**drives a
+  voice pipeline as one call**, turn by turn"), carrying the PR's goals only:
+  never its parts or its mechanics.
 - **Sibling pull requests**, for several repositories: a bullet list, one per
-  repository, each with its number and link (else the branch) and what it
-  holds.
+  repository, with its number and link (else the branch) and what it holds.
+- **Stacked on this.** A "Stacked on this:" line names the pull requests
+  stacked on this one, each with its number and link (else the branch).
+- **Scope change.** When the PR's scope moved from what reviewers have seen,
+  a `### Scope change` says what left and where it went.
+- **Snippet.** In a small change that is a declaration (a registry entry, a
+  config block), the declaration itself, in a code block after the sentence
+  that introduces it, belongs when it says more than a sentence about it
+  would.
 
-### Where <the new piece> fits
-
-When the change adds a piece beside existing pieces that do similar work (a
-new builder next to other builders, a new client beside existing ones): one
-bullet per piece, the new one included, each led by its bold name and path,
-saying what it does and whether this PR changes it. It orients a reviewer
-who does not know the neighbors; it does not describe the new piece's
-internals, which its stage does.
-
-### Scope change
-
-Only when the PR's scope moved from what reviewers have seen: what left, and
-where it went.
+A fix's Description is three `###` sections, each a few sentences or a short
+numbered list: **The problem** (what goes wrong, and for whom), **The cause**
+(why), and **The fix** (bullets, one per change). Evidence, when the problem
+or the fix was measured, follows in a `###` section named for what it holds
+(Timings, a reproduction), as a Before/After table of the measurements and a
+sentence on where they were taken.
 
 ### Client-facing changes
 
-When routes or fields change. Input (what callers send) and output (what they
-get back) get separate tables, input first, and a field goes in the table of
-the direction it travels; a field in both appears in both. Each table is
-introduced with every route it applies to, as bullets, saying when the fields
-are common to all of them. Columns: Field, Before, After. Every cell is a
-short phrase, about six words; detail goes in the stage that explains the
-field. Every field the change adds, removes, or renames in a request or
-response gets a row, the main break above all. An empty side says "absent" (a
-field) or "none". A removed field's
-After cell says "removed" and names what replaces it. A break the tables
-cannot show (a name checks can no longer read, a behavior callers relied on)
-gets one bullet under the table, led by what callers lose. There is no
-separate section for what was replaced or removed.
+A `###` section of the Description, in every shape but small, belongs when
+routes or fields change for callers. In a fix it follows The fix. It says only
+what breaks or changes for callers.
+
+- Input (what callers send) and output (what they get back) get separate
+  tables, input first, and a field goes in the table of the direction it
+  travels; a field in both appears in both. Each table is introduced with
+  every route it applies to, as bullets.
+- The tables list only routes that existed before, so their columns are
+  Field, Before, After; a new route is described once, in its part's section,
+  which this section links to. Every cell is a short phrase, about six words.
+  A field the change adds says "absent" before; a removed field's After cell
+  says "removed" and names what replaces it.
+- A break the tables cannot show (a name checks can no longer read, a behavior
+  callers relied on) gets one bullet under the table, led by what callers
+  lose.
 
 In a client repository, the section is the API it consumes, named "API fields
 the UI reads and writes" (or the client's equivalent), with the server's
 routes named.
 
-## Walkthrough
+## Parts
 
-Ordered by the spine: the flow a reviewer follows to understand the diff.
+In a feature and a multi-part change, each part gets a `###` section in this
+shape, in this order:
 
-1. One or two sentences: the spine (what every unit of the flow passes
-   through), which section is not a stage of the flow when one is not
-   (deployed code underneath it), and the paths' shared root. One claim per
-   sentence, and every section referred to is named, never "the second
-   section". Not a summary of the stages; the table is that.
-2. With three or more stages, one mermaid diagram of the spine, one idea only,
-   its nodes carrying the section names. Top to bottom (`flowchart TD`); left
-   to right only when it is three or four short nodes, since GitHub shrinks a
-   wide diagram to the column's width. No diagram per stage.
-3. The contents table: columns Section (an anchor link to the stage's
-   heading), What changes (a short phrase), Non-test lines (`~550`).
-
-### Stages
-
-Each stage is one section, in this shape:
-
-- A bare `###` heading, the stage's name only, so its GitHub anchor stays short
-  and stable (`#conflict-resolution`). Sizes live in the contents table.
-- **Key idea:** one or two sentences, the concept a reviewer needs before the
-  rest. The first stage to lean on a term defines it here, in its own
-  sentence, and says whether it is local to the feature or a general term
-  ("'Sync' here means one import from the CRM. It is not database
-  replication."). This holds above all for a term the branch coins (one with
-  no hits on the base, such as "hold"): what it is, where it is set, and what
-  existing thing it relates to. Naming it in passing ("unless a hold
-  applies") is not a definition. Later stages link to the stage that defines
-  it.
-- A Before/After table, one row per aspect (blank first header, then Before,
-  After); a side with nothing says "none". Every cell is a short phrase,
-  about six words; detail goes in the groups below. The cells say what the
-  change enables; there is no separate Enables line.
-- At most three groups of bullets, each under a short line naming what it
-  holds ("What validation checks:", "Retrying a failed sync:"), chosen for the
-  stage, about six bullets each. Each bullet says what a reviewer must know to
-  judge the change, not how the code does it: implementation detail goes in
-  Files, and mechanics a reviewer may want go in a collapsed
-  `<summary>How it works</summary>` block after the groups. No catch-all group
-  ("Smaller changes"); a change too small for a group is left to the diff.
-  Keep enablers apart from what they enable. A group whose items pair up as
-  before and after becomes a table.
-- When the stage adds a library or API other code is written against, short
-  usage examples, taken from the real code and tests: authoring with it,
-  what it rejects (a line that fails to type-check or throws), and for a
-  converted call site, the code before and after with what it produces
-  (rendered SQL, a response). A sentence before each block says what it
-  shows. Only what a reviewer needs to judge the API; no tours of every
-  function.
-- When the diff adds modes or options a user picks between, a `####`
-  subsection with a comparison table, in the stage that implements them, so the
-  capability has one home.
-- The key files, as a table in a collapsed block:
+- **Heading.** A bare heading, the part's name only, so its GitHub anchor
+  stays short and stable (`#conflict-resolution`).
+- **Opening.** A plain paragraph, with no bold label, of one or two sentences
+  on what the part makes possible. A term the reader needs, above all one the
+  branch coins (with no hits on the base), is explained where it is first
+  used, in its own sentence, saying whether it is local to the feature or
+  general ("'Turn' is a harness term here, not an agent's LLM turn.").
+  Naming it in passing explains nothing. Later sections link to the section
+  that explains it.
+- **Table.** A table belongs when the part adds or changes fields, settings,
+  or behavior a reviewer weighs. What is new gets Field | Meaning; Before |
+  After (a blank first header, then Before, After) only where something
+  existed before, and an empty side says "none". Every cell is a short phrase,
+  about six words.
+- **Route.** A new route gets `#### Request`, a Field | Meaning table of what
+  callers send, and `#### Response`, the response's shape as an indented
+  outline in a code block, with a note only on the fields new to readers.
+- **Examples.** A library, API, or DSL others write against is shown by its
+  general shape and two or three examples, taken from the real code and tests,
+  that cover its variants. Paging is shown by what a cursor holds and a few
+  ordered rows marking the cursor and where the next page starts, never by the
+  cursor's encoding, validation, or SQL. A lead-in before each example says
+  what it shows, and no sentence after it restates the example.
+- **Choices.** A `####` subsection with a comparison table belongs when the
+  part adds modes or options a user picks between and a reviewer weighs them.
+- **Files.** The key files, as a table in a collapsed block:
 
   ```
   <details>
@@ -172,58 +167,65 @@ Each stage is one section, in this shape:
   per file, or per few files that define one thing, naming the types and
   functions it defines. Small edits and tests are left out.
 
-A stage has no open items of its own; they go under Left out on purpose.
+A part's section holds nothing else. Guarantees, mechanics, validation rules,
+and metrics are read in the diff, and so are refactors and cleanups made along
+the way, which get no section of their own. A behavior change to code the base
+already runs is a Before/After row in the part it serves, or in Client-facing
+changes when callers see it.
 
-About six stages at most, and at least one: a small change (a fix in one
-place, a dependency bump) is one stage named for what it changes. A stage under about 300 non-test lines folds into
-the neighbor it serves (the stage for changes to existing code never folds); when it is something a user picks between (modes,
-options), it becomes a `####` subsection there.
+After the last part, the files no part covers get the same collapsed table
+under `<summary>Other files, outside any part</summary>`.
 
-Changes to code the base already runs (a framework layer the feature runs on,
-a shared service) form one stage of their own, after the flow's stages, named
-for that code ("Changes to the job runner"); the intro says it is not a stage of the flow. Its
-Before/After table holds the behavior changes, and its one group the
-refactors. The flow's stages never carry such changes, not even as a
-subsection, and may link to this stage. When there are none, there is no such
-stage.
+## Diagrams
 
-After the last stage, the files no stage covers get the same collapsed table
-under `<summary>Other files, outside any stage</summary>`, never a bare line
-that reads as part of the last stage.
+No shape has a diagram by default. A diagram belongs only when it shows a
+structure that prose and tables cannot:
 
-## Left out on purpose
+- a flow with branches or loops;
+- a fan-out from one source to many outputs;
+- a path the reader needs to place the change, said to be unchanged when it
+  is.
 
-What is open, gathered from every stage, opened by one line: each item can be
-fixed on this branch or in a follow-up, and reviewers may weigh in on which.
-Subsections, each only when it has items; when only one has items, its
-items go directly under the section with no subheading. Gaps (what the change does not
-cover yet) are not listed in a first draft: the skill reports them, and the
-user adds the ones worth a reviewer's time while refining, as a **Gaps**
-subsection between the two below.
+A straight line of boxes naming the parts fails, since the headings already
+say it. A diagram that passes but may not help is left out, and the report
+offers it.
 
-- **Known bugs / follow-ups**: behavior that is wrong today, kept only when a
-  reviewer could hit it by using the feature. Bugs in internals no use of the
-  feature reaches are left out.
-- **Design questions**: only what is undecided. A built feature is never
-  phrased as a choice; ask about the part that is actually open, and link to
-  where the feature is described.
+Draw top to bottom, since GitHub shrinks a wide diagram to the column's
+width: a mermaid `flowchart TD` for a flow or a fan-out, and compact ASCII in
+few columns for a path:
 
-Each item leads with a bold sentence, is phrased neutrally (not as already
-decided), and links back to its stage: `([Conflict resolution](#conflict-resolution))`.
-A bug lives in the draft of the repository whose code has it; a sibling's
-draft does not repeat it.
+```
+The path a contact change takes to ClickHouse is unchanged:
 
-## Sizes
+Postgres
+  │  Debezium
+  ▼
+Kafka
+  │  clickhouse-sync
+  ▼
+ClickHouse
+```
 
-Rough, and labeled so: "about" in prose, `~` in tables. Rounded to the nearest
-50 below 500, the nearest 100 below 1k, then the nearest 0.5k (1k, 1.5k,
-3.5k). Less than 50 is "under 50"; nothing is "none". Sizes count non-test
-lines only. No total for the PR and no exact counts.
+## Walkthrough
+
+A multi-part change's parts sit under `## Walkthrough`, in the order a
+reviewer follows them. For a change a unit passes through (a request, a job, a
+record), that is the order the unit passes them. For a change that serves a
+read, it is the layers from the route down, since a read is not a flow. No
+sentence summarizes or announces the parts, and there are about six parts at
+most.
+
+A contents table belongs when a reviewer would use it to find a part by what
+it changes, as with five or six parts; with three parts whose headings say
+that, it only previews them. Its columns are Section (an anchor link to the
+part's heading) and What changes (a short phrase).
 
 ## Words
 
 - **Code-style names.** Branch names, routes, fields, identifiers, and paths
   are in backticks, prose included.
+- **Full paths.** File paths are written in full, unless a sentence before
+  them says which root they are under.
 - **Precise nouns.** Qualify a generic noun on first use (a *background*
   job, an *HTTP* request, a *database* transaction); a reviewer outside the work
   cannot tell which one is meant.
@@ -239,15 +241,29 @@ lines only. No total for the PR and no exact counts.
 - **Statements stand alone.** Reread each bullet as someone who does not know
   the term, and name the thing: which listing, which route.
 - **Unambiguous definitions.** Define a new field in its own sentence; no
-  appositives or bare pronouns ("its") in a definition.
+  appositives or bare pronouns ("its") in a definition, and never what a thing
+  is not.
+- **Differences as contrasts.** What differs from an older version of the
+  same thing is said only where it differs, as a contrast on the field ("the
+  name when the version was written; v1 serves the current name").
+- **What breaks, not what still works.** Never state that existing behavior
+  still works, and leave out transient effects of a rolling deploy that a
+  client's retry covers.
+- **A rollout flag once.** Name a rollout flag once, as what gates the
+  feature; never describe its on and off responses.
+- **No values that drift.** Leave out configuration values that live in code
+  (partition counts, sizes, limits that may change); name the constant.
+- **No sizes, no later work.** No line counts or sizes of the change,
+  anywhere, and no remarks on what later work would take.
 - **Named AI agents** (an assistant with a name) are referred to by name or "it", never a pronoun
   inferred from the name.
 - **One name per thing**, the same in every draft of a unit, and each draft
   defines the terms it shares with its siblings in the same words, so each PR
   stands alone.
 - No internal ids (records, findings, follow-ups, passes, handoffs), no local
-  tooling (`just` recipes, plugin scripts, `.clerk-dev/` paths), and no
-  placeholders (`{{...}}`, "TBD", a template's sample text).
+  tooling (`just` recipes, plugin scripts, `.clerk-dev/` paths), no
+  placeholders (`{{...}}`, "TBD", a template's sample text), and no code
+  comments in code the draft quotes or writes.
 - Say what a reviewer cannot see from the diff; leave out what is always true
   (that migrations run before the code).
 - List items end with no punctuation, or a period when they hold full
@@ -295,11 +311,132 @@ Under Deployment: each environment variable with what it sets; one line per
 migration per store; the other services and the order between them. Under
 How to test manually: as Testing above.
 
-## Worked example
+## Worked examples
 
-Cut down from a real PR into a feature branch, filled into that repository's
-template: four of its six stages and most bullets are left out here, and the
-field names in the code examples are illustrative.
+Each is cut down from a real PR and stops where the template's sections
+begin.
+
+### Small
+
+````markdown
+## Title
+
+Write every contact attribute change to contact_attribute_history
+
+## Description
+
+This PR adds a change feed to the `contact_attribute` sync, so every `contact_attribute` change is also written as one whole row to `clerk.clickhouse.contact_attribute_history`, which the api's `contact_attribute_history` table loads:
+
+```kotlin
+changeFeed {
+    toClickPipe()
+    keyedBy("teamId", "id")
+    historyStream {
+        links("contactId", "attributeTypeId")
+        columns("value", "createdAt", "updatedAt")
+        "attributeName" from attributeTypeRef["name"]
+    }
+}
+```
+
+Sibling pull requests:
+
+- api [#3125](<url>): the table and the public feed route
+````
+
+### Fix
+
+````markdown
+## Title
+
+Change feed: bounded page scans on ClickHouse Cloud
+
+## TLDR
+
+A full sync of a team's history was O(n²), now O(n).
+
+## Description
+
+### The problem
+
+Before this PR, `GET /public/v2/contacts/changes` scans a team's whole history to return one page. For the largest team, a first page scans 7.19M rows (1.02 GiB) to return 100, taking 9.9 s cold, past the query's time limit. Every later page scans everything after its cursor, so a full sync's cost grows with the square of the team's history.
+
+### The cause
+
+The `arrival_order` projection sorts `contact_history` by `teamId, _publishedAt, id, _version` for the feed. Two things kept the query from reading it in order and stopping at the page:
+
+1. **It ordered by `teamId` first.** With `teamId` in `ORDER BY`, ClickHouse Cloud reads the base table and sorts all of the team's rows.
+2. **ClickHouse Cloud pins `compatibility = 25.8`.** That turns off top-K dynamic filtering, which is what lets ClickHouse read the projection in order and skip every granule that cannot reach the page.
+
+### The fix
+
+- Order by `_publishedAt, id, _version`, so the query reads `arrival_order`
+- Turn on top-K dynamic filtering for the page query, so it stops after about one granule per part
+
+### Timings
+
+Measured on prod for the largest team:
+
+| | Before | After |
+| --- | --- | --- |
+| First page, rows scanned | 7.19M | 112k |
+| First page, time | 9.9 s cold, 2.0 s warm | about 1.2 s cold, 25 ms warm |
+````
+
+### Feature
+
+````markdown
+## Title
+
+Contact attribute history and its public change feed
+
+## Description
+
+Contact attribute values, the custom fields a team defines on its contacts, live in the Postgres `contact_attribute` table. This PR keeps every change of those rows as a version in the ClickHouse table `contact_attribute_history`, written by the sibling cdc PR, and serves the versions as a public change feed beside the contact feed.
+
+Sibling pull requests:
+
+- cdc [#22](<url>): produces one row per `contact_attribute` change
+
+### Client-facing changes
+
+On every v2 change feed, `GET /public/v2/contacts/changes` included:
+
+| Field | Before | After |
+| --- | --- | --- |
+| `limit` (query) | 1 to 100, default 100 | 1 to 1000, default 1000 |
+
+### Contact attribute changes endpoint
+
+`GET /public/v2/contact_attributes/changes` serves the team's versions from `contact_attribute_history`, oldest published first, with the same cursor paging and auth as the contact feed. It is rolled out per team behind the `Feat.RolloutPublicApiV2` feature flag.
+
+#### Request
+
+| Field | Meaning |
+| --- | --- |
+| `cursor` (query) | opaque position from `links.next` |
+| `limit` (query) | 1 to 1000, default 1000 |
+
+#### Response
+
+```
+data[]
+  id, teamId
+  contactId          the contact the value belongs to
+  attributeTypeId    the stable key of the attribute
+  attributeName      the name when the version was written; v1 serves the current name
+  value              any JSON value; select values are option ids
+  _op, _version, _changedAt, _publishedAt
+links
+  self, next
+hasMore
+```
+````
+
+### Multi-part
+
+One of the PR's four parts is shown. The diagram passes the test because the
+call loops back into the turns.
 
 ````markdown
 ## Title
@@ -308,174 +445,40 @@ Pipeline test harness: voice call scenarios
 
 ## Description
 
-The pipeline test harness drives text conversations only: voice triggers are rejected, so a voice pipeline cannot be tested before it takes real calls.
+The pipeline test harness runs a voice pipeline as a call, so a voice pipeline can be tested before it takes real calls.
 
 This PR:
 
-- **drives a voice pipeline as one call**, turn by turn, the way the voice service does on a live call;
-- **lets the scenario play the voice agent**, either with scripted replies per turn or pinned to an LLM;
-- **keeps the whole call in one pipeline execution**, paused between caller turns as on a live call.
-
-Sibling pull requests:
-
-- clerkai `feat/pipeline-test-voice`: the scenario editor and results for calls
-- agent-swarm `feat/pipeline-test-voice`: Belle authoring and running voice cases
-
-### Where `ResumeEventSource` fits
-
-A paused pipeline execution resumes when an event source hands it the next event. The event sources are separate from each other:
-
-- **Voice service callbacks** (`controllers/voice-pipeline.controller.ts`): resume a live call's execution on the voice service's next event. Unchanged here, apart from refusing test-run executions.
-- **Trigger event sources** (`event-source.ts`): pick the event that starts a new execution from a trigger. Unchanged here.
-- **`ResumeEventSource`** (`testing/resume-event-source.ts`, new): plays the voice service's part in a test, handing a paused execution the next scripted turn or call event.
-
-### Client-facing changes
-
-Turn results, on these routes:
-
-- `POST /pipeline-scenarios/:scenarioId/run`
-- `GET /pipeline-scenarios/results/:testRunId`
-
-| Field | Before | After |
-| --- | --- | --- |
-| `responses` | the contact's messages | removed, see `interactions` |
-| `interactions` | absent | ordered list, seven kinds |
-| `firstNodeExecutionId` | absent | where the turn's part begins |
-
-- **Checks can no longer read `responses`.** They read `interactions`, and `call` for a summary of the call.
-- **The scenario API is internal.** Only clerkai and agent-swarm call it, and both have sibling PRs that read the new shape.
+- **drives a voice pipeline as one call**, turn by turn, the way the voice service does on a live call
+- **lets the scenario play the voice agent**, either with scripted replies per turn or pinned to an LLM
 
 ## Walkthrough
 
-Every turn of a scenario passes through the stages below. Paths are under `libs/modules/src/pipeline/`.
-
 ```mermaid
 flowchart TD
-  A["Scenario input: validate and plan"] --> B["Turns that continue: run or resume"]
-  B --> C["Voice call runtime: the simulated call"]
+  A["Scenario input"] --> B["Turns that continue"]
+  B --> C["Voice call runtime"]
   C -->|call events| B
-  C --> E["Grading and results: the verdict"]
-  E -->|next turn| B
+  C --> D["Grading and results"]
+  D -->|next turn| B
 ```
-
-| Section | What changes | Non-test lines |
-| --- | --- | --- |
-| [Scenario input](#scenario-input) | scenarios can script a call | ~550 |
-| [Turns that continue](#turns-that-continue) | later turns resume the paused execution | ~800 |
-| [Voice call runtime](#voice-call-runtime) | a simulated call plays the voice service | ~1.5k |
-| [Grading and results](#grading-and-results) | failed steps graded per turn | ~750 |
 
 ### Scenario input
 
-**Key idea:** a scenario is a script of turns. A turn is one input to the pipeline (a customer message, or an event such as a call starting), followed by everything the pipeline does in response until it waits for the next input. "Turn" is a harness term here, not an agent's LLM turn in the engine. A scenario's turns now decide its channel. A script with a caller turn or a call event is a voice script, and anything else is text, as before. The run plan carries that channel, and the rest of the harness branches on it.
-
-What a scenario can say:
+A scenario is a script of turns, and its turns decide whether it runs as a call. A turn is one input to the pipeline, followed by everything the pipeline does until it waits for the next input. "Turn" is a harness term here, not an agent's LLM turn.
 
 | | Before | After |
 | --- | --- | --- |
 | Turn kinds | `message`, `event` | adds `caller`, a line the caller says |
-| Voice triggers | rejected | call events are turns, and a call starts with a caller turn |
-| Voice agent | none | scripted replies on each caller turn (`agent`), or a pin to an LLM (`fixture.voiceAgent`) |
+| Voice triggers | rejected | a call starts with a caller turn |
 
 A call scenario, with the agent's replies scripted on each caller turn:
 
 ```json
-{
-  "turns": [
-    { "kind": "caller", "text": "Hi, I'd like to reschedule", "agent": "Sure, what day works?" },
-    { "kind": "caller", "text": "Thursday morning", "agent": "Done, Thursday at 9" },
-    { "kind": "event", "event": "callEnded" }
-  ]
-}
+{ "turns": [
+  { "kind": "caller", "text": "Hi, I'd like to reschedule", "agent": "Sure, what day works?" },
+  { "kind": "event", "event": "callEnded" }
+] }
 ```
 
-The same scenario in LLM mode drops each `agent` reply and pins the agent instead, with `"fixture": { "voiceAgent": { "model": "claude-sonnet-5-5" } }`. Mixing the two is rejected before anything runs:
-
-```json
-{
-  "fixture": { "voiceAgent": {} },
-  "turns": [{ "kind": "caller", "text": "Hi", "agent": "Hello" }]
-}
-```
-
-What validation checks, before anything runs:
-
-- A call script starts with a caller turn, and the pipeline needs a node listening for `callStarted`
-- `fixture.voiceAgent` is allowed only on a voice script, never alongside scripted replies
-- Tool-call arguments and pause events are capped at 16 KB of JSON
-
-<details>
-<summary>Files</summary>
-
-| File | Defines |
-| --- | --- |
-| `testing/script-channel.ts` | `ScriptChannel`, `scriptChannelOf` |
-| `testing/scenario-validation.ts`, `validation-issues.ts` | the call and voice agent checks, and their issue codes |
-
-</details>
-
-### Turns that continue
-
-**Key idea:** a turn now starts in one of two ways. It either runs (a new execution from a trigger, as before) or continues (it resumes the execution an earlier turn of the same test run paused). On a call, every turn after the first continues.
-
-| | Before | After |
-| --- | --- | --- |
-| Starting a turn | always a new run | a new run, or continue the paused execution |
-| Where a turn's part begins | not tracked | each turn marks its first node execution |
-
-Resuming within a turn:
-
-- While the execution is paused, `drive` asks the event sources for an event and continues the execution
-- It is capped at 50 resumes per turn and by the run deadline
-- On any give-up, every execution in the paused chain is marked failed, so nothing is left paused
-
-<details>
-<summary>Files</summary>
-
-| File | Defines |
-| --- | --- |
-| `testing/drive.ts` | `DriveStart` (run or continue), the resume loop, the give-up paths |
-| `testing/resume-event-source.ts` | `ResumeEventSource`, `failPausedChain` |
-
-</details>
-
-<details>
-<summary>Other files, outside any stage</summary>
-
-| File | Defines |
-| --- | --- |
-| `testing/run-telemetry.ts` | metrics per finished run |
-
-</details>
-
-## Left out on purpose
-
-Each item below is open: it can be fixed on this branch or in a follow-up, and reviewers may weigh in on which.
-
-### Known bugs / follow-ups
-
-- **Parallel branches that both pause keep only the last pause.** The earlier branch never resumes. ([Turns that continue](#turns-that-continue))
-
-### Design questions
-
-- **How far to trust a passing LLM-mode scenario.** Given how the LLM mode differs from a live call, should it be read as "the prompt behaves sensibly" rather than "the call works"?
-
-## Type of change
-
-- [ ] Bug fix (fixes an issue)
-- [x] New feature (adds functionality)
-
-## Checklists
-
-### Deployment
-
-- [ ] New environment variables are required for the code to run? (message Will)
-- [ ] PR contains database migrations. Migrations should be [run before the PR is merged](https://www.notion.so/clerk-chat/Running-migrations-in-staging-prod-4bd3068bdf654622bcc69fce55cb1782)
-- [x] Any other FE or infrastructure dependencies?
-  - Deploy this first, then clerkai `feat/pipeline-test-voice` and agent-swarm `feat/pipeline-test-voice`: turn results change from `responses` to `interactions`, and both read the new shape.
-
-# Testing
-
-1. In the pipeline builder, open a voice pipeline and add a scenario whose first turn is a caller line
-2. Run it, and check that every later turn continues the same execution in the results
 ````
