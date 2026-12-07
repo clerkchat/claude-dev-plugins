@@ -18,9 +18,12 @@ def read(path):
 class ScanCase(TempCase):
     def setUp(self):
         super().setUp()
+        self.start_from_template()
+        self.env = {**{k: v for k, v in os.environ.items() if k != config.ENV}, "HOME": self.home}
+
+    def build_template(self):
         self.home = self.path("home")
         os.makedirs(self.home)
-        self.env = {**{k: v for k, v in os.environ.items() if k != config.ENV}, "HOME": self.home}
         self.code = self.path("code")
         self.out = self.path("proposal.md")
         self.api = self.repo("api")
