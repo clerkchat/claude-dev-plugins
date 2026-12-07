@@ -3,7 +3,7 @@ import os
 import sys
 import unittest
 
-from helpers import SCRIPTS, TempCase, git, init_repo, run_ok, run_script, write_file
+from helpers import SCRIPTS, StartsFromTemplate, TempCase, git, init_repo, run_ok, run_script, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -15,12 +15,14 @@ def read(path):
         return f.read()
 
 
-class ScanCase(TempCase):
+class ScanCase(StartsFromTemplate, TempCase):
     def setUp(self):
         super().setUp()
+        self.env = {**{k: v for k, v in os.environ.items() if k != config.ENV}, "HOME": self.home}
+
+    def build_template(self):
         self.home = self.path("home")
         os.makedirs(self.home)
-        self.env = {**{k: v for k, v in os.environ.items() if k != config.ENV}, "HOME": self.home}
         self.code = self.path("code")
         self.out = self.path("proposal.md")
         self.api = self.repo("api")

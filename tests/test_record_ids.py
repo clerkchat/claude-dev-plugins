@@ -3,6 +3,7 @@ import re
 import unittest
 
 from helpers import (
+    StartsFromTemplate,
     TempCase,
     build_id,
     check_id,
@@ -45,9 +46,8 @@ SURVEY = "# Survey: src/export\n\nSurveyed 2026-12-01: src/export. For: none. Le
 NO_ID = "names no id of this feature"
 
 
-class HubCase(TempCase):
-    def setUp(self):
-        super().setUp()
+class HubCase(StartsFromTemplate, TempCase):
+    def build_template(self):
         self.repo = self.registered_repo("api", with_origin=False)
         self.repo.git("checkout", "-q", "-b", "feat/x")
         self.root = self.repo.path
@@ -306,8 +306,8 @@ class FromTests(TypedIdCase):
 
 
 class FeatureIdsCase(HubCase):
-    def setUp(self):
-        super().setUp()
+    def build_template(self):
+        super().build_template()
         self.decision = write_record(self.root, "x7qa4tn", "decision", "Poll", at=1)
         self.web = self.registered_repo("web", with_origin=False)
         self.web.git("checkout", "-q", "-b", "feat/x")
