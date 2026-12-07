@@ -24,6 +24,7 @@ from helpers import (
     write_feature_md,
     write_file,
     write_record,
+    write_workspace,
 )
 import config
 import paths
@@ -97,14 +98,10 @@ class StatusCase(StartsFromTemplate, TempCase):
         self.repo.build_ok("done", self.piece_entry, "--commit", self.c4)
 
     def implementation(self, repo=None):
-        code, out = (repo or self.repo).status("--focus", "implementation")
-        self.assertEqual(code, 0, out)
-        return out
+        return (repo or self.repo).status_ok("--focus", "implementation")
 
     def everything(self, repo=None):
-        code, out = (repo or self.repo).status()
-        self.assertEqual(code, 0, out)
-        return out
+        return (repo or self.repo).status_ok()
 
     def short(self, canonical):
         return short_id(self.repo.path, canonical)
@@ -210,10 +207,6 @@ class BacklogIdeasCase(StatusCase):
         run_ok("records", "index", wt or self.repo.path)
         return read_feature_md(self.repo.path)
 
-    def write_workspace(self, wt, *rows, hub=None):
-        table = "| Repo | Worktree |\n| --- | --- |\n" + "".join(f"| {name} | {path} |\n" for name, path in rows)
-        write_file(paths.workspace(wt), (f"Hub: {hub}\n\n" if hub else "") + table)
-
     def untitled_idea(self):
         return write_backlog_item(self.repo.path, "k3f9xa2", scope="feat", title="")
 
@@ -287,7 +280,7 @@ class AnotherRepositoryCase(BacklogIdeasCase):
     def setUp(self):
         super().setUp()
         self.web = self.registered_repo("web", with_origin=False)
-        self.write_workspace(self.web.path, ("api", self.repo.path), ("web", self.web.path), hub="api")
+        write_workspace(self.web.path, [("api", self.repo.path), ("web", self.web.path)], hub="api")
         self.item = self.idea()
 
 
@@ -319,9 +312,7 @@ class WhenBothStoresHoldTheSameNumberTests(AnotherRepositoryCase):
 
 class DesignViewTests(StatusCase):
     def design(self):
-        code, out = self.repo.status("--focus", "design")
-        self.assertEqual(code, 0, out)
-        return out
+        return self.repo.status_ok("--focus", "design")
 
     def test_a_built_cell_reads_built_without_a_brief_with_its_commit(self):
         self.assertIn("- 2 Piece two: built without a brief (abc1234)", self.design())
@@ -383,6 +374,63 @@ class OtherRepositoryBriefTests(StatusCase):
             f"- [ ] {pass_id(1)}. tests on {self.brief_twelve}\n  - Piece: {self.brief_twelve}\n  - Status: open\n  - Created: {created(1)}\n",
         )
         self.assertIn(f"- {self.short(self.brief_twelve)} Spec twelve: 2 requirements, none logged as built", self.implementation())
+
+
+class CompleteMilestoneCase(StatusCase):
+    def complete_milestone(self, *source):
+        self.repo.build_ok("milestone", *source, "--passes", "prep")
+        started = run_ok("passes", "start", self.repo.path, "prep", "--lenses", "tech-debt", "--piece", self.brief_five)
+        run_ok("passes", "end", self.repo.path, started.split()[0])
+
+
+class WhenACompleteMilestoneHasNoPlanTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--brief", self.brief_five, "--piece", "Five")
+
+    def test_shows_it_complete(self):
+        self.assertIn("(BRIEF-0000005): complete", self.everything())
+
+    def test_names_no_next_milestone(self):
+        self.assertNotIn("go on to the plan's next milestone", self.everything())
+
+
+class WhenACompleteMilestoneComesFromThePlanTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--step", ref_id(self.plan, 1))
+
+    def test_sends_the_session_to_the_plans_next_milestone(self):
+        self.assertIn("go on to the plan's next milestone", self.everything())
+
+
+class WhenTheCompleteMilestonesPlanIsSupersededTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--step", ref_id(self.plan, 1))
+        write_record(self.repo.path, 4, "plan", "Active plan", status="superseded", body=plan_body(self.brief_five, self.decision_one, self.decision_three))
+
+    def test_names_no_next_milestone(self):
+        self.assertNotIn("go on to the plan's next milestone", self.everything())
+
+
+class WhenThePlansNextMilestoneIsAlreadyLoggedTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--step", ref_id(self.plan, 1))
+        self.repo.build_ok("milestone", "--step", ref_id(self.plan, 3), "--brief", self.brief_six, "--passes", "prep")
+
+    def test_names_no_next_milestone(self):
+        self.assertNotIn("go on to the plan's next milestone", self.everything())
+
+
+class WhenTheCompleteMilestoneIsThePlansLastStepTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--step", ref_id(self.plan, 5), "--brief", self.brief_five)
+
+    def test_names_no_next_milestone(self):
+        self.assertNotIn("go on to the plan's next milestone", self.everything())
 
 
 class HandoffsBuiltSinceTheReviewTests(StatusCase):
@@ -470,16 +518,14 @@ class WorkspaceTests(StatusCase):
         self.other_commit = self.other.head()
         self.write_workspace(self.other.path)
         os.makedirs(paths.ledger(self.other.path), exist_ok=True)
-        with open(paths.workspace(self.other.path), "w") as f:
-            f.write("Hub: hub\n\n" + self.workspace_table(self.other.path))
+        write_workspace(self.other.path, self.rows(self.other.path), hub="hub")
         self.other.build_ok("built", self.decision_three, "--commit", self.other_commit)
 
-    def workspace_table(self, other_path):
-        return f"| Repo | Worktree |\n|---|---|\n| hub | {self.repo.path} |\n| other | {other_path} |\n"
+    def rows(self, other_path):
+        return [("hub", self.repo.path), ("other", other_path)]
 
     def write_workspace(self, other_path):
-        with open(paths.workspace(self.repo.path), "w") as f:
-            f.write(self.workspace_table(other_path))
+        write_workspace(self.repo.path, self.rows(other_path))
 
     def test_a_decision_built_in_another_worktree_reads_built(self):
         head = digest_head(self.repo, self.decision_three)
@@ -704,6 +750,37 @@ class StartBuildingTests(TempCase):
         code, out = repo.status("--focus", "implementation")
         self.assertEqual(code, 0, out)
         self.assertIn(f"Start building {short_id(repo.path, brief)}: cut its requirements into handoffs and send the first (the building skill).", out)
+
+
+class WhenAnotherBuilderLogsTheBriefTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = self.registered_repo("fresh", with_origin=False)
+        self.repo.git("checkout", "-q", "-b", "feat")
+        write_feature_md(self.repo.path)
+        self.brief = write_record(self.repo.path, 5, "brief", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
+        self.other = self.registered_repo("other", with_origin=False)
+        os.makedirs(paths.ledger(self.other.path), exist_ok=True)
+        rows = [("hub", self.repo.path), ("other", self.other.path)]
+        write_workspace(self.repo.path, rows)
+        write_workspace(self.other.path, rows, hub="hub")
+        self.other.build_ok("add", "First piece", "--brief", self.brief, "--reqs", "1")
+
+    def test_the_brief_is_not_offered_as_own_work_to_start(self):
+        out = self.repo.status_ok()
+        self.assertNotIn("Start building", out)
+
+    def test_the_other_builders_progress_on_the_brief_is_shown(self):
+        out = self.repo.status_ok()
+        self.assertIn("- other: BRIEF-0000 Spec five: 0 of 2 requirements done", out)
+
+    def test_the_first_step_points_at_the_worktree_the_building_happens_in(self):
+        out = self.repo.status_ok()
+        self.assertIn("\n1. The building happens in other; its next steps are in a status asked there.", out)
+
+    def test_the_purpose_is_not_a_step(self):
+        out = self.repo.status_ok()
+        self.assertNotIn("Start the work the Purpose describes", out)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import config
 IDEA, CLEANUP, FOLLOWUP = "idea", "cleanup", "followup"
 KINDS = (IDEA, CLEANUP, FOLLOWUP)
 NEW = "new"
+PRESENT, GONE, NOT_LANDED = "present", "gone", "not landed"
 OPEN_STATUS, OWED, IN_PROGRESS, ADOPTED, DONE, DROPPED = "open", "owed", "in-progress", "adopted", "done", "dropped"
 STATUSES = {IDEA: (OPEN_STATUS, ADOPTED, DROPPED), CLEANUP: (OWED, IN_PROGRESS, DONE, DROPPED), FOLLOWUP: (OWED, IN_PROGRESS, DONE, DROPPED)}
 OPEN = (OPEN_STATUS, OWED, IN_PROGRESS)
@@ -44,6 +45,8 @@ DETAILS = {**OWN_ARGS, FOLLOWUP: ("contract", "finding", "instruction")}
 DEFAULT_FROM = "this session"
 ITEM_FILE = re.compile(rf"{ids.BL}-(?P<number>{ids.NUMBER})\.md")
 REMOTE = "origin/"
+WORD_CHARS = "A-Za-z0-9_"
+ERE_SPECIAL = set("\\.[]()*+?{}|^$")
 
 
 class Store(NamedTuple):
@@ -227,9 +230,12 @@ def feature_ideas(worktree, include_closed=False, reader=None):
     return [item for item in scoped(reader, hub, IDEA, gitutil.branch_of(hub.wt)) if include_closed or is_open(item)]
 
 
-def owed_followups(worktree, include_closed=False, reader=None):
-    reader = reader or Reader(worktree)
-    return [item for item in scoped(reader, reader.own, FOLLOWUP, reader.own_branch) if include_closed or is_open(item)]
+def owed_here(reader, kind, include_closed=False):
+    return [item for item in scoped(reader, reader.own, kind, reader.own_branch) if include_closed or is_open(item)]
+
+
+def owed_followups(worktree, include_closed=False):
+    return owed_here(Reader(worktree), FOLLOWUP, include_closed)
 
 
 def matching(found, kind=None, scope=None, include_closed=False):
@@ -442,24 +448,53 @@ def remote_ref(main):
     return REMOTE + main
 
 
+def is_word_char(char):
+    return bool(re.fullmatch(f"[{WORD_CHARS}]", char))
+
+
+def key_pattern(key):
+    literal = "".join("\\" + char if char in ERE_SPECIAL else char for char in key)
+    before = f"(^|[^{WORD_CHARS}])" if is_word_char(key[0]) else ""
+    after = f"([^{WORD_CHARS}]|$)" if is_word_char(key[-1]) else ""
+    return before + literal + after
+
+
 def present(store, key, ref):
-    args = ("grep", "-F", "-q", "-e", key, ref)
+    args = ("grep", "-E", "-q", "-e", key_pattern(key), ref)
     result = gitutil.git_run(store.wt, *args)
     if result.returncode > 1:
         sys.exit(gitutil.git_failure(store.wt, args, result))
     return result.returncode == 0
 
 
-def removed(store, main, item):
-    return not present(store, item["removes"], remote_ref(main))
+def landed_on_main(store, ref, item):
+    if gitutil.is_ancestor(store.wt, item["matched"], ref):
+        return True
+    fork_point = gitutil.merge_base(store.wt, item["matched"], ref)
+    # matched is gone once gc prunes it (a deleted or rebased branch); a squash merge of the filed code still comes after filing.
+    since_fork = (f"{fork_point}..{ref}",) if fork_point else (f"--since={filed_at(item)}", ref)
+    pickaxe = ("--pickaxe-regex", f"-S{key_pattern(item['removes'])}")
+    return bool(gitutil.git(store.wt, "log", "-1", "--format=%h", *pickaxe, *since_fork))
+
+
+def filed_at(item):
+    return datetime.datetime.fromisoformat(item["created"].replace("Z", "+00:00")).strftime("%Y-%m-%d %H:%M:%S +0000")
+
+
+def fate(store, ref, item):
+    if present(store, item["removes"], ref):
+        return PRESENT
+    return GONE if landed_on_main(store, ref, item) else NOT_LANDED
 
 
 def checkable(item):
     return bool(item.get("removes") and item.get("matched"))
 
 
-def grep_line(store, main, item):
-    state = f"gone from {remote_ref(main)}" if removed(store, main, item) else f"still present on {remote_ref(main)}"
+def grep_line(store, ref, item):
+    state = {PRESENT: f"still present on {ref}", GONE: f"gone from {ref}", NOT_LANDED: f"absent from {ref}, but its code has not landed on {ref}"}[
+        fate(store, ref, item)
+    ]
     progress = f" (in progress: {item['ref']})" if item.get("ref") else ""
     return f"{item['id']} {item.get('title', '')}: {item['removes']} {state}{progress}"
 
@@ -482,8 +517,8 @@ def owed_cleanups(reader, store):
 
 def gone_cleanups(reader):
     greppable = [item for item in owed_cleanups(reader, reader.own) if checkable(item)]
-    main = main_of(reader.own) if greppable else ""
-    return main, [item for item in greppable if removed(reader.own, main, item)]
+    ref = remote_ref(main_of(reader.own)) if greppable else ""
+    return ref, [item for item in greppable if fate(reader.own, ref, item) == GONE]
 
 
 def check(worktree, text=None):
@@ -496,8 +531,8 @@ def check(worktree, text=None):
         reader = Reader(worktree)
         store = reader.own
         cleanups = owed_cleanups(reader, store)
-    main = main_of(store) if any(map(checkable, cleanups)) else ""
-    lines = [grep_line(store, main, item) if checkable(item) else trigger_line(item) for item in cleanups]
+    ref = remote_ref(main_of(store)) if any(map(checkable, cleanups)) else ""
+    lines = [grep_line(store, ref, item) if checkable(item) else trigger_line(item) for item in cleanups]
     return lines + [fetch_line(store)]
 
 
@@ -527,7 +562,7 @@ def line(item):
 
 def listing(reader, args):
     if args.owed:
-        return owed_followups(reader.wt, args.all, reader)
+        return owed_here(reader, FOLLOWUP, args.all)
     if args.parked:
         return feature_ideas(reader.wt, args.all, reader)
     if args.repo:

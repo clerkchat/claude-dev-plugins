@@ -781,6 +781,26 @@ class WhenARecordWasMadeAfterTheStampTests(OverviewStampCase):
         self.assertEqual(self.line(), f'Overview: [overview.md](overview.md), stale (stamped {created(5)}; {after} came after); say "refresh the overview".')
 
 
+class WhenFiveRecordsHaveNoOverviewTests(OverviewStampCase):
+    def setUp(self):
+        super().setUp()
+        for number in range(2, 6):
+            write_record(self.root, number, "decision", f"Record {number}")
+
+    def test_the_overview_is_stale(self):
+        self.assertTrue(records.overview_stale(self.root))
+
+    def test_suggestions_do_not_carry_the_overview_line(self):
+        self.assertEqual([suggestion for suggestion in records.suggestions(self.root) if "overview" in suggestion], [])
+
+    def test_the_suggest_command_still_prints_it(self):
+        self.assertIn("The overview is missing or stale; refresh it.", self.records("suggest"))
+
+    def test_a_stamp_makes_it_fresh(self):
+        self.stamp(at=5)
+        self.assertFalse(records.overview_stale(self.root))
+
+
 class WhenAStatusChangedSinceTheStampTests(OverviewStampCase):
     def test_the_overview_reads_stale_and_says_so(self):
         self.stamp(at=5)

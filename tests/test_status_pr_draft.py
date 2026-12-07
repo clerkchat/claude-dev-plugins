@@ -1,10 +1,13 @@
 import os
 import unittest
 
-from helpers import RunCase
+from helpers import RunCase, add_followup, orphan_idea, run_ok, write_feature_md, write_file, write_record
 import paths
 
 DRAFT_STEP = '"draft the PR description"'
+PURPOSE_LEAD = "**Purpose:** the widget."
+REVIEW_STEP = "Run a review"
+START_BUILDING_STEP = "Start building"
 
 
 class DraftStepCase(RunCase):
@@ -22,10 +25,11 @@ class DraftStepCase(RunCase):
     def write_final(self, verdict):
         self.write("final-review-report.md", f"# Final review: {verdict}\n\nWhole branch.\n")
 
-    def next_steps(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
-        return out.split("**Next:**", 1)[1]
+    def write_purpose(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nDrafted today.\n\nWhat this branch builds: the widget.\n")
+
+    def next_steps(self, *args):
+        return self.repo.status_ok(*args).split("**Next:**", 1)[1]
 
 
 class DraftStepTests(DraftStepCase):
@@ -33,19 +37,6 @@ class DraftStepTests(DraftStepCase):
         steps = self.next_steps()
         self.assertIn("Run a review", steps)
         self.assertNotIn(DRAFT_STEP, steps)
-
-    def test_a_fresh_branch_leads_with_its_purpose_not_the_review(self):
-        self.repo.git("reset", "-q", "--hard", "main")
-        os.makedirs(paths.clerk_dev(self.repo.path), exist_ok=True)
-        with open(paths.notes(self.repo.path), "w") as f:
-            f.write("# Branch notes\n\n## Purpose\nDrafted today.\n\nWhat this branch builds: the widget.\n")
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
-        self.assertIn("**Purpose:** the widget.", out)
-        self.assertNotIn("Review:", out)
-        self.assertNotIn("Run a review", out)
-        self.assertNotIn(DRAFT_STEP, out)
-        self.assertIn("start the work the Purpose describes", out)
 
     def test_a_review_without_a_final_pass_is_not_offered_the_draft(self):
         self.write_run()
@@ -89,6 +80,138 @@ class DraftStepTests(DraftStepCase):
         steps = self.next_steps()
         self.assertNotIn("Run a review", steps)
         self.assertNotIn(DRAFT_STEP, steps)
+
+
+class NotStartedCase(DraftStepCase):
+    def setUp(self):
+        super().setUp()
+        self.write_purpose()
+
+
+class WhenItsCommitIsPastMainAndNothingIsOwedTests(NotStartedCase):
+    def test_has_no_purpose_lead(self):
+        self.assertNotIn(PURPOSE_LEAD, self.repo.status_ok())
+
+
+class WhenItHasNoCommitsPastMainAndNothingIsOwedTests(NotStartedCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git("reset", "-q", "--hard", "main")
+
+    def test_leads_with_its_purpose(self):
+        self.assertIn(PURPOSE_LEAD, self.repo.status_ok())
+
+    def test_says_nothing_of_a_review(self):
+        self.assertNotIn("Review:", self.repo.status_ok())
+
+    def test_offers_no_review_or_draft(self):
+        steps = self.next_steps()
+        self.assertNotIn(REVIEW_STEP, steps)
+        self.assertNotIn(DRAFT_STEP, steps)
+
+    def test_its_only_step_is_to_start_the_purpose(self):
+        self.assertIn("\n1. Start the work the Purpose describes; ask for it, and it goes through building.", self.next_steps())
+
+
+class WhenItsCommitsAreOnMainAndAChoreIsOfferedTests(NotStartedCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git("reset", "-q", "--hard", "main")
+        orphan_idea(self.repo)
+
+    def test_the_purpose_step_is_numbered_first(self):
+        self.assertIn("\n1. Start the work the Purpose describes", self.next_steps())
+
+    def test_the_chore_follows_it_as_optional(self):
+        self.assertIn("\n2. Optional: Rescope the orphaned item to new work", self.next_steps())
+
+
+class WithAnActiveBriefCase(NotStartedCase):
+    def setUp(self):
+        super().setUp()
+        write_feature_md(self.repo.path)
+        write_record(self.repo.path, 5, "brief", "Spec five")
+
+
+class WhenItsCommitIsPastMainAndOnlyTheBriefIsOpenTests(WithAnActiveBriefCase):
+    def test_is_offered_a_review(self):
+        self.assertIn(REVIEW_STEP, self.next_steps())
+
+    def test_is_not_told_to_start_building(self):
+        self.assertNotIn(START_BUILDING_STEP, self.next_steps())
+
+
+class WhenAFollowUpIsAlsoOwedHereTests(WithAnActiveBriefCase):
+    def setUp(self):
+        super().setUp()
+        add_followup(self.repo.path, "Send exportId back")
+
+    def test_leads_with_its_purpose(self):
+        self.assertIn(PURPOSE_LEAD, self.repo.status_ok())
+
+    def test_is_not_told_to_start_building_what_its_commit_may_have_built(self):
+        self.assertNotIn(START_BUILDING_STEP, self.next_steps())
+
+
+class WithAFollowUpOwedHereCase(NotStartedCase):
+    def setUp(self):
+        super().setUp()
+        add_followup(self.repo.path, "Send exportId back")
+
+
+class WhenNothingIsBuiltPassedOrReviewedTests(WithAFollowUpOwedHereCase):
+    def test_leads_with_its_purpose(self):
+        self.assertIn(PURPOSE_LEAD, self.repo.status_ok())
+
+    def test_says_nothing_of_a_review(self):
+        self.assertNotIn("**Review:**", self.repo.status_ok())
+
+    def test_offers_no_review(self):
+        self.assertNotIn(REVIEW_STEP, self.next_steps())
+
+    def test_the_review_view_says_nothing_of_a_review(self):
+        self.assertNotIn("**Review:**", self.repo.status_ok("--focus", "review"))
+
+    def test_works_the_follow_up_first(self):
+        self.assertTrue(self.next_steps().startswith("\n1. Work the open follow-up (1)"))
+
+    def test_the_review_view_offers_no_review(self):
+        self.assertNotIn(REVIEW_STEP, self.repo.status_ok("--focus", "review"))
+
+    def test_the_review_view_works_the_follow_up(self):
+        self.assertIn("1. Work the open follow-up (1)", self.next_steps("--focus", "review"))
+
+
+class WhenAPassHasStartedTests(WithAFollowUpOwedHereCase):
+    def setUp(self):
+        super().setUp()
+        run_ok("passes", "start", self.repo.path, "edge-cases", "--lenses", "edge-cases")
+
+    def test_is_offered_a_review(self):
+        self.assertIn(REVIEW_STEP, self.next_steps())
+
+
+class WhenThePassLogCannotBeReadTests(WithAFollowUpOwedHereCase):
+    def setUp(self):
+        super().setUp()
+        os.makedirs(paths.ledger(self.repo.path), exist_ok=True)
+        with open(paths.passes(self.repo.path), "w") as f:
+            f.write("- not a pass\n")
+
+    def test_has_no_purpose_lead(self):
+        self.assertNotIn(PURPOSE_LEAD, self.repo.status_ok())
+
+    def test_is_offered_a_review(self):
+        self.assertIn(REVIEW_STEP, self.next_steps())
+
+
+class WhenAReviewRunExistsTests(WithAFollowUpOwedHereCase):
+    def setUp(self):
+        super().setUp()
+        self.write_run()
+
+    def test_has_no_purpose_lead(self):
+        self.assertNotIn(PURPOSE_LEAD, self.repo.status_ok())
 
 
 if __name__ == "__main__":

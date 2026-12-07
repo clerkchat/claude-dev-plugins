@@ -43,6 +43,10 @@ def is_ancestor(worktree, ancestor, descendant="HEAD"):
     return git_run(worktree, "merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
 
 
+def merge_base(worktree, left, right):
+    return git(worktree, "merge-base", left, right)
+
+
 def common_dir(worktree):
     return git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 

@@ -622,17 +622,29 @@ def milestone_view(worktree, milestone):
     return MilestoneView(rows, next_step, not waiting, stage)
 
 
+def owes_next_milestone(worktree, milestone, live):
+    """Whether the plan has a step after this milestone's that no live milestone covers."""
+    step = milestone["f"].get("Plan")
+    number = ids.step_number(step) if step else None
+    if number is None:
+        return False
+    plan, _ = records.plan_step(records.hub(worktree), step)
+    if not plan or plan.get("status") != "active":
+        return False
+    logged = [ids.step_number(other["f"]["Plan"]) for other in live if other["f"].get("Plan") and ids.top_level(other["f"]["Plan"]) == ids.top_level(step)]
+    return number == max(other for other in logged if other is not None) and any(later > number for later in records.plan_steps(plan))
+
+
 def milestone_lines(worktree, entries):
     out, steps = [], []
-    for milestone in milestones(entries):
-        if milestone["f"].get("Status") == "abandoned":
-            continue
+    live = [milestone for milestone in milestones(entries) if milestone["f"].get("Status") != "abandoned"]
+    for milestone in live:
         rows, next_step, ready, _ = milestone_view(worktree, milestone)
         out.append(f"{milestone['id']} {milestone['title']} ({milestone['f'].get('Brief')}): " + ("complete" if ready else "in progress"))
         out.append("  " + "; ".join(f"{focus}{' (required)' if required else ''}: {word}" for focus, word, required in rows))
         if next_step:
             steps.append(f"{milestone['id']} {milestone['title']}: {next_step}.")
-        elif ready:
+        elif ready and owes_next_milestone(worktree, milestone, live):
             steps.append(
                 f"{milestone['id']} {milestone['title']} is complete: its planned passes ran and required findings are triaged; go on to the plan's next milestone."
             )

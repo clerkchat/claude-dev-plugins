@@ -68,7 +68,18 @@ first, then a pass in progress, then settle-first
 design questions, then follow-ups and the cross-check before fixes,
 since both can change what a fix should be; reviewing new commits before
 marking, since a review adds findings to mark), so usually just confirm the
-first step. Mention anything striking the list does not say, such as many staged
+first step. Follow-ups owed here and the cleanups owed here (open cleanups
+scoped to this branch, printed as **Cleanups owed here**) are steps with or
+without a review run.
+
+While the branch's own work has not started (no build log entry, no pass log
+entry, no review run, and either follow-ups or cleanups owed here or no commits
+past main), the order differs: Next opens with the most specific start (an open
+brainstorm, a settle-first design question, a brief no build log names, the
+follow-ups and cleanups owed here, else the worktrees the building happens in,
+else the Purpose), suggests no review, and puts the Backlog
+block's steps last, each beginning "Optional: ". Confirm that first step, and do
+not suggest a review. Mention anything striking the list does not say, such as many staged
 and unstaged files at once, or a follow-up whose source no longer exists.
 
 Do not start any of the steps; the user picks one. Do not read the report, the
@@ -79,7 +90,8 @@ present when this repository's backlog has open items. It shows the open count
 by kind and the oldest three items, every orphan (a feature-scoped item whose
 branch is gone: "from feat/x, branch gone"), the owed cleanups whose code is
 gone from the remote main with the time of the last fetch, and each follow-up,
-new work or orphaned, that this branch could take up. Its steps are offers:
+new work or orphaned, that this branch could take up. Its steps are offers, and while the branch's own work has not started they come
+last in Next, each beginning "Optional: ":
 after showing the output, ask in one line per offer, each item glossed, and on
 the user's yes act through `${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py`:
 
