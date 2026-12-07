@@ -462,7 +462,8 @@ def owed_steps(own_work):
     return ([with_ids(followups_step(followups), records.ids_of(followups))] if followups else []) + (
         [
             with_ids(
-                f"Do the cleanup{plural_s(cleanups)} owed here ({len(cleanups)}): ask for one by id, and it goes through building.", records.ids_of(cleanups)
+                f"Work the open cleanup{plural_s(cleanups)} owed here ({len(cleanups)}): ask for {'it' if len(cleanups) == 1 else 'each'} by id, and it goes through building.",
+                records.ids_of(cleanups),
             )
         ]
         if cleanups

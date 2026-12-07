@@ -862,13 +862,14 @@ class WithACleanupOwedHereTests(BacklogStatusCase):
 
     def test_offers_it_by_id(self):
         self.assertIn(
-            f"Do the cleanup owed here (1): ask for one by id, and it goes through building.\n   - {self.short(self.cleanup_item)}: Drop v1", self.full_status()
+            f"Work the open cleanup owed here (1): ask for it by id, and it goes through building.\n   - {self.short(self.cleanup_item)}: Drop v1",
+            self.full_status(),
         )
 
     def test_the_review_view_offers_it(self):
         code, out = self.repo.status("--focus", "review")
         self.assertEqual(code, 0, out)
-        self.assertIn("1. Do the cleanup owed here (1)", out)
+        self.assertIn("1. Work the open cleanup owed here (1)", out)
 
 
 START_ORDER = (
@@ -876,7 +877,7 @@ START_ORDER = (
     "Settle the design questions marked settle-first",
     "Start building",
     "Work the open follow-up",
-    "Do the cleanup owed here",
+    "Work the open cleanup owed here",
 )
 
 
