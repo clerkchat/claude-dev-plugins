@@ -706,5 +706,27 @@ class StartBuildingTests(TempCase):
         self.assertIn(f"Start building {short_id(repo.path, brief)}: cut its requirements into handoffs and send the first (the building skill).", out)
 
 
+class WhenAnotherBuilderLogsTheBriefTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = self.registered_repo("fresh", with_origin=False)
+        self.repo.git("checkout", "-q", "-b", "feat")
+        write_feature_md(self.repo.path)
+        self.brief = write_record(self.repo.path, 5, "brief", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
+        self.other = self.registered_repo("other", with_origin=False)
+        os.makedirs(paths.ledger(self.other.path), exist_ok=True)
+        table = f"| Repo | Worktree |\n|---|---|\n| hub | {self.repo.path} |\n| other | {self.other.path} |\n"
+        with open(paths.workspace(self.repo.path), "w") as f:
+            f.write(table)
+        with open(paths.workspace(self.other.path), "w") as f:
+            f.write("Hub: hub\n\n" + table)
+        self.other.build_ok("add", "First piece", "--brief", self.brief, "--reqs", "1")
+
+    def test_the_brief_is_not_offered_as_own_work_to_start(self):
+        code, out = self.repo.status()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Start building", out)
+
+
 if __name__ == "__main__":
     unittest.main()

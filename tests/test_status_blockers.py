@@ -849,6 +849,26 @@ class CleanupsOwedHereTests(BacklogStatusCase):
         self.assertNotIn("**Cleanups owed here:**", self.full_status())
 
 
+class CleanupWithoutATriggerOwedHereTests(BacklogStatusCase):
+    def test_says_its_trigger_is_none(self):
+        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
+        item = self.add("cleanup", "Drop v1", "--removes", "EXPORT_V2_FLAG")
+        self.assertIn(f"- {self.short(item)}: Drop v1 (cleanup, trigger: none)", self.full_status())
+
+
+class WithTwoCleanupsOwedHereTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.add("cleanup", "Drop v1", "--trigger", "all clients on v2")
+        self.add("cleanup", "Drop v0", "--trigger", "all clients on v1")
+
+    def test_the_step_counts_them(self):
+        self.assertIn("Work the open cleanups owed here (2)", self.full_status())
+
+    def test_the_step_asks_for_each_by_id(self):
+        self.assertIn("ask for each by id, and it goes through building.", self.full_status())
+
+
 class WithACleanupOwedHereTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -940,6 +960,20 @@ class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
     def test_says_once_that_cleanups_were_not_checked(self):
         unchecked = [l for l in self.full_status().splitlines() if l.startswith("- cleanups not checked: ")]
         self.assertEqual(len(unchecked), 1)
+
+
+class WithACleanupOwedHereAndNoRemoteMainTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git("remote", "remove", "origin")
+        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
+        self.cleanup_item = self.add("cleanup", "Remove the flag", "--removes", "EXPORT_V2_FLAG")
+
+    def test_says_cleanups_were_not_checked(self):
+        self.assertIn("- cleanups not checked: ", self.full_status())
+
+    def test_keeps_the_cleanup_as_owed_here(self):
+        self.assertIn(f"**Cleanups owed here:** 1 open.\n- {self.short(self.cleanup_item)}: Remove the flag", self.full_status())
 
 
 class AreaArgumentTests(BlockersCase):
