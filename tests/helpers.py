@@ -171,6 +171,13 @@ def write_file(path, text):
         f.write(text)
 
 
+def orphan_idea(repo):
+    repo.git("branch", "-q", "spike/gone")
+    orphan = add_idea(repo.path, "Will be orphaned", "--scope", "spike/gone")
+    repo.git("branch", "-q", "-D", "spike/gone")
+    return orphan
+
+
 def write_finding_rows(run, rows):
     """Writes numbers.tsv from rows of (finding id, merged id, section), in the order given."""
     run_files.write_number_rows(run, {finding: {"merged_id": str(mid), "section": section} for finding, mid, section in rows})
@@ -461,6 +468,9 @@ class Repo:
 
     def status(self, *args):
         return run_script("status", self.path, *args, "--no-mark")
+
+    def status_ok(self, *args):
+        return run_ok("status", self.path, *args, "--no-mark")
 
     def digest(self):
         return run_ok("records", "digest", self.path)

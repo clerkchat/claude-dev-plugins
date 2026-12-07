@@ -98,14 +98,10 @@ class StatusCase(StartsFromTemplate, TempCase):
         self.repo.build_ok("done", self.piece_entry, "--commit", self.c4)
 
     def implementation(self, repo=None):
-        code, out = (repo or self.repo).status("--focus", "implementation")
-        self.assertEqual(code, 0, out)
-        return out
+        return (repo or self.repo).status_ok("--focus", "implementation")
 
     def everything(self, repo=None):
-        code, out = (repo or self.repo).status()
-        self.assertEqual(code, 0, out)
-        return out
+        return (repo or self.repo).status_ok()
 
     def short(self, canonical):
         return short_id(self.repo.path, canonical)
@@ -316,9 +312,7 @@ class WhenBothStoresHoldTheSameNumberTests(AnotherRepositoryCase):
 
 class DesignViewTests(StatusCase):
     def design(self):
-        code, out = self.repo.status("--focus", "design")
-        self.assertEqual(code, 0, out)
-        return out
+        return self.repo.status_ok("--focus", "design")
 
     def test_a_built_cell_reads_built_without_a_brief_with_its_commit(self):
         self.assertIn("- 2 Piece two: built without a brief (abc1234)", self.design())

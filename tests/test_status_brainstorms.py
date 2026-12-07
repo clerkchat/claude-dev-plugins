@@ -13,15 +13,10 @@ class BrainstormStatusCase(TempCase):
         write_feature_md(self.repo.path)
         self.brainstorm = write_record(self.repo.path, 1, "brainstorm", "Typed fragments", status="", body=LEANING)
 
-    def status(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
-        return out
-
 
 class BrainstormStatusTests(BrainstormStatusCase):
     def test_an_open_brainstorm_is_shown_with_its_leaning_and_picking_it_up_comes_first(self):
-        out = self.status()
+        out = self.repo.status_ok()
         brainstorm = short_id(self.repo.path, self.brainstorm)
         self.assertIn("1 open brainstorm", out)
         self.assertIn(f"brainstorm {brainstorm} Typed fragments, nothing settled from it yet: Typed fragments beside the builder.", out)
@@ -29,7 +24,7 @@ class BrainstormStatusTests(BrainstormStatusCase):
 
     def test_a_brainstorm_a_record_settles_from_is_not_open(self):
         write_record(self.repo.path, 2, "decision", "Fragments", extra=f"from: {self.brainstorm}\n")
-        out = self.status()
+        out = self.repo.status_ok()
         self.assertNotIn("open brainstorm", out)
         self.assertNotIn("Pick up the brainstorm", out)
 
@@ -40,7 +35,7 @@ class WhenAnActiveRecordDoesNotSettleFromItTests(BrainstormStatusCase):
         write_record(self.repo.path, 2, "decision", "Unrelated")
 
     def test_picking_it_up_still_comes_first_while_nothing_is_built(self):
-        self.assertIn(f"1. Pick up the brainstorm {short_id(self.repo.path, self.brainstorm)} Typed fragments", self.status())
+        self.assertIn(f"1. Pick up the brainstorm {short_id(self.repo.path, self.brainstorm)} Typed fragments", self.repo.status_ok())
 
 
 class WhenTheBranchHasACommitPastMainTests(BrainstormStatusCase):
@@ -49,7 +44,7 @@ class WhenTheBranchHasACommitPastMainTests(BrainstormStatusCase):
         self.repo.commit("feat: the change")
 
     def test_is_offered_a_review(self):
-        self.assertIn("Run a review", self.status())
+        self.assertIn("Run a review", self.repo.status_ok())
 
 
 if __name__ == "__main__":

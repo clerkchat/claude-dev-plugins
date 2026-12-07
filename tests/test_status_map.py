@@ -28,14 +28,10 @@ class MapCase(TempCase):
         self.repo.build_ok("skip", mid, "prep", "--why", "nothing to reshape")
 
     def map(self):
-        code, out = self.repo.status("--map")
-        self.assertEqual(code, 0, out)
-        return out.splitlines()[1:]
+        return self.repo.status_ok("--map").splitlines()[1:]
 
     def everything(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
-        return out
+        return self.repo.status_ok()
 
 
 class WhenThePlanHasStepsTests(MapCase):

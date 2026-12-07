@@ -16,6 +16,7 @@ from helpers import (
     ids,
     init_repo,
     ledger_entry,
+    orphan_idea,
     pass_id,
     records,
     run_ok,
@@ -253,19 +254,8 @@ class BacklogStatusCase(BlockersCase):
     def backlog(self, *args):
         return run_ok("backlog", args[0], self.repo.path, *args[1:])
 
-    def full_status(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
-        return out
-
     def next_steps(self):
-        return re.findall(r"^\d+\. (.*)$", self.full_status().split("**Next:**", 1)[1], re.M)
-
-    def orphan_idea(self):
-        self.repo.git("branch", "-q", "spike/gone")
-        orphan = self.idea("Will be orphaned", "--scope", "spike/gone")
-        self.repo.git("branch", "-q", "-D", "spike/gone")
-        return orphan
+        return re.findall(r"^\d+\. (.*)$", self.repo.status_ok().split("**Next:**", 1)[1], re.M)
 
     def marking_status(self):
         return run_ok("status", self.repo.path)
@@ -289,33 +279,33 @@ class BacklogStatusCase(BlockersCase):
 class FollowUpsOwedHereTests(BacklogStatusCase):
     def test_an_owed_follow_up_shows_its_id_title_and_origin(self):
         item = self.followup()
-        self.assertIn(f"- {self.short(item)}: Send exportId back (web abc1234)", self.full_status())
+        self.assertIn(f"- {self.short(item)}: Send exportId back (web abc1234)", self.repo.status_ok())
 
     def test_an_id_outside_the_feature_prints_whole(self):
         self.followup("Answer web:feat/y:BUILD-9bz3e1w")
-        self.assertIn(": Answer web:feat/y:BUILD-9bz3e1w (web abc1234)", self.full_status())
+        self.assertIn(": Answer web:feat/y:BUILD-9bz3e1w (web abc1234)", self.repo.status_ok())
 
     def test_a_done_follow_up_is_counted_not_listed(self):
         item = self.followup()
         self.backlog("set", item, "done", "--ref", "1a2b3c4")
-        self.assertIn("**Follow-ups owed here:** none open (1 done).", self.full_status())
+        self.assertIn("**Follow-ups owed here:** none open (1 done).", self.repo.status_ok())
 
     def test_a_follow_up_for_new_work_is_not_owed_here(self):
         self.followup("Later", "--scope", "new")
-        self.assertIn("**Follow-ups owed here:** none.", self.full_status())
+        self.assertIn("**Follow-ups owed here:** none.", self.repo.status_ok())
 
     def test_an_idea_is_not_a_follow_up(self):
         self.idea()
-        self.assertIn("**Follow-ups owed here:** none.", self.full_status())
+        self.assertIn("**Follow-ups owed here:** none.", self.repo.status_ok())
 
     def test_its_step_lists_its_id(self):
         item = self.followup()
-        self.assertIn(f'Work the open follow-up (1): "go through the follow-ups".\n   - {self.short(item)}: Send exportId back', self.full_status())
+        self.assertIn(f'Work the open follow-up (1): "go through the follow-ups".\n   - {self.short(item)}: Send exportId back', self.repo.status_ok())
 
     def test_a_follow_up_with_no_title_line_is_still_counted(self):
         item = self.followup()
         drop_backlog_title(self.repo.path, item)
-        self.assertIn(f"**Follow-ups owed here:** 1 open.\n- {self.short(item)} (follow-up (owed): ):  (web abc1234)", self.full_status())
+        self.assertIn(f"**Follow-ups owed here:** 1 open.\n- {self.short(item)} (follow-up (owed): ):  (web abc1234)", self.repo.status_ok())
 
 
 MARK = rf"api {ids.CREATED.pattern}\n"
@@ -332,10 +322,10 @@ class StatusSeenTests(BacklogStatusCase):
 
     def test_a_follow_up_filed_before_the_status_is_not_new_afterwards(self):
         self.marking_status()
-        self.assertNotIn("(new)", self.full_status())
+        self.assertNotIn("(new)", self.repo.status_ok())
 
     def test_no_mark_leaves_it_untouched(self):
-        self.full_status()
+        self.repo.status_ok()
         self.assertFalse(os.path.exists(self.seen_path()))
 
     def test_the_old_status_seen_file_is_left_as_it_was(self):
@@ -345,7 +335,7 @@ class StatusSeenTests(BacklogStatusCase):
 
     def test_the_old_status_seen_file_tags_nothing_new(self):
         self.write_seen("1\n", "status-seen")
-        self.assertNotIn("(new)", self.full_status())
+        self.assertNotIn("(new)", self.repo.status_ok())
 
     def test_the_lines_of_other_backlogs_are_kept(self):
         self.write_seen(f"web {created(0)}\nworker 9\n")
@@ -406,13 +396,13 @@ class WhenTheMarkFallsBetweenThemTests(TwoFollowUpsCase):
         self.write_seen(f"api {created(1)}\n")
 
     def test_the_later_one_is_tagged_new(self):
-        self.assertIn(f"- {self.short(self.second)}: Second (web abc1234) (new)", self.full_status())
+        self.assertIn(f"- {self.short(self.second)}: Second (web abc1234) (new)", self.repo.status_ok())
 
     def test_the_earlier_one_is_not(self):
-        self.assertIn(f"- {self.short(self.first)}: First (web abc1234)\n", self.full_status())
+        self.assertIn(f"- {self.short(self.first)}: First (web abc1234)\n", self.repo.status_ok())
 
     def test_the_count_says_how_many_are_new(self):
-        self.assertIn("**Follow-ups owed here:** 2 open, 1 new since the last status.", self.full_status())
+        self.assertIn("**Follow-ups owed here:** 2 open, 1 new since the last status.", self.repo.status_ok())
 
 
 class WhenTheMarkIsTheLaterOnesCreatedTimeTests(TwoFollowUpsCase):
@@ -421,7 +411,7 @@ class WhenTheMarkIsTheLaterOnesCreatedTimeTests(TwoFollowUpsCase):
         self.write_seen(f"api {created(2)}\n")
 
     def test_nothing_is_new(self):
-        self.assertNotIn("(new)", self.full_status())
+        self.assertNotIn("(new)", self.repo.status_ok())
 
 
 class WhenOnlyAnotherStoreHasAMarkTests(TwoFollowUpsCase):
@@ -430,13 +420,13 @@ class WhenOnlyAnotherStoreHasAMarkTests(TwoFollowUpsCase):
         self.write_seen(f"web {created(1)}\n")
 
     def test_nothing_is_new(self):
-        self.assertNotIn("(new)", self.full_status())
+        self.assertNotIn("(new)", self.repo.status_ok())
 
 
 class WhenSeenLinesAreMalformedTests(TwoFollowUpsCase):
     def test_a_line_with_one_token_is_no_mark_and_is_kept(self):
         self.write_seen("web\n")
-        self.assertNotIn("(new)", self.full_status())
+        self.assertNotIn("(new)", self.repo.status_ok())
         self.marking_status()
         self.assertRegex(self.seen(), rf"\Aweb\n{MARK}\Z")
 
@@ -447,7 +437,7 @@ class WhenSeenLinesAreMalformedTests(TwoFollowUpsCase):
 
     def test_this_stores_line_with_extra_tokens_tags_nothing_new_and_is_replaced(self):
         self.write_seen(f"api {created(0)} extra\n")
-        self.assertNotIn("(new)", self.full_status())
+        self.assertNotIn("(new)", self.repo.status_ok())
         self.marking_status()
         self.assertRegex(self.seen(), rf"\A{MARK}\Z")
 
@@ -468,7 +458,7 @@ class WhenThisStoresLineHoldsNoTimeTests(TwoFollowUpsCase):
         self.write_seen("api 1\n")
 
     def test_nothing_is_new(self):
-        self.assertNotIn("(new)", self.full_status())
+        self.assertNotIn("(new)", self.repo.status_ok())
 
 
 class WhenBothStoresHoldTheSameNumberTests(BacklogStatusCase):
@@ -480,7 +470,7 @@ class WhenBothStoresHoldTheSameNumberTests(BacklogStatusCase):
         write_backlog_item(self.web.path, "k3f9xa2", repo="web", title="Web's own")
 
     def test_the_follow_up_owed_here_prints_whole(self):
-        self.assertIn(f"- {self.own}: Send exportId back (web abc1234)", self.full_status())
+        self.assertIn(f"- {self.own}: Send exportId back (web abc1234)", self.repo.status_ok())
 
 
 class WhenHeadIsDetachedTests(BacklogStatusCase):
@@ -491,10 +481,10 @@ class WhenHeadIsDetachedTests(BacklogStatusCase):
         self.detach()
 
     def test_says_the_follow_ups_owed_here_are_not_shown(self):
-        self.assertIn("\nHEAD is detached; follow-ups owed here not shown.\n", self.full_status())
+        self.assertIn("\nHEAD is detached; follow-ups owed here not shown.\n", self.repo.status_ok())
 
     def test_does_not_say_none_are_owed(self):
-        self.assertNotIn("**Follow-ups owed here:**", self.full_status())
+        self.assertNotIn("**Follow-ups owed here:**", self.repo.status_ok())
 
     def test_a_status_leaves_the_seen_marks_as_they_were(self):
         self.marking_status()
@@ -519,17 +509,17 @@ class RelatedWorktreeCase(BacklogStatusCase):
 
 class RelatedWorktreeTests(RelatedWorktreeCase):
     def test_counts_their_open_follow_ups_and_those_this_repository_asked_for(self):
-        self.assertIn("**Follow-ups owed by related worktrees:** web 2 open (1 from api).", self.full_status())
+        self.assertIn("**Follow-ups owed by related worktrees:** web 2 open (1 from api).", self.repo.status_ok())
 
     def test_lists_their_open_passes_one_per_line(self):
         write_file(paths.passes(self.web.path), ledger_entry(pass_id(1), "edge-cases", 1, Status="open"))
-        self.assertIn(f"- passes in progress elsewhere:\n  - web {self.short(pass_id(1))} edge-cases (open)", self.full_status())
+        self.assertIn(f"- passes in progress elsewhere:\n  - web {self.short(pass_id(1))} edge-cases (open)", self.repo.status_ok())
 
 
 class ReroutedTests(BacklogStatusCase):
     def test_lists_a_rerouted_record_by_its_id(self):
         decision = write_record(self.repo.path, 7, "decision", "Moved", body="## Decision\n\nrerouted: to web.")
-        self.assertIn(f"**Rerouted:** 1:\n- {self.short(decision)}", self.full_status())
+        self.assertIn(f"**Rerouted:** 1:\n- {self.short(decision)}", self.repo.status_ok())
 
 
 class WorkspaceRowNameTests(BacklogStatusCase):
@@ -574,7 +564,7 @@ class WhenTheRelatedWorktreeIsDetachedTests(RelatedWorktreeCase):
         self.detach(self.web)
 
     def test_says_its_follow_ups_are_not_shown(self):
-        self.assertIn("**Follow-ups owed by related worktrees:** web not shown (HEAD is detached).", self.full_status())
+        self.assertIn("**Follow-ups owed by related worktrees:** web not shown (HEAD is detached).", self.repo.status_ok())
 
 
 class SetupTests(BlockersCase):
@@ -761,13 +751,13 @@ class WhenAnAreasNameAlsoResolvesAsAnIdTests(BacklogStatusCase):
 
 class BacklogBlockTests(BacklogStatusCase):
     def test_absent_when_the_backlog_is_empty(self):
-        self.assertNotIn("**Backlog:**", self.full_status())
+        self.assertNotIn("**Backlog:**", self.repo.status_ok())
 
     def test_counts_the_open_items_by_kind(self):
         self.idea()
         self.add("cleanup", "Drop v1", "--trigger", "all clients on v2")
         self.followup()
-        self.assertIn("**Backlog:** 3 open (1 idea, 1 cleanup, 1 follow-up).", self.full_status())
+        self.assertIn("**Backlog:** 3 open (1 idea, 1 cleanup, 1 follow-up).", self.repo.status_ok())
 
 
 class WhenTheItemsNumbersAndDatesRunAgainstTheirOrderTests(BacklogStatusCase):
@@ -781,20 +771,22 @@ class WhenTheItemsNumbersAndDatesRunAgainstTheirOrderTests(BacklogStatusCase):
         ]
 
     def test_the_oldest_are_the_first_three_in_order(self):
-        oldest = [line for line in self.full_status().splitlines() if line.startswith("- oldest: ")]
+        oldest = [line for line in self.repo.status_ok().splitlines() if line.startswith("- oldest: ")]
         self.assertEqual(oldest, [f"- oldest: {self.short(item)}: {title} (idea, since {date})" for item, title, date in self.items[:3]])
 
 
 class WithAnOrphanTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.orphan = self.orphan_idea()
+        self.orphan = orphan_idea(self.repo)
 
     def test_names_it_with_its_gone_branch(self):
-        self.assertIn(f"- orphaned: {self.short(self.orphan)}: Will be orphaned (idea, from spike/gone, branch gone)", self.full_status())
+        self.assertIn(f"- orphaned: {self.short(self.orphan)}: Will be orphaned (idea, from spike/gone, branch gone)", self.repo.status_ok())
 
     def test_offers_to_rescope_or_drop_it(self):
-        self.assertIn(f"Rescope the orphaned item to new work, or drop it with a reason.\n   - {self.short(self.orphan)}: Will be orphaned", self.full_status())
+        self.assertIn(
+            f"Rescope the orphaned item to new work, or drop it with a reason.\n   - {self.short(self.orphan)}: Will be orphaned", self.repo.status_ok()
+        )
 
     def test_offers_it_last_as_optional_before_the_work_has_started(self):
         self.assertTrue(self.next_steps()[-1].startswith("Optional: Rescope the orphaned item"))
@@ -817,24 +809,26 @@ class CleanupWhoseCodeIsGoneCase(BacklogStatusCase):
 
 class WithACleanupWhoseCodeIsGoneTests(CleanupWhoseCodeIsGoneCase):
     def test_names_it_as_gone_from_origin_main(self):
-        self.assertIn(f"- gone: {self.short(self.cleanup_item)}: Remove the flag (cleanup, EXPORT_V2_FLAG is gone from origin/main)", self.full_status())
+        self.assertIn(f"- gone: {self.short(self.cleanup_item)}: Remove the flag (cleanup, EXPORT_V2_FLAG is gone from origin/main)", self.repo.status_ok())
 
     def test_shows_the_last_fetch(self):
-        self.assertRegex(self.full_status(), r"\n- last fetch: \d{4}-\d{2}-\d{2} ")
+        self.assertRegex(self.repo.status_ok(), r"\n- last fetch: \d{4}-\d{2}-\d{2} ")
 
     def test_offers_to_mark_it_done(self):
-        self.assertIn(f"Mark the cleanup done: its code is gone from origin/main.\n   - {self.short(self.cleanup_item)}: Remove the flag", self.full_status())
+        self.assertIn(
+            f"Mark the cleanup done: its code is gone from origin/main.\n   - {self.short(self.cleanup_item)}: Remove the flag", self.repo.status_ok()
+        )
 
     def test_one_whose_code_is_still_on_origin_main_is_not_listed(self):
         self.repo.main_moves("EXPORT_V2_FLAG = true", rebase=False)
-        self.assertNotIn("- gone:", self.full_status())
+        self.assertNotIn("- gone:", self.repo.status_ok())
 
 
 class WhenTheGoneCleanupIsOwedHereTests(CleanupWhoseCodeIsGoneCase):
     SCOPE = ()
 
     def test_is_not_listed_as_owed_here(self):
-        self.assertNotIn("**Cleanups owed here:**", self.full_status())
+        self.assertNotIn("**Cleanups owed here:**", self.repo.status_ok())
 
     def test_is_offered_only_as_the_optional_mark_done(self):
         self.assertEqual([step for step in self.next_steps() if "cleanup" in step], ["Optional: Mark the cleanup done: its code is gone from origin/main."])
@@ -842,18 +836,18 @@ class WhenTheGoneCleanupIsOwedHereTests(CleanupWhoseCodeIsGoneCase):
 
 class CleanupsOwedHereTests(BacklogStatusCase):
     def test_none_prints_no_block(self):
-        self.assertNotIn("**Cleanups owed here:**", self.full_status())
+        self.assertNotIn("**Cleanups owed here:**", self.repo.status_ok())
 
     def test_a_cleanup_for_new_work_is_not_owed_here(self):
         self.add("cleanup", "Drop v1", "--scope", "new", "--trigger", "all clients on v2")
-        self.assertNotIn("**Cleanups owed here:**", self.full_status())
+        self.assertNotIn("**Cleanups owed here:**", self.repo.status_ok())
 
 
 class CleanupWithoutATriggerOwedHereTests(BacklogStatusCase):
     def test_says_its_trigger_is_none(self):
         self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
         item = self.add("cleanup", "Drop v1", "--removes", "EXPORT_V2_FLAG")
-        self.assertIn(f"- {self.short(item)}: Drop v1 (cleanup, trigger: none)", self.full_status())
+        self.assertIn(f"- {self.short(item)}: Drop v1 (cleanup, trigger: none)", self.repo.status_ok())
 
 
 class WithTwoCleanupsOwedHereTests(BacklogStatusCase):
@@ -863,10 +857,10 @@ class WithTwoCleanupsOwedHereTests(BacklogStatusCase):
         self.add("cleanup", "Drop v0", "--trigger", "all clients on v1")
 
     def test_the_step_counts_them(self):
-        self.assertIn("Work the open cleanups owed here (2)", self.full_status())
+        self.assertIn("Work the open cleanups owed here (2)", self.repo.status_ok())
 
     def test_the_step_asks_for_each_by_id(self):
-        self.assertIn("ask for each by id, and it goes through building.", self.full_status())
+        self.assertIn("ask for each by id, and it goes through building.", self.repo.status_ok())
 
 
 class WithACleanupOwedHereTests(BacklogStatusCase):
@@ -877,13 +871,13 @@ class WithACleanupOwedHereTests(BacklogStatusCase):
     def test_lists_it_with_its_trigger_after_the_follow_ups(self):
         self.assertIn(
             f"**Follow-ups owed here:** none.\n**Cleanups owed here:** 1 open.\n- {self.short(self.cleanup_item)}: Drop v1 (cleanup, trigger: all clients on v2)",
-            self.full_status(),
+            self.repo.status_ok(),
         )
 
     def test_offers_it_by_id(self):
         self.assertIn(
             f"Work the open cleanup owed here (1): ask for it by id, and it goes through building.\n   - {self.short(self.cleanup_item)}: Drop v1",
-            self.full_status(),
+            self.repo.status_ok(),
         )
 
     def test_the_review_view_offers_it(self):
@@ -908,7 +902,7 @@ class WhenNotStartedWithEveryKindOfOwnWorkTests(BacklogStatusCase):
         self.write_check()
         self.add("cleanup", "Drop v1", "--trigger", "all clients on v2")
         self.followup()
-        self.orphan_idea()
+        orphan_idea(self.repo)
 
     def test_the_start_steps_come_first_in_order(self):
         steps = self.next_steps()
@@ -923,7 +917,7 @@ class WhenAHandoffIsLoggedTests(BacklogStatusCase):
         super().setUp()
         self.repo.build_ok("add", "First piece", "--brief", self.brief, "--reqs", "1")
         self.followup()
-        self.orphan_idea()
+        orphan_idea(self.repo)
 
     def test_the_follow_ups_step_comes_first(self):
         self.assertTrue(self.next_steps()[0].startswith("Work the open follow-up (1)"))
@@ -938,12 +932,12 @@ class WithAFollowUpForNewWorkTests(BacklogStatusCase):
         self.followup_item = self.followup("Send exportId back", "--scope", "new")
 
     def test_lists_it_as_one_this_branch_could_take_up(self):
-        self.assertIn(f"- could take up here: {self.short(self.followup_item)}: Send exportId back (follow-up, new work, web abc1234)", self.full_status())
+        self.assertIn(f"- could take up here: {self.short(self.followup_item)}: Send exportId back (follow-up, new work, web abc1234)", self.repo.status_ok())
 
     def test_offers_to_rescope_it_here(self):
         self.assertIn(
             f"Take up the follow-up on this branch by rescoping it to feat, or leave it for later.\n   - {self.short(self.followup_item)}: Send exportId back",
-            self.full_status(),
+            self.repo.status_ok(),
         )
 
 
@@ -958,7 +952,7 @@ class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
         self.assertEqual(self.repo.status()[0], 0)
 
     def test_says_once_that_cleanups_were_not_checked(self):
-        unchecked = [l for l in self.full_status().splitlines() if l.startswith("- cleanups not checked: ")]
+        unchecked = [l for l in self.repo.status_ok().splitlines() if l.startswith("- cleanups not checked: ")]
         self.assertEqual(len(unchecked), 1)
 
 
@@ -970,10 +964,10 @@ class WithACleanupOwedHereAndNoRemoteMainTests(BacklogStatusCase):
         self.cleanup_item = self.add("cleanup", "Remove the flag", "--removes", "EXPORT_V2_FLAG")
 
     def test_says_cleanups_were_not_checked(self):
-        self.assertIn("- cleanups not checked: ", self.full_status())
+        self.assertIn("- cleanups not checked: ", self.repo.status_ok())
 
     def test_keeps_the_cleanup_as_owed_here(self):
-        self.assertIn(f"**Cleanups owed here:** 1 open.\n- {self.short(self.cleanup_item)}: Remove the flag", self.full_status())
+        self.assertIn(f"**Cleanups owed here:** 1 open.\n- {self.short(self.cleanup_item)}: Remove the flag", self.repo.status_ok())
 
 
 class AreaArgumentTests(BlockersCase):
@@ -1018,7 +1012,7 @@ class ShortIdRoundTripTests(BacklogStatusCase):
         super().setUp()
         self.handoff = self.repo.logged("add", "Five piece", "--brief", self.brief, "--reqs", "1")
         self.item = self.followup()
-        self.out = self.full_status()
+        self.out = self.repo.status_ok()
 
     def printed(self, kind, after):
         return re.search(rf"({kind}-[{ids.ALPHABET}]+){re.escape(after)}", self.out).group(1)
@@ -1050,37 +1044,32 @@ class PostQueueCase(BlockersCase):
             "posted.tsv", POSTED_HEADER + "".join(f"{n}\t{state}\t{(notes or {}).get(n, '')}\t\t\t\t\ta.py\t1\t1\tRIGHT\t{kind}\t\n" for n, state, kind in rows)
         )
 
-    def full_status(self):
-        code, out = self.repo.status()
-        self.assertEqual(code, 0, out)
-        return out
-
 
 class PostQueueTests(PostQueueCase):
     def test_without_posted_tsv_every_post_finding_is_queued(self):
-        out = self.full_status()
+        out = self.repo.status_ok()
         self.assertIn(f"marked to post, not yet posted or changed since posting: 4\n{self.id_list(1, 2, 3, 4)}", out)
         self.assertIn('"post the review"', out)
 
     def test_only_drafted_and_edited_findings_are_queued(self):
         self.write_posted([(1, "drafted", ""), (2, "posted", "inline"), (3, "edited", "inline")])
-        out = self.full_status()
+        out = self.repo.status_ok()
         self.assertIn(f"marked to post, not yet posted or changed since posting: 3\n{self.id_list(1, 3, 4)}", out)
 
     def test_a_posted_finding_whose_note_changed_is_queued(self):
         self.write_posted([(n, "posted", "inline") for n in (1, 2, 3, 4)], notes={2: "an earlier note"})
-        out = self.full_status()
+        out = self.repo.status_ok()
         self.assertIn(f"marked to post, not yet posted or changed since posting: 1\n{self.id_list(2)}", out)
 
     def test_all_posted_and_unchanged_lists_nothing(self):
         self.write_posted([(n, "posted", "inline") for n in (1, 2, 3, 4)])
-        out = self.full_status()
+        out = self.repo.status_ok()
         self.assertNotIn("marked to post", out)
         self.assertNotIn("post the review", out)
 
     def test_a_run_with_no_post_marks_is_unchanged(self):
         self.write_run({1: "look"}, instructions=[(1, "fix")])
-        out = self.full_status()
+        out = self.repo.status_ok()
         self.assertNotIn("marked to post", out)
         self.assertNotIn("post the review", out)
 
@@ -1091,7 +1080,7 @@ class WhenAFindingIsCoveredByAnotherTest(PostQueueCase):
         self.write("posted/groups.tsv", "merged_id\tlead\tdate\n2\t1\t2026-11-10\n")
 
     def test_the_lead_stands_for_the_group_in_the_post_queue(self):
-        self.assertIn(f"marked to post, not yet posted or changed since posting: 3\n{self.id_list(1, 3, 4)}", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 3\n{self.id_list(1, 3, 4)}", self.repo.status_ok())
 
 
 class WhenAFindingIgnoredEarlierIsMarkedPostTest(PostQueueCase):
@@ -1100,7 +1089,7 @@ class WhenAFindingIgnoredEarlierIsMarkedPostTest(PostQueueCase):
         self.write_status({4: ("wont-fix", "")})
 
     def test_it_is_still_queued(self):
-        self.assertIn(f"marked to post, not yet posted or changed since posting: 4\n{self.id_list(1, 2, 3, 4)}", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 4\n{self.id_list(1, 2, 3, 4)}", self.repo.status_ok())
 
 
 class CloseCase(PostQueueCase):
@@ -1118,12 +1107,12 @@ class CloseCase(PostQueueCase):
 class CloseStepTests(CloseCase):
     def test_names_the_fixed_findings_with_an_open_thread(self):
         self.assertIn(
-            f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.full_status()
+            f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.repo.status_ok()
         )
 
     def test_names_nothing_when_no_thread_is_open(self):
         self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\n")
-        self.assertNotIn("Close the posted thread", self.full_status())
+        self.assertNotIn("Close the posted thread", self.repo.status_ok())
 
 
 class WhenAGroupHoldsAnOpenMemberTest(CloseCase):
@@ -1132,12 +1121,12 @@ class WhenAGroupHoldsAnOpenMemberTest(CloseCase):
         self.write("posted/groups.tsv", "merged_id\tlead\tdate\n3\t1\t2026-11-10\n")
 
     def test_names_no_lead_while_a_member_is_open(self):
-        self.assertNotIn("Close the posted thread", self.full_status())
+        self.assertNotIn("Close the posted thread", self.repo.status_ok())
 
     def test_names_the_lead_once_every_member_is_fixed(self):
         self.write_status({1: ("fixed", "abc"), 2: ("fixed", "abc"), 3: ("fixed", "abc")})
         self.assertIn(
-            f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.full_status()
+            f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.repo.status_ok()
         )
 
 
@@ -1151,18 +1140,18 @@ class CreditsInStatusTests(PostQueueCase):
         self.write_instructions({n: ("post", "") for n in (1, 2, 3, 4, 5)})
 
     def test_a_post_marked_credit_is_queued_to_post(self):
-        self.assertIn(f"marked to post, not yet posted or changed since posting: 5\n{self.id_list(1, 2, 3, 4, 5)}", self.full_status())
+        self.assertIn(f"marked to post, not yet posted or changed since posting: 5\n{self.id_list(1, 2, 3, 4, 5)}", self.repo.status_ok())
 
     def test_a_credit_is_not_counted_as_a_finding(self):
-        self.assertIn("**Findings:** 4 in the report", self.full_status())
+        self.assertIn("**Findings:** 4 in the report", self.repo.status_ok())
 
     def test_a_credit_only_post_mark_prompts_to_post(self):
         self.write_instructions({5: ("post", "")})
-        self.assertIn('"post the review"', self.full_status())
+        self.assertIn('"post the review"', self.repo.status_ok())
 
     def test_a_posted_credit_is_not_queued(self):
         self.write_posted([(n, "posted", "inline") for n in (1, 2, 3, 4, 5)])
-        self.assertNotIn("marked to post", self.full_status())
+        self.assertNotIn("marked to post", self.repo.status_ok())
 
 
 class RunNamingCase(BlockersCase):
@@ -1180,18 +1169,13 @@ class RunNamingCase(BlockersCase):
         write_file(os.path.join(run, "report.md"), "# Review\n")
         link.link_latest(self.repo.path, run)
 
-    def full_status(self, *args):
-        code, out = self.repo.status(*args)
-        self.assertEqual(code, 0, out)
-        return out
-
 
 class CurrentRunNamingTests(RunNamingCase):
     def test_the_review_line_names_review_md(self):
-        self.assertIn("**Review:** `.clerk-dev/review.md` of branch", self.full_status())
+        self.assertIn("**Review:** `.clerk-dev/review.md` of branch", self.repo.status_ok())
 
     def test_the_marking_step_names_review_md(self):
-        self.assertIn("Mark the unmarked finding (1) in `.clerk-dev/review.md`.", self.full_status())
+        self.assertIn("Mark the unmarked finding (1) in `.clerk-dev/review.md`.", self.repo.status_ok())
 
     def test_preflight_names_review_md(self):
         self.assertIn("- Latest run: `.clerk-dev/review.md` of branch", run_ok("preflight", self.repo.path))
@@ -1206,14 +1190,14 @@ class WhenTheLatestRunIsInTheRunsDirectoryTests(RunNamingCase):
         self.write_number_rows([("k3f9xa2", 2, "fix"), ("9bz3e1w", 1, "fix")])
 
     def test_lists_the_unmarked_findings_by_their_short_ids_and_titles_in_report_order(self):
-        self.assertIn("- unmarked in Fix before merging: 2\n  - F-k3f9: Finding 2\n  - F-9bz3: Finding 1\n", self.full_status())
+        self.assertIn("- unmarked in Fix before merging: 2\n  - F-k3f9: Finding 2\n  - F-9bz3: Finding 1\n", self.repo.status_ok())
 
     def test_blockers_list_the_findings_to_fix_by_their_short_ids_and_titles_in_report_order(self):
         self.assertIn("**Findings to fix before merging:** 2\n- F-k3f9: Finding 2\n- F-9bz3: Finding 1\n", self.blockers())
 
     def test_lists_the_fixes_in_progress_by_their_short_ids_and_titles_in_report_order(self):
         self.write_status({1: ("in-progress", "a.py"), 2: ("in-progress", "a.py")})
-        self.assertIn("- fix in progress (partly fixed or tests failed): 2\n  - F-k3f9: Finding 2\n  - F-9bz3: Finding 1\n", self.full_status())
+        self.assertIn("- fix in progress (partly fixed or tests failed): 2\n  - F-k3f9: Finding 2\n  - F-9bz3: Finding 1\n", self.repo.status_ok())
 
     def test_names_the_thread_to_close_by_its_short_id_and_title(self):
         self.write("posted.tsv", POSTED_HEADER + "2\tposted\t\t\tT2\t2\t\ta.py\t1\t1\tRIGHT\tline\t\n")
@@ -1223,7 +1207,7 @@ class WhenTheLatestRunIsInTheRunsDirectoryTests(RunNamingCase):
             "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\tby_viewer\n2\t2\tT2\topen\t0\t1\t1\t\td\t1\n",
         )
         self.assertIn(
-            "Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - F-k3f9: Finding 2", self.full_status()
+            "Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - F-k3f9: Finding 2", self.repo.status_ok()
         )
 
 
@@ -1234,7 +1218,7 @@ class WhenMoreThanTwelveFindingsAreListedTests(RunNamingCase):
 
     def test_the_list_is_cut_after_twelve_with_a_count_of_the_rest(self):
         listed = "".join(f"  - {self.short(self.finding_of(mid))}: Finding {mid}\n" for mid in range(1, 13))
-        self.assertIn(f"- unmarked in Fix before merging: 14\n{listed}  - and 2 more\n", self.full_status())
+        self.assertIn(f"- unmarked in Fix before merging: 14\n{listed}  - and 2 more\n", self.repo.status_ok())
 
 
 class WhenALaterRunIsCurrentTests(RunNamingCase):
@@ -1243,7 +1227,7 @@ class WhenALaterRunIsCurrentTests(RunNamingCase):
         self.link_reported_run("20261110-1000-branch")
 
     def test_a_run_given_by_label_is_named_by_its_report(self):
-        self.assertIn(f"**Review:** `.clerk-dev/.ledger/runs/{self.LABEL}/report.md` of branch", self.full_status("--run", self.LABEL))
+        self.assertIn(f"**Review:** `.clerk-dev/.ledger/runs/{self.LABEL}/report.md` of branch", self.repo.status_ok("--run", self.LABEL))
 
 
 class WhenAFeatureRunIsLinkedTests(RunNamingCase):
@@ -1252,7 +1236,7 @@ class WhenAFeatureRunIsLinkedTests(RunNamingCase):
         self.link_reported_run(self.LABEL + "-feature")
 
     def test_the_feature_review_names_review_feature_md(self):
-        self.assertIn("**Feature review:** `.clerk-dev/review-feature.md` (the cross-repository check).", self.full_status())
+        self.assertIn("**Feature review:** `.clerk-dev/review-feature.md` (the cross-repository check).", self.repo.status_ok())
 
 
 class NextLinesTests(unittest.TestCase):
