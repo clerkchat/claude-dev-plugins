@@ -798,6 +798,24 @@ class CheckTests(CheckCase):
         self.remove_the_flag()
         self.assertEqual(self.check()[0], f"{self.iid} Remove EXPORT_V2_FLAG: EXPORT_V2_FLAG gone from origin/main")
 
+    def file_cleanup_from_the_feature(self, key):
+        write_file(os.path.join(self.feat, "feature.txt"), f"{key}\n")
+        git(self.feat, "add", "feature.txt")
+        git(self.feat, "commit", "-qm", f"add {key}")
+        return run_ok("backlog", "add", self.feat, f"Remove {key}", "--kind", "cleanup", "--scope", "new", "--removes", key)
+
+    def test_a_key_absent_from_main_whose_code_never_reached_it_is_not_landed(self):
+        unmerged = self.file_cleanup_from_the_feature("UNMERGED_FLAG")
+        self.assertEqual(self.check()[1], f"{unmerged} Remove UNMERGED_FLAG: UNMERGED_FLAG absent from origin/main, but its code has not landed on origin/main")
+
+    def test_a_squash_merged_then_removed_key_is_gone_though_matched_is_not_an_ancestor(self):
+        squashed = self.file_cleanup_from_the_feature("SQUASHED_FLAG")
+        self.api.commit("SQUASHED_FLAG", "squashed.txt")
+        write_file(os.path.join(self.api.path, "squashed.txt"), "nothing here\n")
+        self.api.git("commit", "-qam", "remove the squashed flag")
+        self.api.git("push", "-q", "origin", "main")
+        self.assertEqual(self.check()[1], f"{squashed} Remove SQUASHED_FLAG: SQUASHED_FLAG gone from origin/main")
+
     def test_a_local_removal_not_on_origin_does_not_count(self):
         write_file(os.path.join(self.api.path, "flags.txt"), "nothing here\n")
         self.api.git("commit", "-qam", "remove the flag")

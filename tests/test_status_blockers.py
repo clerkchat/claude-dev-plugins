@@ -751,6 +751,12 @@ class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
         super().setUp()
         self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.cleanup_item = self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        self.repo.git("checkout", "-q", "main")
+        self.repo.git("merge", "-q", "feat")
+        self.repo.git("rm", "-q", "flags.txt")
+        self.repo.git("commit", "-qm", "remove the flag")
+        self.repo.git("push", "-q", "origin", "main")
+        self.repo.git("checkout", "-q", "feat")
 
     def test_names_it_as_gone_from_origin_main(self):
         self.assertIn(f"- gone: {self.short(self.cleanup_item)}: Remove the flag (cleanup, EXPORT_V2_FLAG is gone from origin/main)", self.full_status())

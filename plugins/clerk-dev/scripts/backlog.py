@@ -7,6 +7,7 @@ import config
 IDEA, CLEANUP, FOLLOWUP = "idea", "cleanup", "followup"
 KINDS = (IDEA, CLEANUP, FOLLOWUP)
 NEW = "new"
+PRESENT, GONE, NOT_LANDED = "present", "gone", "not landed"
 OPEN_STATUS, OWED, IN_PROGRESS, ADOPTED, DONE, DROPPED = "open", "owed", "in-progress", "adopted", "done", "dropped"
 STATUSES = {IDEA: (OPEN_STATUS, ADOPTED, DROPPED), CLEANUP: (OWED, IN_PROGRESS, DONE, DROPPED), FOLLOWUP: (OWED, IN_PROGRESS, DONE, DROPPED)}
 OPEN = (OPEN_STATUS, OWED, IN_PROGRESS)
@@ -306,12 +307,21 @@ def present(store, key, ref):
     if result.returncode > 1: sys.exit(gitutil.git_failure(store.wt, args, result))
     return result.returncode == 0
 
-def removed(store, main, item): return not present(store, item["removes"], remote_ref(main))
+def landed_on_main(store, main, item):
+    ref = remote_ref(main)
+    return gitutil.is_ancestor(store.wt, item["matched"], ref) or bool(gitutil.git(store.wt, "log", "-1", "--format=%h", f"-S{item['removes']}", ref))
+
+def fate(store, main, item):
+    if present(store, item["removes"], remote_ref(main)): return PRESENT
+    return GONE if landed_on_main(store, main, item) else NOT_LANDED
+
+def removed(store, main, item): return fate(store, main, item) == GONE
 
 def checkable(item): return bool(item.get("removes") and item.get("matched"))
 
 def grep_line(store, main, item):
-    state = f"gone from {remote_ref(main)}" if removed(store, main, item) else f"still present on {remote_ref(main)}"
+    ref = remote_ref(main)
+    state = {PRESENT: f"still present on {ref}", GONE: f"gone from {ref}", NOT_LANDED: f"absent from {ref}, but its code has not landed on {ref}"}[fate(store, main, item)]
     progress = f" (in progress: {item['ref']})" if item.get("ref") else ""
     return f"{item['id']} {item.get('title', '')}: {item['removes']} {state}{progress}"
 
