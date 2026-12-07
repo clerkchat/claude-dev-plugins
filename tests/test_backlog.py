@@ -888,6 +888,18 @@ class CheckTests(CheckCase):
         self.squash_merge_and_remove("SQUASHED_FLAG")
         self.assertEqual(self.check()[1], f"{squashed} Remove SQUASHED_FLAG: SQUASHED_FLAG gone from origin/main")
 
+    def test_a_key_main_removed_before_filing_does_not_make_a_cleanup_with_a_pruned_matched_gone(self):
+        self.remove_the_flag()
+        git(self.feat, "reset", "-q", "--hard", "origin/main")
+        unmerged = self.file_cleanup_from_the_feature("EXPORT_V2_FLAG")
+        path = run_ok("backlog", "path", self.feat, unmerged)
+        later = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        text = re.sub(r"(?m)^matched: .*$", "matched: 0123456789abcdef0123456789abcdef01234567", open(path).read())
+        write_file(path, re.sub(r"(?m)^created: .*$", f"created: {later}", text))
+        self.assertEqual(
+            self.check()[1], f"{unmerged} Remove EXPORT_V2_FLAG: EXPORT_V2_FLAG absent from origin/main, but its code has not landed on origin/main"
+        )
+
     def test_a_key_main_once_held_inside_a_longer_one_does_not_make_an_unmerged_cleanup_gone(self):
         self.remove_the_flag()
         git(self.feat, "reset", "-q", "--hard", "origin/main")

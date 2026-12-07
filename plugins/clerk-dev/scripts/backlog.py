@@ -471,10 +471,14 @@ def landed_on_main(store, ref, item):
     if gitutil.is_ancestor(store.wt, item["matched"], ref):
         return True
     fork_point = gitutil.merge_base(store.wt, item["matched"], ref)
-    # matched is pruned once its branch is deleted and gc runs, and then all of main is the only range left to search.
-    since_fork = f"{fork_point}..{ref}" if fork_point else ref
+    # matched is gone once gc prunes it (a deleted or rebased branch); a squash merge of the filed code still comes after filing.
+    since_fork = (f"{fork_point}..{ref}",) if fork_point else (f"--since={filed_at(item)}", ref)
     pickaxe = ("--pickaxe-regex", f"-S{key_pattern(item['removes'])}")
-    return bool(gitutil.git(store.wt, "log", "-1", "--format=%h", *pickaxe, since_fork))
+    return bool(gitutil.git(store.wt, "log", "-1", "--format=%h", *pickaxe, *since_fork))
+
+
+def filed_at(item):
+    return datetime.datetime.fromisoformat(item["created"].replace("Z", "+00:00")).strftime("%Y-%m-%d %H:%M:%S +0000")
 
 
 def fate(store, ref, item):
