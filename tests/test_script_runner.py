@@ -80,10 +80,7 @@ class StdinTests(ScriptRunnerCase):
 
 class HelpWidthTests(ScriptRunnerCase):
     HELP_SCRIPT = (
-        "import argparse\n"
-        "parser = argparse.ArgumentParser(prog='tool')\n"
-        "parser.add_argument('--flag', help='" + "word " * 60 + "')\n"
-        "parser.parse_args()\n"
+        "import argparse\nparser = argparse.ArgumentParser(prog='tool')\nparser.add_argument('--flag', help='" + "word " * 60 + "')\nparser.parse_args()\n"
     )
 
     def longest_help_line(self, **caller_env):

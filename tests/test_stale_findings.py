@@ -158,6 +158,7 @@ class UnmarkedTests(RunCase):
 class ReportOrderCase(RunCase):
     """Two open findings whose files changed since the review: merged id 2 is shown
     first, and merged id 1, shown second, has the id that sorts first."""
+
     def setUp(self):
         super().setUp()
         self.repo = self.registered_repo("work")
@@ -197,7 +198,9 @@ class RecordTests(ReportOrderCase):
         self.assertEqual(self.record("#1=still"), (1, "bad --record '#1=still'; use <finding>=still, <finding>=resolved:<note>, <finding>=changed:<note>"))
 
     def test_refuses_text_that_names_no_finding(self):
-        self.assertEqual(self.record("F-zzzz=still"), (1, f"F-zzzz names no finding of this run; its findings are in {os.path.realpath(self.run_dir)}/numbers.tsv"))
+        self.assertEqual(
+            self.record("F-zzzz=still"), (1, f"F-zzzz names no finding of this run; its findings are in {os.path.realpath(self.run_dir)}/numbers.tsv")
+        )
 
 
 if __name__ == "__main__":

@@ -3,12 +3,11 @@ import unittest
 from helpers import TempCase, add_followup, add_idea, ref_id, short_id, write_feature_md, write_file, write_record
 import paths
 
+
 def plan_body(brief):
-    return (
-        f"1. Step one, brief {brief}. Done: when it runs.\n"
-        f"2. Step two, brief {brief}. Done: when it reads.\n"
-        "3. Step three. Done: when it shows.\n"
-    )
+    return f"1. Step one, brief {brief}. Done: when it runs.\n2. Step two, brief {brief}. Done: when it reads.\n3. Step three. Done: when it shows.\n"
+
+
 BRIEF_BODY = "## Requirements\n\n1. One.\n2. Two.\n"
 PIECES_BODY = "1. **Export job**: create the export.\n2. **Status endpoint**: read it back.\n"
 

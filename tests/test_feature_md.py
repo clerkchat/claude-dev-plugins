@@ -2,7 +2,24 @@ import os
 import re
 import unittest
 
-from helpers import TempCase, check_id, created, feature_md_link, header, ref_id, printed_id, read_feature_md, record_file, record_id, record_path, records, run_ok, run_script, write_file, write_record
+from helpers import (
+    TempCase,
+    check_id,
+    created,
+    feature_md_link,
+    header,
+    ref_id,
+    printed_id,
+    read_feature_md,
+    record_file,
+    record_id,
+    record_path,
+    records,
+    run_ok,
+    run_script,
+    write_file,
+    write_record,
+)
 import config
 import paths
 
@@ -167,14 +184,23 @@ class ConcatenationTests(WithRecordsCase):
     def test_contents_list_the_current_records_in_body_order(self):
         self.assertEqual(
             [line for line in section(self.text(), "Contents") if line.startswith("- ")],
-            [f"- {record}: {title}" for record, title in ((self.shape, "Shape"), (self.push, "Push"), (self.ideas, "Ideas"), (self.small, "Small"), (self.poll, "Poll"))],
+            [
+                f"- {record}: {title}"
+                for record, title in ((self.shape, "Shape"), (self.push, "Push"), (self.ideas, "Ideas"), (self.small, "Small"), (self.poll, "Poll"))
+            ],
         )
 
     def test_groups_by_area_feature_wide_first_and_ends_with_the_past(self):
         self.assertEqual(headings(self.text()), ["## Summary", "## Contents", "## Feature-wide", "## delivery", "## Superseded and discarded"])
 
     def test_orders_records_by_type_with_brainstorms_last_within_an_area(self):
-        self.assertEqual(headings(self.text(), 3), [f"### {record}. {title}" for record, title in ((self.shape, "Shape"), (self.push, "Push"), (self.ideas, "Ideas"), (self.small, "Small"), (self.poll, "Poll"))])
+        self.assertEqual(
+            headings(self.text(), 3),
+            [
+                f"### {record}. {title}"
+                for record, title in ((self.shape, "Shape"), (self.push, "Push"), (self.ideas, "Ideas"), (self.small, "Small"), (self.poll, "Poll"))
+            ],
+        )
 
     def test_demotes_a_records_sections_two_levels(self):
         self.assertEqual(headings(self.text(), 4), ["#### Shape", "#### Decision", "#### Leaning", "#### Rule", "#### Decision"])
@@ -188,7 +214,10 @@ class ConcatenationTests(WithRecordsCase):
     def test_lists_superseded_and_discarded_records_with_their_fate(self):
         self.assertEqual(
             section(self.text(), "Superseded and discarded"),
-            [f"- {self.old_push}: [Old push]({self.link(self.old_push)}), superseded by {self.push}", f"- {self.dropped}: [Dropped]({self.link(self.dropped)}), discarded: not needed"],
+            [
+                f"- {self.old_push}: [Old push]({self.link(self.old_push)}), superseded by {self.push}",
+                f"- {self.dropped}: [Dropped]({self.link(self.dropped)}), discarded: not needed",
+            ],
         )
 
     def test_leaves_superseded_and_discarded_records_out_of_the_body(self):

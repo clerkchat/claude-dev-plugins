@@ -376,7 +376,8 @@ class FeatureIdsTests(FeatureIdsCase):
     def test_a_numbers_tsv_that_is_not_text_adds_nothing_and_stops_nothing(self):
         path = os.path.join(paths.runs_dir(self.root), "20261201-1432", "numbers.tsv")
         os.makedirs(os.path.dirname(path))
-        with open(path, "wb") as f: f.write(b"finding\tmerged_id\tsection\n\xff\xfe\t7\tfix\n")
+        with open(path, "wb") as f:
+            f.write(b"finding\tmerged_id\tsection\n\xff\xfe\t7\tfix\n")
         self.assertEqual(records.feature_ids(self.root), [self.decision])
 
     def test_a_readable_run_still_adds_its_ids_beside_an_unreadable_one(self):
@@ -721,7 +722,9 @@ class WhenTheChecksDirectoryHoldsOtherFilesTests(ChecksCase):
         self.out = self.records("index")
 
     def test_indexing_warns_once_for_each_file(self):
-        self.assertEqual({name: self.out.count(f"warning: {name} in the checks directory is neither a check") for name in self.others}, dict.fromkeys(self.others, 1))
+        self.assertEqual(
+            {name: self.out.count(f"warning: {name} in the checks directory is neither a check") for name in self.others}, dict.fromkeys(self.others, 1)
+        )
 
     def test_they_are_left_out_of_the_checks(self):
         self.assertEqual(self.names(), [self.check_id])
@@ -775,34 +778,44 @@ class WhenARecordWasMadeAfterTheStampTests(OverviewStampCase):
     def test_the_overview_reads_stale_and_names_it(self):
         self.stamp(at=5)
         after = write_record(self.root, 9, "decision", "After")
-        self.assertEqual(self.line(), f"Overview: [overview.md](overview.md), stale (stamped {created(5)}; {after} came after); say \"refresh the overview\".")
+        self.assertEqual(self.line(), f'Overview: [overview.md](overview.md), stale (stamped {created(5)}; {after} came after); say "refresh the overview".')
 
 
 class WhenAStatusChangedSinceTheStampTests(OverviewStampCase):
     def test_the_overview_reads_stale_and_says_so(self):
         self.stamp(at=5)
         self.records("discard", self.before)
-        self.assertEqual(self.line(), f"Overview: [overview.md](overview.md), stale (stamped {created(5)}; statuses or areas changed since); say \"refresh the overview\".")
+        self.assertEqual(
+            self.line(), f'Overview: [overview.md](overview.md), stale (stamped {created(5)}; statuses or areas changed since); say "refresh the overview".'
+        )
 
 
 class WhenTheStampIsInAnotherFormTests(OverviewStampCase):
     def test_it_reads_as_no_stamp(self):
-        for stamp_line in (f"Generated 2026-10-01 through {self.before} (basis 0123456789). Do not edit.", "Generated 2026-10-01 (basis 0123456789). Do not edit."):
+        for stamp_line in (
+            f"Generated 2026-10-01 through {self.before} (basis 0123456789). Do not edit.",
+            "Generated 2026-10-01 (basis 0123456789). Do not edit.",
+        ):
             with self.subTest(stamp_line=stamp_line):
                 self.write_overview(stamp_line)
-                self.assertEqual(self.line(), "The overview has no stamp; say \"refresh the overview\".")
+                self.assertEqual(self.line(), 'The overview has no stamp; say "refresh the overview".')
 
 
 class NamesTests(TypedIdCase):
     def setUp(self):
         super().setUp()
         self.handoff, self.milestone = build_id("9bz3e1w"), milestone_id("3hd8w2k")
-        write_log(self.root, ledger_entry(self.handoff, "Wire it", 1, Brief=self.brief, Requirements="1", Status="handed-off")
-                  + ledger_entry(self.milestone, "Piece one", 2, Brief=self.brief, Passes="prep"))
+        write_log(
+            self.root,
+            ledger_entry(self.handoff, "Wire it", 1, Brief=self.brief, Requirements="1", Status="handed-off")
+            + ledger_entry(self.milestone, "Piece one", 2, Brief=self.brief, Passes="prep"),
+        )
         self.edge_cases = pass_id("7qm2c0d")
         write_file(paths.passes(self.root), ledger_entry(self.edge_cases, "edge-cases", 3, Status="open"))
         self.gap = deferred_id("5s2pd9y")
-        write_file(paths.deferred(self.root), ledger_entry(self.gap, "The retry has no backoff.", 4, From="this session", Path="none", Open="all", Status="open"))
+        write_file(
+            paths.deferred(self.root), ledger_entry(self.gap, "The retry has no backoff.", 4, From="this session", Path="none", Open="all", Status="open")
+        )
 
     def name_of(self, token):
         return self.records("names", token).split(": ", 1)[1]
@@ -819,7 +832,9 @@ class NamesTests(TypedIdCase):
                 self.assertEqual(self.records("names", text), "DEC-x7qa: decision: Poll")
 
     def test_each_token_prints_one_line_in_the_order_given(self):
-        self.assertEqual(self.records("names", "brief-4tn8", "zzz", "dec-x7qa").split("\n"), ["BRIEF-4tn8: brief: The brief", "zzz: unknown", "DEC-x7qa: decision: Poll"])
+        self.assertEqual(
+            self.records("names", "brief-4tn8", "zzz", "dec-x7qa").split("\n"), ["BRIEF-4tn8: brief: The brief", "zzz: unknown", "DEC-x7qa: decision: Poll"]
+        )
 
     def test_a_plan_step_reads_as_a_step_of_its_plan(self):
         write_record(self.root, "k3f9xa2", "plan", "The plan", body="1. One. Done: when built.\n2. Two. Done: when built.", at=4)
@@ -860,7 +875,6 @@ class NamesTests(TypedIdCase):
         self.assertEqual(self.name_of("C"), "plan piece: core harness")
 
 
-
 class GlossTests(TypedIdCase):
     def gloss(self, text):
         return records.gloss(self.root, text, records.feature_ids(self.root))
@@ -898,7 +912,9 @@ class GlossTests(TypedIdCase):
         self.assertEqual(self.gloss("See checks/BRIEF-4tn8v2c.CHECK-1.md."), "See checks/BRIEF-4tn8v2c.CHECK-1.md.")
 
     def test_follows_an_id_alone_on_a_list_item_with_its_title_every_time(self):
-        self.assertEqual(self.gloss(f"Take {self.poll}:\n- {self.poll}\n  - {self.poll}"), "Take DEC-x7qa (decision: Poll):\n- DEC-x7qa: Poll\n  - DEC-x7qa: Poll")
+        self.assertEqual(
+            self.gloss(f"Take {self.poll}:\n- {self.poll}\n  - {self.poll}"), "Take DEC-x7qa (decision: Poll):\n- DEC-x7qa: Poll\n  - DEC-x7qa: Poll"
+        )
 
 
 class ShortFormsInProseTests(TypedIdCase):
@@ -908,12 +924,23 @@ class ShortFormsInProseTests(TypedIdCase):
     def test_a_design_that_cites_decisions_by_their_short_forms_is_not_stale(self):
         design = write_record(self.root, "d3s1gn0", "design", "Shape", at=10, body="## Shape\n\nOne.")
         later = [write_record(self.root, number, "decision", f"Later {number}", at=11 + i) for i, number in enumerate(("9a0b1c2", "8d3e4f5", "7g6h7j8"))]
-        write_record(self.root, "d3s1gn0", "design", "Shape", at=10, body="## Shape\n\nCites " + ", ".join(ids.short(decision, records.feature_ids(self.root)) for decision in later) + ".")
+        write_record(
+            self.root,
+            "d3s1gn0",
+            "design",
+            "Shape",
+            at=10,
+            body="## Shape\n\nCites " + ", ".join(ids.short(decision, records.feature_ids(self.root)) for decision in later) + ".",
+        )
         self.assertEqual([suggestion for suggestion in records.suggestions(self.root) if design in suggestion], [])
 
     def finds(self, typed):
-        return ((records.find, self.root, typed(record_id("decision", 9))), (build.find, [], typed(build_id(9))),
-                (passes.find, [], typed(pass_id(9))), (items.find, [], typed(deferred_id(9))))
+        return (
+            (records.find, self.root, typed(record_id("decision", 9))),
+            (build.find, [], typed(build_id(9))),
+            (passes.find, [], typed(pass_id(9))),
+            (items.find, [], typed(deferred_id(9))),
+        )
 
     def test_every_find_refuses_text_that_names_no_id_the_same_way(self):
         refusals = {exit_message(find, entries, text).replace(text, "<text>") for find, entries, text in self.finds(ids.local)}

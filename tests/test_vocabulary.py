@@ -102,7 +102,9 @@ class NewWordsTests(BuildWordsCase):
 
     def test_the_overview_plan_reads_a_brief_column(self):
         with open(paths.overview(self.repo.path), "w") as f:
-            f.write(f"# Overview\n\n## Plan\n\n| Piece | Brief | Built |\n|---|---|---|\n| 1 Piece one | {self.new_brief} | not started |\n| 2 Piece two | none | not started |\n")
+            f.write(
+                f"# Overview\n\n## Plan\n\n| Piece | Brief | Built |\n|---|---|---|\n| 1 Piece one | {self.new_brief} | not started |\n| 2 Piece two | none | not started |\n"
+            )
         code, out = self.repo.status("--focus", "design")
         self.assertEqual(code, 0, out)
         self.assertIn(f"- 1 Piece one ({self.short(self.new_brief)}): not ready: no design check", out)

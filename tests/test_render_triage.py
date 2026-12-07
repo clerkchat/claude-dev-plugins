@@ -2,7 +2,23 @@ import os
 import sys
 import unittest
 
-from helpers import CONFIRMED_VERDICT, FIXTURE_BRANCH, FIXTURE_REPO, SCRIPTS, RenderRunCase, RunCase, defect, finding_id, init_repo, match_row, merged_md, run_ok, run_script, write_file, write_finding_rows
+from helpers import (
+    CONFIRMED_VERDICT,
+    FIXTURE_BRANCH,
+    FIXTURE_REPO,
+    SCRIPTS,
+    RenderRunCase,
+    RunCase,
+    defect,
+    finding_id,
+    init_repo,
+    match_row,
+    merged_md,
+    run_ok,
+    run_script,
+    write_file,
+    write_finding_rows,
+)
 
 sys.path.insert(0, SCRIPTS)
 import ids
@@ -132,7 +148,9 @@ class WhenAFindingWasInThePreviousReviewTest(RenderCase):
         self.previous = finding_id("k3f9xa2")
         self.write("reconcile/previous.txt", "prev\n")
         self.write_matches({7: match_row(3, prev_finding=self.previous, prev_status="fixed", prev_ref="abc1234")})
-        self.write("reconcile/unmatched.tsv", f"prev_id\tprev_finding\tprev_status\tprev_ref\tlocation\ttitle\n4\t{finding_id('9bz3e1w')}\topen\t\tz.py:1\tGone\n")
+        self.write(
+            "reconcile/unmatched.tsv", f"prev_id\tprev_finding\tprev_status\tprev_ref\tlocation\ttitle\n4\t{finding_id('9bz3e1w')}\topen\t\tz.py:1\tGone\n"
+        )
         self.render()
 
     def test_names_the_previous_finding_in_the_history_line(self):
@@ -271,6 +289,7 @@ class SetTest(RenderCase):
 
 class FindingTextCase(RenderRunCase):
     """A run whose rows hold handwritten ids, so that typed text has a known match."""
+
     def setUp(self):
         super().setUp()
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"), defect(9, "c.py"))
@@ -522,12 +541,16 @@ class ThreadLinesTest(unittest.TestCase):
         self.assertEqual(render.thread_lines("@bob: Fair.\n- [x] Open", []), ["> Replies: @bob: Fair. - [x] Open", ""])
 
     def test_words_each_known_state(self):
-        self.assertEqual(render.thread_lines("", ["resolved", "outdated"]),
-                         ["State: marked resolved on GitHub; outdated on GitHub: the code it was attached to has changed.", ""])
+        self.assertEqual(
+            render.thread_lines("", ["resolved", "outdated"]),
+            ["State: marked resolved on GitHub; outdated on GitHub: the code it was attached to has changed.", ""],
+        )
 
     def test_words_the_pending_and_missing_states(self):
-        self.assertEqual(render.thread_lines("", ["pending", "missing"]),
-                         ["State: in your pending review, not yet submitted; the comment is no longer on the pull request.", ""])
+        self.assertEqual(
+            render.thread_lines("", ["pending", "missing"]),
+            ["State: in your pending review, not yet submitted; the comment is no longer on the pull request.", ""],
+        )
 
     def test_keeps_an_unknown_state_as_is(self):
         self.assertEqual(render.thread_lines("", ["approved"]), ["State: approved.", ""])
@@ -726,7 +749,10 @@ class CoveredPostedBlockTest(PostCase):
         self.assertIn("Say it plainly.", self.posted_section(7))
 
     def test_refuses_a_posted_text_for_the_member(self):
-        self.assertIn(f"{self.finding_name(8)} is covered by {self.finding_name(7)}; draft it under {self.finding_of(7)}", self.render_fails("--posted", f"{self.finding_of(8)}={self.draft}"))
+        self.assertIn(
+            f"{self.finding_name(8)} is covered by {self.finding_name(7)}; draft it under {self.finding_of(7)}",
+            self.render_fails("--posted", f"{self.finding_of(8)}={self.draft}"),
+        )
 
 
 class WhenABatchHoldsAnEmptyDraftTest(PostCase):
@@ -775,8 +801,10 @@ class DraftAnchorCase(PostCase):
 
 class DraftAnchorTest(DraftAnchorCase):
     def test_records_the_lines_and_commit_it_was_drafted_for(self):
-        self.assertEqual({k: self.posted(7)[k] for k in run_files.DRAFT_FIELDS},
-                         {"draft_path": "a.py", "draft_line": "3", "draft_end_line": "3", "draft_commit": self.DRAFTED_ON})
+        self.assertEqual(
+            {k: self.posted(7)[k] for k in run_files.DRAFT_FIELDS},
+            {"draft_path": "a.py", "draft_line": "3", "draft_end_line": "3", "draft_commit": self.DRAFTED_ON},
+        )
 
     def test_shows_the_text_while_the_code_stays(self):
         self.assertIn("Say it plainly.", self.posted_section(7))
@@ -1042,8 +1070,17 @@ class PostedCommentCase(PostCase):
     def setUp(self):
         super().setUp()
         self.render("--posted", f"{self.finding_of(7)}={self.draft}")
-        row = {**self.posted(7), "state": "posted", "comment_id": "5", "url": self.URL,
-               "path": "a.py", "line": "12", "end_line": "14", "side": "RIGHT", "kind": "range"}
+        row = {
+            **self.posted(7),
+            "state": "posted",
+            "comment_id": "5",
+            "url": self.URL,
+            "path": "a.py",
+            "line": "12",
+            "end_line": "14",
+            "side": "RIGHT",
+            "kind": "range",
+        }
         run_files.write_posted(self.run_dir, {7: row})
         self.render()
 
@@ -1068,8 +1105,18 @@ class PostedLinkTest(PostedCommentCase):
 
 class PostedThreadCase(PostedCommentCase):
     def show_thread(self, **fields):
-        row = {"comment_id": "5", "thread_id": "T5", "state": "open", "outdated": "0", "can_resolve": "1", "by_viewer": "1",
-               "line": "12", "replies": [], "date": "2026-11-06", **fields}
+        row = {
+            "comment_id": "5",
+            "thread_id": "T5",
+            "state": "open",
+            "outdated": "0",
+            "can_resolve": "1",
+            "by_viewer": "1",
+            "line": "12",
+            "replies": [],
+            "date": "2026-11-06",
+            **fields,
+        }
         run_files.write_threads(self.run_dir, {7: row})
         self.out = self.render()
         return self.after_the_link()
@@ -1138,8 +1185,7 @@ class WhenAPostedThreadReplyForgesAnInstructionTest(WhenAPostedThreadReplyCarrie
 class WhenThreadsTsvHoldsAMalformedRowTest(PostedCommentCase):
     def setUp(self):
         super().setUp()
-        self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\n"
-                   "7\t5\tT5\topen\t0\t1\t12\t[not json\n")
+        self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\n7\t5\tT5\topen\t0\t1\t12\t[not json\n")
         self.out = self.render()
 
     def test_warns_that_it_skipped_the_row(self):

@@ -251,7 +251,10 @@ def backlog_path(worktree, item_id):
 def write_backlog_item(worktree, number, repo=FIXTURE_REPO, at=0, kind="idea", status="open", scope="new", title="An item", extra=""):
     """Write an item made `at` into the store of worktree's repository, named `repo`; extra holds more header lines."""
     item_id = backlog_id(number, repo)
-    write_file(backlog_path(worktree, item_id), f"---\n{header(item_id, created(at))}kind: {kind}\ntitle: {title}\nstatus: {status}\nscope: {scope}\n{extra}---\n\n# {item_id}. {title}\n")
+    write_file(
+        backlog_path(worktree, item_id),
+        f"---\n{header(item_id, created(at))}kind: {kind}\ntitle: {title}\nstatus: {status}\nscope: {scope}\n{extra}---\n\n# {item_id}. {title}\n",
+    )
     return item_id
 
 
@@ -299,10 +302,7 @@ def header(written_id, created_at):
 def write_record_file(root, written_id, filename, record_type, title, status, extra, body, created_at):
     records_path = paths.records_dir(root)
     os.makedirs(records_path, exist_ok=True)
-    text = (
-        f"---\n{header(written_id, created_at)}type: {record_type}\ntitle: {title}\n"
-        f"status: {status}\n{extra}---\n\n# {written_id}. {title}\n\n{body}\n"
-    )
+    text = f"---\n{header(written_id, created_at)}type: {record_type}\ntitle: {title}\nstatus: {status}\n{extra}---\n\n# {written_id}. {title}\n\n{body}\n"
     with open(os.path.join(records_path, filename), "w") as f:
         f.write(text)
 
@@ -369,7 +369,7 @@ def log_field(root, entry_id, key):
         elif line.startswith("- ["):
             on = False
         elif on and line.startswith(f"  - {key}: "):
-            return line[len(f"  - {key}: "):]
+            return line[len(f"  - {key}: ") :]
     return ""
 
 
@@ -421,9 +421,7 @@ class Repo:
         bare = os.path.join(self.path + ".remote", "origin.git")
         os.makedirs(os.path.dirname(bare))
         self.origin = bare
-        subprocess.run(
-            ["git", "clone", "-q", "--bare", self.path, bare], check=True, env=GIT_ENV
-        )
+        subprocess.run(["git", "clone", "-q", "--bare", self.path, bare], check=True, env=GIT_ENV)
         self.git("remote", "add", "origin", bare)
         self.git("fetch", "-q", "origin")
         self.git("remote", "set-head", "origin", "main")
@@ -650,9 +648,7 @@ class StartsFromTemplate:
         self.start_from_template()
 
 
-FeatureRecords = collections.namedtuple(
-    "FeatureRecords", "decision old_decision new_decision plan brief_five brief_six brainstorm old_plan"
-)
+FeatureRecords = collections.namedtuple("FeatureRecords", "decision old_decision new_decision plan brief_five brief_six brainstorm old_plan")
 
 
 class FeatureRepoCase(StartsFromTemplate, TempCase):
@@ -675,7 +671,13 @@ class FeatureRepoCase(StartsFromTemplate, TempCase):
         brief_five = record_id("brief", 5)
         write_record(root, 2, "decision", "Old decision", "superseded", f"superseded_by: {new_decision}\n", "## Decision\n\nOld.")
         write_record(root, 3, "decision", "New decision", "active", f"supersedes: {old_decision}\n", "## Decision\n\nNew.")
-        write_record(root, 4, "plan", "Active plan", body=f"1. Piece one, spec {brief_five}. Done: when five is built.\n2. Piece two, the second thing. Done: when it is.")
+        write_record(
+            root,
+            4,
+            "plan",
+            "Active plan",
+            body=f"1. Piece one, spec {brief_five}. Done: when five is built.\n2. Piece two, the second thing. Done: when it is.",
+        )
         write_record(root, 5, "brief", "Spec five", body="## Requirements\n\n1. Five one.\n2. Five two.")
         brief_six = write_record(root, 6, "brief", "Spec six", body="## Requirements\n\n1. Six one.\n2. Six two.")
         brainstorm = write_record(root, 7, "brainstorm", "A brainstorm", body="Ideas.")
@@ -737,7 +739,8 @@ class RunCase(TempCase):
             return f.read()
 
     def confirm(self, *mids):
-        for mid in mids: self.write(f"verify/{mid}.md", CONFIRMED_VERDICT)
+        for mid in mids:
+            self.write(f"verify/{mid}.md", CONFIRMED_VERDICT)
 
     def write_matches(self, matches, run_dir=None):
         run_files.write_matches(run_dir or self.run_dir, matches)
@@ -774,12 +777,13 @@ class RunCase(TempCase):
         return ", ".join(self.finding_of(mid) for mid in self.in_report_order(*mids))
 
     def write_instructions(self, rows):
-        self.write("instructions.tsv", "merged_id\tchoice\tnote\tdate\talso\toption\n"
-                   + "".join(f"{m}\t{choice}\t{note}\t\t\t\n" for m, (choice, note) in sorted(rows.items())))
+        self.write(
+            "instructions.tsv",
+            "merged_id\tchoice\tnote\tdate\talso\toption\n" + "".join(f"{m}\t{choice}\t{note}\t\t\t\n" for m, (choice, note) in sorted(rows.items())),
+        )
 
     def write_status(self, rows):
-        self.write("status.tsv", "merged_id\tstatus\tref\tdate\n"
-                   + "".join(f"{m}\t{status}\t{ref}\t\n" for m, (status, ref) in sorted(rows.items())))
+        self.write("status.tsv", "merged_id\tstatus\tref\tdate\n" + "".join(f"{m}\t{status}\t{ref}\t\n" for m, (status, ref) in sorted(rows.items())))
 
     def write_plan(self, text=PLAN):
         self.write("plan.md", text)
@@ -788,8 +792,11 @@ class RunCase(TempCase):
         self.write("target.txt", "".join(l + "\n" for l in lines))
 
     def write_files(self, included, excluded=()):
-        self.write("files.tsv", "file\tbytes\tadded\tremoved\ttokens\texcluded\n"
-                   + "".join(f"{name}\t10\t1\t0\t5\t{reason}\n" for name, reason in [*((f, "") for f in included), *((f, "generated") for f in excluded)]))
+        self.write(
+            "files.tsv",
+            "file\tbytes\tadded\tremoved\ttokens\texcluded\n"
+            + "".join(f"{name}\t10\t1\t0\t5\t{reason}\n" for name, reason in [*((f, "") for f in included), *((f, "generated") for f in excluded)]),
+        )
 
 
 def defect(mid, path, line=3, lens="correctness", extra=""):
@@ -821,6 +828,7 @@ class GhRunCase(RunCase):
 
 class RenderRunCase(StartsFromTemplate, RunCase):
     """Renders with --repo a registered repository on the fixture's branch, only read."""
+
     DATE = "2026-11-05"
 
     def build_template(self):

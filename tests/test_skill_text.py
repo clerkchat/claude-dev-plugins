@@ -148,7 +148,9 @@ class DesignCheckFilesTest(unittest.TestCase):
         self.assertIn("`<k>` is one more than the highest existing check of that record", self.text)
 
     def test_takes_a_surveys_number_and_created_line_from_the_id_script(self):
-        self.assertIn("scripts/ids.py new SURVEY`: its first line is `<survey>`, as in `SURVEY-h6w0r3m`, and its second is the `created: <time>` line", self.text)
+        self.assertIn(
+            "scripts/ids.py new SURVEY`: its first line is `<survey>`, as in `SURVEY-h6w0r3m`, and its second is the `created: <time>` line", self.text
+        )
 
     def test_stops_a_survey_when_the_hubs_head_is_detached(self):
         self.assertIn("`git -C <hub> rev-parse --abbrev-ref HEAD`. When it prints `HEAD`, the hub is on a detached HEAD", self.text)
@@ -290,7 +292,7 @@ class PromptFilesHoldNoOldIdFormTest(unittest.TestCase):
 class NamingIdsSectionTest(unittest.TestCase):
     def setUp(self):
         text = text_of(PLUGIN, "skills", "review", "tracking.md")
-        self.section = text[text.index("### Naming ids"):text.index("## Items")]
+        self.section = text[text.index("### Naming ids") : text.index("## Items")]
 
     SENTENCES = (
         "A branch is not renamed once ids exist",

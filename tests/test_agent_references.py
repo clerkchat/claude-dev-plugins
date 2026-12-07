@@ -9,9 +9,7 @@ REFERENCE = re.compile(r"clerk-dev:([a-z0-9][a-z0-9-]*[a-z0-9])(-?<)?")
 
 
 def resolves(plugin, name):
-    return os.path.isfile(os.path.join(plugin, "agents", name + ".md")) or os.path.isdir(
-        os.path.join(plugin, "skills", name)
-    )
+    return os.path.isfile(os.path.join(plugin, "agents", name + ".md")) or os.path.isdir(os.path.join(plugin, "skills", name))
 
 
 def check_references(paths, plugin=PLUGIN, root=ROOT):

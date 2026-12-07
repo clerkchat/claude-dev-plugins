@@ -56,8 +56,7 @@ class ReadRowsTest(TsvCase):
         self.assertEqual(self.parse("3\t\tabc\n"), [["3", "", "abc"]])
 
     def test_takes_the_rows_a_key_function_accepts(self):
-        self.assertEqual(self.parse("thread:1\t4\nbad\t5\n", key=lambda text: text if text.startswith("thread:") else None),
-                         [["thread:1", "4"]])
+        self.assertEqual(self.parse("thread:1\t4\nbad\t5\n", key=lambda text: text if text.startswith("thread:") else None), [["thread:1", "4"]])
 
 
 class WriteRowsTest(TsvCase):
@@ -313,8 +312,7 @@ class WhenAWorktreeHasRunsTest(TempCase):
 
 
 class ThreadRowsTest(RunCase):
-    ROW = {"comment_id": "5", "thread_id": "T5", "state": "open", "outdated": "0", "can_resolve": "1", "by_viewer": "1", "line": "3-4",
-           "date": "2026-11-06"}
+    ROW = {"comment_id": "5", "thread_id": "T5", "state": "open", "outdated": "0", "can_resolve": "1", "by_viewer": "1", "line": "3-4", "date": "2026-11-06"}
 
     def write_threads(self, **replies):
         run_files.write_threads(self.run_dir, {7: {**self.ROW, **replies}})
@@ -718,7 +716,9 @@ class ReadInstancesTest(RunCase):
         self.assertEqual(run_files.read_instances(self.run_dir), [("security", "entities", "raw/security-entities.md"), ("rollout", "all", "raw/rollout.md")])
 
     def test_ignores_a_table_outside_the_instances_section(self):
-        self.write_plan(PLAN + "\n## Not run\n| lens | scope | patch | model | raw file |\n| --- | --- | --- | --- | --- |\n| design | all | p | opus | raw/design.md |\n")
+        self.write_plan(
+            PLAN + "\n## Not run\n| lens | scope | patch | model | raw file |\n| --- | --- | --- | --- | --- |\n| design | all | p | opus | raw/design.md |\n"
+        )
         self.assertEqual([i.lens for i in run_files.read_instances(self.run_dir)], ["security", "rollout"])
 
     def test_reads_none_without_a_plan(self):

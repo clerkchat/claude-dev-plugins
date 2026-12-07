@@ -196,10 +196,9 @@ class MainTest(PathsCase):
         self.assertTrue(os.path.isdir(self.at(".clerk-dev/.ledger/runs")))
 
 
-
 class ScriptsBuildNoClerkDevPathTest(unittest.TestCase):
     CLERK_DEV_COMPONENT = re.compile(r"""["']\.clerk-dev(?:/[^"']*)?["']|[/}]\.clerk-dev\b""")
-    ALLOWED = {("commit.py", 'def in_clerk_dev(path): return ".clerk-dev" in os.path.normpath(path).split(os.sep)')}
+    ALLOWED = {("commit.py", 'return ".clerk-dev" in os.path.normpath(path).split(os.sep)')}
 
     def offenders(self):
         hits = []

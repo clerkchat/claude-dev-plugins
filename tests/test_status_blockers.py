@@ -3,7 +3,31 @@ import re
 import unittest
 from unittest import mock
 
-from helpers import RunCase, SCRIPTS, StartsFromTemplate, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, ledger_entry, pass_id, records, run_ok, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_finding_rows, write_record, write_workspace
+from helpers import (
+    RunCase,
+    SCRIPTS,
+    StartsFromTemplate,
+    add_backlog_item,
+    check_file,
+    check_id,
+    created,
+    defect,
+    drop_backlog_title,
+    ids,
+    init_repo,
+    ledger_entry,
+    pass_id,
+    records,
+    run_ok,
+    short_id,
+    typed_id,
+    write_backlog_item,
+    write_feature_md,
+    write_file,
+    write_finding_rows,
+    write_record,
+    write_workspace,
+)
 import config
 import paths
 import run_files
@@ -140,7 +164,8 @@ class WhenAnotherRunsNumbersTsvCannotBeReadTests(BlockersCase):
 
     def test_status_prints_beside_a_numbers_tsv_that_is_not_text(self):
         self.write_other_run("")
-        with open(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000", "numbers.tsv"), "wb") as f: f.write(b"\xff\xfe")
+        with open(os.path.join(paths.runs_dir(self.repo.path), "20260101-0000", "numbers.tsv"), "wb") as f:
+            f.write(b"\xff\xfe")
         self.assertIn("Nothing blocking.", self.blockers())
 
 
@@ -501,7 +526,10 @@ class WorkspaceRowNameTests(BacklogStatusCase):
     def test_a_row_whose_repo_cell_differs_from_the_config_names_both(self):
         self.write_workspace(("app", self.repo.path))
         manifest = os.path.relpath(paths.workspace(self.repo.path), self.repo.path)
-        self.assertIn(f"- workspace row app: {self.repo.path} is api in {self.config_file}; change the Repo cell to api in the workspace manifest ({manifest})", self.setup_gaps())
+        self.assertIn(
+            f"- workspace row app: {self.repo.path} is api in {self.config_file}; change the Repo cell to api in the workspace manifest ({manifest})",
+            self.setup_gaps(),
+        )
 
     def test_a_row_whose_worktree_has_no_config_row_gives_the_setup_line(self):
         web = init_repo(self.path("web"), with_origin=False)
@@ -519,7 +547,12 @@ class WorkspaceRowNameTests(BacklogStatusCase):
     def test_a_row_whose_worktree_is_missing_gets_only_the_missing_gap(self):
         gone = self.path("gone")
         self.write_workspace(("api", self.repo.path), ("web", gone))
-        self.assertEqual([line for line in self.setup_gaps().splitlines() if gone in line], [f"- workspace row web: {gone} does not exist; fix the row in the workspace manifest ({os.path.relpath(paths.workspace(self.repo.path), self.repo.path)}) or create the worktree"])
+        self.assertEqual(
+            [line for line in self.setup_gaps().splitlines() if gone in line],
+            [
+                f"- workspace row web: {gone} does not exist; fix the row in the workspace manifest ({os.path.relpath(paths.workspace(self.repo.path), self.repo.path)}) or create the worktree"
+            ],
+        )
 
 
 class WhenTheRelatedWorktreeIsDetachedTests(RelatedWorktreeCase):
@@ -632,13 +665,13 @@ class WhenThereIsNoConfigTests(BlockersCase):
         self.assertEqual(self.repo.status(), (1, self.problem))
 
 
-
 class WhenThereIsNoConfigWithWorkspaceRowsTests(BacklogStatusCase):
     def test_setup_lists_the_missing_config_once(self):
         web = init_repo(self.path("web"), with_origin=False)
         self.write_workspace(("api", self.repo.path), ("web", web.path))
         self.unconfigure()
         self.assertEqual(self.setup_gaps().count("No clerk-dev config"), 1)
+
 
 class PreflightTests(BlockersCase):
     def test_counts_the_follow_ups_owed_on_this_branch(self):
@@ -725,7 +758,10 @@ class WhenTheItemsNumbersAndDatesRunAgainstTheirOrderTests(BacklogStatusCase):
 
     def setUp(self):
         super().setUp()
-        self.items = [(write_backlog_item(self.repo.path, number, at=at, title=title, extra=f"date: {date}\n"), title, date) for at, (title, number, date) in enumerate(self.MADE)]
+        self.items = [
+            (write_backlog_item(self.repo.path, number, at=at, title=title, extra=f"date: {date}\n"), title, date)
+            for at, (title, number, date) in enumerate(self.MADE)
+        ]
 
     def test_the_oldest_are_the_first_three_in_order(self):
         oldest = [line for line in self.full_status().splitlines() if line.startswith("- oldest: ")]
@@ -775,7 +811,10 @@ class WithAFollowUpForNewWorkTests(BacklogStatusCase):
         self.assertIn(f"- could take up here: {self.short(self.followup_item)}: Send exportId back (follow-up, new work, web abc1234)", self.full_status())
 
     def test_offers_to_rescope_it_here(self):
-        self.assertIn(f"Take up the follow-up on this branch by rescoping it to feat, or leave it for later.\n   - {self.short(self.followup_item)}: Send exportId back", self.full_status())
+        self.assertIn(
+            f"Take up the follow-up on this branch by rescoping it to feat, or leave it for later.\n   - {self.short(self.followup_item)}: Send exportId back",
+            self.full_status(),
+        )
 
 
 class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
@@ -820,7 +859,10 @@ class WhenADisagreementCitesARecordByItsShortFormTests(BlockersCase):
     def setUp(self):
         super().setUp()
         self.printed = self.short(self.brief)
-        write_file(paths.overview(self.repo.path), f"# Overview\n\n## Open\n\n### Disagreements\n\n- {self.printed} and the plan disagree on the store.\n\n### Gaps\n\nNone.\n")
+        write_file(
+            paths.overview(self.repo.path),
+            f"# Overview\n\n## Open\n\n### Disagreements\n\n- {self.printed} and the plan disagree on the store.\n\n### Gaps\n\nNone.\n",
+        )
 
     def test_the_area_view_lists_it_as_touching_the_record(self):
         out = self.repo.status("--area", self.brief)[1]
@@ -860,8 +902,9 @@ class PostQueueCase(BlockersCase):
         self.write_run({1: "look", 2: "look", 3: "look", 4: "look"}, instructions=[(n, "post") for n in (1, 2, 3, 4)])
 
     def write_posted(self, rows, notes=None):
-        self.write("posted.tsv", POSTED_HEADER + "".join(f"{n}\t{state}\t{(notes or {}).get(n, '')}\t\t\t\t\ta.py\t1\t1\tRIGHT\t{kind}\t\n"
-                                                         for n, state, kind in rows))
+        self.write(
+            "posted.tsv", POSTED_HEADER + "".join(f"{n}\t{state}\t{(notes or {}).get(n, '')}\t\t\t\t\ta.py\t1\t1\tRIGHT\t{kind}\t\n" for n, state, kind in rows)
+        )
 
     def full_status(self):
         code, out = self.repo.status()
@@ -921,13 +964,18 @@ class CloseCase(PostQueueCase):
         super().setUp()
         self.write("posted.tsv", POSTED_HEADER + "".join(f"{n}\tposted\tinline\t\tT{n}\t{n}\t\ta.py\t1\t1\tRIGHT\tline\t\n" for n in (1, 2, 3, 4)))
         self.write_status({1: ("fixed", "abc"), 2: ("fixed", "abc")})
-        self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\tby_viewer\n"
-                   "1\t1\tT1\topen\t0\t1\t1\t\td\t1\n2\t2\tT2\tresolved\t0\t1\t1\t\td\t1\n")
+        self.write(
+            "pr/threads.tsv",
+            "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\tby_viewer\n"
+            "1\t1\tT1\topen\t0\t1\t1\t\td\t1\n2\t2\tT2\tresolved\t0\t1\t1\t\td\t1\n",
+        )
 
 
 class CloseStepTests(CloseCase):
     def test_names_the_fixed_findings_with_an_open_thread(self):
-        self.assertIn(f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.full_status())
+        self.assertIn(
+            f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.full_status()
+        )
 
     def test_names_nothing_when_no_thread_is_open(self):
         self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\n")
@@ -944,7 +992,9 @@ class WhenAGroupHoldsAnOpenMemberTest(CloseCase):
 
     def test_names_the_lead_once_every_member_is_fixed(self):
         self.write_status({1: ("fixed", "abc"), 2: ("fixed", "abc"), 3: ("fixed", "abc")})
-        self.assertIn(f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.full_status())
+        self.assertIn(
+            f"Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - {self.finding_of(1)}", self.full_status()
+        )
 
 
 class CreditsInStatusTests(PostQueueCase):
@@ -969,7 +1019,6 @@ class CreditsInStatusTests(PostQueueCase):
     def test_a_posted_credit_is_not_queued(self):
         self.write_posted([(n, "posted", "inline") for n in (1, 2, 3, 4, 5)])
         self.assertNotIn("marked to post", self.full_status())
-
 
 
 class RunNamingCase(BlockersCase):
@@ -1006,6 +1055,7 @@ class CurrentRunNamingTests(RunNamingCase):
 
 class WhenTheLatestRunIsInTheRunsDirectoryTests(RunNamingCase):
     """Merged id 2 is shown first, and merged id 1, shown second, has the id that sorts first."""
+
     def setUp(self):
         super().setUp()
         self.write_run({1: "fix", 2: "fix"})
@@ -1024,8 +1074,13 @@ class WhenTheLatestRunIsInTheRunsDirectoryTests(RunNamingCase):
     def test_names_the_thread_to_close_by_its_short_id_and_title(self):
         self.write("posted.tsv", POSTED_HEADER + "2\tposted\t\t\tT2\t2\t\ta.py\t1\t1\tRIGHT\tline\t\n")
         self.write_status({2: ("fixed", "abc")})
-        self.write("pr/threads.tsv", "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\tby_viewer\n2\t2\tT2\topen\t0\t1\t1\t\td\t1\n")
-        self.assertIn("Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - F-k3f9: Finding 2", self.full_status())
+        self.write(
+            "pr/threads.tsv",
+            "merged_id\tcomment_id\tthread_id\tstate\toutdated\tcan_resolve\tline\treplies\tdate\tby_viewer\n2\t2\tT2\topen\t0\t1\t1\t\td\t1\n",
+        )
+        self.assertIn(
+            "Close the posted thread of 1 fixed finding; see Closing posted threads in the `review` skill.\n   - F-k3f9: Finding 2", self.full_status()
+        )
 
 
 class WhenMoreThanTwelveFindingsAreListedTests(RunNamingCase):

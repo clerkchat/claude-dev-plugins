@@ -14,8 +14,29 @@ OUTCOMES = {ADOPTED: "adopted as {}", DONE: "done in {}", DROPPED: "dropped: {}"
 NAMES_A_RECORD = (ADOPTED, IN_PROGRESS)
 NAMES = {IDEA: "idea", CLEANUP: "cleanup", FOLLOWUP: "follow-up"}
 WORDS = {kind: ("an " if name[0] in "aeiou" else "a ") + name for kind, name in NAMES.items()}
-FIELDS = ("id", "created", "kind", "title", "status", "scope", "repos", "area", "repo", "branch", "date", "from",
-          "trigger", "removes", "matched", "origin", "contract", "finding", "instruction", "ref", "outcome")
+FIELDS = (
+    "id",
+    "created",
+    "kind",
+    "title",
+    "status",
+    "scope",
+    "repos",
+    "area",
+    "repo",
+    "branch",
+    "date",
+    "from",
+    "trigger",
+    "removes",
+    "matched",
+    "origin",
+    "contract",
+    "finding",
+    "instruction",
+    "ref",
+    "outcome",
+)
 PROVENANCE = ("repo", "branch", "date", "from")
 OWN_ARGS = {IDEA: ("why", "when"), CLEANUP: ("trigger", "removes"), FOLLOWUP: ("origin", "contract", "finding")}
 SECTIONS = (("why", "Why"), ("when", "When"))
@@ -24,64 +45,95 @@ DEFAULT_FROM = "this session"
 ITEM_FILE = re.compile(rf"{ids.BL}-(?P<number>{ids.NUMBER})\.md")
 REMOTE = "origin/"
 
+
 class Store(NamedTuple):
     name: str
     wt: str
     dir: str
 
-def backlog_dir(worktree): return os.path.join(paths.repo_dir(worktree), "backlog") if gitutil.common_dir(worktree) else ""
 
-def store_of(worktree, name): return Store(name, os.path.abspath(worktree), backlog_dir(worktree))
+def backlog_dir(worktree):
+    return os.path.join(paths.repo_dir(worktree), "backlog") if gitutil.common_dir(worktree) else ""
 
-def own_store(worktree): return store_of(worktree, config.repo_of(worktree).name)
+
+def store_of(worktree, name):
+    return Store(name, os.path.abspath(worktree), backlog_dir(worktree))
+
+
+def own_store(worktree):
+    return store_of(worktree, config.repo_of(worktree).name)
+
 
 def hub_store(worktree, own):
     hub_dir = records.hub(worktree)
-    if gitutil.common_dir(hub_dir) == gitutil.common_dir(worktree): return own
+    if gitutil.common_dir(hub_dir) == gitutil.common_dir(worktree):
+        return own
     return own_store(hub_dir)
+
 
 def registry_store(repo):
     store = store_of(repo.checkout, repo.name)
     return store if store.dir else None
 
+
 def locate(worktree, name):
     _, repos = records.workspace(worktree)
     row = store_of(repos[name], name) if repos.get(name) else None
-    if row and row.dir: return row
+    if row and row.dir:
+        return row
     known_in = f"the workspace manifest ({paths.workspace(worktree)}) or {config.path()}"
     return registry_store(config.registered_or_exit(name, known_in))
 
-def same_store(left, right): return os.path.realpath(left.dir) == os.path.realpath(right.dir)
 
-def item_id(store, number): return ids.repository_id(store.name, ids.BL, number)
+def same_store(left, right):
+    return os.path.realpath(left.dir) == os.path.realpath(right.dir)
 
-def item_path(store, canonical): return os.path.join(store.dir, f"{ids.local(canonical)}.md")
 
-def store_files(store): return sorted(filename for filename in os.listdir(store.dir) if filename.endswith(".md")) if store.dir and os.path.isdir(store.dir) else []
+def item_id(store, number):
+    return ids.repository_id(store.name, ids.BL, number)
+
+
+def item_path(store, canonical):
+    return os.path.join(store.dir, f"{ids.local(canonical)}.md")
+
+
+def store_files(store):
+    return sorted(filename for filename in os.listdir(store.dir) if filename.endswith(".md")) if store.dir and os.path.isdir(store.dir) else []
+
 
 def store_ids(store):
     """The backlog ids a store's file names give, without reading a file."""
     return [item_id(store, match["number"]) for match in map(ITEM_FILE.fullmatch, store_files(store)) if match]
 
+
 def read_item(path):
-    try: meta, body = records.parse(path)
-    except (OSError, UnicodeDecodeError) as e: return {"path": path, "unreadable": type(e).__name__}
+    try:
+        meta, body = records.parse(path)
+    except (OSError, UnicodeDecodeError) as e:
+        return {"path": path, "unreadable": type(e).__name__}
     return {**meta, "body": body}
+
 
 def item_problem(store, item):
     """Why a file of a store is not read as an item, or None when it is."""
     filename = os.path.basename(item["path"])
     match = ITEM_FILE.fullmatch(filename)
-    if item.get("unreadable"): return f"{filename} in {store.dir} cannot be read ({item['unreadable']}); it is left out of the backlog"
-    if not match: return f"{filename} in {store.dir} is not named {ids.BL}-<number>.md, so it is not an item; it is left out of the backlog"
+    if item.get("unreadable"):
+        return f"{filename} in {store.dir} cannot be read ({item['unreadable']}); it is left out of the backlog"
+    if not match:
+        return f"{filename} in {store.dir} is not named {ids.BL}-<number>.md, so it is not an item; it is left out of the backlog"
     named = item_id(store, match["number"])
-    if item.get("id") != named: return f"{filename} in {store.dir} has the id {item.get('id') or 'none'}, not {named}, the id its name gives; it is left out of the backlog"
-    if not ids.is_created(item.get("created")): return f"{filename} in {store.dir} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"
+    if item.get("id") != named:
+        return f"{filename} in {store.dir} has the id {item.get('id') or 'none'}, not {named}, the id its name gives; it is left out of the backlog"
+    if not ids.is_created(item.get("created")):
+        return f"{filename} in {store.dir} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"
     return None
+
 
 class StoreRead(NamedTuple):
     items: list
     problems: list
+
 
 def read_store(store):
     """A store's items in order, and one line for each other .md file there saying what is wrong with it."""
@@ -90,23 +142,34 @@ def read_store(store):
         path = os.path.join(store.dir, filename)
         item = read_item(path) if ITEM_FILE.fullmatch(filename) else {"path": path}
         problem = item_problem(store, item)
-        if problem: problems.append(problem)
-        else: found.append(item)
+        if problem:
+            problems.append(problem)
+        else:
+            found.append(item)
     return StoreRead(sorted(found, key=lambda item: records.order(item["created"], item["id"])), problems)
 
-def owner(item): return ids.parse(item["id"]).repo
 
-def prose(item, arg): return re.sub(r"\s+", " ", markdown_text.body_section(item.get("body", ""), dict(SECTIONS)[arg])).rstrip(".")
+def owner(item):
+    return ids.parse(item["id"]).repo
 
-def kind_name(item): return NAMES.get(item.get("kind"), item.get("kind", ""))
+
+def prose(item, arg):
+    return re.sub(r"\s+", " ", markdown_text.body_section(item.get("body", ""), dict(SECTIONS)[arg])).rstrip(".")
+
+
+def kind_name(item):
+    return NAMES.get(item.get("kind"), item.get("kind", ""))
+
 
 def write_item(item):
     records.write_atomic(item["path"], records.render(item, item["body"], FIELDS))
+
 
 def branches(worktree):
     checked_out = {linked.branch for linked in gitutil.worktrees(worktree, check=True) if linked.branch}
     local = gitutil.git(worktree, "for-each-ref", "--format=%(refname:short)", "refs/heads/", check=True).splitlines()
     return checked_out | set(local)
+
 
 class Reader:
     def __init__(self, worktree):
@@ -117,8 +180,10 @@ class Reader:
         self.problems = {}
 
     def exists(self, store, branch):
-        if branch == self.own_branch and same_store(store, self.own): return True
-        if store.wt not in self.branches: self.branches[store.wt] = branches(store.wt)
+        if branch == self.own_branch and same_store(store, self.own):
+            return True
+        if store.wt not in self.branches:
+            self.branches[store.wt] = branches(store.wt)
         return branch in self.branches[store.wt]
 
     def items(self, store):
@@ -129,39 +194,57 @@ class Reader:
             item["orphaned"] = bool(scope) and scope != NEW and not self.exists(store, scope)
         return found
 
-def touched(item, names): return next((repo for repo in map(str.strip, item.get("repos", "").split(",")) if repo in names), None)
+
+def touched(item, names):
+    return next((repo for repo in map(str.strip, item.get("repos", "").split(",")) if repo in names), None)
+
 
 def touching(its, names):
     for item in its:
         name = touched(item, names)
-        if name: yield {**item, "touches": name}
+        if name:
+            yield {**item, "touches": name}
+
 
 def not_in(found, its):
     known = {os.path.realpath(item["path"]) for item in found}
     return [item for item in its if os.path.realpath(item["path"]) not in known]
 
-def is_open(item): return item.get("status") in OPEN
+
+def is_open(item):
+    return item.get("status") in OPEN
+
 
 def scoped(reader, store, kind, branch):
-    if not branch: return []
+    if not branch:
+        return []
     return [item for item in reader.items(store) if item.get("kind") == kind and item.get("scope") == branch]
+
 
 def feature_ideas(worktree, include_closed=False, reader=None):
     reader = reader or Reader(worktree)
     hub = hub_store(reader.wt, reader.own)
     return [item for item in scoped(reader, hub, IDEA, gitutil.branch_of(hub.wt)) if include_closed or is_open(item)]
 
+
 def owed_followups(worktree, include_closed=False, reader=None):
     reader = reader or Reader(worktree)
     return [item for item in scoped(reader, reader.own, FOLLOWUP, reader.own_branch) if include_closed or is_open(item)]
 
-def matching(found, kind=None, scope=None, include_closed=False):
-    return [item for item in found
-            if (kind is None or item.get("kind") == kind)
-            and (scope is None or item["orphaned"] or item.get("scope") == scope)
-            and (include_closed or is_open(item))]
 
-def repo_items(reader, name): return reader.items(locate(reader.wt, name))
+def matching(found, kind=None, scope=None, include_closed=False):
+    return [
+        item
+        for item in found
+        if (kind is None or item.get("kind") == kind)
+        and (scope is None or item["orphaned"] or item.get("scope") == scope)
+        and (include_closed or is_open(item))
+    ]
+
+
+def repo_items(reader, name):
+    return reader.items(locate(reader.wt, name))
+
 
 def read(reader, kind=None, scope=None, include_closed=False):
     hub = hub_store(reader.wt, reader.own)
@@ -174,8 +257,10 @@ def read(reader, kind=None, scope=None, include_closed=False):
     if kind != FOLLOWUP:
         for other in config.load().repos:
             store = registry_store(other)
-            if store and not same_store(store, reader.own): found += not_in(found, touching(reader.items(store), {reader.own.name}))
+            if store and not same_store(store, reader.own):
+                found += not_in(found, touching(reader.items(store), {reader.own.name}))
     return matching(found, kind, scope, include_closed)
+
 
 def feature_stores(worktree):
     """The stores of this worktree's repository, of the hub's, and of each repository the workspace's rows name, this one's first."""
@@ -183,17 +268,24 @@ def feature_stores(worktree):
     rows = [store_of(path, name) for name, path in records.workspace_rows(worktree).items() if config.is_valid_name(name)]
     found = {}
     for store in [own, hub_store(worktree, own), *rows]:
-        if store.dir: found.setdefault(os.path.realpath(store.dir), store)
+        if store.dir:
+            found.setdefault(os.path.realpath(store.dir), store)
     return list(found.values())
 
-def known_ids(stores): return [canonical for store in stores for canonical in store_ids(store)]
 
-def store_named(worktree, stores, name): return next((store for store in stores if store.name == name), None) or locate(worktree, name)
+def known_ids(stores):
+    return [canonical for store in stores for canonical in store_ids(store)]
+
+
+def store_named(worktree, stores, name):
+    return next((store for store in stores if store.name == name), None) or locate(worktree, name)
+
 
 def refuse_other_kinds(text):
     parsed = ids.parse(text)
     if parsed and (parsed.home != ids.REPOSITORY or parsed.kind != ids.BL or parsed.parts):
         sys.exit(f"{text} is not a backlog id; a backlog id is <repo>::{ids.BL}-<number>")
+
 
 def load(worktree, text):
     """The store and the item typed text names, read through ids.only against the backlog ids of the feature's stores."""
@@ -202,82 +294,121 @@ def load(worktree, text):
     canonical = ids.only(text, known_ids(stores), ids.BL)
     store = store_named(worktree, stores, ids.parse(canonical).repo)
     path = item_path(store, canonical)
-    if not os.path.exists(path): sys.exit(f"{canonical} not found in {store.dir}")
+    if not os.path.exists(path):
+        sys.exit(f"{canonical} not found in {store.dir}")
     item = read_item(path)
     problem = item_problem(store, item)
-    if problem: sys.exit(problem)
+    if problem:
+        sys.exit(problem)
     return store, item
+
 
 def body_text(args):
     parts = [open(args.body, encoding="utf-8").read().strip()] if args.body else []
     parts += [f"## {heading}\n\n{getattr(args, arg).strip()}" for arg, heading in SECTIONS if getattr(args, arg)]
     return "".join(f"\n{part}\n" for part in parts)
 
+
 def foreign_args(args):
     return [f"--{arg}" for kind, arg_names in OWN_ARGS.items() if kind != args.kind for arg in arg_names if getattr(args, arg)]
 
-def title_of(args): return args.title.strip().rstrip(".")
+
+def title_of(args):
+    return args.title.strip().rstrip(".")
+
 
 def check_add(args):
-    if not title_of(args): sys.exit("the title is blank; give the item a title")
+    if not title_of(args):
+        sys.exit("the title is blank; give the item a title")
     foreign = foreign_args(args)
-    if foreign: sys.exit(f"{', '.join(foreign)}: not a field of {WORDS[args.kind]}")
-    if args.kind == CLEANUP and not (args.trigger or args.removes): sys.exit("a cleanup needs --trigger or --removes")
-    if args.kind == FOLLOWUP and not args.origin: sys.exit("a follow-up needs --origin \"<repo> <sha>\"")
+    if foreign:
+        sys.exit(f"{', '.join(foreign)}: not a field of {WORDS[args.kind]}")
+    if args.kind == CLEANUP and not (args.trigger or args.removes):
+        sys.exit("a cleanup needs --trigger or --removes")
+    if args.kind == FOLLOWUP and not args.origin:
+        sys.exit('a follow-up needs --origin "<repo> <sha>"')
+
 
 def target_store(worktree, args, own, scope):
-    if args.repo: return locate(worktree, args.repo)
-    if args.kind == IDEA and scope != NEW: return hub_store(worktree, own)
+    if args.repo:
+        return locate(worktree, args.repo)
+    if args.kind == IDEA and scope != NEW:
+        return hub_store(worktree, own)
     return own
+
 
 def create(store, meta, body):
     os.makedirs(store.dir, exist_ok=True)
     meta.update(id=item_id(store, ids.new_number()), created=ids.created())
     path = item_path(store, meta["id"])
-    try: file_descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError: sys.exit(f"{path} already exists, so {meta['id']} was not filed; run the add again for a new number")
+    try:
+        file_descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        sys.exit(f"{path} already exists, so {meta['id']} was not filed; run the add again for a new number")
     with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
         f.write(records.render(meta, f"\n# {meta['id']}. {meta['title']}\n{body}", FIELDS))
     return meta["id"]
 
+
 def matched_ref(store, key):
-    if not key: return ""
-    if not present(store, key, "HEAD"): sys.exit(f"{key} is not in {store.wt}'s HEAD; give --removes a literal key as it appears in the source, or file with --trigger only")
+    if not key:
+        return ""
+    if not present(store, key, "HEAD"):
+        sys.exit(f"{key} is not in {store.wt}'s HEAD; give --removes a literal key as it appears in the source, or file with --trigger only")
     return gitutil.git(store.wt, "rev-parse", "--short", "HEAD", check=True)
+
 
 def add(worktree, args):
     check_add(args)
     own = own_store(worktree)
     scope = args.scope or gitutil.branch_of(records.hub(worktree))
-    if not scope: sys.exit("the hub's HEAD is detached; give --scope <branch>|new")
+    if not scope:
+        sys.exit("the hub's HEAD is detached; give --scope <branch>|new")
     store = target_store(worktree, args, own, scope)
     source, finding = records.stored_ids(worktree, [args.src or DEFAULT_FROM, args.finding or ""])
-    meta = {"kind": args.kind, "title": title_of(args), "status": OPEN_STATUS if args.kind == IDEA else OWED, "scope": scope,
-            "repos": ", ".join(repo.strip() for repo in (args.repos or "").split(",") if repo.strip()), "area": records.slug(args.area) if args.area else "",
-            "repo": own.name, "branch": gitutil.branch_of(worktree), "date": datetime.date.today().isoformat(), "from": source,
-            **{k: getattr(args, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]}, "finding": finding,
-            "matched": matched_ref(store, args.removes)}
+    meta = {
+        "kind": args.kind,
+        "title": title_of(args),
+        "status": OPEN_STATUS if args.kind == IDEA else OWED,
+        "scope": scope,
+        "repos": ", ".join(repo.strip() for repo in (args.repos or "").split(",") if repo.strip()),
+        "area": records.slug(args.area) if args.area else "",
+        "repo": own.name,
+        "branch": gitutil.branch_of(worktree),
+        "date": datetime.date.today().isoformat(),
+        "from": source,
+        **{k: getattr(args, k) or "" for k in OWN_ARGS[CLEANUP] + OWN_ARGS[FOLLOWUP]},
+        "finding": finding,
+        "matched": matched_ref(store, args.removes),
+    }
     return create(store, meta, body_text(args))
+
 
 def set_status(worktree, text, status, ref=None):
     _, item = load(worktree, text)
     allowed = STATUSES[item["kind"]]
-    if status not in allowed: sys.exit(f"{item['id']} is {WORDS[item['kind']]}; its statuses are {', '.join(allowed)}")
+    if status not in allowed:
+        sys.exit(f"{item['id']} is {WORDS[item['kind']]}; its statuses are {', '.join(allowed)}")
     if status in OUTCOMES or status == IN_PROGRESS:
-        if not ref: sys.exit(f"{status} needs --ref")
-    if status in NAMES_A_RECORD: ref = records.stored_ids(worktree, [ref])[0]
+        if not ref:
+            sys.exit(f"{status} needs --ref")
+    if status in NAMES_A_RECORD:
+        ref = records.stored_ids(worktree, [ref])[0]
     item["ref"] = ref if status == IN_PROGRESS else ""
     item["outcome"] = OUTCOMES[status].format(ref) if status in OUTCOMES else ""
     item["status"] = status
     write_item(item)
     return item
 
+
 def instruct(worktree, text, value, note=None):
     _, item = load(worktree, text)
-    if item["kind"] != FOLLOWUP: sys.exit(f"{item['id']} is {WORDS[item['kind']]}; only a follow-up takes an instruction")
+    if item["kind"] != FOLLOWUP:
+        sys.exit(f"{item['id']} is {WORDS[item['kind']]}; only a follow-up takes an instruction")
     item["instruction"] = items.instruction(value) + (f": {note}" if note else "")
     write_item(item)
     return item
+
 
 def rescope(worktree, text, scope):
     _, item = load(worktree, text)
@@ -285,35 +416,53 @@ def rescope(worktree, text, scope):
     write_item(item)
     return item["id"]
 
+
 def days_old(item):
-    try: return (datetime.date.today() - datetime.date.fromisoformat(item.get("date", ""))).days
-    except ValueError: return None
+    try:
+        return (datetime.date.today() - datetime.date.fromisoformat(item.get("date", ""))).days
+    except ValueError:
+        return None
+
 
 def configured_main(store):
     repo = config.by_common_dir(config.load(), gitutil.common_dir(store.wt))
     return repo.main if repo else ""
 
+
 def main_of(store):
     main = configured_main(store) or gitutil.remote_main(store.wt).removeprefix(REMOTE)
-    if not main: sys.exit(f"no remote main in {store.wt} (no origin/HEAD, origin/main, or origin/master); run git remote set-head origin --auto there, or register the repository with its main branch in {config.path()}")
+    if not main:
+        sys.exit(
+            f"no remote main in {store.wt} (no origin/HEAD, origin/main, or origin/master); run git remote set-head origin --auto there, or register the repository with its main branch in {config.path()}"
+        )
     return main
 
-def remote_ref(main): return REMOTE + main
+
+def remote_ref(main):
+    return REMOTE + main
+
 
 def present(store, key, ref):
     args = ("grep", "-F", "-q", "-e", key, ref)
     result = gitutil.git_run(store.wt, *args)
-    if result.returncode > 1: sys.exit(gitutil.git_failure(store.wt, args, result))
+    if result.returncode > 1:
+        sys.exit(gitutil.git_failure(store.wt, args, result))
     return result.returncode == 0
 
-def removed(store, main, item): return not present(store, item["removes"], remote_ref(main))
 
-def checkable(item): return bool(item.get("removes") and item.get("matched"))
+def removed(store, main, item):
+    return not present(store, item["removes"], remote_ref(main))
+
+
+def checkable(item):
+    return bool(item.get("removes") and item.get("matched"))
+
 
 def grep_line(store, main, item):
     state = f"gone from {remote_ref(main)}" if removed(store, main, item) else f"still present on {remote_ref(main)}"
     progress = f" (in progress: {item['ref']})" if item.get("ref") else ""
     return f"{item['id']} {item.get('title', '')}: {item['removes']} {state}{progress}"
+
 
 def trigger_line(item):
     age = days_old(item)
@@ -321,22 +470,27 @@ def trigger_line(item):
     unchecked = f", {item['removes']} not checkable" if item.get("removes") else ""
     return f"{item['id']} {item.get('title', '')}: trigger: {item.get('trigger') or 'none'}{aged}{unchecked}"
 
+
 def fetch_line(store):
     fetched = records.last_fetch(gitutil.common_dir(store.wt))
     return f"last fetch: {fetched[0]} ({fetched[1]})" if fetched else "last fetch: none (no FETCH_HEAD)"
 
+
 def owed_cleanups(reader, store):
     return [item for item in reader.items(store) if item.get("kind") == CLEANUP and is_open(item)]
+
 
 def gone_cleanups(reader):
     greppable = [item for item in owed_cleanups(reader, reader.own) if checkable(item)]
     main = main_of(reader.own) if greppable else ""
     return main, [item for item in greppable if removed(reader.own, main, item)]
 
+
 def check(worktree, text=None):
     if text:
         store, item = load(worktree, text)
-        if item["kind"] != CLEANUP: sys.exit(f"{item['id']} is {WORDS[item['kind']]}; check looks at cleanups")
+        if item["kind"] != CLEANUP:
+            sys.exit(f"{item['id']} is {WORDS[item['kind']]}; check looks at cleanups")
         cleanups = [item]
     else:
         reader = Reader(worktree)
@@ -346,63 +500,129 @@ def check(worktree, text=None):
     lines = [grep_line(store, main, item) if checkable(item) else trigger_line(item) for item in cleanups]
     return lines + [fetch_line(store)]
 
-def source(item): return item.get("origin") if item.get("kind") == FOLLOWUP else item.get("from")
 
-def field(item, arg): return prose(item, arg) if arg in dict(SECTIONS) else item.get(arg, "")
+def source(item):
+    return item.get("origin") if item.get("kind") == FOLLOWUP else item.get("from")
+
+
+def field(item, arg):
+    return prose(item, arg) if arg in dict(SECTIONS) else item.get(arg, "")
+
 
 def details(item):
     values = ((arg, field(item, arg)) for arg in DETAILS.get(item.get("kind"), ()))
     return [f"  {arg}: {value}" for arg, value in values if value]
 
+
 def line(item):
     tail = [f"area {item['area']}"] if item.get("area") else []
-    if source(item): tail.append(f"from {source(item)}")
-    if item["orphaned"]: tail.append(f"from {item['scope']}, branch gone")
-    if item.get("touches"): tail.append(f"owned by {owner(item)}, also touches {item['touches']}")
+    if source(item):
+        tail.append(f"from {source(item)}")
+    if item["orphaned"]:
+        tail.append(f"from {item['scope']}, branch gone")
+    if item.get("touches"):
+        tail.append(f"owned by {owner(item)}, also touches {item['touches']}")
     return f"{item['id']} {item['kind']} {item['status']} {item.get('scope', '')}: {item.get('title', '')}" + (f"  [{'; '.join(tail)}]" if tail else "")
 
+
 def listing(reader, args):
-    if args.owed: return owed_followups(reader.wt, args.all, reader)
-    if args.parked: return feature_ideas(reader.wt, args.all, reader)
-    if args.repo: return matching(repo_items(reader, args.repo), args.kind, args.scope, args.all)
+    if args.owed:
+        return owed_followups(reader.wt, args.all, reader)
+    if args.parked:
+        return feature_ideas(reader.wt, args.all, reader)
+    if args.repo:
+        return matching(repo_items(reader, args.repo), args.kind, args.scope, args.all)
     return read(reader, args.kind, args.scope, args.all)
 
+
 def main():
-    parser = argparse.ArgumentParser(description="The repository's backlog, <git common dir>/clerk-dev/backlog/: ideas, cleanups, and follow-ups as one file per item, BL-<number>.md, with the id <repo>::BL-<number> (api::BL-k3f9xa2). A command takes an item's id as typed: a prefix of at least four characters of the number that names one item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere.")
+    parser = argparse.ArgumentParser(
+        description="The repository's backlog, <git common dir>/clerk-dev/backlog/: ideas, cleanups, and follow-ups as one file per item, BL-<number>.md, with the id <repo>::BL-<number> (api::BL-k3f9xa2). A command takes an item's id as typed: a prefix of at least four characters of the number that names one item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere."
+    )
     subparsers = parser.add_subparsers(dest="cmd", required=True)
-    add_parser = subparsers.add_parser("add"); add_parser.add_argument("wt"); add_parser.add_argument("title"); add_parser.add_argument("--kind", required=True, choices=KINDS)
-    add_parser.add_argument("--scope", help="<branch>|new; defaults to the hub's branch"); add_parser.add_argument("--repos", help="other repositories it touches, comma-separated")
-    add_parser.add_argument("--area"); add_parser.add_argument("--from", dest="src", help=f"the record, finding, or session it came from; text that names one id of the feature is stored as that id (default: {DEFAULT_FROM})")
+    add_parser = subparsers.add_parser("add")
+    add_parser.add_argument("wt")
+    add_parser.add_argument("title")
+    add_parser.add_argument("--kind", required=True, choices=KINDS)
+    add_parser.add_argument("--scope", help="<branch>|new; defaults to the hub's branch")
+    add_parser.add_argument("--repos", help="other repositories it touches, comma-separated")
+    add_parser.add_argument("--area")
+    add_parser.add_argument(
+        "--from",
+        dest="src",
+        help=f"the record, finding, or session it came from; text that names one id of the feature is stored as that id (default: {DEFAULT_FROM})",
+    )
     add_parser.add_argument("--body", help="a file holding the body, written under the heading")
     for kind, arg_names in OWN_ARGS.items():
-        for arg in arg_names: add_parser.add_argument(f"--{arg}", help=f"{kind} only" + (": the finding it came from, as F-k3f9; text that names one id of the feature is stored as that id" if arg == "finding" else ""))
+        for arg in arg_names:
+            add_parser.add_argument(
+                f"--{arg}",
+                help=f"{kind} only"
+                + (": the finding it came from, as F-k3f9; text that names one id of the feature is stored as that id" if arg == "finding" else ""),
+            )
     add_parser.add_argument("--repo", help="file into this repository's backlog, from the workspace manifest or the registry")
-    list_parser = subparsers.add_parser("list"); list_parser.add_argument("wt"); list_parser.add_argument("--kind", choices=KINDS); list_parser.add_argument("--scope"); list_parser.add_argument("--all", action="store_true"); list_parser.add_argument("--repo")
+    list_parser = subparsers.add_parser("list")
+    list_parser.add_argument("wt")
+    list_parser.add_argument("--kind", choices=KINDS)
+    list_parser.add_argument("--scope")
+    list_parser.add_argument("--all", action="store_true")
+    list_parser.add_argument("--repo")
     view = list_parser.add_mutually_exclusive_group()
     view.add_argument("--owed", action="store_true", help="the follow-ups this branch owes: scoped to its branch, without new work or orphans")
     view.add_argument("--parked", action="store_true", help="the feature's parked ideas: scoped to the hub's branch, as status counts them")
-    list_parser.add_argument("--full", action="store_true", help="each item's own fields under its line: why and when, trigger and removes, contract, finding, and instruction")
-    for command in ("show", "path"): command_parser = subparsers.add_parser(command); command_parser.add_argument("wt"); command_parser.add_argument("iid")
-    set_parser = subparsers.add_parser("set"); set_parser.add_argument("wt"); set_parser.add_argument("iid"); set_parser.add_argument("status")
-    set_parser.add_argument("--ref", help="for adopted and in-progress, the record or branch, stored as the id it names; for done and dropped, the commit or reason, stored as typed")
-    instruct_parser = subparsers.add_parser("instruct"); instruct_parser.add_argument("wt"); instruct_parser.add_argument("iid"); instruct_parser.add_argument("instruction"); instruct_parser.add_argument("--note")
-    rescope_parser = subparsers.add_parser("rescope"); rescope_parser.add_argument("wt"); rescope_parser.add_argument("iid"); rescope_parser.add_argument("scope")
-    check_parser = subparsers.add_parser("check"); check_parser.add_argument("wt"); check_parser.add_argument("iid", nargs="?")
+    list_parser.add_argument(
+        "--full", action="store_true", help="each item's own fields under its line: why and when, trigger and removes, contract, finding, and instruction"
+    )
+    for command in ("show", "path"):
+        command_parser = subparsers.add_parser(command)
+        command_parser.add_argument("wt")
+        command_parser.add_argument("iid")
+    set_parser = subparsers.add_parser("set")
+    set_parser.add_argument("wt")
+    set_parser.add_argument("iid")
+    set_parser.add_argument("status")
+    set_parser.add_argument(
+        "--ref",
+        help="for adopted and in-progress, the record or branch, stored as the id it names; for done and dropped, the commit or reason, stored as typed",
+    )
+    instruct_parser = subparsers.add_parser("instruct")
+    instruct_parser.add_argument("wt")
+    instruct_parser.add_argument("iid")
+    instruct_parser.add_argument("instruction")
+    instruct_parser.add_argument("--note")
+    rescope_parser = subparsers.add_parser("rescope")
+    rescope_parser.add_argument("wt")
+    rescope_parser.add_argument("iid")
+    rescope_parser.add_argument("scope")
+    check_parser = subparsers.add_parser("check")
+    check_parser.add_argument("wt")
+    check_parser.add_argument("iid", nargs="?")
     args = parser.parse_args()
-    if args.cmd == "add": print(add(args.wt, args))
+    if args.cmd == "add":
+        print(add(args.wt, args))
     elif args.cmd == "list":
-        if (args.owed or args.parked) and (args.kind or args.scope or args.repo): sys.exit("--owed and --parked take no --kind, --scope, or --repo")
+        if (args.owed or args.parked) and (args.kind or args.scope or args.repo):
+            sys.exit("--owed and --parked take no --kind, --scope, or --repo")
         reader = Reader(args.wt)
-        for item in listing(reader, args): print("\n".join([line(item)] + (details(item) if args.full else [])))
-        for problem in reader.problems: print(problem, file=sys.stderr)
-    elif args.cmd == "show": sys.stdout.write(open(load(args.wt, args.iid)[1]["path"], encoding="utf-8").read())
-    elif args.cmd == "path": print(load(args.wt, args.iid)[1]["path"])
+        for item in listing(reader, args):
+            print("\n".join([line(item)] + (details(item) if args.full else [])))
+        for problem in reader.problems:
+            print(problem, file=sys.stderr)
+    elif args.cmd == "show":
+        sys.stdout.write(open(load(args.wt, args.iid)[1]["path"], encoding="utf-8").read())
+    elif args.cmd == "path":
+        print(load(args.wt, args.iid)[1]["path"])
     elif args.cmd == "set":
         item = set_status(args.wt, args.iid, args.status, args.ref)
         print(f"{item['id']} {item['status']}" + (f" ({item['outcome']})" if item.get("outcome") else f" ({item['ref']})" if item.get("ref") else ""))
     elif args.cmd == "instruct":
-        item = instruct(args.wt, args.iid, args.instruction, args.note); print(f"{item['id']}: {item['instruction']}")
-    elif args.cmd == "rescope": print(f"{rescope(args.wt, args.iid, args.scope)} scoped to {args.scope}")
-    elif args.cmd == "check": print("\n".join(check(args.wt, args.iid)))
+        item = instruct(args.wt, args.iid, args.instruction, args.note)
+        print(f"{item['id']}: {item['instruction']}")
+    elif args.cmd == "rescope":
+        print(f"{rescope(args.wt, args.iid, args.scope)} scoped to {args.scope}")
+    elif args.cmd == "check":
+        print("\n".join(check(args.wt, args.iid)))
 
-if __name__ == "__main__": main()
+
+if __name__ == "__main__":
+    main()

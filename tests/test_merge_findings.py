@@ -95,9 +95,19 @@ class MergeAllTest(unittest.TestCase):
         self.assertEqual(len(cards), 2)
 
     def test_keeps_distinct_findings_along_a_long_function_apart(self):
-        topics = ["Logs the user's email", "Retries without backoff", "Swallows the timeout error", "Reads the config twice",
-                  "Leaks the file handle", "Skips the null check", "Builds SQL from input", "Holds the lock across IO",
-                  "Ignores the cancel signal", "Drops the trailing batch", "Counts deleted rows as kept"]
+        topics = [
+            "Logs the user's email",
+            "Retries without backoff",
+            "Swallows the timeout error",
+            "Reads the config twice",
+            "Leaks the file handle",
+            "Skips the null check",
+            "Builds SQL from input",
+            "Holds the lock across IO",
+            "Ignores the cancel signal",
+            "Drops the trailing batch",
+            "Counts deleted rows as kept",
+        ]
         findings = [entry(10 + 6 * i, 13 + 6 * i, title=t) for i, t in enumerate(topics)]
         self.assertEqual(len(self.cards(*findings)), len(topics))
 

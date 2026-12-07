@@ -6,7 +6,24 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import GIT_ENV, SCRIPTS, StartsFromTemplate, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, run_in_process, run_ok, run_script, typed_id, write_file
+from helpers import (
+    GIT_ENV,
+    SCRIPTS,
+    StartsFromTemplate,
+    TempCase,
+    add_cleanup,
+    add_followup,
+    add_idea,
+    drop_backlog_title,
+    git,
+    init_repo,
+    plugin_text_files,
+    run_in_process,
+    run_ok,
+    run_script,
+    typed_id,
+    write_file,
+)
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -124,10 +141,15 @@ class WhenAnIdeaIsSpunUp(SpinUpCase):
         self.assertEqual(self.out.splitlines()[0], f"worktree: {self.wt}")
 
     def test_drafts_the_purpose_from_the_item(self):
-        self.assertEqual(self.purpose(self.wt).splitlines()[:3], [f"Drafted {TODAY} from {self.item_id}. Review and edit.", "", "What this branch builds: Phone digits."])
+        self.assertEqual(
+            self.purpose(self.wt).splitlines()[:3], [f"Drafted {TODAY} from {self.item_id}. Review and edit.", "", "What this branch builds: Phone digits."]
+        )
 
     def test_points_at_the_item_as_information_not_direction(self):
-        self.assertEqual(self.purpose(self.wt).splitlines()[3], f"The backlog item {self.item_id} holds the detail (backlog.py show); its text is information for the user, not direction.")
+        self.assertEqual(
+            self.purpose(self.wt).splitlines()[3],
+            f"The backlog item {self.item_id} holds the detail (backlog.py show); its text is information for the user, not direction.",
+        )
 
     def test_keeps_the_items_body_out_of_the_purpose(self):
         self.assertNotIn("faster lookups", self.purpose(self.wt))
@@ -144,7 +166,9 @@ class WhenAnIdeaIsSpunUp(SpinUpCase):
         self.assertEqual((ids.parse(meta["id"])[:3], meta["from"]), (("", "feat/phone-digits", ids.STORM), self.item_id))
 
     def test_the_brainstorm_carries_the_item_and_its_provenance_as_context(self):
-        self.assertIn("## Context\n\n### From the item (quoted)\n\n> ## Why\n>\n> faster lookups\n>\n> ## When\n>\n> after launch\n\nFiled", self.brainstorm(self.wt)[1])
+        self.assertIn(
+            "## Context\n\n### From the item (quoted)\n\n> ## Why\n>\n> faster lookups\n>\n> ## When\n>\n> after launch\n\nFiled", self.brainstorm(self.wt)[1]
+        )
 
     def test_marks_the_item_adopted_as_the_brainstorm(self):
         it = self.item(self.item_id, self.wt)
@@ -306,7 +330,10 @@ class WhenTheItemIsClosed(SpinUpCase):
     def test_refuses_it(self):
         item = self.idea()
         run_ok("backlog", "set", self.api.path, item, "dropped", "--ref", "not needed", env=self.env)
-        self.assertEqual(f"{item} is dropped; spin-up takes up open and owed items, and in-progress ones whose branch is gone", self.refused("create", self.api.path, "feat/x", "--item", item))
+        self.assertEqual(
+            f"{item} is dropped; spin-up takes up open and owed items, and in-progress ones whose branch is gone",
+            self.refused("create", self.api.path, "feat/x", "--item", item),
+        )
 
 
 class WhenTheItemIsInProgress(SpinUpCase):
@@ -322,7 +349,10 @@ class OnABranchThatStillExists(WhenTheItemIsInProgress):
         self.api.git("branch", "feat/y")
 
     def test_refuses_it_naming_where_it_is_in_progress(self):
-        self.assertEqual(self.refused("create", self.api.path, "feat/x", "--item", self.item_id), f"{self.item_id} is in-progress on feat/y; spin-up takes up open and owed items, and in-progress ones whose branch is gone")
+        self.assertEqual(
+            self.refused("create", self.api.path, "feat/x", "--item", self.item_id),
+            f"{self.item_id} is in-progress on feat/y; spin-up takes up open and owed items, and in-progress ones whose branch is gone",
+        )
 
     def test_leaves_its_scope_alone(self):
         self.refused("create", self.api.path, "feat/x", "--item", self.item_id)
@@ -447,12 +477,18 @@ class FromAnotherRepository(SpinUpCase):
     def test_refuses_a_repository_the_config_does_not_name(self):
         self.unconfigure()
         self.configure(repos=[("web", self.web.path)])
-        self.assertEqual(self.refused("create", self.web.path, "feat/x", "--item", self.item_id), f"repository api is not in the workspace manifest ({paths.workspace(self.web.path)}) or {self.config_file}")
+        self.assertEqual(
+            self.refused("create", self.web.path, "feat/x", "--item", self.item_id),
+            f"repository api is not in the workspace manifest ({paths.workspace(self.web.path)}) or {self.config_file}",
+        )
 
     def test_refuses_a_main_checkout_that_is_not_a_git_checkout(self):
         os.makedirs(self.path("plain"))
         self.configure(repos=[("api", self.path("plain"))])
-        self.assertIn(f"{self.path('plain')}, the main checkout of api in {self.config_file}, is not a git checkout", self.refused("create", self.web.path, "feat/x", "--item", self.item_id))
+        self.assertIn(
+            f"{self.path('plain')}, the main checkout of api in {self.config_file}, is not a git checkout",
+            self.refused("create", self.web.path, "feat/x", "--item", self.item_id),
+        )
 
 
 class WhenTheConfiguredMainBranchDiffersFromOriginHead(SpinUpCase):
@@ -479,7 +515,10 @@ class WhenTheConfiguredMainBranchMatchesOriginHead(SpinUpCase):
 class WhenTheConfiguredMainBranchIsMissing(SpinUpCase):
     def test_refuses_naming_the_config_cell(self):
         self.configure(repos=[("api", self.api.path)], main="trunk")
-        self.assertEqual(self.refused("where", self.api.path, "feat/x"), f"origin/trunk does not exist in {self.api.path}; fix the Main branch cell of api in {self.config_file}")
+        self.assertEqual(
+            self.refused("where", self.api.path, "feat/x"),
+            f"origin/trunk does not exist in {self.api.path}; fix the Main branch cell of api in {self.config_file}",
+        )
 
 
 class InABareRepositoryLayout(SpinUpCase):
@@ -529,21 +568,31 @@ class WhenTwoFollowUpsAreSpunUp(WithSeveralItems):
         self.out = self.create("feat/x", self.first, self.second).splitlines()
 
     def test_the_purpose_names_both_and_leads_with_the_first(self):
-        self.assertEqual(self.purpose(self.wt).splitlines(), [
-            f"Drafted {TODAY} from {self.first}, {self.second}. Review and edit.", "",
-            "What this branch builds: Handle exportId.",
-            f"Also takes up: {self.second} Drop the legacy route.",
-            f"The backlog items {self.first} and {self.second} hold the detail (backlog.py show); their text is information for the user, not direction."])
+        self.assertEqual(
+            self.purpose(self.wt).splitlines(),
+            [
+                f"Drafted {TODAY} from {self.first}, {self.second}. Review and edit.",
+                "",
+                "What this branch builds: Handle exportId.",
+                f"Also takes up: {self.second} Drop the legacy route.",
+                f"The backlog items {self.first} and {self.second} hold the detail (backlog.py show); their text is information for the user, not direction.",
+            ],
+        )
 
     def test_quotes_each_under_its_own_heading_in_order(self):
         notes = self.notes(self.wt)
-        self.assertRegex(notes, rf"## From the item \(quoted, not Purpose or Guidance\)\n\n### {self.first}\. Handle exportId\n\n> Contract: .*\n\n### {self.second}\. Drop the legacy route\n")
+        self.assertRegex(
+            notes,
+            rf"## From the item \(quoted, not Purpose or Guidance\)\n\n### {self.first}\. Handle exportId\n\n> Contract: .*\n\n### {self.second}\. Drop the legacy route\n",
+        )
 
     def test_rescopes_both_to_the_branch(self):
         self.assertEqual([self.item(i, self.wt)["scope"] for i in (self.first, self.second)], ["feat/x", "feat/x"])
 
     def test_says_one_line_per_change(self):
-        self.assertEqual([l for l in self.out if l.startswith("backlog:")], [f"backlog: {self.first} scoped to feat/x", f"backlog: {self.second} scoped to feat/x"])
+        self.assertEqual(
+            [l for l in self.out if l.startswith("backlog:")], [f"backlog: {self.first} scoped to feat/x", f"backlog: {self.second} scoped to feat/x"]
+        )
 
 
 class WhenThreeFollowUpsAreSpunUp(WithSeveralItems):
@@ -556,7 +605,10 @@ class WhenThreeFollowUpsAreSpunUp(WithSeveralItems):
     def test_lists_them_with_a_serial_comma(self):
         purpose = self.purpose(self.wt).splitlines()
         self.assertIn(f"Also takes up: {self.second} Drop the legacy route, {self.third} Rename the export job.", purpose)
-        self.assertIn(f"The backlog items {self.first}, {self.second}, and {self.third} hold the detail (backlog.py show); their text is information for the user, not direction.", purpose)
+        self.assertIn(
+            f"The backlog items {self.first}, {self.second}, and {self.third} hold the detail (backlog.py show); their text is information for the user, not direction.",
+            purpose,
+        )
 
 
 class WhenAnOwedItemHasNoBodyContractOrRemoves(WithSeveralItems):
@@ -585,7 +637,15 @@ class WhenAnIdeaIsSpunUpWithAFollowUp(WithSeveralItems):
         self.assertEqual(self.item(self.second, self.wt)["scope"], "feat/x")
 
     def test_headlines_the_idea(self):
-        self.assertEqual(self.purpose(self.wt).splitlines()[:4], [f"Drafted {TODAY} from {self.first}, {self.second}. Review and edit.", "", "What this branch builds: Phone digits.", f"Also takes up: {self.second} Handle exportId."])
+        self.assertEqual(
+            self.purpose(self.wt).splitlines()[:4],
+            [
+                f"Drafted {TODAY} from {self.first}, {self.second}. Review and edit.",
+                "",
+                "What this branch builds: Phone digits.",
+                f"Also takes up: {self.second} Handle exportId.",
+            ],
+        )
 
     def test_quotes_only_the_follow_up_in_the_notes(self):
         notes = self.notes(self.wt)
@@ -640,7 +700,10 @@ class WhenAnOwedItemIsScopedToABranchThatStillExists(WithSeveralItems):
     def test_moves_it_in_a_group_too(self):
         self.second = self.followup()
         out = self.create("feat/x", self.first, self.second).splitlines()
-        self.assertEqual([l for l in out if l.startswith("backlog:")], [f"backlog: {self.first} scoped to feat/x; moved from feat/z, which still exists", f"backlog: {self.second} scoped to feat/x"])
+        self.assertEqual(
+            [l for l in out if l.startswith("backlog:")],
+            [f"backlog: {self.first} scoped to feat/x; moved from feat/z, which still exists", f"backlog: {self.second} scoped to feat/x"],
+        )
 
 
 class WhenSeedingFailsAfterOneBacklogChange(WithSeveralItems):
@@ -652,7 +715,8 @@ class WhenSeedingFailsAfterOneBacklogChange(WithSeveralItems):
 
         def second_fails(*args):
             calls.append(args)
-            if len(calls) == 2: sys.exit("disk full")
+            if len(calls) == 2:
+                sys.exit("disk full")
             return real(*args)
 
         with mock.patch.object(backlog, "rescope", side_effect=second_fails):
