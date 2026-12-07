@@ -211,6 +211,22 @@ class ReadmeTest(unittest.TestCase):
         self.assertIn("scripts/bump-version.py <patch|minor|major>", self.text)
 
 
+class PrDraftSkillTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "pr-draft", "SKILL.md")
+
+    def test_files_a_picked_follow_up_with_its_origin(self):
+        command = re.search(r"backlog\.py add [^`]*", self.text).group(0)
+        self.assertIn('--origin "<repo> <sha>"', command)
+
+    def test_looks_up_a_stacked_pull_request_in_its_own_repository(self):
+        self.assertIn("gh pr view <branch without origin/> -R <owner>/<repo>", self.text)
+
+    def test_refers_only_to_steps_it_has(self):
+        steps = set(re.findall(r"## (\d+)\. ", self.text))
+        self.assertLessEqual(set(re.findall(r"\bsteps? (\d+)", self.text)), steps)
+
+
 class PromptPathsTest(unittest.TestCase):
     LEDGER = re.compile(r"\.ledger/")
     OLD_PATH = re.compile(

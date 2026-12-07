@@ -14,13 +14,16 @@ judge alone belongs to the part it serves.
 
 | Shape | When | What the Description holds |
 | --- | --- | --- |
-| Small | it sits in one place, or is one config or registry entry | a "This PR" sentence or bullets |
+| Small | it sits in one place, is a few edits of one kind (a rename, a dependency bump, a refactor with no behavior change), or is one config or registry entry | a "This PR" sentence or bullets |
 | Fix | it corrects wrong or slow behavior whose cause needs explaining | The problem, The cause, The fix |
 | Feature | it adds one or two new parts | a paragraph, then one `###` section per part |
 | Multi-part | it has three or more parts | a paragraph and "This PR" bullets, then a Walkthrough of the parts |
 
 A fix whose cause needs explaining takes the fix shape however many places it
-touches; otherwise the smallest shape that fits wins.
+touches. A change to a request or response field, or to deployed behavior
+callers see, is never small: it takes the fix shape when it corrects that
+behavior, else the feature shape. Otherwise the smallest shape that fits wins,
+so a refactor gets a "This PR" sentence and no part section.
 
 The table is everything a shape always has, and the worked examples at the
 end show each. Anything else (a TLDR, a snippet, Client-facing changes, a
@@ -75,7 +78,7 @@ from the code's owners to people new to it; err toward explaining.
   comment](<url>)."
 - **This PR.** "This PR:" then bullets, each led by a bold phrase ("**drives a
   voice pipeline as one call**, turn by turn"), carrying the PR's goals only:
-  never its parts, its mechanics, or that existing behavior still works.
+  never its parts or its mechanics.
 - **Sibling pull requests**, for several repositories: a bullet list, one per
   repository, with its number and link (else the branch) and what it holds.
 - **Stacked on this.** A "Stacked on this:" line names the pull requests
@@ -104,12 +107,11 @@ what breaks or changes for callers.
   tables, input first, and a field goes in the table of the direction it
   travels; a field in both appears in both. Each table is introduced with
   every route it applies to, as bullets.
-- Columns: Field, Before, After, since every route here existed before. Every
-  cell is a short phrase, about six words. A field the change adds says
-  "absent" before; a removed field's After cell says "removed" and names what
-  replaces it.
-- A new route is described once, in its part's section, which this section
-  links to.
+- The tables list only routes that existed before, so their columns are
+  Field, Before, After; a new route is described once, in its part's section,
+  which this section links to. Every cell is a short phrase, about six words.
+  A field the change adds says "absent" before; a removed field's After cell
+  says "removed" and names what replaces it.
 - A break the tables cannot show (a name checks can no longer read, a behavior
   callers relied on) gets one bullet under the table, led by what callers
   lose.
@@ -146,8 +148,8 @@ shape, in this order:
   ordered rows marking the cursor and where the next page starts, never by the
   cursor's encoding, validation, or SQL. A lead-in before each example says
   what it shows, and no sentence after it restates the example.
-- **Choices.** When the diff adds modes or options a user picks between, a
-  `####` subsection with a comparison table.
+- **Choices.** A `####` subsection with a comparison table belongs when the
+  part adds modes or options a user picks between and a reviewer weighs them.
 - **Files.** The key files, as a table in a collapsed block:
 
   ```
@@ -259,8 +261,9 @@ part's heading) and What changes (a short phrase).
   defines the terms it shares with its siblings in the same words, so each PR
   stands alone.
 - No internal ids (records, findings, follow-ups, passes, handoffs), no local
-  tooling (`just` recipes, plugin scripts, `.clerk-dev/` paths), and no
-  placeholders (`{{...}}`, "TBD", a template's sample text).
+  tooling (`just` recipes, plugin scripts, `.clerk-dev/` paths), no
+  placeholders (`{{...}}`, "TBD", a template's sample text), and no code
+  comments in code the draft quotes or writes.
 - Say what a reviewer cannot see from the diff; leave out what is always true
   (that migrations run before the code).
 - List items end with no punctuation, or a period when they hold full

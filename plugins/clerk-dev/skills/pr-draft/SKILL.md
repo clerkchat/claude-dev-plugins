@@ -43,10 +43,10 @@ writing anything and follow it.
 A first draft is rarely the last. The skill has three modes, picked from what
 the user asks:
 
-- **Draft** (steps 1 to 9): write the descriptions, or write them again.
-- **Refine** (step 10): change a draft as the user asks, and log each change
+- **Draft** (steps 1 to 10): write the descriptions, or write them again.
+- **Refine** (step 11): change a draft as the user asks, and log each change
   as a note, so a later draft keeps it.
-- **Post** (step 11): only when the user asks to post. Push the branches,
+- **Post** (step 12): only when the user asks to post. Push the branches,
   create the pull requests, and link the siblings to each other.
 
 The scripts below are in `${CLAUDE_PLUGIN_ROOT}/scripts/`.
@@ -77,17 +77,22 @@ The base is the branch the pull request merges into, per repository:
    and list the remote branches that hold it (`git for-each-ref
    --format='%(refname:short)' --contains <that commit> refs/remotes`),
    leaving out `origin/HEAD`, this branch's own remote branch, and any branch
-   whose merge base with HEAD is HEAD itself (branches stacked on this one).
-   Of those and the default, the base is the one whose merge base with HEAD
-   has the fewest commits after it (`git rev-list --count <its merge
-   base>..HEAD`); ties go to the default. With no default and no candidate,
-   ask.
+   that contains HEAD, since it was cut from this one. Of those and the
+   default, the base is the one whose merge base with HEAD has the fewest
+   commits after it (`git rev-list --count <its merge base>..HEAD`); ties go
+   to the default. With no default and no candidate, ask.
 
 The base is always the remote-tracking ref (`origin/<base>`), never a local
 branch; never fetch. When the ref does not exist here, say so and ask the user
 to fetch it. An inferred base is used without asking and stated in one line of
 the report, so a wrong guess is caught. The diff is `git diff
 origin/<base>...HEAD`, from the merge base.
+
+The branches stacked on this one are the remote branches that hold this
+branch's first commit after its merge base with the base (`git rev-list
+--first-parent --reverse origin/<base>..HEAD`, then `git for-each-ref
+--contains` as above), less `origin/HEAD` and this branch's own remote branch,
+so a branch cut before this branch's latest commit is one of them.
 
 A repository with no commits after its base gets one line in the report and no
 draft.
@@ -99,38 +104,29 @@ For each repository, read:
 - the full commit messages: `git log --format='%h %s%n%b'
   origin/<base>..HEAD`;
 - `git diff --stat origin/<base>...HEAD`, then the diff itself, in full (by
-  the part writers of step 6 when the diff is large);
+  the writers of step 6 when the diff is large);
 - why the change exists: the branch notes' Purpose, and the feature's active
   records (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py list <worktree>
   --active`, then the briefs, decisions, and designs that bear on this
   repository);
-- what is open: the open items in briefs (`records.py digest <worktree>`),
-  the open deferred items (`paths.py <worktree> deferred`), the worktree's
-  open backlog follow-ups this branch owes (`python3
+- what is open, which stays out of the draft and goes to the report (step
+  10): the open items in briefs (`records.py digest <worktree>`), the open
+  deferred items (`paths.py <worktree> deferred`), the worktree's open
+  backlog follow-ups this branch owes (`python3
   ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py list <worktree> --owed`), and the
   latest review's deferred and discussed findings (`.clerk-dev/review.md`;
   with no report there, a review planned but not run, there are none, and the
-  review warning below covers it). The open items stay out of the draft and
-  go to the report (step 9). Keep what a reviewer would weigh before merging:
-  known bugs, undecided design, and gaps (what the change does not cover
-  yet). A bug is kept only when a reviewer could hit it by using the feature.
-  Leave out process items (where the branch lands, review order), internal
-  cleanup nits, import and module layout, items another repository has since
-  fixed, and bugs in code the change does not touch unless the change leans
-  on it. An item the records have since settled is dropped; a decided choice
-  may still be described in the part it shaped, but not as open;
+  review warning below covers it);
 - what the Description links (`style.md`): the base's pull request, when the
   base is another branch with an open pull request (`gh pr view <base> -R
-  <owner>/<repo>`); the
-  pull requests of the branches stacked on this one (`git for-each-ref
-  --format='%(refname:short)' --contains HEAD refs/remotes`, less
-  `origin/HEAD` and this branch's own remote branch, then `gh pr view
-  <branch>` for each, else the branch name); and the review comment or issue
-  the change answers, from the commits, the records, or the user;
+  <owner>/<repo>`); the pull requests of the branches stacked on this one
+  (step 2), each from `gh pr view <branch without origin/> -R <owner>/<repo>`,
+  else the branch name; and the review comment or issue the change answers,
+  from the commits, the records, or the user;
 - the pull request's current body, when there is one, and an earlier
   `.clerk-dev/pr-description.md`, when there is one: the author's own
   statement, to build on where it still holds;
-- the draft notes (`paths.py <worktree> pr-notes`, step 10), when there are
+- the draft notes (`paths.py <worktree> pr-notes`, step 11), when there are
   any: every note for this repository is a rule for this draft, and every
   open note for this pull request is an edit it keeps;
 - the review's state: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/status.py
@@ -143,10 +139,11 @@ where it came from.
 
 When re-drafting, keep the user's edits. They are the differences between
 `.clerk-dev/pr-description.md` and the generated copy (`paths.py <worktree> pr-generated`),
-the copy of what the skill last wrote (step 8), together with the open notes
+the copy of what the skill last wrote (step 9), together with the open notes
 for this pull request. Carry each into the new draft unless the code has
-changed under it, and then say so in the report. Re-read the open items and
-drop the ones settled since.
+changed under it, and then say so in the report. An edit or a repository note
+in a section `style.md` no longer has (Left out on purpose, Gaps, sizes, a
+stage's Key idea) is not carried, and its open items go to the report.
 
 ## 4. The template
 
@@ -164,9 +161,9 @@ as `style.md` says.
 
 ## 5. The shape
 
-Before writing, choose the draft's shape (`style.md`, Shapes) from the
-change's kind and its parts: small, fix, feature, or multi-part. The report
-names it (step 9), so the user can redirect it.
+Before writing, choose the draft's shape from the change's kind and its parts,
+as `style.md` Shapes says. The report names it (step 10), so the user can
+redirect it.
 
 For a feature or a multi-part change, list its parts, in the order
 `style.md` gives under Walkthrough for a multi-part change, and assign the
@@ -177,95 +174,83 @@ no shared file falls between parts. A file is test-only when its name marks it
 so (`*.test.*`, `*.spec.*`, `__tests__/`, fixtures, factories) or nothing
 outside tests imports it; test-only files are assigned to no part.
 
-Sort the commits into groups by their
-types, as `skills/review/commits.md` maps them (prep to refactors, live to
-changes to deployed code, new, tooling, tests, docs, and `!` to break). A
-commit with no type is sorted from its diff: extractions and renames the rest
-builds on are refactors; a change to how code that runs on the base behaves
-is a change to deployed code; a commit that only adds code nothing on the base
-calls is new; CI and housekeeping changes are tooling; tests only is
-tests; docs only is docs; removing or changing a route, field, table, or check
-callers rely on is a break. A mixed commit goes under its riskiest group, in
-the order `commits.md` gives. A type is a claim, not proof: when a part
-writer finds that a commit typed refactor or chore changes behavior, the
-commit moves to changes to deployed code. On a stacked base, changes to
-deployed code and changes to code on the base are separate groups and may
-both appear. The groups are not written into the draft; they drive the
-behavior changes check of step 6.
-
 ## 6. Write the draft
 
-Write the draft in its shape, as `style.md` says. For a feature or a
-multi-part change, the parts' sections come first, then what is built from
-them.
+Write the draft in its shape, as `style.md` says. A diff is large when its
+non-test lines run past about 1k or it has more than three parts.
 
-**Parts.** A diff is large when its non-test lines run past about 1k or it
-has more than three parts. A large diff is drafted with subagents from
-the start: launch one `general-purpose` subagent per part (a few small parts
-may share one), all in one message, with `model: opus`. In a unit of several
-repositories, a repository whose diff is not large gets one subagent that
-writes its whole draft, launched in the same message. Write what every writer
-shares (the shape, the part list with each part's files, the terms several
-parts lean on with the part that explains each, and the part that owns each
-request and response type) to one brief in the scratchpad, and give each writer
-its path and its part. Give each part writer:
+A small change or a fix has no parts: write it yourself, unless its diff is
+large. A feature or a multi-part change is written parts first, then what is
+assembled from them (step 7): with a large diff, one subagent writes each
+part (a few small parts may share one); otherwise write the parts yourself.
+One subagent writes a whole draft for a shape without parts whose diff is
+large, and for each repository of a unit of several whose diff is not large.
+
+Launch every subagent of the unit in one message, as `general-purpose` with
+`model: opus`. Write what every writer shares (the shape, the part list with
+each part's files, the terms several parts lean on with the part that
+explains each, and the part that owns each request and response type) to one
+brief in the scratchpad, and give each writer its path. Give each writer the
+following, and follow the same yourself when you write a draft or a part:
 
 - the worktree and `origin/<base>`;
-- the shape, the full part list (so it knows its neighbors), its part, and
-  its files;
+- the shape, and for a part writer the full part list (so it knows its
+  neighbors), its part, and its files;
 - the shared terms its part explains, and those other parts explain, so it
   links rather than explains them again;
 - the notes for this repository and the open notes for this pull request
-  that bear on its part (step 10);
-- the path of `style.md`, to write its section exactly as "Parts" and
-  "Words" there say;
-- these rules: read its files' diff in full; check every Before cell against
-  the base before writing it (`git show origin/<base>:<path>`, `git grep
-  <pattern> origin/<base>`), and a claim about another service's behavior in
-  that service's repository when it is checked out locally; leave out a claim
-  it cannot check, returning it as a question; grep the base for each term it
-  leans on, and explain at first use any the branch coins; write no open items
-  in its section and no line for files outside its part; no internal ids
-  (records, findings, follow-ups, passes, handoffs), no local tooling, no
-  placeholders, and no code comments in any code it quotes or writes; write
-  no file.
+  that bear on its part (step 11);
+- the path of `style.md`, to write exactly as it says, a part writer as its
+  Parts and Words say;
+- these duties: read its diff in full, and write about no other file; check
+  every Before cell against the base before writing it (`git show
+  origin/<base>:<path>`, `git grep <pattern> origin/<base>`), and a claim
+  about another service's behavior in that service's repository when it is
+  checked out locally; grep the base for each term it leans on, to find the
+  ones the branch coins; return a claim it cannot check instead of writing
+  it; write no file.
 
-Each returns its part's section; for a multi-part change, its row of the
-contents table (section, what changes); its open items, each sorted as a
-known bug, a gap, or a design question, for the report; a diagram it would
-draw that passes the test in `style.md`, with what it shows; the commits whose
-marker disagrees with what they do; capabilities a reviewer would ask "what
-can it do?" about, with where it put them; the claims it left out; and the
-request and response fields its files add, remove, or rename, with the routes
-that carry them, for the types its part owns. A field is owned by the part
-whose files define its request or response type; other parts link to it
-rather than describe it again. For a smaller diff, write the parts yourself
-the same way, and write a small change or a fix yourself under the same
-rules. An open item two writers report goes under the part whose code has
-it.
+Each returns its section, or its whole draft; for a multi-part change, its
+row of the contents table (section, what changes); its open items, for the
+report; the commits whose type disagrees with what they do; capabilities a
+reviewer would ask "what can it do?" about, with where it put them; the claims
+it left out; and the request and response fields its files add, remove, or
+rename, with the routes that carry them, for the types its part owns. A field
+is owned by the part whose files define its request or response type; other
+parts link to it rather than describe it again.
 
-**The rest.** From the parts, write a diagram and, for a multi-part change,
-the Walkthrough's contents table, each only where `style.md` says it belongs;
-the Other files table; the Description with the sections that apply; the TLDR
-where it belongs; and the template sections last. Then check that they agree:
-the contents table and the sections name the same parts in the same order,
-and every anchor link resolves to a heading; no section restates another (the
-Description lists no parts); a new route is described only in its part; each
-capability reviewers would ask about has one home. Any claim in the
-Description about the base is checked like the parts' are.
+## 7. Assemble and check
 
-Two checks are written out, not only made, and their lists go in the report
-(step 9):
+For a feature or a multi-part change, write from the parts the Other files
+table, the Description with the sections that apply, and the template sections
+last. The TLDR, a multi-part change's contents table, and a diagram go in only
+where `style.md` says each belongs; whether a structure passes the diagram
+test is judged here, after reading every part, since a writer sees only its
+own. Then check that they agree: the contents table and the sections name the
+same parts in the same order, and every anchor link resolves to a heading; no
+section restates another (the Description lists no parts); a new route is
+described only in its part; each capability reviewers would ask about has one
+home. Any claim in the Description about the base is checked like the parts'
+are.
 
-- **Behavior changes.** Each commit step 5 sorted under changes to deployed
-  code or to code on the base, with the row or sentence that holds it (a
-  Before/After row in a part or in Client-facing changes, or the fix). A
-  change held nowhere gets one.
+Two checks, made on every draft, are written out, and their lists go in the
+report (step 10):
+
+- **Behavior changes.** The commits `skills/review/commits.md` marks live or
+  breaking (sorted from the diff when untyped, and counting as live a typed
+  refactor or chore a writer found to change behavior), plus, on a stacked
+  base, those changing code on the base. Each is listed with the row or
+  sentence that holds it: a Before/After row in a part or in Client-facing
+  changes, the fix, or a small change's "This PR" sentence when callers do
+  not see it.
 - **Fields.** Each request and response field the writers returned, with the
-  Client-facing row, or the new route's part, that holds it. A field held
-  nowhere gets a row; a removed field's row names what replaces it.
+  Client-facing row, or the new route's part, that holds it. A removed
+  field's row names what replaces it.
 
-## 7. Several repositories
+A change or field held nowhere is given a home; a small draft that needs a
+row for it takes the fix or feature shape instead (`style.md` Shapes).
+
+## 8. Several repositories
 
 Draft each repository in its own worktree with its own base, then make one
 pass over all the drafts:
@@ -274,17 +259,15 @@ pass over all the drafts:
   with what each holds: number and link when `gh pr view` finds one in that
   worktree, else the branch name;
 - each defines the terms it shares with its siblings in the same words;
-- a known bug is reported under the repository whose code has it, not
-  repeated for its siblings;
 - each deployment section states the deploy order and what depends on what,
   in the same words in every description. The order comes from the records
   and follow-ups that state a contract dependency; when none does, ask;
 - the same thing has the same name in every draft.
 
-Drafts name siblings by branch. Posting (step 11) replaces each with its pull
+Drafts name siblings by branch. Posting (step 12) replaces each with its pull
 request's number and link.
 
-## 8. Write the file
+## 9. Write the file
 
 Write each draft to `<worktree>/.clerk-dev/pr-description.md`, replacing an
 earlier one, as plain Markdown with no hard wrapping and no render step, and
@@ -294,10 +277,10 @@ First run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py ensure <worktree>`,
 which creates `.clerk-dev/` and excludes it from git; say so once when it had to.
 
 Drafting and refining use only `gh pr view`, and never preview the draft:
-the user previews it with their own tools. Only step 11 creates or edits a
+the user previews it with their own tools. Only step 12 creates or edits a
 pull request.
 
-## 9. Report
+## 10. Report
 
 After writing the draft, show the lifecycle strip (`skills/review/tracking.md`).
 
@@ -318,19 +301,32 @@ Per repository, in a few lines:
 - the warning from step 3, if any, in one line;
 - the Testing question: how a reviewer can test the change by hand, since
   the draft leaves Testing empty until the user says;
-- the two checks of step 6, as lists, with what was added to make them hold;
+- the two checks of step 7, as lists, with what was added to make them hold;
 - the user's edits and open notes carried over, and any that no longer fit
   the code.
 
-Then the open items the records and writers found (known bugs, design
-questions, and gaps), one line each, offered as backlog follow-ups: file the
-ones the user picks with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py add
-<worktree> "<the item>" --kind followup --scope <its branch>`, where the
-worktree is that of the repository whose code has the item. Then the rows skipped, one line each, and the
-next step: refine the draft, or ask to post the pull requests, which also
-links them to each other. No id is left bare.
+Then list the open items step 3 gathered and the writers returned, each
+once. Keep what a reviewer would weigh before merging: known bugs, undecided
+design, and gaps (what the change does not cover yet). A bug is kept only
+when a reviewer could hit it by using the feature. Leave out process items
+(where the branch lands, review order), internal cleanup nits, import and
+module layout, items another repository has since fixed or the records have
+since settled, and bugs in code the change does not touch unless the change
+leans on it; a decided choice may still be described in the part it shaped,
+but not as open. The follow-ups this branch owes and the deferred items are
+listed by id as already tracked, and never offered again. Offer the rest, one
+line each, as backlog follow-ups, and file the ones the user picks with
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py add <worktree> "<the item>"
+--kind followup --scope <its branch> --origin "<repo> <sha>"`: `<repo>` is the
+repository whose code has the item, `<sha>` its HEAD (`git -C <its worktree>
+rev-parse --short HEAD`), and `<its branch>` its branch, with `--repo <repo>`
+added when it is not `<worktree>`'s repository.
 
-## 10. Refine
+Then the rows skipped, one line each, and the next step: refine the draft, or
+ask to post the pull requests, which also links them to each other. No id is
+left bare.
+
+## 11. Refine
 
 When the user asks for a change to a draft ("in the PR draft, define pin
 earlier", "drop that section"), make it in `.clerk-dev/pr-description.md` of
@@ -367,7 +363,7 @@ A note whose change a re-draft can no longer carry (the code moved) is marked
 dropped, with why. A change the user makes by hand needs no note: step 3
 finds it by comparing the files.
 
-## 11. Post
+## 12. Post
 
 Only when the user asks to post ("post the PRs", "open the pull requests"),
 for every repository of the unit that has a draft:

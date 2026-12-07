@@ -67,7 +67,7 @@ building, a big feature starts by thinking out loud.
 | 4. Harden            | "do an edge-cases pass"        | One concern at a time, each with its own short check          |
 | 5. Review            | "review the branch"            | A report; you mark each finding, it fixes what you marked     |
 | 6. Wrap up           | "do a final review pass"       | Only what would hold the merge; pass or not pass              |
-| 7. Describe          | "draft the PR description"     | A description per repository, with a walkthrough, to post     |
+| 7. Describe          | "draft the PR description"     | A description per repository, shaped to the change, to post   |
 
 At any step:
 
