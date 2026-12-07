@@ -232,8 +232,8 @@ def owed_here(reader, kind, include_closed=False):
     return [item for item in scoped(reader, reader.own, kind, reader.own_branch) if include_closed or is_open(item)]
 
 
-def owed_followups(worktree, include_closed=False, reader=None):
-    return owed_here(reader or Reader(worktree), FOLLOWUP, include_closed)
+def owed_followups(worktree, include_closed=False):
+    return owed_here(Reader(worktree), FOLLOWUP, include_closed)
 
 
 def matching(found, kind=None, scope=None, include_closed=False):
@@ -542,7 +542,7 @@ def line(item):
 
 def listing(reader, args):
     if args.owed:
-        return owed_followups(reader.wt, args.all, reader)
+        return owed_here(reader, FOLLOWUP, args.all)
     if args.parked:
         return feature_ideas(reader.wt, args.all, reader)
     if args.repo:
