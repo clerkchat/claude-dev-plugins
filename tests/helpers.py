@@ -643,16 +643,19 @@ class TempCase(unittest.TestCase):
         self.configured = config.EMPTY
 
 
+class StartsFromTemplate:
+    # Listed before the TempCase base, so every setUp above has run when the builder reads what they set.
+    def setUp(self):
+        super().setUp()
+        self.start_from_template()
+
+
 FeatureRecords = collections.namedtuple(
     "FeatureRecords", "decision old_decision new_decision plan brief_five brief_six brainstorm old_plan"
 )
 
 
-class FeatureRepoCase(TempCase):
-    def setUp(self):
-        super().setUp()
-        self.start_from_template()
-
+class FeatureRepoCase(StartsFromTemplate, TempCase):
     def build_template(self):
         self.repo = self.registered_repo("work")
         self.base = self.repo.base
@@ -816,13 +819,9 @@ class GhRunCase(RunCase):
         return patcher.start()
 
 
-class RenderRunCase(RunCase):
+class RenderRunCase(StartsFromTemplate, RunCase):
     """Renders with --repo a registered repository on the fixture's branch, only read."""
     DATE = "2026-11-05"
-
-    def setUp(self):
-        super().setUp()
-        self.start_from_template()
 
     def build_template(self):
         self.fixture_repo = init_repo(self.path(FIXTURE_REPO), with_origin=False)

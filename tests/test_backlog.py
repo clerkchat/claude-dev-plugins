@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_in_process, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
+from helpers import StartsFromTemplate, SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_in_process, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -13,11 +13,7 @@ import config
 import ids
 import records
 
-class BacklogCase(TempCase):
-    def setUp(self):
-        super().setUp()
-        self.start_from_template()
-
+class BacklogCase(StartsFromTemplate, TempCase):
     def build_template(self):
         self.api = self.registered_repo("api/api-main", "api", with_origin=False)
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
@@ -776,11 +772,7 @@ class HubWithRegistryTests(TwoRepositoryCase):
         self.assertEqual(self.listed("--kind", "idea", wt=self.web_feat), [f"{item} idea open feat/x: Contact card shows number  [from this session]"])
 
 
-class CheckCase(TempCase):
-    def setUp(self):
-        super().setUp()
-        self.start_from_template()
-
+class CheckCase(StartsFromTemplate, TempCase):
     def build_template(self):
         self.api = self.registered_repo("api/api-main", "api")
         self.feat = self.path("api/feat")

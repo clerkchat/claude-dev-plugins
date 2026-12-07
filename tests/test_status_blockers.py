@@ -3,7 +3,7 @@ import re
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, ledger_entry, pass_id, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_finding_rows, write_record, write_workspace
+from helpers import StartsFromTemplate, SCRIPTS, RunCase, add_backlog_item, check_file, check_id, created, defect, drop_backlog_title, ids, init_repo, ledger_entry, pass_id, records, run_ok, run_script, short_id, typed_id, write_backlog_item, write_feature_md, write_file, write_finding_rows, write_record, write_workspace
 import config
 import paths
 import run_files
@@ -26,11 +26,7 @@ Checked 2026-10-21: {brief}.
 FINDING = "- id: {n}\n  lens: tests\n  severity: minor\n  file: a.py\n  line: 1\n  title: Finding {n}\n"
 
 
-class BlockersCase(RunCase):
-    def setUp(self):
-        super().setUp()
-        self.start_from_template()
-
+class BlockersCase(StartsFromTemplate, RunCase):
     def build_template(self):
         self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
