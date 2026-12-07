@@ -161,6 +161,9 @@ class Here(NamedTuple):
     def featured(self):
         return bool(self.hub_dir) and started(self.hub_dir)
 
+    def feature_records(self):
+        return records.records(self.hub_dir) if self.featured else []
+
 
 def here_of(worktree):
     own, name_problem = config.repo_or_problem(worktree)
@@ -186,11 +189,7 @@ def hub_feature_elsewhere(worktree, rows):
 def other_repos(here):
     """Repositories other than this one that its active records name, and the
     source repositories of its open follow-ups whose origin is a commit there."""
-    named = {
-        record.get("repo")
-        for record in (records.records(here.hub_dir) if here.featured else [])
-        if record.get("type") != "brainstorm" and record.get("status") == "active"
-    }
+    named = {record.get("repo") for record in here.feature_records() if record.get("type") != "brainstorm" and record.get("status") == "active"}
     named |= {origin_repo(followup) for followup in backlog.owed_followups(here.worktree) if origin_commit(followup)}
     return sorted(name for name in named if name and name != here.own_repo)
 
@@ -924,17 +923,18 @@ def unlogged_briefs(specs, entries, progress):
     return [record for record in specs if record["id"] not in accounted]
 
 
-def start_building_step(brief_id):
-    return f"Start building {brief_id}: cut its requirements into handoffs and send the first (the building skill)."
+def start_building_steps(briefs):
+    if not briefs:
+        return []
+    return [f"Start building {briefs[0]['id']}: cut its requirements into handoffs and send the first (the building skill)."]
 
 
-def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, progress, unlogged_specs):
+def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, progress, own_work):
     worktree, hub_dir = here.worktree, here.hub_dir
     first, later = build_block(worktree, out, unreviewed, mine, progress, render=build.checklist_lines)
     elsewhere = briefs_elsewhere(progress)
     entries = mine.entries
-    recs = records.records(hub_dir) if here.featured else []
-    specs = briefs_in_scope(recs, here.own_repo, entries, pass_entries)
+    recs, specs, unlogged_specs = own_work.recs, own_work.specs, own_work.briefs
     if unlogged_specs:
         if not entries and not any(line.startswith("**Implementation:**") for line in out):
             out += ["", "**Implementation:** no handoffs logged in this worktree."]
@@ -989,8 +989,8 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, p
     if builds_elsewhere:
         where = ", ".join(os.path.basename(path) for path in elsewhere)
         steps.append(f"The building happens in {where}; its next steps are in a status asked there.")
-    elif not entries and not unlogged and unlogged_specs:
-        steps.append(start_building_step(unlogged_specs[0]["id"]))
+    elif not entries and not unlogged:
+        steps += start_building_steps(unlogged_specs)
     return steps
 
 
@@ -1444,16 +1444,25 @@ class OwnWork(NamedTuple):
     cleanups: list
     brainstorms: list
     briefs: list
+    recs: list
+    specs: list
+
+    @property
+    def has_open_work(self):
+        return any((self.followups, self.cleanups, self.brainstorms, self.briefs))
 
 
 def own_work_of(here, reader, check, mine, progress, pass_entries):
     gone = set(records.ids_of(check.gone))
-    recs = records.records(here.hub_dir) if here.featured else []
+    recs = here.feature_records()
+    specs = briefs_in_scope(recs, here.own_repo, mine.entries, pass_entries)
     return OwnWork(
         backlog.owed_here(reader, backlog.FOLLOWUP),
         [item for item in backlog.owed_here(reader, backlog.CLEANUP) if item["id"] not in gone],
         unsettled_brainstorms(recs),
-        unlogged_briefs(briefs_in_scope(recs, here.own_repo, mine.entries, pass_entries), mine.entries, progress),
+        unlogged_briefs(specs, mine.entries, progress),
+        recs,
+        specs,
     )
 
 
@@ -1462,7 +1471,7 @@ def work_not_started(worktree, run, mine, pass_log, own_work):
     # A log that cannot be read is not an empty one.
     if run or mine.entries or mine.err or pass_entries or pass_err:
         return False
-    return any(own_work) or unbuilt(worktree)
+    return own_work.has_open_work or unbuilt(worktree)
 
 
 def review_section(worktree, run, head, out, not_started):
@@ -1713,7 +1722,7 @@ def main():
     notes = next_step_lines(pass_entries, mine.entries)
     if args.focus == "implementation":
         out[:] = [out[0]] + setup_lines(gaps) + [line for line in out[1:] if line.startswith("**Working tree")]
-        steps = implementation_view(here, out, review.unreviewed, pass_steps, pass_entries, mine, progress, own_work.briefs)
+        steps = implementation_view(here, out, review.unreviewed, pass_steps, pass_entries, mine, progress, own_work)
         out += notes
         out += next_lines(steps, "nothing pending in the building.")
         emit_view(worktree, out, strip)
@@ -1726,7 +1735,7 @@ def main():
         out += rerouted_lines(here)
         if not_started:
             # Not started means no build, pass, or review run, so those add no steps here.
-            start = first + ([start_building_step(own_work.briefs[0]["id"])] if own_work.briefs else []) + owed
+            start = first + start_building_steps(own_work.briefs) + owed
             steps = (start or [sentence(PURPOSE_START)]) + later + optional(chores)
         else:
             steps = owed + bfirst + pass_steps + first + review_steps + chores + blater + later
