@@ -24,6 +24,7 @@ from helpers import (
     write_feature_md,
     write_file,
     write_record,
+    write_workspace,
 )
 import config
 import paths
@@ -210,10 +211,6 @@ class BacklogIdeasCase(StatusCase):
         run_ok("records", "index", wt or self.repo.path)
         return read_feature_md(self.repo.path)
 
-    def write_workspace(self, wt, *rows, hub=None):
-        table = "| Repo | Worktree |\n| --- | --- |\n" + "".join(f"| {name} | {path} |\n" for name, path in rows)
-        write_file(paths.workspace(wt), (f"Hub: {hub}\n\n" if hub else "") + table)
-
     def untitled_idea(self):
         return write_backlog_item(self.repo.path, "k3f9xa2", scope="feat", title="")
 
@@ -287,7 +284,7 @@ class AnotherRepositoryCase(BacklogIdeasCase):
     def setUp(self):
         super().setUp()
         self.web = self.registered_repo("web", with_origin=False)
-        self.write_workspace(self.web.path, ("api", self.repo.path), ("web", self.web.path), hub="api")
+        write_workspace(self.web.path, [("api", self.repo.path), ("web", self.web.path)], hub="api")
         self.item = self.idea()
 
 
@@ -470,16 +467,14 @@ class WorkspaceTests(StatusCase):
         self.other_commit = self.other.head()
         self.write_workspace(self.other.path)
         os.makedirs(paths.ledger(self.other.path), exist_ok=True)
-        with open(paths.workspace(self.other.path), "w") as f:
-            f.write("Hub: hub\n\n" + self.workspace_table(self.other.path))
+        write_workspace(self.other.path, self.rows(self.other.path), hub="hub")
         self.other.build_ok("built", self.decision_three, "--commit", self.other_commit)
 
-    def workspace_table(self, other_path):
-        return f"| Repo | Worktree |\n|---|---|\n| hub | {self.repo.path} |\n| other | {other_path} |\n"
+    def rows(self, other_path):
+        return [("hub", self.repo.path), ("other", other_path)]
 
     def write_workspace(self, other_path):
-        with open(paths.workspace(self.repo.path), "w") as f:
-            f.write(self.workspace_table(other_path))
+        write_workspace(self.repo.path, self.rows(other_path))
 
     def test_a_decision_built_in_another_worktree_reads_built(self):
         head = digest_head(self.repo, self.decision_three)
@@ -715,17 +710,20 @@ class WhenAnotherBuilderLogsTheBriefTests(TempCase):
         self.brief = write_record(self.repo.path, 5, "brief", "Spec five", body=SPEC_BODY.format(a="Five one", b="Five two"))
         self.other = self.registered_repo("other", with_origin=False)
         os.makedirs(paths.ledger(self.other.path), exist_ok=True)
-        table = f"| Repo | Worktree |\n|---|---|\n| hub | {self.repo.path} |\n| other | {self.other.path} |\n"
-        with open(paths.workspace(self.repo.path), "w") as f:
-            f.write(table)
-        with open(paths.workspace(self.other.path), "w") as f:
-            f.write("Hub: hub\n\n" + table)
+        rows = [("hub", self.repo.path), ("other", self.other.path)]
+        write_workspace(self.repo.path, rows)
+        write_workspace(self.other.path, rows, hub="hub")
         self.other.build_ok("add", "First piece", "--brief", self.brief, "--reqs", "1")
 
     def test_the_brief_is_not_offered_as_own_work_to_start(self):
         code, out = self.repo.status()
         self.assertEqual(code, 0, out)
         self.assertNotIn("Start building", out)
+
+    def test_the_other_builders_progress_on_the_brief_is_shown(self):
+        code, out = self.repo.status()
+        self.assertEqual(code, 0, out)
+        self.assertIn("- other: BRIEF-0000 Spec five: 0 of 2 requirements done", out)
 
 
 if __name__ == "__main__":
