@@ -136,13 +136,12 @@ def short(text, limit=90):
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def origin_repo(item):
-    return re.split(r"[ @]", item.get("origin", ""))[0]
-
-
-def origin_commit(item):
-    words = item.get("origin", "").split()
-    return len(words) > 1 and bool(re.fullmatch(r"[0-9a-f]{7,40}", words[1]))
+def origin_parts(item):
+    """A follow-up's origin, "<repo> <sha>", as (repo, sha), the sha "" when the second word is not a commit."""
+    origin = item.get("origin", "")
+    words = origin.split()
+    sha = words[1] if len(words) > 1 and rf.COMMIT_TOKEN.fullmatch(words[1]) else ""
+    return re.split(r"[ @]", origin)[0], sha
 
 
 def same_path(path, other):
@@ -157,13 +156,8 @@ class Here(NamedTuple):
     hub_dir: str | None
     hub_error: str | None
     hub_problem: str
-
-    @property
-    def featured(self):
-        return bool(self.hub_dir) and started(self.hub_dir)
-
-    def feature_records(self):
-        return records.records(self.hub_dir) if self.featured else []
+    featured: bool
+    recs: list
 
 
 def here_of(worktree):
@@ -173,7 +167,9 @@ def here_of(worktree):
     except SystemExit as e:
         hub_dir, hub_error = None, str(e)
     hub_problem = "" if name_problem or not hub_dir or same_path(hub_dir, worktree) else config.repo_or_problem(hub_dir)[1]
-    return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error, hub_problem)
+    featured = bool(hub_dir) and started(hub_dir)
+    recs = records.records(hub_dir) if featured else []
+    return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error, hub_problem, featured, recs)
 
 
 def hub_feature_elsewhere(worktree, rows):
@@ -190,8 +186,8 @@ def hub_feature_elsewhere(worktree, rows):
 def other_repos(here):
     """Repositories other than this one that its active records name, and the
     source repositories of its open follow-ups whose origin is a commit there."""
-    named = {record.get("repo") for record in here.feature_records() if record.get("type") != "brainstorm" and record.get("status") == "active"}
-    named |= {origin_repo(followup) for followup in backlog.owed_followups(here.worktree) if origin_commit(followup)}
+    named = {record.get("repo") for record in here.recs if record.get("type") != "brainstorm" and record.get("status") == "active"}
+    named |= {repo for repo, sha in map(origin_parts, backlog.owed_followups(here.worktree)) if sha}
     return sorted(name for name in named if name and name != here.own_repo)
 
 
@@ -385,10 +381,9 @@ REROUTED_RE = re.compile(r"^\s*(?:[-*]\s+)?(?:\d{4}-\d{2}-\d{2}\.?\s+)?rerouted:
 
 
 def rerouted_lines(here):
-    recs = records.records(here.hub_dir) if here.hub_dir else []
     rerouted = [
         record["id"]
-        for record in recs
+        for record in here.recs
         if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in records.parse(record["path"])[1].splitlines())
     ]
     in_notes = sum(1 for line in rf.read_text(paths.notes(here.worktree)).splitlines() if REROUTED_RE.match(line))
@@ -459,16 +454,17 @@ def followups_step(open_items):
 
 def owed_steps(own_work):
     followups, cleanups = own_work.followups, own_work.cleanups
-    return ([with_ids(followups_step(followups), records.ids_of(followups))] if followups else []) + (
-        [
-            with_ids(
+    steps = []
+    if followups:
+        steps.append(with_item_ids(followups_step(followups), followups))
+    if cleanups:
+        steps.append(
+            with_item_ids(
                 f"Work the open cleanup{plural_s(cleanups)} owed here ({len(cleanups)}): ask for {'it' if len(cleanups) == 1 else 'each'} by id, and it goes through building.",
-                records.ids_of(cleanups),
+                cleanups,
             )
-        ]
-        if cleanups
-        else []
-    )
+        )
+    return steps
 
 
 def followup_lines(open_items, seen):
@@ -499,12 +495,12 @@ def kind_counts(backlog_items):
     return ", ".join(plural(count, name) for name, count in counts if count)
 
 
-def gone_line(item, main):
-    return f"- gone: {item_line(item, item['removes'] + ' is gone from ' + main)}"
+def gone_line(item, ref):
+    return f"- gone: {item_line(item, item['removes'] + ' is gone from ' + ref)}"
 
 
 class GoneCheck(NamedTuple):
-    main: str
+    ref: str
     gone: list
     problem: str
 
@@ -522,9 +518,8 @@ def cleanup_lines(reader, check):
     gone = check.gone
     if not gone:
         return [], []
-    main = backlog.remote_ref(check.main)
-    lines = [gone_line(item, main) for item in gone] + [f"- {backlog.fetch_line(reader.own)}"]
-    return lines, [with_ids(f"Mark the cleanup{plural_s(gone)} done: {'its' if len(gone) == 1 else 'their'} code is gone from {main}.", records.ids_of(gone))]
+    lines = [gone_line(item, check.ref) for item in gone] + [f"- {backlog.fetch_line(reader.own)}"]
+    return lines, [with_item_ids(f"Mark the cleanup{plural_s(gone)} done: {'its' if len(gone) == 1 else 'their'} code is gone from {check.ref}.", gone)]
 
 
 def oldest(backlog_items):
@@ -547,11 +542,7 @@ def backlog_section(worktree, reader, own, check, out):
     lines += [f"- oldest: {item_line(item, 'since ' + (item.get('date') or 'an unknown date'))}" for item in oldest(open_items)]
     orphans = [item for item in open_items if item["orphaned"]]
     lines += [f"- orphaned: {item_line(item, 'from ' + item['scope'] + ', branch gone')}" for item in orphans]
-    steps = (
-        [with_ids(f"Rescope the orphaned item{plural_s(orphans)} to new work, or drop {them(orphans)} with a reason.", records.ids_of(orphans))]
-        if orphans
-        else []
-    )
+    steps = [with_item_ids(f"Rescope the orphaned item{plural_s(orphans)} to new work, or drop {them(orphans)} with a reason.", orphans)] if orphans else []
     clines, csteps = cleanup_lines(reader, check)
     lines += clines
     steps += csteps
@@ -563,9 +554,9 @@ def backlog_section(worktree, reader, own, check, out):
     ]
     if takeable_items:
         steps.append(
-            with_ids(
+            with_item_ids(
                 f"Take up the follow-up{plural_s(takeable_items)} on this branch by rescoping {them(takeable_items)} to {branch}, or leave {them(takeable_items)} for later.",
-                records.ids_of(takeable_items),
+                takeable_items,
             )
         )
     out += [""] + lines
@@ -593,6 +584,10 @@ def with_ids(text, found):
     """A next step and the ids it is about, one per line under it; next_lines
     indents them under the step's number."""
     return "\n".join([text, *id_lines(found, "")])
+
+
+def with_item_ids(text, items):
+    return with_ids(text, records.ids_of(items))
 
 
 def as_bullets(lines, suffix=""):
@@ -629,18 +624,20 @@ class BuilderProgress(NamedTuple):
     rows: list | None
 
 
+def progress_rows(log):
+    """The log's progress rows, None when the log cannot be read."""
+    if log.err:
+        return None
+    if not log.entries:
+        return []
+    try:
+        return build.progress(log.path, log.entries)
+    except SystemExit:
+        return None
+
+
 def builders_progress(theirs):
-    """Each other builder's log with its progress rows, None when the log cannot be read."""
-    progress = []
-    for log in theirs:
-        rows = None if log.err else []
-        if log.entries and rows is not None:
-            try:
-                rows = build.progress(log.path, log.entries)
-            except SystemExit:
-                rows = None
-        progress.append(BuilderProgress(log, rows))
-    return progress
+    return [BuilderProgress(log, progress_rows(log)) for log in theirs]
 
 
 def briefs_elsewhere(progress):
@@ -689,9 +686,7 @@ def build_block(worktree, out, unreviewed, mine, progress, render=progress_list)
     first += rsteps
     built = [entry for entry in entries if entry["f"].get("Status") == "done" and any(build.names_commit(entry, sha) for sha, _ in unreviewed)]
     if built:
-        later.insert(
-            0, with_ids(f'Check the {plural(built, "handoff")} built since the last review: a pass review, or "re-review the branch".', records.ids_of(built))
-        )
+        later.insert(0, with_item_ids(f'Check the {plural(built, "handoff")} built since the last review: a pass review, or "re-review the branch".', built))
     for row in rows:
         spec, partial, left = row.spec, row.partial, row.not_started
         if partial:
@@ -718,7 +713,7 @@ def feature_block(here, out, not_started):
         return first, later
     worktree, hub_dir = here.worktree, here.hub_dir
     name = records.feature_name(hub_dir) or "feature"
-    recs = records.records(hub_dir)
+    recs = here.recs
     active = {}
     for record in recs:
         if record.get("type") != "brainstorm" and record.get("status") == "active":
@@ -772,7 +767,7 @@ def feature_block(here, out, not_started):
         others += [f"  - {rname} {entry['id']} {entry['title']} ({pass_word(entry)})" for entry in live]
     if others:
         out += ["- passes in progress elsewhere:", *others]
-    if len(recs) >= 5:
+    if records.overview_due(recs):
         out.append("- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir)))
     for suggestion in records.suggestions(hub_dir)[:2]:
         later.append(f"Records: {suggestion}")
@@ -862,13 +857,10 @@ def marks(log, planned, repo):
 
 
 def worktree_progress(log, kind, marked):
-    if log.err:
-        return "build log unreadable"
-    if marked:
+    if marked and not log.err:
         return f"{sum(1 for _, mark, _ in marked if mark == '[x]')} of {plural(marked, kind)} done"
-    try:
-        rows = build.progress(log.path, log.entries) if log.entries else []
-    except SystemExit:
+    rows = progress_rows(log)
+    if rows is None:
         return "build log unreadable"
     done, total = build.totals(rows)
     return f"{done} of {total} requirements done" if total else "nothing built yet"
@@ -942,11 +934,11 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, p
     first, later = build_block(worktree, out, unreviewed, mine, progress, render=build.checklist_lines)
     elsewhere = briefs_elsewhere(progress)
     entries = mine.entries
-    recs, specs, unlogged_specs = own_work.recs, own_work.specs, own_work.briefs
-    if unlogged_specs:
+    recs, briefs = here.recs, own_work.briefs
+    if own_work.unlogged_briefs:
         if not entries and not any(line.startswith("**Implementation:**") for line in out):
             out += ["", "**Implementation:** no handoffs logged in this worktree."]
-        for record in unlogged_specs:
+        for record in own_work.unlogged_briefs:
             _, requirements = build.spec_requirements(hub_dir, record["id"])
             out.append(f"- {record['id']} {short(record.get('title', ''), 60)}: {len(requirements or {})} requirements, none logged as built")
     builds_elsewhere = not entries and bool(elsewhere)
@@ -967,18 +959,18 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, p
         live = [entry for entry in live if not (entry["f"].get("Status") == "ended" and entry["f"].get("Note") == "no commits")]
         if live:
             out += ["- Passes in progress:", *(f"  - {pass_line(entry)}" for entry in live)]
-    spec_ids = {record["id"] for record in specs}
-    areas = {record.get("area") for record in specs if record.get("area")}
+    brief_ids = {record["id"] for record in briefs}
+    areas = {record.get("area") for record in briefs if record.get("area")}
     area_of = {record["id"]: record.get("area") for record in recs}
     settle = []
     for check, questions, settle_first_questions in (
-        open_checks(hub_dir, lambda check: set(check["records"]) & spec_ids or {area_of.get(record_id) for record_id in check["records"]} & areas)
+        open_checks(hub_dir, lambda check: set(check["records"]) & brief_ids or {area_of.get(record_id) for record_id in check["records"]} & areas)
         if hub_dir
         else []
     ):
         out += open_in_check(f"- {OPEN_ITEMS[check['kind']].capitalize()} open in {check['name']}: {len(questions)}", check, settle_first_questions)
         settle += settle_refs(check, settle_first_questions)
-    for record in specs:
+    for record in briefs:
         body = open(record["path"], encoding="utf-8").read()
         open_count = len(brief_open_items(body))
         if open_count:
@@ -997,7 +989,7 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, p
     if builds_elsewhere:
         steps += building_elsewhere_steps(elsewhere)
     elif not entries and not unlogged:
-        steps += start_building_steps(unlogged_specs)
+        steps += start_building_steps(own_work.unlogged_briefs)
     return steps
 
 
@@ -1434,50 +1426,47 @@ def since_review(worktree, run, reviewed, head, out, steps):
     return unreviewed, counts_fix
 
 
-def unbuilt(worktree):
+def unbuilt(reader):
     """True when the branch adds nothing to main: no commits past the remote
     main, or a HEAD the local main already holds, as when origin is unfetched."""
     try:
-        if not build.branch_commits(worktree):
+        if not build.branch_commits(reader.wt):
             return True
-        main = backlog.main_of(backlog.Reader(worktree).own)
+        main = backlog.main_of(reader.own)
     except SystemExit:
         return False
-    return is_ancestor(worktree, "HEAD", main)
+    return is_ancestor(reader.wt, "HEAD", main)
 
 
 class OwnWork(NamedTuple):
     followups: list
     cleanups: list
+    unlogged_briefs: list
     briefs: list
-    recs: list
-    specs: list
 
 
 def own_work_of(here, reader, check, mine, progress, pass_entries):
     gone = set(records.ids_of(check.gone))
-    recs = here.feature_records()
-    specs = briefs_in_scope(recs, here.own_repo, mine.entries, pass_entries)
+    briefs = briefs_in_scope(here.recs, here.own_repo, mine.entries, pass_entries)
     return OwnWork(
         backlog.owed_here(reader, backlog.FOLLOWUP),
         [item for item in backlog.owed_here(reader, backlog.CLEANUP) if item["id"] not in gone],
-        unlogged_briefs(specs, mine.entries, progress),
-        recs,
-        specs,
+        unlogged_briefs(briefs, mine.entries, progress),
+        briefs,
     )
 
 
-def work_not_started(worktree, run, mine, pass_log, own_work):
+def work_not_started(reader, run, mine, pass_log, own_work):
     pass_entries, pass_err = pass_log
     # A log that cannot be read is not an empty one.
     if run or mine.entries or mine.err or pass_entries or pass_err:
         return False
     # Briefs and brainstorms do not count: one may have been built by hand, and
     # either would keep such a branch from ever being offered a review.
-    return bool(own_work.followups or own_work.cleanups) or unbuilt(worktree)
+    return bool(own_work.followups or own_work.cleanups) or unbuilt(reader)
 
 
-def review_section(worktree, run, head, out, not_started):
+def review_section(worktree, reader, run, head, out, not_started):
     steps = []
     status = instr = numbers = {}
     reviewed = ""
@@ -1491,7 +1480,7 @@ def review_section(worktree, run, head, out, not_started):
             else "not finished"
         )
         out.append(f"**Review:** `{paths.run_name(worktree, run)}` of {target.target or '?'}, reviewed up to `{reviewed[:9]}`, report from {when}.")
-    elif not not_started and not unbuilt(worktree):
+    elif not not_started and not unbuilt(reader):
         out.append("**Review:** none yet in this worktree.")
         steps.append('Run a review: `/clerk-dev:review` (or "review the branch").')
     feature = os.path.realpath(paths.latest(worktree, feature=True))
@@ -1512,7 +1501,7 @@ def followups_here(worktree, reader, own, seen_at, own_work, out):
     if own_work.followups:
         out += followup_lines(own_work.followups, read_seen(worktree))
     else:
-        done = len(backlog.owed_followups(worktree, include_closed=True, reader=reader))
+        done = len(backlog.owed_here(reader, backlog.FOLLOWUP, include_closed=True))
         out.append(f"**Follow-ups owed here:** none open ({done} done)." if done else "**Follow-ups owed here:** none.")
     out += owed_cleanup_lines(own_work.cleanups)
     if own and seen_at:
@@ -1527,7 +1516,7 @@ def related_followups(here):
             rel.append(f"{name} not shown (HEAD is detached)")
             continue
         followups = backlog.owed_followups(other)
-        from_me = [followup for followup in followups if origin_repo(followup) == own_repo]
+        from_me = [followup for followup in followups if origin_parts(followup)[0] == own_repo]
         rel.append(f"{name} {len(followups)} open" + (f" ({len(from_me)} from {own_repo})" if followups else ""))
     return rel
 
@@ -1708,7 +1697,7 @@ def main():
     check = gone_check(reader)
     pass_log = read_passes(worktree)
     own_work = own_work_of(here, reader, check, mine, progress, pass_log[0])
-    not_started = work_not_started(worktree, run, mine, pass_log, own_work)
+    not_started = work_not_started(reader, run, mine, pass_log, own_work)
     if not_started and args.focus == "all":
         out += purpose_lead(worktree)
     if args.focus == "design" or args.area is not None:
@@ -1718,7 +1707,7 @@ def main():
         emit_view(worktree, out, strip)
         return
 
-    review, review_steps = review_section(worktree, run, head, out, not_started)
+    review, review_steps = review_section(worktree, reader, run, head, out, not_started)
     followups_section(here, reader, own, seen_at, own_work, out)
     chores = backlog_section(worktree, reader, own, check, out)
     pass_entries, pass_steps = passes_section(worktree, pass_log, out)
@@ -1738,7 +1727,7 @@ def main():
         out += rerouted_lines(here)
         if not_started:
             # Not started means no build, pass, or review run, so those add no steps here.
-            start = first + start_building_steps(own_work.briefs) + owed
+            start = first + start_building_steps(own_work.unlogged_briefs) + owed
             steps = (start or building_elsewhere_steps(briefs_elsewhere(progress)) or [sentence(PURPOSE_START)]) + later + optional(chores)
         else:
             steps = owed + bfirst + pass_steps + first + review_steps + chores + blater + later

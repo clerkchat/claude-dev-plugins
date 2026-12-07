@@ -497,9 +497,8 @@ def owed_cleanups(reader, store):
 
 def gone_cleanups(reader):
     greppable = [item for item in owed_cleanups(reader, reader.own) if checkable(item)]
-    main = main_of(reader.own) if greppable else ""
-    ref = remote_ref(main)
-    return main, [item for item in greppable if fate(reader.own, ref, item) == GONE]
+    ref = remote_ref(main_of(reader.own)) if greppable else ""
+    return ref, [item for item in greppable if fate(reader.own, ref, item) == GONE]
 
 
 def check(worktree, text=None):
