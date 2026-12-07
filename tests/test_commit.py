@@ -1,18 +1,14 @@
 import os
 import shutil
-import subprocess
 
-from helpers import GIT_ENV, SCRIPTS, TempCase, git, init_repo, write_file
+from helpers import GIT_ENV, TempCase, git, init_repo, run_in_subprocess, write_file
 import paths
 import commit
 
 
 def run_commit(wt, message, *files):
-    done = subprocess.run(
-        ["python3", os.path.join(SCRIPTS, "commit.py"), wt, *files],
-        input=message, capture_output=True, text=True, env=GIT_ENV,
-    )
-    return done.returncode, (done.stdout + done.stderr).strip()
+    code, stdout, stderr = run_in_subprocess("commit", wt, *files, env=GIT_ENV, input=message)
+    return code, (stdout + stderr).strip()
 
 
 class CommitScriptCase(TempCase):

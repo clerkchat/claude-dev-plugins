@@ -1,13 +1,18 @@
 import collections
+import contextlib
 import datetime
 import glob
+import io
 import os
-import json
 import re
+import runpy
+import shutil
 import subprocess
 import tempfile
 import sys
+import traceback
 import unittest
+import warnings
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +20,7 @@ PLUGIN = os.path.join(ROOT, "plugins", "clerk-dev")
 SCRIPTS = os.path.join(PLUGIN, "scripts")
 
 sys.path.insert(0, SCRIPTS)
+import build
 import config
 import gh_api
 import ids
@@ -49,14 +55,62 @@ def plugin_text_files():
 FEATURE_MD = "# Feature: test\n\n## Summary\n\nA test feature.\n"
 
 
+def run_python(*args, env=None, cwd=None, input=None):
+    done = subprocess.run(["python3", *map(str, args)], capture_output=True, text=True, env=env, cwd=cwd, input=input)
+    return done.returncode, done.stdout, done.stderr
+
+
+def script_path(name):
+    return os.path.join(SCRIPTS, name + ".py")
+
+
+def run_in_subprocess(name, *args, env=None, input=None):
+    return run_python(script_path(name), *args, env=env, input=input)
+
+
+WARNINGS_A_FRESH_INTERPRETER_HIDES = (ResourceWarning, DeprecationWarning, PendingDeprecationWarning, ImportWarning)
+
+
+def run_in_process(name, *args, env=None):
+    return run_path_in_process(script_path(name), *args, env=env)
+
+
+def run_path_in_process(path, *args, env=None):
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with (
+        mock.patch.dict(os.environ, env or {}, clear=env is not None),
+        # argparse wraps to the terminal's width; a subprocess's pipe has none, so it wraps at 80.
+        mock.patch.dict(os.environ, {"COLUMNS": "80"}),
+        mock.patch.object(sys, "argv", [path, *map(str, args)]),
+        mock.patch.object(sys, "path", list(sys.path)),
+        mock.patch.object(sys, "stdin", io.StringIO()),
+        contextlib.redirect_stdout(stdout),
+        contextlib.redirect_stderr(stderr),
+        warnings.catch_warnings(),
+    ):
+        for category in WARNINGS_A_FRESH_INTERPRETER_HIDES:
+            warnings.simplefilter("ignore", category)
+        code = run_as_main(path)
+    return code, stdout.getvalue(), stderr.getvalue()
+
+
+def run_as_main(path):
+    try:
+        runpy.run_path(path, run_name="__main__")
+    except SystemExit as e:
+        if e.code is None or isinstance(e.code, int):
+            return e.code or 0
+        print(e.code, file=sys.stderr)
+        return 1
+    except Exception:
+        traceback.print_exc()
+        return 1
+    return 0
+
+
 def run_script(name, *args, env=None):
-    done = subprocess.run(
-        ["python3", os.path.join(SCRIPTS, name + ".py"), *map(str, args)],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
-    return done.returncode, (done.stdout + done.stderr).rstrip("\n")
+    code, stdout, stderr = run_in_process(name, *args, env=env)
+    return code, (stdout + stderr).rstrip("\n")
 
 
 def run_ok(name, *args, env=None):
@@ -319,42 +373,21 @@ def log_field(root, entry_id, key):
     return ""
 
 
-PROBE = """
-import json, sys
-sys.path.insert(0, sys.argv[1])
-import build
-try:
-    found = build.log(sys.argv[2])
-except SystemExit as e:
-    print(json.dumps({"error": str(e)}))
-else:
-    print(json.dumps({
-        "relinked": found.relinked,
-        "unlinked": [{"id": e["id"], "commit": e["f"]["Commit"]} for e in found.unlinked],
-    }))
-"""
-
-
-def probe_log(root):
-    done = subprocess.run(
-        ["python3", "-c", PROBE, SCRIPTS, str(root)], capture_output=True, text=True
-    )
-    if done.returncode != 0:
-        raise AssertionError(done.stderr)
-    return json.loads(done.stdout)
-
-
 def log_state(root):
-    found = probe_log(root)
-    return found["relinked"], [e["id"] for e in found["unlinked"]]
+    found = build.log(str(root))
+    return found.relinked, [entry["id"] for entry in found.unlinked]
 
 
 def log_unlinked_commit(root, entry_id):
-    return next(e["commit"] for e in probe_log(root)["unlinked"] if e["id"] == entry_id)
+    return next(entry["f"]["Commit"] for entry in build.log(str(root)).unlinked if entry["id"] == entry_id)
 
 
 def log_error(root):
-    return probe_log(root).get("error", "no error")
+    try:
+        build.log(str(root))
+    except SystemExit as e:
+        return str(e)
+    return "no error"
 
 
 def init_repo(path, with_origin=True):
@@ -447,6 +480,133 @@ class Repo:
         return log_error(self.path)
 
 
+def content(path):
+    if os.path.islink(path):
+        return os.fsencode(os.readlink(path))
+    if os.path.isfile(path):
+        with open(path, "rb") as f:
+            return f.read()
+    return b""
+
+
+def paths_under(tree):
+    return sorted(os.path.join(parent, name) for parent, directories, files in os.walk(tree) for name in directories + files)
+
+
+def naming(tree, directory):
+    needle = os.fsencode(directory)
+    return [os.path.relpath(path, tree) for path in paths_under(tree) if needle in content(path)]
+
+
+def is_text(data):
+    try:
+        data.decode()
+    except UnicodeDecodeError:
+        return False
+    return b"\0" not in data
+
+
+def files_to_rewrite(build_directory):
+    found = naming(build_directory, build_directory)
+    for relative in found:
+        path = os.path.join(build_directory, relative)
+        if os.path.islink(path):
+            raise AssertionError(f"build_template made the symlink {relative}, whose target {os.readlink(path)} names the build directory")
+        if not is_text(content(path)):
+            raise AssertionError(f"build_template made {relative}, which names the build directory and is not text")
+    return found
+
+
+def replace_in_file(path, old, new):
+    data = content(path)
+    with open(path, "wb") as f:
+        f.write(data.replace(os.fsencode(old), os.fsencode(new)))
+
+
+def relocated(value, built_in, tmp):
+    def moved(part):
+        return relocated(part, built_in, tmp)
+
+    kind = type(value)
+    if kind in (type(None), bool, int, float):
+        return value
+    if kind is str:
+        return value.replace(built_in, tmp)
+    if kind in (list, tuple):
+        return kind(map(moved, value))
+    if kind is dict:
+        return {moved(key): moved(item) for key, item in value.items()}
+    if isinstance(value, tuple) and hasattr(kind, "_fields"):
+        return kind(*map(moved, value))
+    if kind is Repo:
+        repo = Repo(value.path)
+        vars(repo).update(moved(vars(value)))
+        return repo
+    raise TypeError(f"a {kind.__name__} cannot be relocated")
+
+
+def relocated_attributes(attributes, built_in, tmp):
+    moved = {}
+    for name, value in attributes.items():
+        try:
+            moved[name] = relocated(value, built_in, tmp)
+        except TypeError as e:
+            raise AssertionError(f"build_template set self.{name}, which a template cannot hold: {e}") from None
+    return moved
+
+
+Template = collections.namedtuple("Template", "tree built_in files_naming_it attributes")
+
+
+def built_template(test, tree):
+    before = dict(vars(test))
+    test.build_template()
+    attributes = {name: value for name, value in vars(test).items() if name not in before or before[name] is not value}
+    # Relocating in place changes nothing; it refuses, before anything is stored, an attribute no test could take.
+    relocated_attributes(attributes, test.tmp, test.tmp)
+    files_naming_it = files_to_rewrite(test.tmp)
+    shutil.copytree(test.tmp, tree, symlinks=True)
+    return Template(tree, test.tmp, files_naming_it, attributes)
+
+
+def start_from(test, template):
+    # The test that built the template takes a copy too, so a test run alone starts from what it gets in a full run.
+    shutil.rmtree(test.tmp)
+    # Files take the test's own time, as a fresh build gives them: status reads FETCH_HEAD's age.
+    shutil.copytree(template.tree, test.tmp, symlinks=True, copy_function=shutil.copy)
+    for relative in template.files_naming_it:
+        replace_in_file(os.path.join(test.tmp, relative), template.built_in, test.tmp)
+    for name, value in relocated_attributes(template.attributes, template.built_in, test.tmp).items():
+        setattr(test, name, value)
+
+
+class TemplateStore:
+    def __init__(self):
+        self.templates = {}
+        self.directory = None
+
+    def template(self, test):
+        builder = type(test).build_template
+        if builder not in self.templates:
+            self.templates[builder] = built_template(test, self.new_tree())
+        return self.templates[builder]
+
+    def new_tree(self):
+        if self.directory is None:
+            self.directory = tempfile.TemporaryDirectory()
+            # unittest runs module cleanups at the end of a module even when it has no tearDownModule.
+            unittest.addModuleCleanup(self.drop)
+        return os.path.join(self.directory.name, str(len(self.templates)))
+
+    def drop(self):
+        self.templates.clear()
+        self.directory.cleanup()
+        self.directory = None
+
+
+TEMPLATES = TemplateStore()
+
+
 class TempCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -460,6 +620,12 @@ class TempCase(unittest.TestCase):
 
     def path(self, name):
         return os.path.join(self.tmp, name)
+
+    def build_template(self):
+        pass
+
+    def start_from_template(self):
+        start_from(self, TEMPLATES.template(self))
 
     def configure(self, repos=(), pattern=None, after_create=None, main="main"):
         rows = {repo.name: repo for repo in self.configured.repos} | {name: config.Repo(name, path, main) for name, path in repos}
@@ -477,14 +643,20 @@ class TempCase(unittest.TestCase):
         self.configured = config.EMPTY
 
 
+class StartsFromTemplate:
+    # Listed before the TempCase base, so every setUp above has run when the builder reads what they set.
+    def setUp(self):
+        super().setUp()
+        self.start_from_template()
+
+
 FeatureRecords = collections.namedtuple(
     "FeatureRecords", "decision old_decision new_decision plan brief_five brief_six brainstorm old_plan"
 )
 
 
-class FeatureRepoCase(TempCase):
-    def setUp(self):
-        super().setUp()
+class FeatureRepoCase(StartsFromTemplate, TempCase):
+    def build_template(self):
         self.repo = self.registered_repo("work")
         self.base = self.repo.base
         self.repo.git("checkout", "-q", "-b", "feat")
@@ -647,20 +819,13 @@ class GhRunCase(RunCase):
         return patcher.start()
 
 
-class RenderRunCase(RunCase):
-    """Renders with --repo a registered repository on the fixture's branch, made once per class and only read."""
+class RenderRunCase(StartsFromTemplate, RunCase):
+    """Renders with --repo a registered repository on the fixture's branch, only read."""
     DATE = "2026-11-05"
 
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        home = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(home.cleanup)
-        cls.fixture_repo = init_repo(os.path.join(os.path.realpath(home.name), FIXTURE_REPO), with_origin=False)
-        cls.fixture_repo.git("checkout", "-q", "-b", FIXTURE_BRANCH)
-
-    def setUp(self):
-        super().setUp()
+    def build_template(self):
+        self.fixture_repo = init_repo(self.path(FIXTURE_REPO), with_origin=False)
+        self.fixture_repo.git("checkout", "-q", "-b", FIXTURE_BRANCH)
         self.configure(repos=[(FIXTURE_REPO, self.fixture_repo.path)])
 
     def args(self, *extra):

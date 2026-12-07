@@ -1,11 +1,10 @@
 import datetime
 import os
-import subprocess
 import sys
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
+from helpers import SCRIPTS, StartsFromTemplate, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_in_process, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
 import paths
 
 sys.path.insert(0, SCRIPTS)
@@ -14,9 +13,8 @@ import config
 import ids
 import records
 
-class BacklogCase(TempCase):
-    def setUp(self):
-        super().setUp()
+class BacklogCase(StartsFromTemplate, TempCase):
+    def build_template(self):
         self.api = self.registered_repo("api/api-main", "api", with_origin=False)
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.feat = self.worktree(self.api, "api/feat", "feat/x")
@@ -46,10 +44,11 @@ class BacklogCase(TempCase):
         return out
 
     def streams(self, *args):
-        return subprocess.run(["python3", os.path.join(SCRIPTS, "backlog.py"), *args], capture_output=True, text=True)
+        return run_in_process("backlog", *args)
 
     def stderr_of(self, *args):
-        return self.streams(*args).stderr.splitlines()
+        _, _, stderr = self.streams(*args)
+        return stderr.splitlines()
 
     def add(self, kind, title="An item", wt=None, *extra):
         return add_backlog_item(wt or self.feat, kind, title, *extra)
@@ -197,12 +196,12 @@ class ExclusiveCreateTests(BacklogCase):
         path = backlog_path(self.feat, taken)
         with open(path, "rb") as f:
             before = f.read()
-        argv = ["backlog.py", "add", self.feat, "Newcomer", "--kind", "idea"]
-        with mock.patch.object(ids, "new_number", return_value="k3f9xa2"), mock.patch.object(sys, "argv", argv), self.assertRaises(SystemExit) as exit_info:
-            backlog.main()
+        with mock.patch.object(ids, "new_number", return_value="k3f9xa2"):
+            code, _, stderr = run_in_process("backlog", "add", self.feat, "Newcomer", "--kind", "idea")
         with open(path, "rb") as f:
             self.assertEqual(f.read(), before)
-        self.assertIn("already exists", str(exit_info.exception))
+        self.assertEqual(code, 1)
+        self.assertIn("already exists", stderr)
 
 class AddRefusalTests(BacklogCase):
     def test_a_detached_hub_needs_a_scope(self):
@@ -242,8 +241,8 @@ class AddRefusalTests(BacklogCase):
 
 
 class TwoRepositoryCase(BacklogCase):
-    def setUp(self):
-        super().setUp()
+    def build_template(self):
+        super().build_template()
         self.web = self.registered_repo("web/web-main", "web", with_origin=False)
         self.web_feat = self.worktree(self.web, "web/feat", "feat/web-x")
 
@@ -425,6 +424,10 @@ class UnreadFileTests(BacklogCase):
         write_file(backlog_path(self.feat, item_id), f"---\nid: {item_id}\nkind: idea\ntitle: Undated\nstatus: open\nscope: new\n---\n")
         return item_id
 
+    def listing_outcome(self):
+        code, _, stderr = self.streams("list", self.feat)
+        return code, len(stderr.splitlines()), "Traceback" in stderr
+
     def test_a_file_named_in_the_old_form_is_named_on_stderr(self):
         write_file(os.path.join(self.store, "004.md"), f"---\nid: BL-4\nkind: idea\nstatus: open\nscope: new\n---\n")
         self.assertEqual(self.stderr_of("list", self.feat), [f"004.md in {self.store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog"])
@@ -439,7 +442,8 @@ class UnreadFileTests(BacklogCase):
 
     def test_an_unread_file_is_left_out_of_the_listing(self):
         self.write_without_created("m3f9xa2")
-        self.assertEqual([line.split()[0] for line in self.streams("list", self.feat).stdout.splitlines()], [self.item])
+        _, stdout, _ = self.streams("list", self.feat)
+        self.assertEqual([line.split()[0] for line in stdout.splitlines()], [self.item])
 
     def test_a_lookup_that_reaches_it_exits_with_that_line(self):
         self.write_without_created("m3f9xa2")
@@ -456,8 +460,7 @@ class UnreadFileTests(BacklogCase):
 
     def test_a_file_with_malformed_header_lines_is_left_out_without_a_traceback(self):
         self.write_item_file("---\nno colon here\n: no key\n---\n")
-        result = self.streams("list", self.feat)
-        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
+        self.assertEqual(self.listing_outcome(), (0, 1, False))
 
     def test_a_lookup_of_a_file_with_no_front_matter_exits_with_that_line(self):
         self.write_item_file("just prose\n")
@@ -465,8 +468,7 @@ class UnreadFileTests(BacklogCase):
 
     def test_a_file_that_is_not_text_is_named_on_stderr_and_left_out(self):
         with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f: f.write(b"---\nid: \xff\xfe\n---\n")
-        result = self.streams("list", self.feat)
-        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
+        self.assertEqual(self.listing_outcome(), (0, 1, False))
 
     def test_a_lookup_of_a_file_that_is_not_text_exits_with_one_line(self):
         with open(backlog_path(self.feat, backlog_id("m3f9xa2")), "wb") as f: f.write(b"---\nid: \xff\xfe\n---\n")
@@ -474,8 +476,7 @@ class UnreadFileTests(BacklogCase):
 
     def test_a_directory_named_like_an_item_is_left_out_without_a_traceback(self):
         os.makedirs(backlog_path(self.feat, backlog_id("m3f9xa2")))
-        result = self.streams("list", self.feat)
-        self.assertEqual((result.returncode, len(result.stderr.splitlines()), "Traceback" in result.stderr), (0, 1, False))
+        self.assertEqual(self.listing_outcome(), (0, 1, False))
 
 
 class TypedIdTests(BacklogCase):
@@ -771,9 +772,8 @@ class HubWithRegistryTests(TwoRepositoryCase):
         self.assertEqual(self.listed("--kind", "idea", wt=self.web_feat), [f"{item} idea open feat/x: Contact card shows number  [from this session]"])
 
 
-class CheckCase(TempCase):
-    def setUp(self):
-        super().setUp()
+class CheckCase(StartsFromTemplate, TempCase):
+    def build_template(self):
         self.api = self.registered_repo("api/api-main", "api")
         self.feat = self.path("api/feat")
         self.api.commit("EXPORT_V2_FLAG = true", "flags.txt")
@@ -812,10 +812,11 @@ class CheckTests(CheckCase):
         self.assertEqual(len(self.check()), 1)
 
     def test_an_unmatched_removes_is_not_checkable_and_never_gone(self):
-        path = run_ok("backlog", "path", self.feat, self.iid)
+        unmatched = run_ok("backlog", "add", self.feat, "Remove it again", "--kind", "cleanup", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        path = run_ok("backlog", "path", self.feat, unmatched)
         write_file(path, open(path).read().replace("matched:", "unused:"))
         self.remove_the_flag()
-        self.assertEqual(self.check()[0], f"{self.iid} Remove EXPORT_V2_FLAG: trigger: none, 0 days old, EXPORT_V2_FLAG not checkable")
+        self.assertEqual(self.check()[1], f"{unmatched} Remove it again: trigger: none, 0 days old, EXPORT_V2_FLAG not checkable")
 
     def test_a_trigger_only_cleanup_shows_its_trigger_and_age(self):
         second = run_ok("backlog", "add", self.feat, "Drop v1", "--kind", "cleanup", "--scope", "new", "--trigger", "all clients on v2")

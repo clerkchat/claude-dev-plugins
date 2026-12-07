@@ -6,21 +6,22 @@ import unittest
 from unittest import mock
 
 from helpers import (
+    StartsFromTemplate,
     TempCase,
     add_backlog_item,
     clone,
     created,
-    ref_id,
     pass_id,
     read_feature_md,
     record_id,
     records,
+    ref_id,
     run_ok,
     run_script,
     short_id,
     typed_id,
-    write_feature_md,
     write_backlog_item,
+    write_feature_md,
     write_file,
     write_record,
 )
@@ -67,9 +68,8 @@ def progress_section(repo):
     return "\n".join(lines[start : end + 1])
 
 
-class StatusCase(TempCase):
-    def setUp(self):
-        super().setUp()
+class StatusCase(StartsFromTemplate, TempCase):
+    def build_template(self):
         self.repo = self.registered_repo("work", "api")
         self.repo.git("checkout", "-q", "-b", "feat")
         root = self.repo.path
@@ -524,9 +524,8 @@ class WorkspaceTests(StatusCase):
         self.assertTrue(digest_head(self.repo, self.brief_nine).endswith("; built: no)"))
 
 
-class DecisionsOnlyCase(TempCase):
-    def setUp(self):
-        super().setUp()
+class DecisionsOnlyCase(StartsFromTemplate, TempCase):
+    def build_template(self):
         self.repo = self.registered_repo("nospec")
         self.repo.git("checkout", "-q", "-b", "feat")
         self.write_decision(self.repo.path)
