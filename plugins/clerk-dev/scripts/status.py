@@ -37,6 +37,9 @@ Prints a short Markdown summary:
   - this worktree's open follow-ups, marking the ones created since the last
     status (the ledger's status-seen-backlog holds one line per backlog,
     `api 2026-12-02T09:15:00.000Z`, the time that status began reading it);
+  - this worktree's open cleanups scoped to the branch, after the follow-ups,
+    as "Cleanups owed here": one line each with id, title, and trigger (a
+    cleanup whose code is gone from main appears only in the mark-done chore);
   - open follow-ups in the other worktrees of the workspace manifest;
   - findings: unmarked ones by report section, the unmarked ones added
     since the first report (tagged [new] in the report), the fix queue, discussions,
@@ -53,6 +56,15 @@ Prints a short Markdown summary:
     briefs, and passes in progress in the other worktrees, by repository;
   - a numbered list of next steps, most pressing first; once triage is done
     and fixes have landed, the last step is the final pass.
+    Follow-ups and cleanups owed here are steps with or without a review run.
+    While the branch's own work has not started (no build log entry, no pass
+    log entry, no review run, and either open own work or no commits past
+    main), the list opens with the most specific start (open brainstorms,
+    settle-first design questions, the first brief no build log names, the
+    follow-ups and cleanups owed here, else the Purpose), the Purpose line
+    replaces the review line, no review is suggested, and the backlog chores
+    (rescope an orphan, mark a gone cleanup done, take up a follow-up) come
+    last, each beginning "Optional: ".
 
   - the setup gaps first, under Setup, when there are any (see --setup);
   - open deferred items (deferred.py) after the follow-ups: the
