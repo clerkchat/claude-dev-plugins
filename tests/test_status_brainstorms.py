@@ -5,7 +5,7 @@ from helpers import TempCase, short_id, write_feature_md, write_record
 LEANING = "## Leaning\n\nTyped fragments beside the builder.\n"
 
 
-class BrainstormStatusTests(TempCase):
+class BrainstormStatusCase(TempCase):
     def setUp(self):
         super().setUp()
         self.repo = self.registered_repo("work")
@@ -18,6 +18,8 @@ class BrainstormStatusTests(TempCase):
         self.assertEqual(code, 0, out)
         return out
 
+
+class BrainstormStatusTests(BrainstormStatusCase):
     def test_an_open_brainstorm_is_shown_with_its_leaning_and_picking_it_up_comes_first(self):
         out = self.status()
         brainstorm = short_id(self.repo.path, self.brainstorm)
@@ -30,6 +32,15 @@ class BrainstormStatusTests(TempCase):
         out = self.status()
         self.assertNotIn("open brainstorm", out)
         self.assertNotIn("Pick up the brainstorm", out)
+
+
+class WhenAnActiveRecordDoesNotSettleFromItTests(BrainstormStatusCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.repo.path, 2, "decision", "Unrelated")
+
+    def test_picking_it_up_still_comes_first_while_nothing_is_built(self):
+        self.assertIn(f"1. Pick up the brainstorm {short_id(self.repo.path, self.brainstorm)} Typed fragments", self.status())
 
 
 if __name__ == "__main__":

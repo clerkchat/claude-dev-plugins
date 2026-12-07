@@ -258,6 +258,15 @@ class BacklogStatusCase(BlockersCase):
         self.assertEqual(code, 0, out)
         return out
 
+    def next_steps(self):
+        return re.findall(r"^\d+\. (.*)$", self.full_status().split("**Next:**", 1)[1], re.M)
+
+    def orphan_idea(self):
+        self.repo.git("branch", "-q", "spike/gone")
+        orphan = self.idea("Will be orphaned", "--scope", "spike/gone")
+        self.repo.git("branch", "-q", "-D", "spike/gone")
+        return orphan
+
     def marking_status(self):
         return run_ok("status", self.repo.path)
 
@@ -298,6 +307,10 @@ class FollowUpsOwedHereTests(BacklogStatusCase):
     def test_an_idea_is_not_a_follow_up(self):
         self.idea()
         self.assertIn("**Follow-ups owed here:** none.", self.full_status())
+
+    def test_its_step_lists_its_id(self):
+        item = self.followup()
+        self.assertIn(f'Work the open follow-up (1): "go through the follow-ups".\n   - {self.short(item)}: Send exportId back', self.full_status())
 
     def test_a_follow_up_with_no_title_line_is_still_counted(self):
         item = self.followup()
@@ -775,9 +788,7 @@ class WhenTheItemsNumbersAndDatesRunAgainstTheirOrderTests(BacklogStatusCase):
 class WithAnOrphanTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.repo.git("branch", "-q", "spike/gone")
-        self.orphan = self.idea("Will be orphaned", "--scope", "spike/gone")
-        self.repo.git("branch", "-q", "-D", "spike/gone")
+        self.orphan = self.orphan_idea()
 
     def test_names_it_with_its_gone_branch(self):
         self.assertIn(f"- orphaned: {self.short(self.orphan)}: Will be orphaned (idea, from spike/gone, branch gone)", self.full_status())
@@ -785,12 +796,17 @@ class WithAnOrphanTests(BacklogStatusCase):
     def test_offers_to_rescope_or_drop_it(self):
         self.assertIn(f"Rescope the orphaned item to new work, or drop it with a reason.\n   - {self.short(self.orphan)}: Will be orphaned", self.full_status())
 
+    def test_offers_it_last_as_optional_before_the_work_has_started(self):
+        self.assertTrue(self.next_steps()[-1].startswith("Optional: Rescope the orphaned item"))
 
-class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
+
+class CleanupWhoseCodeIsGoneCase(BacklogStatusCase):
+    SCOPE = ("--scope", "new")
+
     def setUp(self):
         super().setUp()
         self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
-        self.cleanup_item = self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        self.cleanup_item = self.add("cleanup", "Remove the flag", *self.SCOPE, "--removes", "EXPORT_V2_FLAG")
         self.repo.git("checkout", "-q", "main")
         self.repo.git("merge", "-q", "feat")
         self.repo.git("rm", "-q", "flags.txt")
@@ -798,6 +814,8 @@ class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
         self.repo.git("push", "-q", "origin", "main")
         self.repo.git("checkout", "-q", "feat")
 
+
+class WithACleanupWhoseCodeIsGoneTests(CleanupWhoseCodeIsGoneCase):
     def test_names_it_as_gone_from_origin_main(self):
         self.assertIn(f"- gone: {self.short(self.cleanup_item)}: Remove the flag (cleanup, EXPORT_V2_FLAG is gone from origin/main)", self.full_status())
 
@@ -810,6 +828,87 @@ class WithACleanupWhoseCodeIsGoneTests(BacklogStatusCase):
     def test_one_whose_code_is_still_on_origin_main_is_not_listed(self):
         self.repo.main_moves("EXPORT_V2_FLAG = true", rebase=False)
         self.assertNotIn("- gone:", self.full_status())
+
+
+class WhenTheGoneCleanupIsOwedHereTests(CleanupWhoseCodeIsGoneCase):
+    SCOPE = ()
+
+    def test_is_not_listed_as_owed_here(self):
+        self.assertNotIn("**Cleanups owed here:**", self.full_status())
+
+    def test_is_offered_only_as_the_optional_mark_done(self):
+        self.assertEqual([step for step in self.next_steps() if "cleanup" in step], ["Optional: Mark the cleanup done: its code is gone from origin/main."])
+
+
+class CleanupsOwedHereTests(BacklogStatusCase):
+    def test_none_prints_no_block(self):
+        self.assertNotIn("**Cleanups owed here:**", self.full_status())
+
+    def test_a_cleanup_for_new_work_is_not_owed_here(self):
+        self.add("cleanup", "Drop v1", "--scope", "new", "--trigger", "all clients on v2")
+        self.assertNotIn("**Cleanups owed here:**", self.full_status())
+
+
+class WithACleanupOwedHereTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.cleanup_item = self.add("cleanup", "Drop v1", "--trigger", "all clients on v2")
+
+    def test_lists_it_with_its_trigger_after_the_follow_ups(self):
+        self.assertIn(
+            f"**Follow-ups owed here:** none.\n**Cleanups owed here:** 1 open.\n- {self.short(self.cleanup_item)}: Drop v1 (cleanup, trigger: all clients on v2)",
+            self.full_status(),
+        )
+
+    def test_offers_it_by_id(self):
+        self.assertIn(
+            f"Do the cleanup owed here (1): ask for one by id, and it goes through building.\n   - {self.short(self.cleanup_item)}: Drop v1", self.full_status()
+        )
+
+    def test_the_review_view_offers_it(self):
+        code, out = self.repo.status("--focus", "review")
+        self.assertEqual(code, 0, out)
+        self.assertIn("1. Do the cleanup owed here (1)", out)
+
+
+START_ORDER = (
+    "Pick up the brainstorm",
+    "Settle the design questions marked settle-first",
+    "Start building",
+    "Work the open follow-up",
+    "Do the cleanup owed here",
+)
+
+
+class WhenNotStartedWithEveryKindOfOwnWorkTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.repo.path, 7, "brainstorm", "Typed fragments", status="")
+        self.write_check()
+        self.add("cleanup", "Drop v1", "--trigger", "all clients on v2")
+        self.followup()
+        self.orphan_idea()
+
+    def test_the_start_steps_come_first_in_order(self):
+        steps = self.next_steps()
+        self.assertEqual([next(i for i, step in enumerate(steps) if step.startswith(opening)) for opening in START_ORDER], [0, 1, 2, 3, 4])
+
+    def test_the_chore_comes_last_as_optional(self):
+        self.assertTrue(self.next_steps()[-1].startswith("Optional: Rescope"))
+
+
+class WhenAHandoffIsLoggedTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.build_ok("add", "First piece", "--brief", self.brief, "--reqs", "1")
+        self.followup()
+        self.orphan_idea()
+
+    def test_the_follow_ups_step_comes_first(self):
+        self.assertTrue(self.next_steps()[0].startswith("Work the open follow-up (1)"))
+
+    def test_the_chore_is_not_marked_optional(self):
+        self.assertEqual([step for step in self.next_steps() if "Rescope" in step], ["Rescope the orphaned item to new work, or drop it with a reason."])
 
 
 class WithAFollowUpForNewWorkTests(BacklogStatusCase):

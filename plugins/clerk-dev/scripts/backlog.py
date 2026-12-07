@@ -228,9 +228,12 @@ def feature_ideas(worktree, include_closed=False, reader=None):
     return [item for item in scoped(reader, hub, IDEA, gitutil.branch_of(hub.wt)) if include_closed or is_open(item)]
 
 
+def owed_here(reader, kind, include_closed=False):
+    return [item for item in scoped(reader, reader.own, kind, reader.own_branch) if include_closed or is_open(item)]
+
+
 def owed_followups(worktree, include_closed=False, reader=None):
-    reader = reader or Reader(worktree)
-    return [item for item in scoped(reader, reader.own, FOLLOWUP, reader.own_branch) if include_closed or is_open(item)]
+    return owed_here(reader or Reader(worktree), FOLLOWUP, include_closed)
 
 
 def matching(found, kind=None, scope=None, include_closed=False):
