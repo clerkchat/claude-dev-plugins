@@ -23,8 +23,8 @@ FILLER = "b" * 90
 
 
 class RenderCase(RenderRunCase):
-    def setUp(self):
-        super().setUp()
+    def build_template(self):
+        super().build_template()
         self.write_merged(defect(7, "a.py"), defect(8, "b.py"))
         self.confirm(7, 8)
         self.render()
@@ -645,8 +645,8 @@ class WhenAPostedFindingFallsBelowTheBarTest(SeededPostedCommentCase):
 
 
 class PostCase(RenderCase):
-    def setUp(self):
-        super().setUp()
+    def build_template(self):
+        super().build_template()
         self.render("--instruct", f"{self.finding_of(7)}=post:keep it short")
         self.draft = self.path("draft.md")
         write_file(self.draft, "Say it plainly.\n")
