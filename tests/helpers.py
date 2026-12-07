@@ -60,15 +60,19 @@ def run_python(*args, env=None, cwd=None, input=None):
     return done.returncode, done.stdout, done.stderr
 
 
+def script_path(name):
+    return os.path.join(SCRIPTS, name + ".py")
+
+
 def run_in_subprocess(name, *args, env=None, input=None):
-    return run_python(os.path.join(SCRIPTS, name + ".py"), *args, env=env, input=input)
+    return run_python(script_path(name), *args, env=env, input=input)
 
 
 WARNINGS_A_FRESH_INTERPRETER_HIDES = (ResourceWarning, DeprecationWarning, PendingDeprecationWarning, ImportWarning)
 
 
 def run_in_process(name, *args, env=None):
-    return run_path_in_process(os.path.join(SCRIPTS, name + ".py"), *args, env=env)
+    return run_path_in_process(script_path(name), *args, env=env)
 
 
 def run_path_in_process(path, *args, env=None):
@@ -104,14 +108,13 @@ def run_as_main(path):
     return 0
 
 
-def run_script(name, *args, env=None, subprocess=False):
-    run = run_in_subprocess if subprocess else run_in_process
-    code, stdout, stderr = run(name, *args, env=env)
+def run_script(name, *args, env=None):
+    code, stdout, stderr = run_in_process(name, *args, env=env)
     return code, (stdout + stderr).rstrip("\n")
 
 
-def run_ok(name, *args, env=None, subprocess=False):
-    code, out = run_script(name, *args, env=env, subprocess=subprocess)
+def run_ok(name, *args, env=None):
+    code, out = run_script(name, *args, env=env)
     if code != 0:
         raise AssertionError(f"{name} {args} failed: {out}")
     return out

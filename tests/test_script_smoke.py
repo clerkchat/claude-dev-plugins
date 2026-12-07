@@ -4,7 +4,7 @@ import re
 import tempfile
 import unittest
 
-from helpers import SCRIPTS, run_in_subprocess, run_python
+from helpers import SCRIPTS, run_in_subprocess, run_python, script_path
 
 LOAD_TOP_LEVEL = "import os, runpy, sys; sys.path.insert(0, os.path.dirname(sys.argv[1])); runpy.run_path(sys.argv[1], run_name='smoke')"
 
@@ -39,7 +39,7 @@ class MainScriptsCase(unittest.TestCase):
     def test_each_loads_its_top_level_in_a_fresh_interpreter(self):
         for name in main_scripts():
             with self.subTest(script=name):
-                code, _, stderr = run_python("-c", LOAD_TOP_LEVEL, os.path.join(SCRIPTS, name + ".py"), cwd=self.outside)
+                code, _, stderr = run_python("-c", LOAD_TOP_LEVEL, script_path(name), cwd=self.outside)
                 self.assertEqual(code, 0, stderr)
 
 
