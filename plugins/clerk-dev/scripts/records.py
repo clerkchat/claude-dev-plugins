@@ -55,9 +55,10 @@ Record frontmatter:
   supersedes: :feat/x:DEC-7qm2c0d
   ---
 """
-import argparse, datetime, importlib.util, json, os, re, sys, tempfile, time
+import argparse, datetime, hashlib, json, os, re, sys, tempfile, time
 from typing import NamedTuple
-import config, gitutil, ids, paths
+import config, gitutil, ids, paths, run_files
+from loading import load_script, readable
 from markdown_text import LIST_RE, body_section, headings, section, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
@@ -457,7 +458,6 @@ def overview_state(hub_dir):
     return stamped, match.group(2), basis, [record["id"] for record in record_list if made_after(record, stamped)]
 
 def basis_of(record_list):
-    import hashlib
     key = "|".join(f"{record['id']}:{record.get('status', '')}:{record.get('area', '')}:{record.get('title', '')}" for record in record_list)
     return hashlib.sha1(key.encode()).hexdigest()[:10]
 
@@ -643,11 +643,6 @@ def plan_pieces(hub_dir):
         if match and match.group(1) != "Piece": out[match.group(1)] = re.sub(r"`", "", match.group(2)).strip()
     return out
 
-def load_script(name):
-    spec = importlib.util.spec_from_file_location(name.replace(".py", ""), os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
-    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-    return module
-
 class Lookup(NamedTuple):
     hub_dir: str
     here: str
@@ -716,7 +711,6 @@ def gloss_deferred(lookup, canonical, parsed):
 
 def gloss_finding(lookup, canonical, parsed):
     if parsed.parts: return None
-    import run_files  # imported here because run_files imports this module
     title = run_files.finding_title(feature_worktrees(lookup.here), canonical)
     return f"finding: {title}" if title else None
 
@@ -762,11 +756,6 @@ def title_in(name):
 
 LEDGERS = (("build.py", paths.build_log), ("passes.py", paths.passes), ("deferred.py", paths.deferred))
 
-def readable(read, path):
-    """What read gives for path, or nothing when it cannot be read."""
-    try: return read(path)
-    except (SystemExit, OSError, UnicodeDecodeError): return []
-
 def feature_worktrees(worktree):
     """This worktree, then the hub and each worktree the workspace's rows name, once each."""
     here = os.path.realpath(worktree)
@@ -785,10 +774,16 @@ def feature_ids(worktree):
     here, *others = feature_worktrees(worktree)
     entries = [entry for read, path_of in readers for entry in read(path_of(worktree))]
     entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
-    import run_files  # imported here because run_files imports this module
     findings = [finding for path in (here, *others) for finding in readable(run_files.finding_ids_in_runs, path)]
     backlog_script = backlog_mod()
     return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree)) + findings
+
+def report_shortener(worktree, finding_ids):
+    """How a report shows a finding id: short among the feature ids of worktree
+    and finding_ids, or whole when the feature ids cannot be gathered."""
+    try: known = [*feature_ids(worktree), *finding_ids] if worktree else None
+    except (SystemExit, OSError): known = None
+    return (lambda finding: finding) if known is None else (lambda finding: ids.short(finding, known))
 
 def stored_id(worktree, text, known):
     """Typed text as a field stores it: the one id of known it names, or the text

@@ -80,10 +80,10 @@ import argparse, os, re, shutil, subprocess, sys, textwrap
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ids
-from records import ROUTING, hub, load_script, next_feature_id, next_id, phrase_of, phrases, plural, read_plain_names
+from records import ROUTING, hub, load_script, next_feature_id, next_id, phrase_of, phrases, plural, read_plain_names, report_shortener
 from run_files import (CLOSED_STATUSES, FINDING_REF, anchor_merged_id, card_anchor, covered_refusal, numbered as finding_named, PROSE, closable, code_moved, credit_ids, drafted_for, fenced_lines,
                        finding_id, has_comment, joined_replies, label_of, log_commits, open_fence, read_appended, read_findings, lead_of, read_groups, read_instructions, read_kept_open,
-                       read_numbers, read_posted, read_reconcile, read_slices, read_status, read_text, report_shortener, report_titles, reviewed_head, posted_path, posted_text,
+                       read_numbers, read_posted, read_reconcile, read_slices, read_status, read_text, report_titles, reviewed_head, posted_path, posted_text,
                        posted_threads, quoted_rest, read_approvals, stale_text, status_of, status_row, title_of, write_instructions, write_number_rows, write_posted, write_status,
                        write_text, line_span)
 mf = load_script("merge-findings.py")

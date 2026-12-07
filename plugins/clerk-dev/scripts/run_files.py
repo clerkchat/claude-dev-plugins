@@ -1,7 +1,7 @@
 import json, os, re, subprocess, sys
 from collections import namedtuple
-import ids, paths, records
-from records import load_script
+import ids, paths
+from loading import load_script, readable
 from markdown_text import section, table_rows
 
 mf = load_script("merge-findings.py")
@@ -557,23 +557,16 @@ def runs_of(worktree):
 
 def finding_ids_in_runs(worktree):
     """The finding ids of every run of worktree; a run whose numbers.tsv cannot be read adds none."""
-    return list(dict.fromkeys(finding for run in runs_of(worktree) for finding, _, _ in records.readable(number_rows, run)))
+    return list(dict.fromkeys(finding for run in runs_of(worktree) for finding, _, _ in readable(number_rows, run)))
 
 def finding_title(worktrees, finding):
     """The title of a finding in the newest run of worktrees whose numbers.tsv
     holds it, or None. A run or a worktree that cannot be read is passed over."""
-    every_run = (run for worktree in worktrees for run in records.readable(runs_of, worktree))
+    every_run = (run for worktree in worktrees for run in readable(runs_of, worktree))
     for run in sorted(every_run, key=run_label, reverse=True):
-        mid = next((mid for numbered, mid, _ in records.readable(number_rows, run) if numbered == finding), None)
-        if mid is not None: return records.readable(lambda path: report_title(path, mid), run) or None
+        mid = next((mid for numbered, mid, _ in readable(number_rows, run) if numbered == finding), None)
+        if mid is not None: return readable(lambda path: report_title(path, mid), run) or None
     return None
-
-def report_shortener(worktree, finding_ids):
-    """How a report shows a finding id: short among the feature ids of worktree
-    and finding_ids, or whole when the feature ids cannot be gathered."""
-    try: known = [*records.feature_ids(worktree), *finding_ids] if worktree else None
-    except (SystemExit, OSError): known = None
-    return (lambda finding: finding) if known is None else (lambda finding: ids.short(finding, known))
 
 # A typed word has no slots: a slot's ":" cannot be told from a flag's own separator.
 FINDING_REF = rf"(?:{ids.pattern(ids.F)}|[0-9A-Za-z]+(?:-[0-9A-Za-z]+)?)"

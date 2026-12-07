@@ -26,7 +26,7 @@ summary.md.
 """
 import argparse, datetime, os, re
 from collections import namedtuple
-from records import ROUTING, load_script, phrases, plural, read_plain_names
+from records import ROUTING, load_script, phrases, plural, read_plain_names, report_shortener
 import paths
 import run_files as rf
 
@@ -75,7 +75,7 @@ def bar_of(run, mid, new_id):
     return ""
 
 def held_findings(run, findings, status, instr, finding_of):
-    short = rf.report_shortener(paths.run_worktree(run), finding_of.values())
+    short = report_shortener(paths.run_worktree(run), finding_of.values())
     shown = {mid: short(finding) for mid, finding in finding_of.items()}
     sections = rf.read_sections(run)
     credits = rf.credit_ids(rf.read_findings(run))

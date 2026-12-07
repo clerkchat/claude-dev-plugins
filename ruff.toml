@@ -1,2 +1,2 @@
 [lint]
-select = ["F", "E9"]
+select = ["F", "E9", "PLC0415"]
