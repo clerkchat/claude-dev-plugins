@@ -117,6 +117,10 @@ def short(text, limit=90):
 
 def origin_repo(item): return re.split(r"[ @]", item.get("origin", ""))[0]
 
+def origin_commit(item):
+    words = item.get("origin", "").split()
+    return len(words) > 1 and bool(re.fullmatch(r"[0-9a-f]{7,40}", words[1]))
+
 def same_path(path, other): return os.path.realpath(path) == os.path.realpath(other)
 
 class Here(NamedTuple):
@@ -148,10 +152,10 @@ def hub_feature_elsewhere(worktree, rows):
         if path != real and os.path.isdir(path) and started(path) and (path in mine or real in workspace_rows(path).values()): return path
 
 def other_repos(here):
-    """Repositories other than this one that its active records and open
-    follow-ups name."""
+    """Repositories other than this one that its active records name, and the
+    source repositories of its open follow-ups whose origin is a commit there."""
     named = {record.get("repo") for record in (records.records(here.hub_dir) if here.featured else []) if record.get("type") != "brainstorm" and record.get("status") == "active"}
-    named |= {origin_repo(followup) for followup in backlog.owed_followups(here.worktree)}
+    named |= {origin_repo(followup) for followup in backlog.owed_followups(here.worktree) if origin_commit(followup)}
     return sorted(name for name in named if name and name != here.own_repo)
 
 def plan_gaps(hub_dir):

@@ -537,6 +537,10 @@ class SetupTests(BlockersCase):
         code, out = self.repo.status("--setup")
         self.assertIn("name web but there is no review workspace", out)
 
+    def test_a_follow_up_whose_origin_names_no_commit_asks_for_no_workspace(self):
+        add_backlog_item(self.repo.path, "followup", "Fix the status ordering", "--origin", "web feat/x status run")
+        self.assertNotIn("review workspace", self.setup_gaps())
+
     def test_names_a_file_of_the_store_that_is_not_an_item(self):
         store = os.path.join(paths.repo_dir(self.repo.path), "backlog")
         write_file(os.path.join(store, "004.md"), "---\nid: BL-4\n---\n")
