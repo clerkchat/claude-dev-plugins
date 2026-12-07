@@ -250,6 +250,7 @@ class LaterTestCase(unittest.TestCase):
     def setUpClass(cls):
         super().setUpClass()
         earlier = TreeCase()
+        cls.addClassCleanup(earlier.doCleanups)
         earlier.setUp()
         earlier.doCleanups()
 
