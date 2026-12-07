@@ -579,7 +579,8 @@ def built_template(test, tree):
 def start_from(test, template):
     # The test that built the template takes a copy too, so a test run alone starts from what it gets in a full run.
     shutil.rmtree(test.tmp)
-    shutil.copytree(template.tree, test.tmp, symlinks=True)
+    # Files take the test's own time, as a fresh build gives them: status reads FETCH_HEAD's age.
+    shutil.copytree(template.tree, test.tmp, symlinks=True, copy_function=shutil.copy)
     for relative in template.files_naming_it:
         replace_in_file(os.path.join(test.tmp, relative), template.built_in, test.tmp)
     for name, value in relocated_attributes(template.attributes, template.built_in, test.tmp).items():
