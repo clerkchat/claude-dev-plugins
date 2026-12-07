@@ -382,6 +382,34 @@ class OtherRepositoryBriefTests(StatusCase):
         self.assertIn(f"- {self.short(self.brief_twelve)} Spec twelve: 2 requirements, none logged as built", self.implementation())
 
 
+class CompleteMilestoneCase(StatusCase):
+    def complete_milestone(self, *source):
+        self.repo.build_ok("milestone", *source, "--passes", "prep")
+        started = run_ok("passes", "start", self.repo.path, "prep", "--lenses", "tech-debt", "--piece", self.brief_five)
+        run_ok("passes", "end", self.repo.path, started.split()[0])
+
+
+class WhenACompleteMilestoneHasNoPlanTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--brief", self.brief_five, "--piece", "Five")
+
+    def test_shows_it_complete(self):
+        self.assertIn("(BRIEF-0000005): complete", self.everything())
+
+    def test_names_no_next_milestone(self):
+        self.assertNotIn("go on to the plan's next milestone", self.everything())
+
+
+class WhenACompleteMilestoneComesFromThePlanTests(CompleteMilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.complete_milestone("--step", ref_id(self.plan, 1))
+
+    def test_sends_the_session_to_the_plans_next_milestone(self):
+        self.assertIn("go on to the plan's next milestone", self.everything())
+
+
 class HandoffsBuiltSinceTheReviewTests(StatusCase):
     def setUp(self):
         super().setUp()

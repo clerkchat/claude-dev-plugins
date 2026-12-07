@@ -632,7 +632,7 @@ def milestone_lines(worktree, entries):
         out.append("  " + "; ".join(f"{focus}{' (required)' if required else ''}: {word}" for focus, word, required in rows))
         if next_step:
             steps.append(f"{milestone['id']} {milestone['title']}: {next_step}.")
-        elif ready:
+        elif ready and milestone["f"].get("Plan"):
             steps.append(
                 f"{milestone['id']} {milestone['title']} is complete: its planned passes ran and required findings are triaged; go on to the plan's next milestone."
             )
