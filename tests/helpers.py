@@ -373,28 +373,21 @@ def log_field(root, entry_id, key):
     return ""
 
 
-def probe_log(root):
-    try:
-        found = build.log(str(root))
-    except SystemExit as e:
-        return {"error": str(e)}
-    return {
-        "relinked": found.relinked,
-        "unlinked": [{"id": entry["id"], "commit": entry["f"]["Commit"]} for entry in found.unlinked],
-    }
-
-
 def log_state(root):
-    found = probe_log(root)
-    return found["relinked"], [e["id"] for e in found["unlinked"]]
+    found = build.log(str(root))
+    return found.relinked, [entry["id"] for entry in found.unlinked]
 
 
 def log_unlinked_commit(root, entry_id):
-    return next(e["commit"] for e in probe_log(root)["unlinked"] if e["id"] == entry_id)
+    return next(entry["f"]["Commit"] for entry in build.log(str(root)).unlinked if entry["id"] == entry_id)
 
 
 def log_error(root):
-    return probe_log(root).get("error", "no error")
+    try:
+        build.log(str(root))
+    except SystemExit as e:
+        return str(e)
+    return "no error"
 
 
 def init_repo(path, with_origin=True):
