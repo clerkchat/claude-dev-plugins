@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import StartsFromTemplate, SCRIPTS, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_in_process, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
+from helpers import SCRIPTS, StartsFromTemplate, TempCase, add_backlog_item, add_cleanup, add_followup, add_idea, backlog_id, backlog_path, finding_id, git, init_repo, record_id, run_in_process, run_ok, run_script, typed_id, write_backlog_item, write_file, write_finding_rows, write_record, write_workspace
 import paths
 
 sys.path.insert(0, SCRIPTS)

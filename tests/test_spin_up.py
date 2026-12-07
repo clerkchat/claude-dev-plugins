@@ -6,7 +6,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import StartsFromTemplate, GIT_ENV, SCRIPTS, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, run_in_process, run_ok, run_script, typed_id, write_file
+from helpers import GIT_ENV, SCRIPTS, StartsFromTemplate, TempCase, add_cleanup, add_followup, add_idea, drop_backlog_title, git, init_repo, plugin_text_files, run_in_process, run_ok, run_script, typed_id, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)

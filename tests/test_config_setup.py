@@ -3,7 +3,7 @@ import os
 import sys
 import unittest
 
-from helpers import StartsFromTemplate, SCRIPTS, TempCase, git, init_repo, run_ok, run_script, write_file
+from helpers import SCRIPTS, StartsFromTemplate, TempCase, git, init_repo, run_ok, run_script, write_file
 import paths
 
 sys.path.insert(0, SCRIPTS)

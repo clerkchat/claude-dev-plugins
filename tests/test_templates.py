@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from helpers import Repo, TempCase, TemplateStore, content, git, naming, paths_under, relocated, write_file, write_record
+from helpers import Repo, StartsFromTemplate, TempCase, TemplateStore, content, git, naming, paths_under, relocated, write_file, write_record
 import config
 import paths
 
@@ -22,11 +22,7 @@ def tree(test):
     return {os.path.relpath(path, test.tmp): content(path).replace(os.fsencode(test.tmp), b"<tmp>") for path in paths_under(test.tmp)}
 
 
-class TemplateCase(TempCase):
-    def setUp(self):
-        super().setUp()
-        self.start_from_template()
-
+class TemplateCase(StartsFromTemplate, TempCase):
     def build_template(self):
         BUILT_IN[type(self).build_template].append(self.tmp)
 
