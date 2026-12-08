@@ -88,6 +88,22 @@ class WritesNoFileForABlock(SplitVerdictsCase):
     def test_for_an_id_answered_twice(self):
         self.assert_no_verdict_for_9(ADJUSTED, ADJUSTED)
 
+    def test_whose_confidence_appears_only_in_its_note(self):
+        self.assert_no_verdict_for_9("id: 9 | verdict: confirmed | note: The reviewer's confidence: 90 was too high.")
+
+
+class WhenBlocksAreSetAsAListOrInBackticks(SplitVerdictsCase):
+    def setUp(self):
+        super().setUp()
+        self.write_batch(f"- {CONFIRMED}", f"* `{ADJUSTED}`", f"`{REJECTED}`")
+        self.split()
+
+    def test_writes_each_block_as_if_it_were_bare(self):
+        self.assertEqual(self.read("verify/9.md"), f"{without_id(ADJUSTED)}\nmodel: sonnet  batch: verify-batches/2.md\n")
+
+    def test_exits_0(self):
+        self.assertEqual(self.code, 0)
+
 
 class WhenABlockAnswersAnIdTheHeaderDoesNotList(SplitVerdictsCase):
     def setUp(self):
@@ -128,7 +144,20 @@ class WhenTheHeaderHasNoFindingsLine(SplitVerdictsCase):
         self.assertFalse(os.path.exists(run_files.verify_dir(self.run_dir)))
 
     def test_says_so(self):
-        self.assertEqual(self.out, "verify-batches/2.md: no findings: line in its header, nothing written")
+        self.assertEqual(self.out, "verify-batches/2.md: no merged ids on a findings: line in its header, nothing written")
+
+    def test_exits_1(self):
+        self.assertEqual(self.code, 1)
+
+
+class WhenTheFindingsLineListsNoIds(SplitVerdictsCase):
+    def setUp(self):
+        super().setUp()
+        self.write_batch(*VALID_BLOCKS, findings="")
+        self.split()
+
+    def test_writes_nothing(self):
+        self.assertFalse(os.path.exists(run_files.verify_dir(self.run_dir)))
 
     def test_exits_1(self):
         self.assertEqual(self.code, 1)
