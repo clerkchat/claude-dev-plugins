@@ -152,6 +152,10 @@ class SupersedingTests(HubCase):
         self.assertIn(f"{self.old} superseded (now {newest})", digest)
         self.assertIn(f"{self.new} superseded (now {newest})", digest)
 
+    def test_the_digest_says_when_a_supersedes_chain_ends_at_a_discarded_record(self):
+        self.records("discard", self.new, "--note", "wrong")
+        self.assertIn(f"{self.old} superseded (chain ends at {self.new}, discarded)", self.records("digest"))
+
 
 class FromAnotherWorktreeOfTheFeatureTests(HubCase):
     def setUp(self):

@@ -1392,7 +1392,10 @@ def brief_open_items(body):
 def retired_line(recs, record):
     if record.get("status") != "superseded":
         return f"{record['id']} {record.get('status')}"
-    return f"{record['id']} superseded (now {successor(recs, record['id'])})"
+    end = successor(recs, record["id"])
+    if recs.get(end, {}).get("status") != "active":
+        return f"{record['id']} superseded (chain ends at {end}, {recs.get(end, {}).get('status', 'missing')})"
+    return f"{record['id']} superseded (now {end})"
 
 
 def digest(hub_dir, worktree):
