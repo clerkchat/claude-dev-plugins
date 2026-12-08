@@ -44,8 +44,9 @@ again.
 
 Open questions and known bugs are not in the draft: the skill reports them and
 offers them as follow-ups. A `## Discussion` section, before the template's
-sections, is written only when the user asks for one, each alternative in it
-as one paragraph.
+sections, is written only when the user asks for one. Each item in it opens with one
+bold question sentence on its own line, then a paragraph of the context behind
+the question, and each alternative is one paragraph.
 
 ## Title
 
@@ -81,7 +82,10 @@ from the code's owners to people new to it; err toward explaining.
   comment](<url>)."
 - **This PR.** "This PR:" then bullets, each led by a bold phrase ("**drives a
   voice pipeline as one call**, turn by turn"), carrying the PR's goals only:
-  never its parts or its mechanics.
+  never its parts or its mechanics. Ask who benefits: a bullet that names a
+  technique (testing approach, file layout, refactor) is mechanics even when
+  phrased as a benefit, and is left out when only the code's maintainers
+  benefit.
 - **Sibling pull requests**, for several repositories: a bullet list, one per
   repository, with its number and link (else the branch) and what it holds.
 - **Stacked on this.** A "Stacked on this:" line names the pull requests
@@ -164,9 +168,11 @@ shape, in this order:
   After (a blank first header, then Before, After) only where something
   existed before, and an empty side says "none". Every cell is a short phrase,
   about six words.
-- **Route.** A new route gets `#### Request`, a Field | Meaning table of what
-  callers send, and `#### Response`, the response's shape as an indented
-  outline in a code block, with a note only on the fields new to readers.
+- **Route.** A new route with arguments or a payload a reviewer needs defined
+  gets `#### Request`, a Field | Meaning table of what callers send, and
+  `#### Response`, the response's shape as an indented outline in a code block,
+  with a note only on the fields new to readers. Path placeholders the route
+  already shows and standard status codes (304, 404) earn neither section.
 - **Examples.** A library, API, or DSL others write against is shown by its
   general shape and two or three examples, taken from the real code and tests,
   that cover its variants. Paging is shown by what a cursor holds and a few
@@ -196,7 +202,11 @@ A part's section holds nothing else. Guarantees, mechanics, validation rules,
 and metrics are read in the diff, and so are refactors and cleanups made along
 the way, which get no section of their own. A behavior change to code the base
 already runs is a Before/After row in the part it serves, or in Client-facing
-changes when callers see it.
+changes when callers see it. Documentation text that falls out of a refactor
+(descriptions deduplicated or reworded on routes not yet deployed) gets no
+Before/After row; the Description states the guarantee the refactor gives (two
+outputs stay in sync), and neither how the code arranges it nor the text that
+moved.
 
 After the last part, the files no part covers get the same collapsed table
 under `<summary>Other files, outside any part</summary>`.
@@ -299,7 +309,10 @@ part's heading) and What changes (a short phrase).
   tooling (`just` recipes, plugin scripts, `.clerk-dev/` paths), no
   placeholders (`{{...}}`, "TBD", a template's sample text), and no code
   comments in code the draft quotes or writes.
-- **What the diff shows.** Say what a reviewer cannot see from the diff.
+- **What the diff shows.** Say what a reviewer cannot see from the diff. Leave
+  out, among the rest: algorithms and lengths (a hash algorithm and its
+  digest length), startup mechanics, constant and class names in prose a
+  reviewer weighs nothing by, a table of contents, and a restated rule.
 - **What is always true.** Leave it out (that migrations run before the code).
 - List items end with no punctuation, or a period when they hold full
   sentences; never a trailing semicolon. A bullet with more than one fact gets
