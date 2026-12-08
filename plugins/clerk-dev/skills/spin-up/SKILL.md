@@ -64,14 +64,16 @@ repository: when the file does not exist or has no row, run the
      exists. A row another repository owns adds "owned by api, also touches
      agent-swarm".
    - Age: as the listing prints it ("9 days old").
-   - Cleanups add a Status column, from `check`, which looks only at this
-     repository's own cleanups:
-     - "likely done" when `check` found what it removes gone from main;
-     - "still on main" when `check` found it still there;
-     - "waiting on <its trigger>" for a cleanup with only a trigger, which
-       becomes "ready" once the user says the trigger has happened (step 5);
+   - Cleanups add a Status column, from what `check` printed for the item;
+     `check` looks only at this repository's own cleanups:
+     - "likely done" for "gone from main";
+     - "still on main" for "still present on main";
+     - "not landed yet" for "absent from main, but its code has not landed";
+     - "waiting on <its trigger>" for a trigger line, which becomes "ready"
+       once the user says the trigger has happened (step 5), or "not
+       checkable" when its trigger is none;
      - "checked in api" for a row another repository owns, since `check` does
-       not look at it.
+       not look at it, and step 5 does not ask about it.
 
    Within each table, the items that look finished or ready come first, so
    the ones that need only a yes are read first.

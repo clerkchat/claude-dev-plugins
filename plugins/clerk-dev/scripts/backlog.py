@@ -510,7 +510,8 @@ def age_text(item):
 
 
 def trigger_line(item):
-    aged = f", {age_text(item)}" if age_text(item) else ""
+    age = age_text(item)
+    aged = f", {age}" if age else ""
     unchecked = f", {item['removes']} not checkable" if item.get("removes") else ""
     return f"{item['id']} {item.get('title', '')}: trigger: {item.get('trigger') or 'none'}{aged}{unchecked}"
 
@@ -560,8 +561,8 @@ def details(item):
 
 def line(item):
     tail = [f"area {item['area']}"] if item.get("area") else []
-    if age_text(item):
-        tail.append(age_text(item))
+    if age := age_text(item):
+        tail.append(age)
     if source(item):
         tail.append(f"from {source(item)}")
     if item["orphaned"]:
