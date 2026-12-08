@@ -36,10 +36,10 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 
 This skill writes, for each repository of a unit of work, the description a
 reviewer reads first, in the shape the change calls for: a few lines for a
-small change, the problem, cause, and fix for a fix, and a section per part
-for a larger change. It gathers and checks; `style.md` next to this file says
-how the draft looks, with a worked example per shape. Read `style.md` before
-writing anything and follow it.
+small change, the problem and then its improvements or its cause and fix for a
+fix, and a section per part for a larger change. It gathers and checks;
+`style.md` next to this file says how the draft looks, with a worked example
+per shape. Read `style.md` before writing anything and follow it.
 
 A first draft is rarely the last. The skill has three modes, picked from what
 the user asks:
@@ -249,8 +249,8 @@ report (step 10):
   refactor or chore a writer found to change behavior), plus, on a stacked
   base, those changing code on the base. Each is listed with the row or
   sentence that holds it: a Before/After row in a part or in Client-facing
-  changes, the fix, or a small change's "This PR" sentence when callers do
-  not see it.
+  changes, The fix or Improvements, or a small change's "This PR" sentence
+  when callers do not see it.
 - **Fields.** Each request and response field the writers returned, with the
   Client-facing row, or the new route's part, that holds it. A removed
   field's row names what replaces it.
