@@ -22,9 +22,11 @@ class UsageCase(RunCase):
         self.write(name, text)
         self.touch(name, 2000)
 
+    def usage(self, *flags):
+        return subprocess.run([sys.executable, os.path.join(SCRIPTS, "usage.py"), self.run_dir, *flags], capture_output=True, text=True, check=True).stdout
+
     def verifier_table(self):
-        out = subprocess.run([sys.executable, os.path.join(SCRIPTS, "usage.py"), self.run_dir], capture_output=True, text=True, check=True).stdout
-        return out.split("### Verifiers")[1]
+        return self.usage().split("### Verifiers")[1]
 
 
 class PerFindingTest(UsageCase):
@@ -76,6 +78,22 @@ class BatchedTest(UsageCase):
     def test_no_batched_row_without_batch_files(self):
         os.remove(os.path.join(self.run_dir, "verify-batches/1.md"))
         self.assertNotIn("batched verifier", self.verifier_table())
+
+
+class AppendTest(UsageCase):
+    def setUp(self):
+        super().setUp()
+        self.write_new("verify/1.md", "verdict\nmodel: opus  usage: 30.0k tokens, 2m 00s\n")
+
+    def test_the_table_is_added_after_the_plan(self):
+        self.write("plan.md", "# Plan\n\nbody\n")
+        printed = self.usage("--append")
+        self.assertEqual(self.read("plan.md"), "# Plan\n\nbody\n\n" + printed)
+
+    def test_an_earlier_table_is_replaced(self):
+        self.write("plan.md", "# Plan\n\nbody\n\n## Actual usage\n\nearlier table\n")
+        printed = self.usage("--append")
+        self.assertEqual(self.read("plan.md"), "# Plan\n\nbody\n\n" + printed)
 
 
 if __name__ == "__main__":

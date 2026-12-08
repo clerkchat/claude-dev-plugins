@@ -160,7 +160,7 @@ def verify_path(run, merged_id):
 
 
 def final_verify_path(run, new_id):
-    return verify_file(os.path.join(run, "final", "verify"), new_id)
+    return verify_path(os.path.join(run, "final"), new_id)
 
 
 VERIFY_FILE = re.compile(r"^(\d+)\.md$")
@@ -172,8 +172,12 @@ def numbered_files(directory):
     return {int(match.group(1)): os.path.join(directory, match.group(0)) for match in map(VERIFY_FILE.match, names) if match}
 
 
+def numbered_paths(directory):
+    return [path for _, path in sorted(numbered_files(directory).items())]
+
+
 def batch_paths(run):
-    return [path for _, path in sorted(numbered_files(verify_batches_dir(run)).items())]
+    return numbered_paths(verify_batches_dir(run))
 
 
 def verdict_field(text, key, default="", stop="|\n"):
@@ -194,7 +198,11 @@ ModelLine = namedtuple("ModelLine", "model batch")
 def model_line(text):
     match = MODEL_LINE.search(text)
     line = match.group(0) if match else ""
-    return ModelLine(verdict_field(line, "model", stop=" \n"), verdict_field(line, "batch", stop=" \n"))
+    return ModelLine(*(verdict_field(line, field, stop=" \n") for field in ModelLine._fields))
+
+
+def model_line_text(line):
+    return "  ".join(f"{field}: {value}" for field, value in zip(line._fields, line) if value)
 
 
 def split_batch(text):

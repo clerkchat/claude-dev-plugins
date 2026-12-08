@@ -18,7 +18,7 @@ carried from an earlier one keep their old timestamps and are left out, as is
 anything older than the run's scope.md.
 """
 
-import argparse, os, re, statistics
+import argparse, collections, os, re, statistics
 import run_files as rf
 
 BATCHED = "batched verifier"
@@ -103,6 +103,54 @@ def collect(paths, key, read=read_head):
     return rows
 
 
+def recent(paths, since):
+    return [path for path in paths if os.path.getmtime(path) >= since]
+
+
+def model_of(line):
+    return line.model or "?"
+
+
+def raw_key(path, text):
+    lens = re.search(r"^# (\S+) on", text, re.M)
+    return (lens.group(1) if lens else os.path.basename(path)[:-3]), model_of(rf.model_line(text))
+
+
+def verify_key(_path, text):
+    return "verifier", model_of(rf.model_line(text))
+
+
+def batch_key(_path, text):
+    return BATCHED, model_of(rf.model_line(text))
+
+
+def reviewer_rows(run, since):
+    directory = os.path.join(run, "raw")
+    names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
+    return collect(recent((os.path.join(directory, name) for name in names if name.endswith(".md")), since), raw_key)
+
+
+def verifier_rows(run, since):
+    model_lines = {path: rf.model_line(read_whole(path)) for path in recent(rf.numbered_paths(rf.verify_dir(run)), since)}
+    rows = collect([path for path, line in model_lines.items() if not line.batch], verify_key, read_whole)
+    batch_rows = collect(recent(rf.batch_paths(run), since), batch_key, read_batch_header)
+    batched_findings = collections.Counter(model_of(line) for line in model_lines.values() if line.batch)
+    for (_, model), row in batch_rows.items():
+        row["findings"] = batched_findings[model]
+    return {**rows, **batch_rows}
+
+
+def append_to_plan(run, text):
+    plan_path = os.path.join(run, "plan.md")
+    earlier = ""
+    if os.path.exists(plan_path):
+        with open(plan_path, encoding="utf-8") as f:
+            earlier = f.read()
+    earlier = re.split(r"\n## Actual usage\n", earlier)[0].rstrip("\n")
+    with open(plan_path, "w", encoding="utf-8") as f:
+        f.write(earlier + "\n\n" + text)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("run")
@@ -111,47 +159,13 @@ def main():
     scope = os.path.join(args.run, "scope.md")
     since = os.path.getmtime(scope) if os.path.exists(scope) else 0
 
-    def recent(paths):
-        return [path for path in paths if os.path.getmtime(path) >= since]
-
-    def numbered(directory):
-        return recent(path for _, path in sorted(rf.numbered_files(directory).items()))
-
-    def raw_files(directory):
-        names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
-        return recent(os.path.join(directory, name) for name in names if name.endswith(".md"))
-
-    def raw_key(path, text):
-        lens = re.search(r"^# (\S+) on", text, re.M)
-        return (lens.group(1) if lens else os.path.basename(path)[:-3]), rf.model_line(text).model or "?"
-
-    def verify_key(_p, text):
-        return "verifier", rf.model_line(text).model or "?"
-
-    def batch_key(path, text):
-        return BATCHED, verify_key(path, text)[1]
-
-    verify_texts = {path: read_whole(path) for path in numbered(rf.verify_dir(args.run))}
-    own = [path for path, text in verify_texts.items() if not rf.model_line(text).batch]
-    verifier_rows = collect(own, verify_key, read_whole)
-    batch_rows = collect(numbered(rf.verify_batches_dir(args.run)), batch_key, read_batch_header)
-    for row in batch_rows.values():
-        row["findings"] = 0
-    for path, text in verify_texts.items():
-        row = batch_rows.get((BATCHED, verify_key(path, text)[1]))
-        if row and path not in own:
-            row["findings"] += 1
-
     out = ["## Actual usage", ""]
-    out += table("Reviewers", collect(raw_files(os.path.join(args.run, "raw")), raw_key))
-    out += table("Verifiers", {**verifier_rows, **batch_rows}, with_findings=True)
+    out += table("Reviewers", reviewer_rows(args.run, since))
+    out += table("Verifiers", verifier_rows(args.run, since), with_findings=True)
     text = "\n".join(out).rstrip() + "\n"
     print(text, end="")
     if args.append:
-        plan_path = os.path.join(args.run, "plan.md")
-        old = open(plan_path, encoding="utf-8").read() if os.path.exists(plan_path) else ""
-        old = re.split(r"\n## Actual usage\n", old)[0].rstrip("\n")
-        open(plan_path, "w", encoding="utf-8").write(old + "\n\n" + text)
+        append_to_plan(args.run, text)
 
 
 if __name__ == "__main__":

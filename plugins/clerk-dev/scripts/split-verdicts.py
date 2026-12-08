@@ -73,7 +73,7 @@ def split(run, batch_file, out):
     for merged_id, block in batch.blocks.items():
         path = rf.verify_file(out, merged_id)
         if not os.path.exists(path):
-            rf.write_text(path, f"{block}\nmodel: {batch.model}  batch: {name}\n")
+            rf.write_text(path, f"{block}\n{rf.model_line_text(rf.ModelLine(batch.model, name))}\n")
             written += 1
     print(f"{name}: wrote {written} of {len(batch.findings)} verdicts")
     unanswered = [merged_id for merged_id in batch.findings if not os.path.exists(rf.verify_file(out, merged_id))]
