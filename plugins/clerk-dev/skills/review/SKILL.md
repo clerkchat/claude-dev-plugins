@@ -918,8 +918,8 @@ runs verified about one finding per 1,000 diff tokens, roughly a third of them
 majors and blockers, each with a verifier of its own (opus for majors and
 fable for blockers, about 20,000 tokens each). The rest are minors, tech-debt
 findings, and credits, which Step 7 verifies in batches of up to twelve on
-sonnet: size them at about 29,000 tokens per batch plus about 10,000 per
-finding in it, both estimates. In deep mode and on a final pass every finding
+sonnet: size them at about 55,000 tokens per batch plus about 3,000 per
+finding in it, measured on batches of six and eleven. In deep mode and on a final pass every finding
 has a verifier of its own. When an earlier run of this branch has an "Actual
 usage" section in its `plan.md`, size from its tokens per reviewer and per
 verifier instead, and size the batches from its `batched verifier` row's
