@@ -170,7 +170,7 @@ def verdict_line(analysis):
 def body(run, analysis, names, heading="##"):
     out = []
     if not analysis.passed:
-        cards = rf.card_headings(rf.read_text(rf.report_path(run), strip=False).splitlines())
+        cards = rf.card_headings(rf.report_lines(run))
         out += [f"{heading} What holds the merge", ""]
         for held in analysis.kept:
             out.append(f"- New, {held.category}: " + ref(cards, held.shown, held.mid, held.title))

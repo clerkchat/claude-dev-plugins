@@ -289,6 +289,11 @@ def report_path(run):
     return os.path.join(run, "report.md")
 
 
+def report_lines(run):
+    text = read_text(report_path(run), missing=None, strip=False)
+    return [] if text is None else text.split("\n")
+
+
 def report_time(run):
     path = report_path(run)
     return datetime.datetime.fromtimestamp(os.path.getmtime(path)) if os.path.exists(path) else None

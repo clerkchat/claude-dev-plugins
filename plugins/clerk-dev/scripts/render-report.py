@@ -115,6 +115,7 @@ from run_files import (
     read_status,
     read_text,
     read_verdicts,
+    report_lines,
     report_path,
     report_titles,
     reviewed_head,
@@ -543,11 +544,9 @@ def warn_open_fence(lines, cards, finding_of):
 
 
 def read_card_blocks(run, finding_of):
-    path = report_path(run)
-    if not os.path.exists(path):
+    lines = report_lines(run)
+    if not lines:
         return {}
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().split("\n")
     cards = card_blocks(lines)
     warn_open_fence(lines, cards, finding_of)
     return cards
