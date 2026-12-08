@@ -236,7 +236,7 @@ def heading(verdict):
 
 def write(run, lines):
     path = rf.final_report_path(run)
-    open(path, "w", encoding="utf-8").write("\n".join(lines).rstrip() + "\n")
+    rf.write_text(path, "\n".join(lines).rstrip() + "\n")
     return path
 
 
