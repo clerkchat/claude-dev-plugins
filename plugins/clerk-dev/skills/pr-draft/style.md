@@ -95,13 +95,18 @@ from the code's owners to people new to it; err toward explaining.
 
 A fix's Description opens with **The problem**, a few sentences or a short
 numbered list on what goes wrong and for whom. What follows depends on how the
-cause relates to the change:
+causes relate to the changes, and the first case that applies wins:
 
-- When the change corrects wrong behavior and its cause takes an explanation
-  of its own: **The cause** (why), then **The fix** (bullets, one per change).
-- When the change improves performance rather than correcting wrong behavior,
-  or each cause maps one-to-one onto its change: **Improvements**, one bullet
-  per problem, and The problem holds the cause.
+- When the change improves performance, or each cause is corrected by a
+  change of its own: **Improvements**, one bullet per problem, and The problem
+  holds the cause.
+- Otherwise, when one cause takes several changes or one change corrects
+  several causes: **The cause** (why), then **The fix** (bullets, one per
+  change).
+
+A cache that serves stale rows because two writers race on its key, corrected
+by a lock and a version check, takes The cause and The fix: one cause, two
+changes. The same cache corrected by the lock alone takes Improvements.
 
 A bullet of The fix or Improvements says what changes for the reader and what
 it achieves, in a sentence or two. Constants, settings, and how the code keeps
