@@ -178,6 +178,9 @@ changes several, give it the one it mostly restates, restate the others in the
 body, and discard each of them with `records.py discard <worktree> <id> --note
 "restated in <new id>"`.
 
+When an open handoff in the build log cites the record being superseded,
+move it to the new record as Citations under Rules in `records.md` says.
+
 When the change touches one part of a large design or pieces record,
 either restate that whole record, or first split the settled part into its own
 decision and supersede that.
@@ -196,9 +199,7 @@ a brainstorm, a new brainstorm.
 
 A recording defect is a later record that changes an earlier active one
 without superseding it, or a record that relies on a point its cited record's
-successor changed or dropped. A citation of a superseded id whose successor
-still holds the cited point is not a defect, since citations are read through
-the supersedes chain; leave it as it is. The later record already settled the change, so fix
+successor changed or dropped (Citations, under Rules in `records.md`). The later record already settled the change, so fix
 it when you find it (an overview refresh, a roll-up, a design check, or
 reading records for any reason): write a record that supersedes the earlier
 one and restates it in full with the later change folded in, and tell the
@@ -259,13 +260,8 @@ and rules) and the output path `.clerk-dev/overview.md` in the hub, asking it
 to write the overview from the digest alone, citing ids for every statement.
 The digest marks each brief built or not and lists every idea with its status;
 the overview names an adopted idea by the record it became, and never calls
-one missing. Disagreements are only recording defects (a later record that
-should have superseded an earlier one, or one relying on a point a successor of
-its cited record changed or dropped: name both, and say which is to be restated
-in full; a citation of a superseded id whose successor still holds the cited
-point is consistent) or real conflicts for the user to decide; a built brief and
-a later brief that names its change in Approach are consistent, not a
-disagreement.
+one missing. Disagreements are only the two kinds Disagreements in
+`records.md` defines.
 When it returns, run `records.py stamp-overview <worktree>`, and tell the user
 the path. Its report cites canonical ids; run `records.py names` on them and
 say each one in its short form with a gloss in what you tell the user (the gaps and disagreements it found

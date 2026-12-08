@@ -81,6 +81,17 @@ Record bodies and the overview carry diagrams as "Diagrams" in
 - **Status.** `active`, `superseded` (by the record named in `superseded_by`),
   or `discarded` (with a `note`). Brainstorms have no status; they stay as
   history. "What is true now" is the code plus the active records.
+- **Citations.** A citation is read through the supersedes chain: a
+  superseded id stands for its successor, the active record at the end of the
+  chain, which the digest names beside it. A citation whose successor still
+  holds the cited point is consistent and is not restated, because restating
+  it only to change the id supersedes it in turn, and every overview refresh
+  would find a new round. It is a recording defect only when the successor
+  changed or dropped the point the citing record relies on. Handoffs are the
+  exception, because a builder acts on the first rule it reads: a handoff
+  cites the active id, so whoever supersedes a record that an open handoff in
+  the build log cites abandons that handoff and adds it again on the successor
+  (`build.py abandon`, then `build.py add`).
 - **Repo.** The repository the record is about, defaulting to the one it was
   written from. A feature spanning repositories keeps all its records in the
   hub; `repo` says which one each concerns.
@@ -430,16 +441,11 @@ built, citing the commit, and fill the Plan table's Built cell as `built,
 
 Only two kinds, one bullet each naming both sides. A recording defect: a later
 record changes an earlier active one without superseding it, or relies on a
-point that a superseding record changed or dropped; name the record that should
-supersede which, and say it is to be restated in full (":feat/x:DEC-xk2m9pd
-changes the frozen-contract rule of :feat/x:DEC-x7qa4tn but does not supersede
-it; write a record superseding :feat/x:DEC-x7qa4tn that restates it in full.").
-A citation is read through the supersedes chain, so a record that cites a
-superseded id whose successor still holds the cited point is consistent:
-restating it only to update the id would supersede it in turn, and every
-refresh would find a new round. Handoff notes are the exception, because a
-builder acts on the first rule it reads: a handoff cites the active id, so a
-supersede swaps the id in open handoffs. A real conflict for the user to decide: records, or a record and
+point its cited record's successor changed or dropped (Citations, under
+Rules); name the record that should supersede which, and say it is to be
+restated in full (":feat/x:DEC-xk2m9pd changes the frozen-contract rule of
+:feat/x:DEC-x7qa4tn but does not supersede it; write a record superseding
+:feat/x:DEC-x7qa4tn that restates it in full."). A real conflict for the user to decide: records, or a record and
 active guidance, that cannot both hold. A built brief and a later brief that
 names its change in Approach are consistent, not a disagreement.
 
