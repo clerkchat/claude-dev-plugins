@@ -299,8 +299,8 @@ part's heading) and What changes (a short phrase).
   tooling (`just` recipes, plugin scripts, `.clerk-dev/` paths), no
   placeholders (`{{...}}`, "TBD", a template's sample text), and no code
   comments in code the draft quotes or writes.
-- Say what a reviewer cannot see from the diff; leave out what is always true
-  (that migrations run before the code).
+- **What the diff shows.** Say what a reviewer cannot see from the diff.
+- **What is always true.** Leave it out (that migrations run before the code).
 - List items end with no punctuation, or a period when they hold full
   sentences; never a trailing semicolon. A bullet with more than one fact gets
   sub-bullets.
