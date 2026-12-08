@@ -551,6 +551,23 @@ class FromAFeatureWorktree(SpinUpCase):
         self.assertEqual(self.where("feat/x", "--repo", "api", wt=self.feature)["repo"], f"api ({self.feature})")
 
 
+class WhereWithARepoOption(SpinUpCase):
+    def setUp(self):
+        super().setUp()
+        self.web = self.registered_repo("web/web-main", "web")
+
+    def test_plans_in_the_named_registered_repository(self):
+        found = self.where("feat/x", "--repo", "web", wt=self.api.path)
+        self.assertEqual(found["path"], self.path("web/feat/x"))
+        self.assertEqual(found["repo"], f"web ({self.web.path})")
+
+    def test_refuses_a_repository_the_config_does_not_name(self):
+        self.assertEqual(
+            self.refused("where", self.api.path, "feat/x", "--repo", "nope"),
+            f"repository nope is not in {self.config_file}",
+        )
+
+
 class WithSeveralItems(SpinUpCase):
     def setUp(self):
         super().setUp()
