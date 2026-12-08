@@ -554,7 +554,7 @@ Target = namedtuple("Target", "target base head")
 
 def read_target(run):
     path = target_path(run)
-    lines = [line.strip() for line in open(path, encoding="utf-8").read().splitlines()] if os.path.exists(path) else []
+    lines = [line.strip() for line in read_text(path, strip=False).splitlines()]
     return Target(*(lines + ["", "", ""])[:3])
 
 

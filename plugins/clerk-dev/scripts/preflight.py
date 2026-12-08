@@ -79,7 +79,7 @@ def heading_lines(worktree, head, common):
 
 def setup_lines(worktree):
     setup = paths.setup_path(worktree)
-    lines = open(setup, encoding="utf-8").read().strip().splitlines() if os.path.exists(setup) else []
+    lines = rf.read_text(setup).splitlines()
     context = paths.repo_context_path(worktree)
     return [f"- Setup: {'; '.join(lines) if lines else 'none'}", f"- Repo context: `{context}`" if os.path.exists(context) else "- Repo context: none"]
 
