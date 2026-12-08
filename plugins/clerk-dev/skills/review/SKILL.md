@@ -35,6 +35,7 @@ allowed-tools:
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/render-report.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/lifecycle.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/split-findings.py *)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/split-verdicts.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/stale-findings.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/status.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/usage.py *)
@@ -299,8 +300,9 @@ Waves take minutes, so say something while one runs:
 - When a reviewer's completion notification arrives, write its raw file at once
   (Step 6), check its item in `progress.md`, and print one line: "Background
   job processing: security done (4 of 9 in this wave)." When a verifier
-  returns, the same: "Checked 6 of 14 findings." Several arriving together get
-  one line.
+  returns, the same: "Checked 6 of 14 findings." A batch (Step 7) counts once
+  it is split, by the verify files the split wrote, in the same form: "Checked
+  18 of 21 findings." Several arriving together get one line.
 - In an interactive session, start a heartbeat with the Monitor tool when the
   first wave launches:
   `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/progress.py --run <run>
@@ -372,7 +374,12 @@ see Step 6b):
 - `${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py`: the repository's backlog, whose
   open follow-ups each run writes to its run directory (Step 1).
 - `${CLAUDE_PLUGIN_ROOT}/scripts/usage.py RUN [--append]`: totals the real
-  usage recorded in raw and verify headers, by lens and model.
+  usage recorded in raw and verify headers and in batch file headers, by lens
+  and model, with batches in a row of their own.
+- `${CLAUDE_PLUGIN_ROOT}/scripts/split-verdicts.py RUN [BATCH_FILE ...] [--out
+  DIR]`: writes `verify/<merged id>.md` for each finding a batch file answers
+  (Step 7), every batch file of the run when none is named, and prints the ids
+  it gave no verdict.
 - `${CLAUDE_PLUGIN_ROOT}/scripts/progress.py`: watches runs on disk for the
   progress lines under Between waves and in feature mode.
 - `${CLAUDE_PLUGIN_ROOT}/scripts/status.py [WORKTREE]`: where the review
@@ -636,7 +643,8 @@ incremental run on that review, with these differences:
    --append` and its judging as in incremental step 4, but do
    not apply it yet.
 6. Verify, as in Step 7 with `BAR: final`, every new finding judged `different`
-   or `regressed` or with no candidate, whatever its confidence, writing to
+   or `regressed` or with no candidate, whatever its confidence, each with a
+   per-finding verifier and none in a batch, writing to
    `<run>/final/verify/<new id>.md`. The verifier also answers whether the
    finding meets the final bar: a last line `bar: meets
    <category>` or
@@ -678,9 +686,11 @@ kept the same way) and 10.
 
 A run is resumable because every expensive unit writes one file when it finishes
 and nothing before: each reviewer instance writes its raw file on completion,
-each verifier writes `verify/<merged id>.md` on completion, and `plan.md` lists every
-instance the plan committed to. A missing file means not done; a present file
-means done. Nothing is half-written.
+each per-finding verifier writes `verify/<merged id>.md` on completion, each
+batch writes its batch file on completion, from which `split-verdicts.py` then
+writes verify files (Step 7), and `plan.md` lists every instance the plan committed
+to. A missing file means not done; a present file means done. Nothing is
+half-written.
 
 With `--resume`, or when a bare invocation finds that `latest` points at
 a run whose `progress.md` has unchecked items, whose target matches, and whose
@@ -696,14 +706,18 @@ a run whose `progress.md` has unchecked items, whose target matches, and whose
    same run directory, replacing `plan.md` and the instance list. If nothing is
    left to review, follow incremental step 2's empty case and stop.
 1. Read `plan.md`, `progress.md`, and the instance list. Compare the instance
-   list against `raw/` to find reviewers with no file; compare the merged
-   findings against `verify/` to find findings not yet judged.
+   list against `raw/` to find reviewers with no file. Run
+   `split-verdicts.py <run>` before looking at `verify/`, because a run stopped
+   between saving a batch file and splitting it holds those verdicts only in
+   the batch file; its exit status does not matter here. Then every finding
+   Step 7 selects that has no verify file is not yet judged.
 2. Say what remains in plain words: "Resuming the review of <target>: <n> of
    <m> reviewers still to run, about <minutes> minutes."
 3. Launch only the missing reviewers, in waves, updating `progress.md` as
    before. Then continue from the first unchecked top-level item: merge (always
    rerun, it is cheap and reads every raw file) with Step 6's check of
-   unread files, verify only the unjudged findings, report.
+   unread files, verify only the unjudged findings (the batched findings among
+   them in new batches), report.
 
 If `HEAD` moved, the code changed under the review. Say so, name the old and new
 commits, and start a fresh run; do not mix raw files from two versions of the
@@ -901,11 +915,19 @@ relative weight per model: haiku 1, sonnet 2, opus 4, fable 8. These are
 weights for comparing one plan with another, not prices; never present them as
 money. Sum, and add the verifier pass, which is often the larger part: past
 runs verified about one finding per 1,000 diff tokens, roughly a third of them
-majors and blockers (opus for majors and fable for blockers, about 20,000
-tokens each) and the rest minors (sonnet). When an earlier run of this branch has an "Actual usage"
-section in its `plan.md`, size from its tokens per reviewer and per verifier
-instead. Estimate wall-clock time at about four minutes per wave of twelve
-instances plus five minutes per wave of twelve verifiers.
+majors and blockers, each with a verifier of its own (opus for majors and
+fable for blockers, about 20,000 tokens each). The rest are minors, tech-debt
+findings, and credits, which Step 7 verifies in batches of up to twelve on
+sonnet: size them at about 29,000 tokens per batch plus about 10,000 per
+finding in it, both estimates. In deep mode and on a final pass every finding
+has a verifier of its own. When an earlier run of this branch has an "Actual
+usage" section in its `plan.md`, size from its tokens per reviewer and per
+verifier instead, and size the batches from its `batched verifier` row's
+tokens per finding. An earlier run with no such row verified those findings
+one by one, so its sonnet verifier figure says nothing about a batch: keep the
+estimate for them. Estimate wall-clock time at about four minutes per wave of
+twelve instances plus five minutes per wave of twelve verifiers, a batch
+counting as one verifier.
 
 Write the full accounting to `<run>/plan.md`: the per-lens table with model,
 instance count, tokens, and relative weight, the triage decisions per slice,
@@ -1134,7 +1156,8 @@ declined or deferred one. Minors raised only by `naming-concepts` or
 minors, they never hold the merge, and below 75 they are mostly rejected or
 adjusted anyway. Below their bar they are counted, not reported. Do not skip any selected finding to save cost; a
 verifier call is cheap next to a missed major. Run one verifier subagent per
-selected finding in parallel, effort `high`: model `fable` for findings of
+selected finding, a per-finding verifier, in parallel, effort `high`, except
+where Verifying in batches below groups findings: model `fable` for findings of
 severity `blocker`, and for every finding in deep mode; `opus` for `major`
 findings; `sonnet` with effort `medium` for `minor` findings, including every
 tech-debt finding (those with a `debt` label), whose questions are judgments a
@@ -1187,6 +1210,75 @@ renderer decides the section from severity and final confidence: blockers and ma
 one), blockers below 60 to "Needs confirmation", majors from 40 to 59 to the
 "Below the bar" section, and minors below 60 to a count only. Credits go to
 "Credits".
+
+### Verifying in batches
+
+Outside deep mode and a final pass (`BAR: final`), the selected findings a
+per-finding verifier would judge on `sonnet` are batched findings: minor
+findings, tech-debt findings whatever their severity, and credits. A finding
+matched to an earlier declined or deferred one is never a batched finding: it
+keeps its per-finding verifier and the second question. Batched findings are
+verified in batches, each one `sonnet` subagent at effort `medium` judging up
+to twelve of them, so a verifier's fixed context is paid once per batch rather
+than once per finding. Deep mode spends more on purpose, and a final pass's
+verdicts carry a `bar:` line that a batch's answer has no place for, so
+neither runs a batch.
+
+Twelve batched findings or fewer make one batch. More make the fewest batches
+of at most twelve, of even size (25 make batches of 9, 8, and 8), filled in
+order of slice and then of file so that each batch reads few patches. Batches
+run in parallel with the per-finding verifiers.
+
+A batch's prompt states once everything a per-finding verifier is told above:
+that its job is to be the skeptic, the protocol's false-positive list, the
+rule that confidence is only about whether the defect exists and the rule on
+errors that fail silently, the checks of `origin` against the code at `BASE`
+and of `fix_size` against the recommendation, `GUIDANCE`, and `BASE`; and,
+when the batch holds
+a credit, the credit's one question and its rules. Then it gives one item per
+batched finding: its merged id, whether it is a finding or a credit, its entry
+from `merged.md`, and the path of its slice patch. It tells the verifier to
+judge each item from the code on its own account, never from the verdict on a
+neighbouring item, and to answer each merged id with one line, a block, with
+`note` last because the note runs to the end of the line:
+
+```
+id: 7 | verdict: confirmed | confidence: 85 | note: <why, on one line>
+id: 9 | verdict: adjusted | confidence: 55 | severity: minor | origin: existing | fix_size: small | note: <why>
+id: 14 | verdict: rejected | confidence: 20 | note: <why>
+```
+
+A block carries `severity`, `origin`, or `fix_size` only when the verifier
+changes it, and a credit's block never carries them.
+
+When a batch returns, save its reply before anything reads it, as a batch file
+`<run>/verify-batches/<n>.md`, where `<n>` is the next unused number in that
+directory, under a header:
+
+```
+# verify batch <n>
+model: sonnet  effort: medium  started: <time>  finished: <time>
+findings: 7, 9, 12, 14
+usage: <tokens> tokens, <duration>
+```
+
+`findings:` lists the merged ids the batch was given, and `usage` is filled as
+for the reviewers. Save it as Step 6 saves a raw file: with `agent-reply.py`
+and one `--header` per header line when the Agent tool returned an output
+file, else the reply as it was returned. Then run the splitter,
+`split-verdicts.py <run> <batch file>`, which writes `verify/<merged id>.md`
+for each valid block, with a second line naming the batch file in place of a
+usage figure, and prints the merged ids it gave no verdict. Never write a
+verify file from a batch's reply yourself: a verify file with no verdict word
+reads as confirmed, so a block that is missing or garbled would pass its
+finding.
+
+Each batched finding the splitter left with no verify file gets a per-finding
+`sonnet` verifier at effort `medium`. A batch call that fails without a reply
+is retried once, as Model fallback retries a limit error on a model other than
+fable; when it fails again, each of its findings gets a per-finding verifier.
+Say in one line how many findings fell back: "Batch 2 gave no verdict for 3
+findings; checked them one by one."
 
 ## Step 7b: pull request comments
 
@@ -1727,7 +1819,9 @@ cross-repository check is starting and roughly how long it takes.
 `plan.md` (with the instance list and the `## Not run` table), `progress.md`,
 `raw/<lens>[-<slice>].md` (`raw/tests-tests-only.md`,
 `raw/<lens>-reread.md`), `so-far.md` (interim, unverified), `merged.md` (and
-`merged-new.md` in incremental runs), `verify/<merged id>.md`, `guidance.md` (and
+`merged-new.md` in incremental runs), `verify/<merged id>.md`,
+`verify-batches/<n>.md` (each batch's reply under its header, which
+`split-verdicts.py` splits into verify files), `guidance.md` (and
 `guidance-<repo>.md` in feature runs),
 `followups.md` (the follow-ups the branch owes, as `backlog.py list --owed
 --full` printed them; `followups-<repo>.md` per repository in feature runs),
@@ -1756,7 +1850,7 @@ later fix replaces the ref), `narrow.txt` (narrow runs), and `final/` (final
 passes: `verify/`, `kept.md`, `below.md`), with `final-review-report.md` (the
 final pass's verdict) next to `report.md`. Beside the run directories, the
 `latest` and `latest-feature` links, the workspace file (or a link to it), and
-the status marker belong to the worktree, with `.clerk-dev/branch-notes.md`. Raw and verify files are written
+the status marker belong to the worktree, with `.clerk-dev/branch-notes.md`. Raw, batch, and verify files are written
 only on completion, which is what makes `--resume` safe. A run stopped after
 `--plan-only` has no `progress.md` items checked and no raw files;
 `--resume <label>` runs it while `HEAD` is unchanged, and otherwise a new run is
