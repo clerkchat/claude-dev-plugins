@@ -119,7 +119,7 @@ def narrow_covered(repo):
     root = paths.runs_dir(repo)
     for run_name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         narrow_path = os.path.join(root, run_name, "narrow.txt")
-        if run_name.endswith("-feature") or not os.path.exists(narrow_path):
+        if run_name.endswith("-feature"):
             continue
         lines = rf.read_text(narrow_path, strip=False).splitlines()
         if len(lines) < 3:

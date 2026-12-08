@@ -339,7 +339,7 @@ def read_overrides(run):
         match = re.match(r"^(\d+)\.md$", name)
         if not match:
             continue
-        text = open(os.path.join(directory, name), encoding="utf-8").read()
+        text = read_text(os.path.join(directory, name), strip=False)
         entries = mf.parse_entries(
             ["- lens: override"] + ["  " + line if not line.startswith("  ") and line.strip() else line for line in text.splitlines()], name
         )

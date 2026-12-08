@@ -55,8 +55,7 @@ def latest_run(worktree, head):
         return f"`{name}`, stopped before scoping finished"
     target = rf.read_target(run)
     what, run_head = target.target or "?", target.head
-    progress = os.path.join(run, "progress.md")
-    unchecked = len(re.findall(r"^\s*- \[ \]", open(progress, encoding="utf-8").read(), re.M)) if os.path.exists(progress) else 0
+    unchecked = len(re.findall(r"^\s*- \[ \]", rf.read_text(os.path.join(run, "progress.md")), re.M))
     if os.path.exists(rf.report_path(run)) and not unchecked:
         state = "finished"
     elif unchecked:
