@@ -369,12 +369,10 @@ def credit_ids(entries):
 
 def read_titles(run):
     titles = {}
-    path = os.path.join(run, "titles.tsv")
-    if os.path.exists(path):
-        for line in open(path, encoding="utf-8"):
-            parts = line.rstrip("\n").split("\t", 1)
-            if len(parts) == 2 and parts[0].isdigit():
-                titles[int(parts[0])] = parts[1].strip()
+    for line in read_text(os.path.join(run, "titles.tsv"), strip=False).splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) == 2 and parts[0].isdigit():
+            titles[int(parts[0])] = parts[1].strip()
     return titles
 
 
@@ -498,8 +496,7 @@ def write_instructions(run, instructions):
     for mid, instruction in instructions.items():
         note_path = os.path.join(notes_dir, f"{mid}.md")
         if instruction.get("text"):
-            os.makedirs(notes_dir, exist_ok=True)
-            open(note_path, "w", encoding="utf-8").write(instruction["text"].strip() + "\n")
+            write_text(note_path, instruction["text"].strip() + "\n")
         elif os.path.exists(note_path):
             os.remove(note_path)
 

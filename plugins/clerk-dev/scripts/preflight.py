@@ -38,9 +38,9 @@ def fence(text):
 
 
 def purpose_state(path):
-    if not os.path.exists(path):
+    text = rf.read_text(path, missing=None)
+    if text is None:
         return "missing"
-    text = open(path, encoding="utf-8").read()
     if not has_section(text, "Purpose"):
         return "present, no Purpose section"
     return "present, Purpose filled in" if body_section(text, "Purpose") else "present, Purpose empty"
