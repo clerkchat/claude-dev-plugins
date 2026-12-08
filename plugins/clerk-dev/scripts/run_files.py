@@ -152,6 +152,22 @@ def raw_dir(run):
     return os.path.join(run, "raw")
 
 
+def final_dir(run):
+    return os.path.join(run, "final")
+
+
+def below_path(run):
+    return os.path.join(final_dir(run), "below.md")
+
+
+def summary_path(run):
+    return os.path.join(run, "summary.md")
+
+
+def scope_path(run):
+    return os.path.join(run, "scope.md")
+
+
 RAW_HEAD_BYTES = 800
 RAW_LENS_HEADER = re.compile(r"^# (\S+) on", re.M)
 RAW_STEM_SUFFIX = re.compile(r"(-part\d+|-\d+)$")
@@ -190,7 +206,7 @@ def verify_path(run, merged_id):
 
 
 def final_verify_path(run, new_id):
-    return verify_path(os.path.join(run, "final"), new_id)
+    return verify_path(final_dir(run), new_id)
 
 
 VERIFY_FILE = re.compile(r"^(\d+)\.md$")

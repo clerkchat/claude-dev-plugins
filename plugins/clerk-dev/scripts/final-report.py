@@ -138,7 +138,7 @@ def analyze(run):
     findings = stale_findings_script.load_findings(run)
     status, instr, finding_of = stale_findings_script.state(run)
     kept, reopened, open_fix = held_findings(run, findings, status, instr, finding_of)
-    below = re.findall(r"^\s*title:\s*(.+)$", rf.read_text(os.path.join(run, "final", "below.md")), re.M)
+    below = re.findall(r"^\s*title:\s*(.+)$", rf.read_text(rf.below_path(run)), re.M)
     report = rf.report_path(run)
     when = datetime.date.fromtimestamp(os.path.getmtime(report)).isoformat() if os.path.exists(report) else datetime.date.today().isoformat()
     return Analysis(
@@ -216,7 +216,7 @@ def body(run, analysis, names, heading="##"):
         out += [f"{len(analysis.below)} raised and set aside, kept in `final/below.md`:", ""] + [f"- {title.strip()}" for title in analysis.below]
     else:
         out.append("Nothing raised below the bar.")
-    summary = rf.read_text(os.path.join(run, "summary.md"))
+    summary = rf.read_text(rf.summary_path(run))
     if summary:
         out += ["", f"{heading} Summary", "", summary]
     return out

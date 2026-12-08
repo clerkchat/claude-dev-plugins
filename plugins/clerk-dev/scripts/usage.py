@@ -129,7 +129,7 @@ def main():
     parser.add_argument("run")
     parser.add_argument("--append", action="store_true")
     args = parser.parse_args()
-    scope = os.path.join(args.run, "scope.md")
+    scope = rf.scope_path(args.run)
     since = os.path.getmtime(scope) if os.path.exists(scope) else 0
 
     out = [ACTUAL_USAGE, ""]
