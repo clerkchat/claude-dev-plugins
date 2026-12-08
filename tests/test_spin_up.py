@@ -1,7 +1,7 @@
 import datetime
+import errno
 import os
 import re
-import stat
 import subprocess
 import sys
 import unittest
@@ -48,6 +48,17 @@ class SpinUpCase(StartsFromTemplate, TempCase):
     def setUp(self):
         super().setUp()
         self.env = {**GIT_ENV, "HOME": self.home, config.ENV: self.config_file}
+        self.refused_paths = set()
+        replace = os.replace
+
+        def replace_unless_refused(source, destination, *args, **kwargs):
+            if os.path.realpath(destination) in self.refused_paths:
+                raise PermissionError(errno.EPERM, "replacing this file is refused", destination)
+            return replace(source, destination, *args, **kwargs)
+
+        patcher = mock.patch("os.replace", replace_unless_refused)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def build_template(self):
         self.home = self.path("home")
@@ -103,14 +114,16 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         _, out, err = run_in_process("spin-up", "create", self.api.path, branch, *item_args(items), env=self.env)
         return out.splitlines(), err.splitlines()
 
-    def refuse_writes_to(self, iid):
-        path = run_ok("backlog", "path", self.api.path, iid, env=self.env)
-        os.chflags(path, stat.UF_IMMUTABLE)
-        self.addCleanup(os.chflags, path, 0)
+    def refuse_replacing(self, path):
+        path = os.path.realpath(path)
+        self.refused_paths.add(path)
         return path
 
+    def refuse_writes_to(self, iid):
+        self.refuse_replacing(run_ok("backlog", "path", self.api.path, iid, env=self.env))
+
     def allow_writes_to(self, iid):
-        os.chflags(run_ok("backlog", "path", self.api.path, iid, env=self.env), 0)
+        self.refused_paths.discard(os.path.realpath(run_ok("backlog", "path", self.api.path, iid, env=self.env)))
 
     def retry_line(self, err):
         return next(line for line in err if "to retry, run: " in line)
@@ -429,11 +442,6 @@ class WhenGitWorktreeAddFails(SpinUpCase):
         self.assertFalse(self.has_branch("feat/x"))
 
 
-# Atomic writes replace the item file, so only an immutable file (not a read-only one) refuses them.
-needs_immutable_files = unittest.skipUnless(hasattr(os, "chflags"), "refusing a write to one file needs os.chflags")
-
-
-@needs_immutable_files
 class WhenSeedingFails(SpinUpCase):
     def setUp(self):
         super().setUp()
@@ -736,7 +744,6 @@ class WhenAnOwedItemIsScopedToABranchThatStillExists(WithSeveralItems):
         )
 
 
-@needs_immutable_files
 class WhenSeedingFailsAfterOneBacklogChange(WithSeveralItems):
     def setUp(self):
         super().setUp()
@@ -757,7 +764,6 @@ class WhenSeedingFailsAfterOneBacklogChange(WithSeveralItems):
         self.assertEqual([self.item(i, self.wt)["scope"] for i in (self.first, self.second)], ["feat/x", "feat/x"])
 
 
-@needs_immutable_files
 class WhenSeedingAnInProgressItemFails(WithSeveralItems):
     def test_the_printed_commands_put_it_back_in_progress(self):
         self.followups()
@@ -769,7 +775,6 @@ class WhenSeedingAnInProgressItemFails(WithSeveralItems):
         self.assertEqual((it["status"], it["ref"], it["scope"]), ("in-progress", "feat/y", "new"))
 
 
-@needs_immutable_files
 class WhenAnAdoptedIdeaMustBeReversed(WithSeveralItems):
     def test_the_printed_commands_reopen_it(self):
         self.first = self.idea()
@@ -786,7 +791,7 @@ class WhenFileSeedingFails(WithSeveralItems):
     def setUp(self):
         super().setUp()
         self.followups()
-        self.api.commit("Track a file where the notes directory goes", ".clerk-dev")
+        self.refuse_replacing(paths.notes(self.wt))
         self.out, self.err = self.create_here("feat/x", self.first, self.second)
 
     def test_prints_no_backlog_command(self):
