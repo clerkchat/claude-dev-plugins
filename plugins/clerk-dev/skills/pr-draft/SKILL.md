@@ -36,10 +36,10 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 
 This skill writes, for each repository of a unit of work, the description a
 reviewer reads first, in the shape the change calls for: a few lines for a
-small change, the problem, cause, and fix for a fix, and a section per part
-for a larger change. It gathers and checks; `style.md` next to this file says
-how the draft looks, with a worked example per shape. Read `style.md` before
-writing anything and follow it.
+small change, the problem and then its improvements or its cause and fix for a
+fix, and a section per part for a larger change. It gathers and checks;
+`style.md` next to this file says how the draft looks, with a worked example
+per shape. Read `style.md` before writing anything and follow it.
 
 A first draft is rarely the last. The skill has three modes, picked from what
 the user asks:
