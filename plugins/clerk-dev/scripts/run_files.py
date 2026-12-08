@@ -148,38 +148,46 @@ def verify_batches_dir(run):
     return os.path.join(run, "verify-batches")
 
 
+def verify_file(directory, merged_id):
+    return os.path.join(directory, f"{merged_id}.md")
+
+
 def verify_path(run, merged_id):
-    return os.path.join(verify_dir(run), f"{merged_id}.md")
+    return verify_file(verify_dir(run), merged_id)
 
 
 VERIFY_FILE = re.compile(r"^(\d+)\.md$")
 VERDICT_LINE = re.compile(r"^\s*id:\s*(\d+)\s*\|(.*)$")
 
 
-def parse_verdict(text):
-    def g(key, default="", stop="|\n"):
-        match = re.search(rf"{key}:\s*([^{stop}]+)", text)
-        return match.group(1).strip() if match else default
+def numbered_files(directory):
+    names = os.listdir(directory) if os.path.isdir(directory) else []
+    return {int(match.group(1)): os.path.join(directory, match.group(0)) for match in map(VERIFY_FILE.match, names) if match}
 
-    conf = re.sub(r"\D", "", g("confidence", "0")) or "0"
+
+def batch_paths(run):
+    return [path for _, path in sorted(numbered_files(verify_batches_dir(run)).items())]
+
+
+def verdict_field(text, key, default="", stop="|\n"):
+    match = re.search(rf"{key}:\s*([^{stop}]+)", text)
+    return match.group(1).strip() if match else default
+
+
+def parse_verdict(text):
+    conf = re.sub(r"\D", "", verdict_field(text, "confidence", "0")) or "0"
     return {
-        "verdict": g("verdict", "confirmed").lower(),
+        "verdict": verdict_field(text, "verdict", "confirmed").lower(),
         "confidence": int(conf),
-        "severity": g("severity", "").lower(),
-        "note": g("note", "", "\n"),
-        "origin": g("origin", "").lower(),
-        "fix_size": g("fix_size", "").lower(),
+        "severity": verdict_field(text, "severity").lower(),
+        "note": verdict_field(text, "note", stop="\n"),
+        "origin": verdict_field(text, "origin").lower(),
+        "fix_size": verdict_field(text, "fix_size").lower(),
     }
 
 
 def read_verdicts(run):
-    verdicts = {}
-    vdir = verify_dir(run)
-    if os.path.isdir(vdir):
-        for filename in os.listdir(vdir):
-            match = VERIFY_FILE.match(filename)
-            if match:
-                verdicts[int(match.group(1))] = parse_verdict(read_text(os.path.join(vdir, filename)))
+    verdicts = {merged_id: parse_verdict(read_text(path)) for merged_id, path in numbered_files(verify_dir(run)).items()}
     flat = os.path.join(run, "verdicts.txt")
     if os.path.exists(flat):
         for line in open(flat, encoding="utf-8"):
