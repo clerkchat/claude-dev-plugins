@@ -132,7 +132,7 @@ def verifier_rows(run, since):
 
 
 def append_to_plan(run, text):
-    earlier = re.split(rf"\n{re.escape(ACTUAL_USAGE)}\n", rf.read_text(rf.plan_path(run)))[0].rstrip("\n")
+    earlier = rf.read_text(rf.plan_path(run)).partition(f"\n{ACTUAL_USAGE}\n")[0].rstrip("\n")
     rf.write_text(rf.plan_path(run), earlier + "\n\n" + text)
 
 
