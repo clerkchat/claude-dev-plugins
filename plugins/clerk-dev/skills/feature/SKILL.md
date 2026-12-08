@@ -178,18 +178,18 @@ changes several, give it the one it mostly restates, restate the others in the
 body, and discard each of them with `records.py discard <worktree> <id> --note
 "restated in <new id>"`.
 
-When an open handoff cites the record being superseded, as its brief or as
-a decision in its prompt, move it to the new record as Citations under Rules in `records.md` says.
+A large design or pieces record, and a brief whose piece is built, have their
+own exceptions, under Restate in full in `records.md`.
 
-When the change touches one part of a large design or pieces record,
-either restate that whole record, or first split the settled part into its own
-decision and supersede that.
+Then move each open handoff that cites the superseded record to the new one,
+since handoffs cite the active id (Citations, under Rules in `records.md`):
 
-Carve-out: a brief whose piece is built is history and is not restated. A brief
-is built when the build log shows all its requirements done or dropped;
-`records.py digest` marks each active brief "built: yes" or "built: no". A later
-brief that changes a built brief's behavior says so in its Approach, naming that
-brief and what changes; the overview treats that as consistent.
+- a handoff on a superseded brief (its brief in `build.py list <worktree>`):
+  `build.py abandon <worktree> <handoff> --note "<old id> superseded by <new
+  id>"`, then `build.py add` it again on the new brief;
+- a handoff whose prompt this session sent citing a superseded decision:
+  `build.py resend <worktree> <handoff> --note "<old id> superseded by <new
+  id>"`, with the new id in the re-sent prompt.
 
 A record created earlier in this session may be edited freely. One from an
 earlier session is not rewritten: write a new record that supersedes it, or, for

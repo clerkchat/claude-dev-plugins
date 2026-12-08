@@ -66,8 +66,10 @@ Record bodies and the overview carry diagrams as "Diagrams" in
   touches one part of a large design or pieces record, restate that
   record, or first split the settled part into its own decision and supersede
   that. A brief whose piece is built (every requirement done or dropped in the
-  build log) is history and is not restated; a later brief that changes its
-  behavior names it and the change in its Approach. The procedure, including
+  build log; `records.py digest` marks each active brief "built: yes" or
+  "built: no") is history and is not restated; a later brief that changes its
+  behavior names it and the change in its Approach, and the overview treats
+  that as consistent. The procedure, including
   the check before writing, is "When a record changes another" in
   `skills/feature/SKILL.md`.
 - **Ids.** An id is `:<hub branch>:<KIND>-<number>`, with a random number, and
@@ -89,12 +91,9 @@ Record bodies and the overview carry diagrams as "Diagrams" in
   would find a new round. When the chain ends at a discarded record, no active
   record holds the point. Handoffs are the
   exception, because a builder acts on the first rule it reads: a handoff
-  cites the active id, so whoever supersedes a record an open handoff cites
-  moves the handoff to the successor. An open handoff on a superseded brief
-  (its `Brief` in the build log) is abandoned and added again on the
-  successor (`build.py abandon`, then `build.py add`); one whose prompt cites
-  a superseded decision is sent again with the successor's id in its prompt
-  (`build.py resend --note "<old id> superseded by <new id>"`).
+  cites the active id, so a supersede moves every open handoff that cites the
+  old record to its successor, as "When a record changes another" in
+  `skills/feature/SKILL.md` says.
 - **Recording defects.** A recording defect is a later record that changes an
   earlier active one without superseding it, or a record that relies on a
   point its cited record's successor changed or dropped, or that no active
