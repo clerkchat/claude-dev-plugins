@@ -948,9 +948,7 @@ def run_label(run):
 
 
 def write_previous(run, label):
-    os.makedirs(reconcile_path(run, ""), exist_ok=True)
-    with open(reconcile_path(run, "previous.txt"), "w", encoding="utf-8") as f:
-        f.write(label + "\n")
+    write_text(reconcile_path(run, "previous.txt"), label + "\n")
 
 
 def previous_state(status, finding_of, mid):
