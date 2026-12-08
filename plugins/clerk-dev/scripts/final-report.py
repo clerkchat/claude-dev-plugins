@@ -131,7 +131,7 @@ def earlier_counts(findings, status, instr, finding_of):
 
 
 def lenses_that_ran(run):
-    raw = os.path.join(run, "raw")
+    raw = rf.raw_dir(run)
     return sorted({re.sub(r"(-part\d+|-\d+)$", "", os.path.splitext(filename)[0]) for filename in os.listdir(raw)}) if os.path.isdir(raw) else []
 
 

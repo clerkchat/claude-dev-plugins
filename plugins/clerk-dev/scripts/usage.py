@@ -21,6 +21,8 @@ anything older than the run's scope.md.
 import argparse, collections, os, re, statistics
 import run_files as rf
 
+ACTUAL_USAGE = "## Actual usage"
+
 BATCHED = "batched verifier"
 
 
@@ -112,7 +114,7 @@ def reviewer_lens(path, text):
 
 
 def reviewer_rows(run, since):
-    directory = os.path.join(run, "raw")
+    directory = rf.raw_dir(run)
     names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
     paths = recent((os.path.join(directory, name) for name in names if name.endswith(".md")), since)
     return collect({path: read_head(path) for path in paths}, reviewer_lens)
@@ -130,7 +132,7 @@ def verifier_rows(run, since):
 
 
 def append_to_plan(run, text):
-    earlier = re.split(r"\n## Actual usage\n", rf.read_text(rf.plan_path(run)))[0].rstrip("\n")
+    earlier = re.split(rf"\n{re.escape(ACTUAL_USAGE)}\n", rf.read_text(rf.plan_path(run)))[0].rstrip("\n")
     rf.write_text(rf.plan_path(run), earlier + "\n\n" + text)
 
 
@@ -142,7 +144,7 @@ def main():
     scope = os.path.join(args.run, "scope.md")
     since = os.path.getmtime(scope) if os.path.exists(scope) else 0
 
-    out = ["## Actual usage", ""]
+    out = [ACTUAL_USAGE, ""]
     out += table("Reviewers", reviewer_rows(args.run, since))
     out += table("Verifiers", verifier_rows(args.run, since), with_findings=True)
     text = "\n".join(out).rstrip() + "\n"

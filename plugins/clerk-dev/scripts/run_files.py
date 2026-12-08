@@ -148,6 +148,10 @@ def plan_path(run):
     return os.path.join(run, "plan.md")
 
 
+def raw_dir(run):
+    return os.path.join(run, "raw")
+
+
 def verify_dir(run):
     return os.path.join(run, "verify")
 
