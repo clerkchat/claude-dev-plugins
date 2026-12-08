@@ -115,6 +115,7 @@ from run_files import (
     read_status,
     read_text,
     read_verdicts,
+    report_path,
     report_titles,
     reviewed_head,
     posted_path,
@@ -542,7 +543,7 @@ def warn_open_fence(lines, cards, finding_of):
 
 
 def read_card_blocks(run, finding_of):
-    path = os.path.join(run, "report.md")
+    path = report_path(run)
     if not os.path.exists(path):
         return {}
     with open(path, encoding="utf-8") as f:
@@ -558,7 +559,7 @@ def status_box(head):
 
 def report_generation(run):
     """The generation stamp in the existing report.md: which render produced it."""
-    path = os.path.join(run, "report.md")
+    path = report_path(run)
     if not os.path.exists(path):
         return None
     for i, line in enumerate(open(path, encoding="utf-8")):
@@ -1629,7 +1630,7 @@ def write_snapshots(run, gen_dir, text, numbered):
 
 
 def write_report(args, text, numbered):
-    outp = args.out or os.path.join(args.run, "report.md")
+    outp = args.out or report_path(args.run)
     # This render's generation: stamped into the report, with its snapshots
     # kept under .render/<generation>/ (the last twenty).
     rdir = os.path.join(args.run, ".render")

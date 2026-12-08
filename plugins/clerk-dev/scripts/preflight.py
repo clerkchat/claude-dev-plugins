@@ -57,7 +57,7 @@ def latest_run(worktree, head):
     what, run_head = target.target or "?", target.head
     progress = os.path.join(run, "progress.md")
     unchecked = len(re.findall(r"^\s*- \[ \]", open(progress, encoding="utf-8").read(), re.M)) if os.path.exists(progress) else 0
-    if os.path.exists(os.path.join(run, "report.md")) and not unchecked:
+    if os.path.exists(rf.report_path(run)) and not unchecked:
         state = "finished"
     elif unchecked:
         state = f"unfinished ({unchecked} unchecked progress items)"

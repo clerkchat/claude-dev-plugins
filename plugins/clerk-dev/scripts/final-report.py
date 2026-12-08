@@ -139,8 +139,8 @@ def analyze(run):
     status, instr, finding_of = stale_findings_script.state(run)
     kept, reopened, open_fix = held_findings(run, findings, status, instr, finding_of)
     below = re.findall(r"^\s*title:\s*(.+)$", rf.read_text(rf.below_path(run)), re.M)
-    report = rf.report_path(run)
-    when = datetime.date.fromtimestamp(os.path.getmtime(report)).isoformat() if os.path.exists(report) else datetime.date.today().isoformat()
+    report_time = rf.report_time(run)
+    when = (report_time.date() if report_time else datetime.date.today()).isoformat()
     return Analysis(
         when=when,
         kept=kept,

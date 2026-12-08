@@ -104,7 +104,7 @@ here and no other worktrees. The default view shows the same map first.
 --no-mark does not record which follow-ups it showed.
 """
 
-import argparse, datetime, os, re, sys
+import argparse, os, re, sys
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
@@ -1475,17 +1475,14 @@ def review_section(worktree, reader, run, head, out, not_started):
         target = rf.read_target(run)
         reviewed = target.head
         status, instr, numbers = stale_findings_script.state(run)
-        when = (
-            datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(run, "report.md"))).strftime("%Y-%m-%d %H:%M")
-            if os.path.exists(os.path.join(run, "report.md"))
-            else "not finished"
-        )
+        report_time = rf.report_time(run)
+        when = report_time.strftime("%Y-%m-%d %H:%M") if report_time else "not finished"
         out.append(f"**Review:** `{paths.run_name(worktree, run)}` of {target.target or '?'}, reviewed up to `{reviewed[:9]}`, report from {when}.")
     elif not not_started and not unbuilt(reader):
         out.append("**Review:** none yet in this worktree.")
         steps.append('Run a review: `/clerk-dev:review` (or "review the branch").')
     feature = os.path.realpath(paths.latest(worktree, feature=True))
-    if os.path.exists(os.path.join(feature, "report.md")):
+    if os.path.exists(rf.report_path(feature)):
         out.append(f"**Feature review:** `{paths.run_name(worktree, feature, feature=True)}` (the cross-repository check).")
     unreviewed, counts_fix = since_review(worktree, run, reviewed, head, out, steps)
     staged = git(worktree, "diff", "--cached", "--name-only").splitlines()

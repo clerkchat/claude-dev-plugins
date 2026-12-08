@@ -1,4 +1,4 @@
-import json, os, re, subprocess, sys
+import datetime, json, os, re, subprocess, sys
 from collections import namedtuple
 import ids, paths
 from loading import load_script, readable
@@ -287,6 +287,11 @@ def read_verdicts(run):
 
 def report_path(run):
     return os.path.join(run, "report.md")
+
+
+def report_time(run):
+    path = report_path(run)
+    return datetime.datetime.fromtimestamp(os.path.getmtime(path)) if os.path.exists(path) else None
 
 
 def target_path(run):
