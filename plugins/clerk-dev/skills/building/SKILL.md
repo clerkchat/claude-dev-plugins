@@ -475,6 +475,9 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    rollout considerations when `rollout:` is not "none", the worktrees that
    got a follow-up (with its `<item>`), each cleanup filed, the source items step 7 closed, and the count it moves
    ("BUILD-9bz3 (export dialog) done in 4c1e2ab, tests pass: BRIEF-4tn8 now 27 of 32").
+   When the last handoff of a request or a queue lands outside a milestone,
+   end with the next step as "The next step after committed work" in
+   `skills/review/tracking.md` says.
 
 **Leftover edits.** A stopped report whose `files:` is not "none" left edits.
 Interactively, show the files and ask whether to keep them (the source item

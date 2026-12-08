@@ -331,8 +331,10 @@ rev-parse --short HEAD`), and `<its branch>` its branch, with `--repo <repo>`
 added when it is not `<worktree>`'s repository.
 
 Then the rows skipped, one line each, and the next step: refine the draft, or
-ask to post the pull requests, which also links them to each other. No id is
-left bare.
+ask to post the pull requests, which also links them to each other. When step
+3's review state has commits no review has read, or findings open in Fix before
+merging, the next step is the review or the triage, and posting comes after it.
+No id is left bare.
 
 ## 11. Refine
 
