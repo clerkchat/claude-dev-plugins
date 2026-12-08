@@ -58,14 +58,8 @@ on; the run's own files go in `<checks>/<run>/`.
    scope, its branch guidance, the feature's active guidance, and its review
    context's Known noise.
 2. **Launch.** Launch one `clerk-dev:lens-<lens>` agent per lens, all in one
-   message so they run in parallel, each with the kind's prompt.
-
-   Run the lenses whose items most often must be settled first, `contracts`,
-   `cross-repo`, `rollout`, `tenancy`, and `security`, with `model: fable`
-   when they are in the set, falling back to Opus at the same effort as Model
-   fallback in the `review` skill describes; every other lens uses the agent's
-   own model. A question settled before building costs far less than the
-   rework it saves.
+   message so they run in parallel, each with the kind's prompt and the
+   agent's own model.
 3. **Keep the raw output.** Write each agent's reply verbatim to
    `<checks>/<run>/raw/<lens>.md` with
    `${CLAUDE_PLUGIN_ROOT}/scripts/agent-reply.py <output_file> --out <path>
