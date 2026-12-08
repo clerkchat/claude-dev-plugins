@@ -504,9 +504,13 @@ def grep_line(store, ref, item):
     return f"{item['id']} {item.get('title', '')}: {item['removes']} {state}{progress}"
 
 
-def trigger_line(item):
+def age_text(item):
     age = days_old(item)
-    aged = f", {age} day{'' if age == 1 else 's'} old" if age is not None else ""
+    return f"{age} day{'' if age == 1 else 's'} old" if age is not None else ""
+
+
+def trigger_line(item):
+    aged = f", {age_text(item)}" if age_text(item) else ""
     unchecked = f", {item['removes']} not checkable" if item.get("removes") else ""
     return f"{item['id']} {item.get('title', '')}: trigger: {item.get('trigger') or 'none'}{aged}{unchecked}"
 
@@ -556,6 +560,8 @@ def details(item):
 
 def line(item):
     tail = [f"area {item['area']}"] if item.get("area") else []
+    if age_text(item):
+        tail.append(age_text(item))
     if source(item):
         tail.append(f"from {source(item)}")
     if item["orphaned"]:

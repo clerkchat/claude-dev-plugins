@@ -58,7 +58,7 @@ repository: when the file does not exist or has no row, run the
      whose scope branch still exists shows that branch and that it still
      exists. A row another repository owns adds "owned by api, also touches
      agent-swarm".
-   - Age: from its `date` (`backlog.py show <worktree> <item>`).
+   - Age: as the listing prints it ("9 days old").
    - Cleanups add a Status column: "likely done" when `check` found what it
      removes gone from main, otherwise "waiting on <its trigger>", which
      becomes "ready" once the user says the trigger has happened (step 5).

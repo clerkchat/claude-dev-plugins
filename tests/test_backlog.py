@@ -304,7 +304,7 @@ class HubTests(TwoRepositoryCase):
 
     def test_the_other_repository_lists_the_hubs_feature_ideas(self):
         item = self.idea("Phone digits", wt=self.web_feat)
-        self.assertEqual(self.listed(wt=self.web_feat), [f"{item} idea open feat/x: Phone digits  [from this session]"])
+        self.assertEqual(self.listed(wt=self.web_feat), [f"{item} idea open feat/x: Phone digits  [0 days old; from this session]"])
 
     def test_the_whole_id_reaches_the_item_from_the_other_repository(self):
         item = self.idea(wt=self.web_feat)
@@ -423,8 +423,8 @@ class ListTests(BacklogCase):
         item = write_backlog_item(self.feat, "k3f9xa2", title="")
         self.assertIn(f"{item} idea open new: ", self.listed("--kind", "idea"))
 
-    def test_the_line_carries_id_kind_status_scope_and_title(self):
-        self.assertEqual(self.listed("--kind", "cleanup"), [f"{self.new_cleanup} cleanup owed new: Remove flag  [from this session]"])
+    def test_the_line_carries_id_kind_status_scope_title_and_age(self):
+        self.assertEqual(self.listed("--kind", "cleanup"), [f"{self.new_cleanup} cleanup owed new: Remove flag  [0 days old; from this session]"])
 
     def test_the_in_process_reader_returns_the_frontmatter_with_path_and_body(self):
         found = backlog.read(backlog.Reader(self.feat), kind="followup", include_closed=True)
@@ -591,7 +591,9 @@ class OrphanTests(BacklogCase):
     def test_items_are_marked_once_the_branch_is_gone(self):
         git(self.api.path, "worktree", "remove", self.path("api/gone"))
         git(self.api.path, "branch", "-q", "-D", "feat/gone")
-        self.assertEqual(self.listed()[0], f"{self.orphaned_idea} idea open feat/gone: Will be orphaned  [from this session; from feat/gone, branch gone]")
+        self.assertEqual(
+            self.listed()[0], f"{self.orphaned_idea} idea open feat/gone: Will be orphaned  [0 days old; from this session; from feat/gone, branch gone]"
+        )
 
     def test_a_failed_git_call_exits_rather_than_reading_as_no_branches(self):
         with self.assertRaisesRegex(SystemExit, "^git worktree list --porcelain failed in "):
@@ -652,7 +654,7 @@ class FollowUpLineTests(BacklogCase):
         self.ok("instruct", self.feat, self.item, "Refine")
 
     def test_the_line_shows_its_origin_as_where_it_came_from(self):
-        self.assertEqual(self.listed("--owed"), [f"{self.item} followup owed feat/x: Handle exportId  [from web 7c1e2ab]"])
+        self.assertEqual(self.listed("--owed"), [f"{self.item} followup owed feat/x: Handle exportId  [0 days old; from web 7c1e2ab]"])
 
     def test_full_puts_contract_finding_and_instruction_under_it(self):
         self.assertEqual(
@@ -798,7 +800,7 @@ class RegistryTests(TwoRepositoryCase):
 
     def test_items_elsewhere_naming_this_repository_are_cross_repo_rows(self):
         item = self.idea("Shared idea", "--scope", "new", "--repos", "api, worker", wt=self.web_feat)
-        self.assertEqual(self.listed(), [f"{item} idea open new: Shared idea  [from this session; owned by web, also touches api]"])
+        self.assertEqual(self.listed(), [f"{item} idea open new: Shared idea  [0 days old; from this session; owned by web, also touches api]"])
 
     def test_items_elsewhere_not_naming_this_repository_are_not_shown(self):
         self.idea("Web only", "--scope", "new", wt=self.web_feat)
@@ -835,7 +837,9 @@ class HubWithRegistryTests(TwoRepositoryCase):
 
     def test_a_hub_idea_naming_this_repository_is_listed_once(self):
         item = self.idea("Contact card shows number", "--repos", "web", wt=self.web_feat)
-        self.assertEqual(self.listed("--kind", "idea", wt=self.web_feat), [f"{item} idea open feat/x: Contact card shows number  [from this session]"])
+        self.assertEqual(
+            self.listed("--kind", "idea", wt=self.web_feat), [f"{item} idea open feat/x: Contact card shows number  [0 days old; from this session]"]
+        )
 
 
 class CheckCase(StartsFromTemplate, TempCase):
