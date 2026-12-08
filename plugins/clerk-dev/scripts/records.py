@@ -1607,6 +1607,10 @@ def main():
         else:
             sys.stdout.write(text)
         return
+    if args.cmd == "names":
+        known = feature_ids(args.wt)
+        print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))
+        return
     hub_dir = hub(args.wt)
     # concatenate exits on a worktree with no config row, so look it up before a record changes.
     if args.cmd in WRITES_THEN_INDEXES:
@@ -1690,9 +1694,6 @@ def main():
         print(re.sub(r"\[overview.md\]\(overview.md\)", paths.overview(hub_dir), overview_line(hub_dir)))
     elif args.cmd == "suggest":
         print("\n".join(suggestions(hub_dir) + (["The overview is missing or stale; refresh it."] if overview_stale(hub_dir) else [])) or "nothing to suggest")
-    elif args.cmd == "names":
-        known = feature_ids(args.wt)
-        print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))
 
 
 if __name__ == "__main__":
