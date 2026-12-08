@@ -1,4 +1,5 @@
 import datetime
+import errno
 import os
 import re
 import subprocess
@@ -47,6 +48,17 @@ class SpinUpCase(StartsFromTemplate, TempCase):
     def setUp(self):
         super().setUp()
         self.env = {**GIT_ENV, "HOME": self.home, config.ENV: self.config_file}
+        self.refused_paths = set()
+        replace = os.replace
+
+        def replace_unless_refused(source, destination, *args, **kwargs):
+            if os.path.realpath(destination) in self.refused_paths:
+                raise PermissionError(errno.EPERM, "replacing this file is refused", destination)
+            return replace(source, destination, *args, **kwargs)
+
+        patcher = mock.patch("os.replace", replace_unless_refused)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def build_template(self):
         self.home = self.path("home")
@@ -79,8 +91,11 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         self.assertEqual(len(out.splitlines()), 1, out)
         return out
 
+    def item_path(self, iid, wt=None):
+        return run_ok("backlog", "path", wt or self.api.path, iid, env=self.env)
+
     def item(self, iid, wt=None):
-        return backlog.read_item(run_ok("backlog", "path", wt or self.api.path, iid, env=self.env))
+        return backlog.read_item(self.item_path(iid, wt))
 
     def purpose(self, wt):
         return records.branch_notes(wt)[0]
@@ -102,9 +117,14 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         _, out, err = run_in_process("spin-up", "create", self.api.path, branch, *item_args(items), env=self.env)
         return out.splitlines(), err.splitlines()
 
-    def create_with_failing_rescope(self, *items):
-        with mock.patch.object(backlog, "rescope", side_effect=SystemExit("disk full")):
-            return self.create_here("feat/x", *items)
+    def refuse_replacing(self, path):
+        self.refused_paths.add(os.path.realpath(path))
+
+    def refuse_writes_to(self, iid):
+        self.refuse_replacing(self.item_path(iid))
+
+    def allow_writes_to(self, iid):
+        self.refused_paths.discard(os.path.realpath(self.item_path(iid)))
 
     def retry_line(self, err):
         return next(line for line in err if "to retry, run: " in line)
@@ -428,7 +448,8 @@ class WhenSeedingFails(SpinUpCase):
         super().setUp()
         self.item_id = self.followup()
         self.wt = self.path("api/feat/x")
-        self.out, self.err = self.create_with_failing_rescope(self.item_id)
+        self.refuse_writes_to(self.item_id)
+        self.out, self.err = self.create_here("feat/x", self.item_id)
 
     def test_names_the_new_worktree_and_branch_first(self):
         self.assertEqual(self.out[:2], [f"worktree: {self.wt}", "branch: feat/x"])
@@ -438,6 +459,7 @@ class WhenSeedingFails(SpinUpCase):
 
     def test_the_printed_step_lets_create_run_again(self):
         self.run_undo(self.err)
+        self.allow_writes_to(self.item_id)
         self.create("feat/x", self.item_id)
         self.assertEqual(self.item(self.item_id, self.wt)["scope"], "feat/x")
 
@@ -549,6 +571,23 @@ class FromAFeatureWorktree(SpinUpCase):
 
     def test_where_with_its_own_repository_targets_this_worktree(self):
         self.assertEqual(self.where("feat/x", "--repo", "api", wt=self.feature)["repo"], f"api ({self.feature})")
+
+
+class WhereWithARepoOption(SpinUpCase):
+    def setUp(self):
+        super().setUp()
+        self.web = self.registered_repo("web/web-main", "web")
+
+    def test_plans_in_the_named_registered_repository(self):
+        found = self.where("feat/x", "--repo", "web", wt=self.api.path)
+        self.assertEqual(found["path"], self.path("web/feat/x"))
+        self.assertEqual(found["repo"], f"web ({self.web.path})")
+
+    def test_refuses_a_repository_the_config_does_not_name(self):
+        self.assertEqual(
+            self.refused("where", self.api.path, "feat/x", "--repo", "nope"),
+            f"repository nope is not in {self.config_file}",
+        )
 
 
 class WithSeveralItems(SpinUpCase):
@@ -710,17 +749,8 @@ class WhenSeedingFailsAfterOneBacklogChange(WithSeveralItems):
     def setUp(self):
         super().setUp()
         self.followups()
-        real = backlog.rescope
-        calls = []
-
-        def second_fails(*args):
-            calls.append(args)
-            if len(calls) == 2:
-                sys.exit("disk full")
-            return real(*args)
-
-        with mock.patch.object(backlog, "rescope", side_effect=second_fails):
-            self.out, self.err = self.create_here("feat/x", self.first, self.second)
+        self.refuse_writes_to(self.second)
+        self.out, self.err = self.create_here("feat/x", self.first, self.second)
 
     def test_prints_the_backlog_command_that_reverses_the_change(self):
         self.assertIn(f"rescope {self.api.path} {self.first} new", self.undo(self.err))
@@ -730,15 +760,17 @@ class WhenSeedingFailsAfterOneBacklogChange(WithSeveralItems):
 
     def test_the_printed_commands_let_create_run_again(self):
         self.run_undo(self.err)
+        self.allow_writes_to(self.second)
         self.create("feat/x", self.first, self.second)
         self.assertEqual([self.item(i, self.wt)["scope"] for i in (self.first, self.second)], ["feat/x", "feat/x"])
 
 
 class WhenSeedingAnInProgressItemFails(WithSeveralItems):
     def test_the_printed_commands_put_it_back_in_progress(self):
-        self.first = self.followup()
+        self.followups()
         run_ok("backlog", "set", self.api.path, self.first, "in-progress", "--ref", "feat/y", env=self.env)
-        _, err = self.create_with_failing_rescope(self.first)
+        self.refuse_writes_to(self.second)
+        _, err = self.create_here("feat/x", self.first, self.second)
         self.run_undo(err)
         it = self.item(self.first)
         self.assertEqual((it["status"], it["ref"], it["scope"]), ("in-progress", "feat/y", "new"))
@@ -748,9 +780,11 @@ class WhenAnAdoptedIdeaMustBeReversed(WithSeveralItems):
     def test_the_printed_commands_reopen_it(self):
         self.first = self.idea()
         self.second = self.followup()
-        _, err = self.create_with_failing_rescope(self.first, self.second)
+        self.refuse_writes_to(self.second)
+        _, err = self.create_here("feat/x", self.first, self.second)
         self.run_undo(err)
         self.assertEqual(self.item(self.first)["status"], "open")
+        self.allow_writes_to(self.second)
         self.create("feat/x", self.first, self.second)
 
 
@@ -758,8 +792,8 @@ class WhenFileSeedingFails(WithSeveralItems):
     def setUp(self):
         super().setUp()
         self.followups()
-        with mock.patch.object(records, "write_atomic", side_effect=SystemExit("disk full")):
-            self.out, self.err = self.create_here("feat/x", self.first, self.second)
+        self.refuse_replacing(paths.notes(self.wt))
+        self.out, self.err = self.create_here("feat/x", self.first, self.second)
 
     def test_prints_no_backlog_command(self):
         self.assertNotIn("backlog.py", self.retry_line(self.err))

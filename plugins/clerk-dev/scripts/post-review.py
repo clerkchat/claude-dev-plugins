@@ -1667,7 +1667,7 @@ def ungroup(run, spec):
         print(f"{rf.numbered(mid, finding_of)}: no longer covered by {rf.numbered(freed[mid], finding_of)}", file=sys.stderr)
 
 
-DRAFT_HEAD = re.compile(rf"^## ({rf.FINDING_REF}): (.+?)\s*$")
+DRAFT_HEAD = re.compile(rf"^## ({ids.prose_pattern(ids.F)}): (.+?)\s*$")
 DRAFT_FORM = re.compile(r"^(?:comment|question|suggestion)(?:, one general comment|, one per place)?$")
 NOT_DRAFTED = re.compile(r"^not drafted: (.+)$")
 DRAFT_FENCE = re.compile(r"^(`{4,}|~{4,})\s*$")
