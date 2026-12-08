@@ -60,7 +60,7 @@ def read_batch(batch_file):
     if not findings:
         return None
     valid = {merged_id: found[0] for merged_id, found in answers(reply).items() if merged_id in findings and len(found) == 1 and is_valid(found[0])}
-    return Batch(rf.model_line(header).model or "unknown", findings, valid)
+    return Batch(rf.model_line(header).model, findings, valid)
 
 
 def split(run, batch_file, out):

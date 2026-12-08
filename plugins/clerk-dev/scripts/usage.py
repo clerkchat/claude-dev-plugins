@@ -85,12 +85,11 @@ def new_row():
     return {"n": 0, "findings": 0, "tokens": [], "secs": [], "unknown": 0}
 
 
-def collect(paths, key, read=read_head):
+def collect(texts, scope):
     rows = {}
-    for path in paths:
-        text = read(path)
-        scope, model = key(path, text)
-        row = rows.setdefault((scope, model), new_row())
+    for path, text in texts.items():
+        key = (scope(path, text) if callable(scope) else scope, rf.model_line(text).model)
+        row = rows.setdefault(key, new_row())
         row["n"] += 1
         row["findings"] += 1
         token_count, duration = tokens(text), seconds(text)
@@ -107,48 +106,32 @@ def recent(paths, since):
     return [path for path in paths if os.path.getmtime(path) >= since]
 
 
-def model_of(line):
-    return line.model or "?"
-
-
-def raw_key(path, text):
+def reviewer_lens(path, text):
     lens = re.search(r"^# (\S+) on", text, re.M)
-    return (lens.group(1) if lens else os.path.basename(path)[:-3]), model_of(rf.model_line(text))
-
-
-def verify_key(_path, text):
-    return "verifier", model_of(rf.model_line(text))
-
-
-def batch_key(_path, text):
-    return BATCHED, model_of(rf.model_line(text))
+    return lens.group(1) if lens else os.path.basename(path)[:-3]
 
 
 def reviewer_rows(run, since):
     directory = os.path.join(run, "raw")
     names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
-    return collect(recent((os.path.join(directory, name) for name in names if name.endswith(".md")), since), raw_key)
+    paths = recent((os.path.join(directory, name) for name in names if name.endswith(".md")), since)
+    return collect({path: read_head(path) for path in paths}, reviewer_lens)
 
 
 def verifier_rows(run, since):
-    model_lines = {path: rf.model_line(read_whole(path)) for path in recent(rf.numbered_paths(rf.verify_dir(run)), since)}
-    rows = collect([path for path, line in model_lines.items() if not line.batch], verify_key, read_whole)
-    batch_rows = collect(recent(rf.batch_paths(run), since), batch_key, read_batch_header)
-    batched_findings = collections.Counter(model_of(line) for line in model_lines.values() if line.batch)
+    texts = {path: read_whole(path) for path in recent(rf.numbered_paths(rf.verify_dir(run)), since)}
+    batched = {path: text for path, text in texts.items() if rf.model_line(text).batch}
+    rows = collect({path: text for path, text in texts.items() if path not in batched}, "verifier")
+    batch_rows = collect({path: read_batch_header(path) for path in recent(rf.batch_paths(run), since)}, BATCHED)
+    batched_findings = collections.Counter(rf.model_line(text).model for text in batched.values())
     for (_, model), row in batch_rows.items():
         row["findings"] = batched_findings[model]
     return {**rows, **batch_rows}
 
 
 def append_to_plan(run, text):
-    plan_path = os.path.join(run, "plan.md")
-    earlier = ""
-    if os.path.exists(plan_path):
-        with open(plan_path, encoding="utf-8") as f:
-            earlier = f.read()
-    earlier = re.split(r"\n## Actual usage\n", earlier)[0].rstrip("\n")
-    with open(plan_path, "w", encoding="utf-8") as f:
-        f.write(earlier + "\n\n" + text)
+    earlier = re.split(r"\n## Actual usage\n", rf.read_text(rf.plan_path(run)))[0].rstrip("\n")
+    rf.write_text(rf.plan_path(run), earlier + "\n\n" + text)
 
 
 def main():

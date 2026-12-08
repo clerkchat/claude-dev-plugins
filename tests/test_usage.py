@@ -25,6 +25,17 @@ class UsageCase(RunCase):
     def usage(self, *flags):
         return subprocess.run([sys.executable, os.path.join(SCRIPTS, "usage.py"), self.run_dir, *flags], capture_output=True, text=True, check=True).stdout
 
+    def run_split(self):
+        for merged_id in (7, 9):
+            os.remove(os.path.join(self.run_dir, f"verify/{merged_id}.md"))
+        batch = (
+            self.read("verify-batches/1.md") + "id: 7 | verdict: confirmed | confidence: 80 | note: a\nid: 9 | verdict: confirmed | confidence: 80 | note: b\n"
+        )
+        self.write_new("verify-batches/1.md", batch)
+        subprocess.run([sys.executable, os.path.join(SCRIPTS, "split-verdicts.py"), self.run_dir], capture_output=True, text=True, check=True)
+        for merged_id in (7, 9):
+            self.touch(f"verify/{merged_id}.md", 2000)
+
     def verifier_table(self):
         return self.usage().split("### Verifiers")[1]
 
@@ -74,6 +85,11 @@ class BatchedTest(UsageCase):
     def test_a_batch_file_with_no_usage_figure_is_unknown(self):
         self.write_new("verify-batches/1.md", BATCH_HEADER.replace("61.4k tokens, 6m 40s", "unknown"))
         self.assertIn("| batched verifier | sonnet | 1 | 2 | - | - | - | 1 |", self.verifier_table())
+
+    def test_a_batch_with_no_model_line_counts_its_findings_under_the_unknown_model(self):
+        self.write_new("verify-batches/1.md", BATCH_HEADER.replace("model: sonnet  effort: medium  started: 10:00  finished: 10:07\n", ""))
+        self.run_split()
+        self.assertIn("| batched verifier | ? | 1 | 2 |", self.verifier_table())
 
     def test_no_batched_row_without_batch_files(self):
         os.remove(os.path.join(self.run_dir, "verify-batches/1.md"))

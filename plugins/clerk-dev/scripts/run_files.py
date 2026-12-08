@@ -143,6 +143,10 @@ def merged_path(run):
     return os.path.join(run, "merged.md")
 
 
+def plan_path(run):
+    return os.path.join(run, "plan.md")
+
+
 def verify_dir(run):
     return os.path.join(run, "verify")
 
@@ -193,16 +197,19 @@ def verdict_bar(text):
 MODEL_LINE = re.compile(r"^model:[^\n]*", re.M)
 FINDINGS_LINE = re.compile(r"^findings:(.*)$", re.M)
 ModelLine = namedtuple("ModelLine", "model batch")
+UNKNOWN_MODEL = "?"
 
 
 def model_line(text):
     match = MODEL_LINE.search(text)
     line = match.group(0) if match else ""
-    return ModelLine(*(verdict_field(line, field, stop=" \n") for field in ModelLine._fields))
+    model, batch = (verdict_field(line, field, stop=" \n") for field in ModelLine._fields)
+    return ModelLine(model or UNKNOWN_MODEL, batch)
 
 
 def model_line_text(line):
-    return "  ".join(f"{field}: {value}" for field, value in zip(line._fields, line) if value)
+    fields = [("model", line.model or UNKNOWN_MODEL), ("batch", line.batch)]
+    return "  ".join(f"{field}: {value}" for field, value in fields if value)
 
 
 def split_batch(text):
@@ -566,7 +573,7 @@ NotRun = namedtuple("NotRun", "lens cause")
 
 
 def plan_table(run, heading):
-    text = read_text(os.path.join(run, "plan.md"), None)
+    text = read_text(plan_path(run), None)
     return None if text is None else table_rows(section(text, heading))
 
 

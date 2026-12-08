@@ -769,8 +769,12 @@ class VerifyFormatTest(unittest.TestCase):
         text = "verdict: confirmed\nmodel: opus  usage: 30.0k tokens, 2m 00s\n"
         self.assertEqual(run_files.model_line(text), run_files.ModelLine("opus", ""))
 
-    def test_reads_an_empty_model_line_without_one(self):
-        self.assertEqual(run_files.model_line("verdict: confirmed\n"), run_files.ModelLine("", ""))
+    def test_reads_the_unknown_model_without_a_model_line(self):
+        self.assertEqual(run_files.model_line("verdict: confirmed\n"), run_files.ModelLine(run_files.UNKNOWN_MODEL, ""))
+
+    def test_an_empty_model_is_written_as_the_unknown_model_and_reads_back(self):
+        text = run_files.model_line_text(run_files.ModelLine("", "verify-batches/1.md"))
+        self.assertEqual(run_files.model_line(f"verdict: confirmed\n{text}\n"), run_files.ModelLine(run_files.UNKNOWN_MODEL, "verify-batches/1.md"))
 
     def test_writes_the_model_line_of_a_split_verify_file(self):
         line = run_files.ModelLine("sonnet", "verify-batches/1.md")
