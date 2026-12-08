@@ -13,6 +13,12 @@ STATUSES = {IDEA: (OPEN_STATUS, ADOPTED, DROPPED), CLEANUP: (OWED, IN_PROGRESS, 
 OPEN = (OPEN_STATUS, OWED, IN_PROGRESS)
 OUTCOMES = {ADOPTED: "adopted as {}", DONE: "done in {}", DROPPED: "dropped: {}"}
 NAMES_A_RECORD = (ADOPTED, IN_PROGRESS)
+REF_TAKES = {
+    ADOPTED: "the record it was adopted as, such as DEC-x7qa",
+    IN_PROGRESS: "the record or branch building it, such as BRIEF-4tn8",
+    DONE: "the commit that did it, as typed",
+    DROPPED: "the reason, as free text",
+}
 NAMES = {IDEA: "idea", CLEANUP: "cleanup", FOLLOWUP: "follow-up"}
 WORDS = {kind: ("an " if name[0] in "aeiou" else "a ") + name for kind, name in NAMES.items()}
 FIELDS = (
@@ -397,7 +403,7 @@ def set_status(worktree, text, status, ref=None):
         sys.exit(f"{item['id']} is {WORDS[item['kind']]}; its statuses are {', '.join(allowed)}")
     if status in OUTCOMES or status == IN_PROGRESS:
         if not ref:
-            sys.exit(f"{status} needs --ref")
+            sys.exit(f"{status} needs --ref: {REF_TAKES[status]}")
     if status in NAMES_A_RECORD:
         ref = records.stored_ids(worktree, [ref])[0]
     item["ref"] = ref if status == IN_PROGRESS else ""
@@ -618,7 +624,7 @@ def main():
     set_parser.add_argument("status")
     set_parser.add_argument(
         "--ref",
-        help="for adopted and in-progress, the record or branch, stored as the id it names; for done and dropped, the commit or reason, stored as typed",
+        help="; ".join(f"for {status}, {takes}" for status, takes in REF_TAKES.items()),
     )
     instruct_parser = subparsers.add_parser("instruct")
     instruct_parser.add_argument("wt")
