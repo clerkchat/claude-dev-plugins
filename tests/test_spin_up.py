@@ -1,6 +1,7 @@
 import datetime
 import os
 import re
+import stat
 import subprocess
 import sys
 import unittest
@@ -102,9 +103,14 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         _, out, err = run_in_process("spin-up", "create", self.api.path, branch, *item_args(items), env=self.env)
         return out.splitlines(), err.splitlines()
 
-    def create_with_failing_rescope(self, *items):
-        with mock.patch.object(backlog, "rescope", side_effect=SystemExit("disk full")):
-            return self.create_here("feat/x", *items)
+    def refuse_writes_to(self, iid):
+        path = run_ok("backlog", "path", self.api.path, iid, env=self.env)
+        os.chflags(path, stat.UF_IMMUTABLE)
+        self.addCleanup(os.chflags, path, 0)
+        return path
+
+    def allow_writes_to(self, iid):
+        os.chflags(run_ok("backlog", "path", self.api.path, iid, env=self.env), 0)
 
     def retry_line(self, err):
         return next(line for line in err if "to retry, run: " in line)
@@ -423,12 +429,18 @@ class WhenGitWorktreeAddFails(SpinUpCase):
         self.assertFalse(self.has_branch("feat/x"))
 
 
+# Atomic writes replace the item file, so only an immutable file (not a read-only one) refuses them.
+needs_immutable_files = unittest.skipUnless(hasattr(os, "chflags"), "refusing a write to one file needs os.chflags")
+
+
+@needs_immutable_files
 class WhenSeedingFails(SpinUpCase):
     def setUp(self):
         super().setUp()
         self.item_id = self.followup()
         self.wt = self.path("api/feat/x")
-        self.out, self.err = self.create_with_failing_rescope(self.item_id)
+        self.refuse_writes_to(self.item_id)
+        self.out, self.err = self.create_here("feat/x", self.item_id)
 
     def test_names_the_new_worktree_and_branch_first(self):
         self.assertEqual(self.out[:2], [f"worktree: {self.wt}", "branch: feat/x"])
@@ -438,6 +450,7 @@ class WhenSeedingFails(SpinUpCase):
 
     def test_the_printed_step_lets_create_run_again(self):
         self.run_undo(self.err)
+        self.allow_writes_to(self.item_id)
         self.create("feat/x", self.item_id)
         self.assertEqual(self.item(self.item_id, self.wt)["scope"], "feat/x")
 
@@ -723,21 +736,13 @@ class WhenAnOwedItemIsScopedToABranchThatStillExists(WithSeveralItems):
         )
 
 
+@needs_immutable_files
 class WhenSeedingFailsAfterOneBacklogChange(WithSeveralItems):
     def setUp(self):
         super().setUp()
         self.followups()
-        real = backlog.rescope
-        calls = []
-
-        def second_fails(*args):
-            calls.append(args)
-            if len(calls) == 2:
-                sys.exit("disk full")
-            return real(*args)
-
-        with mock.patch.object(backlog, "rescope", side_effect=second_fails):
-            self.out, self.err = self.create_here("feat/x", self.first, self.second)
+        self.refuse_writes_to(self.second)
+        self.out, self.err = self.create_here("feat/x", self.first, self.second)
 
     def test_prints_the_backlog_command_that_reverses_the_change(self):
         self.assertIn(f"rescope {self.api.path} {self.first} new", self.undo(self.err))
@@ -747,27 +752,33 @@ class WhenSeedingFailsAfterOneBacklogChange(WithSeveralItems):
 
     def test_the_printed_commands_let_create_run_again(self):
         self.run_undo(self.err)
+        self.allow_writes_to(self.second)
         self.create("feat/x", self.first, self.second)
         self.assertEqual([self.item(i, self.wt)["scope"] for i in (self.first, self.second)], ["feat/x", "feat/x"])
 
 
+@needs_immutable_files
 class WhenSeedingAnInProgressItemFails(WithSeveralItems):
     def test_the_printed_commands_put_it_back_in_progress(self):
-        self.first = self.followup()
+        self.followups()
         run_ok("backlog", "set", self.api.path, self.first, "in-progress", "--ref", "feat/y", env=self.env)
-        _, err = self.create_with_failing_rescope(self.first)
+        self.refuse_writes_to(self.second)
+        _, err = self.create_here("feat/x", self.first, self.second)
         self.run_undo(err)
         it = self.item(self.first)
         self.assertEqual((it["status"], it["ref"], it["scope"]), ("in-progress", "feat/y", "new"))
 
 
+@needs_immutable_files
 class WhenAnAdoptedIdeaMustBeReversed(WithSeveralItems):
     def test_the_printed_commands_reopen_it(self):
         self.first = self.idea()
         self.second = self.followup()
-        _, err = self.create_with_failing_rescope(self.first, self.second)
+        self.refuse_writes_to(self.second)
+        _, err = self.create_here("feat/x", self.first, self.second)
         self.run_undo(err)
         self.assertEqual(self.item(self.first)["status"], "open")
+        self.allow_writes_to(self.second)
         self.create("feat/x", self.first, self.second)
 
 
@@ -775,8 +786,8 @@ class WhenFileSeedingFails(WithSeveralItems):
     def setUp(self):
         super().setUp()
         self.followups()
-        with mock.patch.object(records, "write_atomic", side_effect=SystemExit("disk full")):
-            self.out, self.err = self.create_here("feat/x", self.first, self.second)
+        self.api.commit("Track a file where the notes directory goes", ".clerk-dev")
+        self.out, self.err = self.create_here("feat/x", self.first, self.second)
 
     def test_prints_no_backlog_command(self):
         self.assertNotIn("backlog.py", self.retry_line(self.err))
