@@ -430,10 +430,16 @@ built, citing the commit, and fill the Plan table's Built cell as `built,
 
 Only two kinds, one bullet each naming both sides. A recording defect: a later
 record changes an earlier active one without superseding it, or relies on a
-superseded one; name the record that should supersede which, and say it is to
-be restated in full (":feat/x:DEC-xk2m9pd changes the frozen-contract rule of
-:feat/x:DEC-x7qa4tn but does not supersede it; write a record superseding
-:feat/x:DEC-x7qa4tn that restates it in full."). A real conflict for the user to decide: records, or a record and
+point that a superseding record changed or dropped; name the record that should
+supersede which, and say it is to be restated in full (":feat/x:DEC-xk2m9pd
+changes the frozen-contract rule of :feat/x:DEC-x7qa4tn but does not supersede
+it; write a record superseding :feat/x:DEC-x7qa4tn that restates it in full.").
+A citation is read through the supersedes chain, so a record that cites a
+superseded id whose successor still holds the cited point is consistent:
+restating it only to update the id would supersede it in turn, and every
+refresh would find a new round. Handoff notes are the exception, because a
+builder acts on the first rule it reads: a handoff cites the active id, so a
+supersede swaps the id in open handoffs. A real conflict for the user to decide: records, or a record and
 active guidance, that cannot both hold. A built brief and a later brief that
 names its change in Approach are consistent, not a disagreement.
 

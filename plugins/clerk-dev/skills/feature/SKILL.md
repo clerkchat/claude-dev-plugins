@@ -195,7 +195,10 @@ a brainstorm, a new brainstorm.
 ### Recording defects
 
 A recording defect is a later record that changes an earlier active one
-without superseding it. The later record already settled the change, so fix
+without superseding it, or a record that relies on a point its cited record's
+successor changed or dropped. A citation of a superseded id whose successor
+still holds the cited point is not a defect, since citations are read through
+the supersedes chain; leave it as it is. The later record already settled the change, so fix
 it when you find it (an overview refresh, a roll-up, a design check, or
 reading records for any reason): write a record that supersedes the earlier
 one and restates it in full with the later change folded in, and tell the
@@ -257,8 +260,10 @@ to write the overview from the digest alone, citing ids for every statement.
 The digest marks each brief built or not and lists every idea with its status;
 the overview names an adopted idea by the record it became, and never calls
 one missing. Disagreements are only recording defects (a later record that
-should have superseded an earlier one: name both, and say the later one is to
-be restated in full) or real conflicts for the user to decide; a built brief and
+should have superseded an earlier one, or one relying on a point a successor of
+its cited record changed or dropped: name both, and say which is to be restated
+in full; a citation of a superseded id whose successor still holds the cited
+point is consistent) or real conflicts for the user to decide; a built brief and
 a later brief that names its change in Approach are consistent, not a
 disagreement.
 When it returns, run `records.py stamp-overview <worktree>`, and tell the user
