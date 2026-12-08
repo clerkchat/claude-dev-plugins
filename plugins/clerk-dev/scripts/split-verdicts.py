@@ -16,7 +16,7 @@ verdict is confirmed, adjusted, or rejected, and its confidence is a number
 from 0 to 100. Other reply text is ignored. An existing verify file is never
 overwritten. With no BATCH_FILE it splits every batch file of the run. --out
 writes the verify files into DIR instead, leaving the run untouched. A block
-may be set as a list item or in backticks; a note's text never stands in for a
+may be set as a bulleted or numbered list item or in backticks; a note's text never stands in for a
 missing verdict or confidence.
 
 Prints one line per batch file and the ids left with no verify file. Exits 1
@@ -30,7 +30,7 @@ import run_files as rf
 
 VERDICTS = ("confirmed", "adjusted", "rejected")
 FINDINGS_LINE = re.compile(r"^findings:(.*)$", re.M)
-LIST_MARKER = re.compile(r"^\s*(?:[-*]\s+)?`?")
+WRAPPED_BLOCK = re.compile(r"^\s*(?:(?:[-*]|\d+\.)\s+)?(`?)(.*?)\1\s*$")
 NOTE_FIELD = re.compile(r"\|?\s*note:.*$")
 
 Batch = collections.namedtuple("Batch", "model findings blocks")
@@ -43,7 +43,7 @@ def is_valid(block):
 
 
 def unwrapped(line):
-    return LIST_MARKER.sub("", line.rstrip()).removesuffix("`")
+    return WRAPPED_BLOCK.match(line).group(2)
 
 
 def answers(reply):

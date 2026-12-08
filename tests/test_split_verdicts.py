@@ -92,10 +92,21 @@ class WritesNoFileForABlock(SplitVerdictsCase):
         self.assert_no_verdict_for_9("id: 9 | verdict: confirmed | note: The reviewer's confidence: 90 was too high.")
 
 
+class WhenANoteEndsInInlineCode(SplitVerdictsCase):
+    def setUp(self):
+        super().setUp()
+        self.block = "id: 7 | verdict: confirmed | confidence: 80 | note: the guard in `parse_verdict`"
+        self.write_batch(self.block, ADJUSTED, REJECTED)
+        self.split()
+
+    def test_keeps_its_closing_backtick(self):
+        self.assertEqual(self.read("verify/7.md").split("\n")[0], without_id(self.block))
+
+
 class WhenBlocksAreSetAsAListOrInBackticks(SplitVerdictsCase):
     def setUp(self):
         super().setUp()
-        self.write_batch(f"- {CONFIRMED}", f"* `{ADJUSTED}`", f"`{REJECTED}`")
+        self.write_batch(f"- {CONFIRMED}", f"* `{ADJUSTED}`", f"3. `{REJECTED}`")
         self.split()
 
     def test_writes_each_block_as_if_it_were_bare(self):
