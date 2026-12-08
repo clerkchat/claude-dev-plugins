@@ -741,6 +741,8 @@ class SetTests(BacklogCase):
         self.assertEqual(
             self.refused("set", self.feat, self.followup_item, "in-progress"), "in-progress needs --ref: the record or branch building it, such as BRIEF-4tn8"
         )
+        self.assertEqual(self.refused("set", self.feat, self.followup_item, "dropped"), "dropped needs --ref: the reason, as free text")
+        self.assertEqual(self.refused("set", self.feat, self.idea_item, "adopted"), "adopted needs --ref: the record it was adopted as, such as DEC-x7qa")
 
     def test_a_missing_item_is_refused(self):
         self.assertEqual(self.refused("set", self.feat, backlog_id(9), "owed"), f"{backlog_id(9)} not found in {self.backlog_dir(self.api)}")
