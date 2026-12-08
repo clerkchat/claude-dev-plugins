@@ -558,16 +558,8 @@ def status_box(head):
 
 def report_generation(run):
     """The generation stamp in the existing report.md: which render produced it."""
-    path = report_path(run)
-    if not os.path.exists(path):
-        return None
-    for i, line in enumerate(open(path, encoding="utf-8")):
-        match = GEN_RE.match(line)
-        if match:
-            return int(match.group(1))
-        if i > 40:
-            break
-    return None
+    matches = (GEN_RE.match(line) for line in report_lines(run)[:42])
+    return next((int(match.group(1)) for match in matches if match), None)
 
 
 def snapshot_path(run, name):
