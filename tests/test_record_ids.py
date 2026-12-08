@@ -146,6 +146,12 @@ class SupersedingTests(HubCase):
     def test_the_old_record_cites_the_new_one_by_its_id(self):
         self.assertEqual(self.field(self.old, "superseded_by"), self.new)
 
+    def test_the_digest_names_the_active_end_of_a_supersedes_chain(self):
+        newest = self.records("new", "decision", "Stream", "--supersedes", self.new).split()[0]
+        digest = self.records("digest")
+        self.assertIn(f"{self.old} superseded (now {newest})", digest)
+        self.assertIn(f"{self.new} superseded (now {newest})", digest)
+
 
 class FromAnotherWorktreeOfTheFeatureTests(HubCase):
     def setUp(self):

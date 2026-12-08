@@ -1389,8 +1389,15 @@ def brief_open_items(body):
     return re.findall(r"^\s*[-*] \[ \] (.*)$", section(body, "Open items"), re.M)
 
 
+def retired_line(recs, record):
+    if record.get("status") != "superseded":
+        return f"{record['id']} {record.get('status')}"
+    return f"{record['id']} superseded (now {successor(recs, record['id'])})"
+
+
 def digest(hub_dir, worktree):
     record_list = records(hub_dir)
+    recs = {record["id"]: record for record in record_list}
     out = []
     out += ["# Summary", "", feature_summary(hub_dir) or "(none)", ""]
     live = [record for record in record_list if record.get("status") == "active" and record.get("type") != "brainstorm"]
@@ -1409,9 +1416,9 @@ def digest(hub_dir, worktree):
         if record.get("type") == "brainstorm"
     ] + [""]
     out += [
-        "# Superseded or discarded (ids only)",
+        "# Superseded or discarded (ids only, a superseded one with its successor)",
         "",
-        ", ".join(f"{record['id']} {record.get('status')}" for record in record_list if record.get("status") in ("superseded", "discarded")) or "none",
+        ", ".join(retired_line(recs, record) for record in record_list if record.get("status") in ("superseded", "discarded")) or "none",
         "",
     ]
     check_list = checks(hub_dir)
