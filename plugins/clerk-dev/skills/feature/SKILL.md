@@ -178,15 +178,18 @@ changes several, give it the one it mostly restates, restate the others in the
 body, and discard each of them with `records.py discard <worktree> <id> --note
 "restated in <new id>"`.
 
-When the change touches one part of a large design or pieces record,
-either restate that whole record, or first split the settled part into its own
-decision and supersede that.
+A large design or pieces record, and a brief whose piece is built, have their
+own exceptions, under Restate in full in `records.md`.
 
-Carve-out: a brief whose piece is built is history and is not restated. A brief
-is built when the build log shows all its requirements done or dropped;
-`records.py digest` marks each active brief "built: yes" or "built: no". A later
-brief that changes a built brief's behavior says so in its Approach, naming that
-brief and what changes; the overview treats that as consistent.
+Then move each open handoff that cites the superseded record to the new one,
+since handoffs cite the active id (Citations, under Rules in `records.md`):
+
+- a handoff on a superseded brief (its brief in `build.py list <worktree>`):
+  `build.py abandon <worktree> <handoff> --note "<old id> superseded by <new
+  id>"`, then `build.py add` it again on the new brief;
+- a handoff whose prompt this session sent citing a superseded decision:
+  `build.py resend <worktree> <handoff> --note "<old id> superseded by <new
+  id>"`, with the new id in the re-sent prompt.
 
 A record created earlier in this session may be edited freely. One from an
 earlier session is not rewritten: write a new record that supersedes it, or, for
@@ -194,9 +197,8 @@ a brainstorm, a new brainstorm.
 
 ### Recording defects
 
-A recording defect is a later record that changes an earlier active one
-without superseding it. The later record already settled the change, so fix
-it when you find it (an overview refresh, a roll-up, a design check, or
+Recording defects are defined under Rules in `records.md`. The later record
+already settled the change, so fix a defect when you find it (an overview refresh, a roll-up, a design check, or
 reading records for any reason): write a record that supersedes the earlier
 one and restates it in full with the later change folded in, and tell the
 user in one line what was restated. When it is unclear what the change was,
@@ -256,11 +258,8 @@ and rules) and the output path `.clerk-dev/overview.md` in the hub, asking it
 to write the overview from the digest alone, citing ids for every statement.
 The digest marks each brief built or not and lists every idea with its status;
 the overview names an adopted idea by the record it became, and never calls
-one missing. Disagreements are only recording defects (a later record that
-should have superseded an earlier one: name both, and say the later one is to
-be restated in full) or real conflicts for the user to decide; a built brief and
-a later brief that names its change in Approach are consistent, not a
-disagreement.
+one missing. Disagreements are only the two kinds Disagreements in
+`records.md` defines.
 When it returns, run `records.py stamp-overview <worktree>`, and tell the user
 the path. Its report cites canonical ids; run `records.py names` on them and
 say each one in its short form with a gloss in what you tell the user (the gaps and disagreements it found
