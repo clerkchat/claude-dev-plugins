@@ -401,9 +401,8 @@ def set_status(worktree, text, status, ref=None):
     allowed = STATUSES[item["kind"]]
     if status not in allowed:
         sys.exit(f"{item['id']} is {WORDS[item['kind']]}; its statuses are {', '.join(allowed)}")
-    if status in OUTCOMES or status == IN_PROGRESS:
-        if not ref:
-            sys.exit(f"{status} needs --ref: {REF_TAKES[status]}")
+    if status in REF_TAKES and not ref:
+        sys.exit(f"{status} needs --ref: {REF_TAKES[status]}")
     if status in NAMES_A_RECORD:
         ref = records.stored_ids(worktree, [ref])[0]
     item["ref"] = ref if status == IN_PROGRESS else ""
