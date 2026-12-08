@@ -86,12 +86,20 @@ Record bodies and the overview carry diagrams as "Diagrams" in
   chain, which the digest names beside it. A citation whose successor still
   holds the cited point is consistent and is not restated, because restating
   it only to change the id supersedes it in turn, and every overview refresh
-  would find a new round. It is a recording defect only when the successor
-  changed or dropped the point the citing record relies on. Handoffs are the
+  would find a new round. When the chain ends at a discarded record, no active
+  record holds the point. Handoffs are the
   exception, because a builder acts on the first rule it reads: a handoff
-  cites the active id, so whoever supersedes a record that an open handoff in
-  the build log cites abandons that handoff and adds it again on the successor
-  (`build.py abandon`, then `build.py add`).
+  cites the active id, so whoever supersedes a record an open handoff cites
+  moves the handoff to the successor. An open handoff on a superseded brief
+  (its `Brief` in the build log) is abandoned and added again on the
+  successor (`build.py abandon`, then `build.py add`); one whose prompt cites
+  a superseded decision is sent again with the successor's id in its prompt
+  (`build.py resend --note "<old id> superseded by <new id>"`).
+- **Recording defects.** A recording defect is a later record that changes an
+  earlier active one without superseding it, or a record that relies on a
+  point its cited record's successor changed or dropped, or that no active
+  record holds any more. "Recording defects" in `skills/feature/SKILL.md` says
+  how to fix one.
 - **Repo.** The repository the record is about, defaulting to the one it was
   written from. A feature spanning repositories keeps all its records in the
   hub; `repo` says which one each concerns.
@@ -439,15 +447,14 @@ built, citing the commit, and fill the Plan table's Built cell as `built,
 
 ### Disagreements
 
-Only two kinds, one bullet each naming both sides. A recording defect: a later
-record changes an earlier active one without superseding it, or relies on a
-point its cited record's successor changed or dropped (Citations, under
-Rules); name the record that should supersede which, and say it is to be
-restated in full (":feat/x:DEC-xk2m9pd changes the frozen-contract rule of
+Only two kinds, one bullet each naming both sides. A recording defect (Rules):
+name the record that should supersede which, and say it is to be restated in
+full (":feat/x:DEC-xk2m9pd changes the frozen-contract rule of
 :feat/x:DEC-x7qa4tn but does not supersede it; write a record superseding
-:feat/x:DEC-x7qa4tn that restates it in full."). A real conflict for the user to decide: records, or a record and
-active guidance, that cannot both hold. A built brief and a later brief that
-names its change in Approach are consistent, not a disagreement.
+:feat/x:DEC-x7qa4tn that restates it in full."). A real conflict for the user to decide: records,
+or a record and active guidance, that cannot both hold. A built brief and a
+later brief that names its change in Approach are consistent, as Restate in
+full says.
 
 ## Parked
 

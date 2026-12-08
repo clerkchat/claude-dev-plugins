@@ -178,8 +178,8 @@ changes several, give it the one it mostly restates, restate the others in the
 body, and discard each of them with `records.py discard <worktree> <id> --note
 "restated in <new id>"`.
 
-When an open handoff in the build log cites the record being superseded,
-move it to the new record as Citations under Rules in `records.md` says.
+When an open handoff cites the record being superseded, as its brief or as
+a decision in its prompt, move it to the new record as Citations under Rules in `records.md` says.
 
 When the change touches one part of a large design or pieces record,
 either restate that whole record, or first split the settled part into its own
@@ -197,10 +197,8 @@ a brainstorm, a new brainstorm.
 
 ### Recording defects
 
-A recording defect is a later record that changes an earlier active one
-without superseding it, or a record that relies on a point its cited record's
-successor changed or dropped (Citations, under Rules in `records.md`). The later record already settled the change, so fix
-it when you find it (an overview refresh, a roll-up, a design check, or
+Recording defects are defined under Rules in `records.md`. The later record
+already settled the change, so fix a defect when you find it (an overview refresh, a roll-up, a design check, or
 reading records for any reason): write a record that supersedes the earlier
 one and restates it in full with the later change folded in, and tell the
 user in one line what was restated. When it is unclear what the change was,
