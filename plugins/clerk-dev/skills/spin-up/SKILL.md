@@ -49,19 +49,29 @@ repository: when the file does not exist or has no row, run the
    | BL-k3f9 | Lets a review skip re-verifying minor findings, which costs more than the review | new work | 9 days |
 
    - Item: the short id (`records.py names`), with no gloss, since the next
-     column is its gloss.
+     column is its gloss. A row another repository owns shows its whole
+     `api::BL-k3f9xa2` id, since taking it needs that form.
    - What it is: one line in plain words on what the item would change for the
-     user, written from its why, trigger, or removes and the follow-up's text,
-     never its title restated: titles name the change in code terms
-     (`helpers.typed_backlog_id`), which says nothing about what it is for.
+     user. For an idea or a cleanup, write it from its why, trigger, or removes,
+     never its title restated: those titles name the change in code terms
+     (`helpers.typed_backlog_id`), which says nothing about what it is for. A
+     follow-up's title is already its need in plain words, so show it as
+     written, with the gist of its contract (`changed:` or `wanted:`) when it
+     has one; never add what this repository should do about it, since the
+     sender does not say.
    - Scope: a branch, new work, or "from feat/x, branch gone". An owed item
      whose scope branch still exists shows that branch and that it still
      exists. A row another repository owns adds "owned by api, also touches
      agent-swarm".
    - Age: as the listing prints it ("9 days old").
-   - Cleanups add a Status column: "likely done" when `check` found what it
-     removes gone from main, otherwise "waiting on <its trigger>", which
-     becomes "ready" once the user says the trigger has happened (step 5).
+   - Cleanups add a Status column, from `check`, which looks only at this
+     repository's own cleanups:
+     - "likely done" when `check` found what it removes gone from main;
+     - "still on main" when `check` found it still there;
+     - "waiting on <its trigger>" for a cleanup with only a trigger, which
+       becomes "ready" once the user says the trigger has happened (step 5);
+     - "checked in api" for a row another repository owns, since `check` does
+       not look at it.
 
    Within each table, the items that look finished or ready come first, so
    the ones that need only a yes are read first.
