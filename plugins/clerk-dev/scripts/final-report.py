@@ -65,10 +65,6 @@ PASSED = "PASSED"
 BELOW_LENSES = ["design", "naming-concepts", "user-facing-text", "tests", "performance", "observability-cost", "spec-conformance", "credit"]
 
 
-def read(path):
-    return open(path, encoding="utf-8").read() if os.path.exists(path) else ""
-
-
 def category_of(text):
     lowered = text.lower()
     for key, name, _ in CATEGORIES:
@@ -88,7 +84,7 @@ Analysis = namedtuple("Analysis", "when kept reopened open_fix counts below lens
 
 def bar_of(run, mid, new_id):
     for path in (rf.final_verify_path(run, new_id), rf.verify_path(run, mid)):
-        bar = rf.verdict_bar(read(path))
+        bar = rf.verdict_bar(rf.read_text(path))
         if bar is not None:
             return bar
     return ""
@@ -135,17 +131,16 @@ def earlier_counts(findings, status, instr, finding_of):
 
 
 def lenses_that_ran(run):
-    raw = os.path.join(run, "raw")
-    return sorted({re.sub(r"(-part\d+|-\d+)$", "", os.path.splitext(filename)[0]) for filename in os.listdir(raw)}) if os.path.isdir(raw) else []
+    return sorted({rf.raw_lens(path) for path in rf.raw_paths(run)})
 
 
 def analyze(run):
     findings = stale_findings_script.load_findings(run)
     status, instr, finding_of = stale_findings_script.state(run)
     kept, reopened, open_fix = held_findings(run, findings, status, instr, finding_of)
-    below = re.findall(r"^\s*title:\s*(.+)$", read(os.path.join(run, "final", "below.md")), re.M)
-    report_path = os.path.join(run, "report.md")
-    when = datetime.date.fromtimestamp(os.path.getmtime(report_path)).isoformat() if os.path.exists(report_path) else datetime.date.today().isoformat()
+    below = re.findall(r"^\s*title:\s*(.+)$", rf.read_text(rf.below_path(run)), re.M)
+    report_time = rf.report_time(run)
+    when = (report_time.date() if report_time else datetime.date.today()).isoformat()
     return Analysis(
         when=when,
         kept=kept,
@@ -175,7 +170,7 @@ def verdict_line(analysis):
 def body(run, analysis, names, heading="##"):
     out = []
     if not analysis.passed:
-        cards = rf.card_headings(read(os.path.join(run, "report.md")).splitlines())
+        cards = rf.card_headings(rf.report_lines(run))
         out += [f"{heading} What holds the merge", ""]
         for held in analysis.kept:
             out.append(f"- New, {held.category}: " + ref(cards, held.shown, held.mid, held.title))
@@ -221,7 +216,7 @@ def body(run, analysis, names, heading="##"):
         out += [f"{len(analysis.below)} raised and set aside, kept in `final/below.md`:", ""] + [f"- {title.strip()}" for title in analysis.below]
     else:
         out.append("Nothing raised below the bar.")
-    summary = read(os.path.join(run, "summary.md")).strip()
+    summary = rf.read_text(rf.summary_path(run))
     if summary:
         out += ["", f"{heading} Summary", "", summary]
     return out
@@ -240,7 +235,7 @@ def heading(verdict):
 
 def write(run, lines):
     path = rf.final_report_path(run)
-    open(path, "w", encoding="utf-8").write("\n".join(lines).rstrip() + "\n")
+    rf.write_text(path, "\n".join(lines).rstrip() + "\n")
     return path
 
 

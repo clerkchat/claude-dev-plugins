@@ -623,6 +623,15 @@ class FinalReportTest(RunCase):
         left_out = next(l for l in self.read("final-review-report.md").splitlines() if l.startswith("Left out by design"))
         self.assertIn("credits", left_out)
 
+    def test_counts_a_raw_file_under_the_lens_in_its_header(self):
+        self.write_merged(defect(7, "a.py"))
+        self.write_numbers({7: "fix"})
+        self.write_target("branch", "a" * 40, "b" * 40)
+        self.write("raw/security-reread.md", "# security on all\n")
+        run_ok("final-report", self.run_dir)
+        report = self.read("final-review-report.md")
+        self.assertIn("Lenses that ran: security.", report)
+
     def test_leaves_out_a_credit_appended_by_an_incremental_review(self):
         self.write_merged(defect(7, "a.py"), credit(9, "c.py"))
         self.write_numbers({7: "fix", 9: "credit"})
@@ -665,6 +674,10 @@ class FinalReportCardLineTest(FinalReportCardLineCase):
     def test_names_the_line_of_the_card_heading(self):
         self.write("report.md", "# Review\n\n" + self.card_text(7))
         self.assertTrue(self.still_open().endswith("(`report.md:3`)"))
+
+    def test_counts_leading_blank_lines(self):
+        self.write("report.md", "\n\n# Review\n\n" + self.card_text(7))
+        self.assertTrue(self.still_open().endswith("(`report.md:5`)"))
 
     def test_skips_a_card_quoted_in_a_fence(self):
         self.write("report.md", "# Review\n\n```\n" + self.card_text(7) + "```\n\n" + self.card_text(7))

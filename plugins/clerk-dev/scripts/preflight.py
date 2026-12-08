@@ -38,9 +38,9 @@ def fence(text):
 
 
 def purpose_state(path):
-    if not os.path.exists(path):
+    text = rf.read_text(path, missing=None)
+    if text is None:
         return "missing"
-    text = open(path, encoding="utf-8").read()
     if not has_section(text, "Purpose"):
         return "present, no Purpose section"
     return "present, Purpose filled in" if body_section(text, "Purpose") else "present, Purpose empty"
@@ -55,9 +55,8 @@ def latest_run(worktree, head):
         return f"`{name}`, stopped before scoping finished"
     target = rf.read_target(run)
     what, run_head = target.target or "?", target.head
-    progress = os.path.join(run, "progress.md")
-    unchecked = len(re.findall(r"^\s*- \[ \]", open(progress, encoding="utf-8").read(), re.M)) if os.path.exists(progress) else 0
-    if os.path.exists(os.path.join(run, "report.md")) and not unchecked:
+    unchecked = len(re.findall(r"^\s*- \[ \]", rf.read_text(os.path.join(run, "progress.md")), re.M))
+    if os.path.exists(rf.report_path(run)) and not unchecked:
         state = "finished"
     elif unchecked:
         state = f"unfinished ({unchecked} unchecked progress items)"
@@ -79,7 +78,7 @@ def heading_lines(worktree, head, common):
 
 def setup_lines(worktree):
     setup = paths.setup_path(worktree)
-    lines = open(setup, encoding="utf-8").read().strip().splitlines() if os.path.exists(setup) else []
+    lines = rf.read_text(setup).splitlines()
     context = paths.repo_context_path(worktree)
     return [f"- Setup: {'; '.join(lines) if lines else 'none'}", f"- Repo context: `{context}`" if os.path.exists(context) else "- Repo context: none"]
 

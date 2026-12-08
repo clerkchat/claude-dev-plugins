@@ -115,6 +115,8 @@ from run_files import (
     read_status,
     read_text,
     read_verdicts,
+    report_lines,
+    report_path,
     report_titles,
     reviewed_head,
     posted_path,
@@ -542,11 +544,7 @@ def warn_open_fence(lines, cards, finding_of):
 
 
 def read_card_blocks(run, finding_of):
-    path = os.path.join(run, "report.md")
-    if not os.path.exists(path):
-        return {}
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().split("\n")
+    lines = report_lines(run)
     cards = card_blocks(lines)
     warn_open_fence(lines, cards, finding_of)
     return cards
@@ -558,16 +556,8 @@ def status_box(head):
 
 def report_generation(run):
     """The generation stamp in the existing report.md: which render produced it."""
-    path = os.path.join(run, "report.md")
-    if not os.path.exists(path):
-        return None
-    for i, line in enumerate(open(path, encoding="utf-8")):
-        match = GEN_RE.match(line)
-        if match:
-            return int(match.group(1))
-        if i > 40:
-            break
-    return None
+    matches = (GEN_RE.match(line) for line in report_lines(run)[:42])
+    return next((int(match.group(1)) for match in matches if match), None)
 
 
 def snapshot_path(run, name):
@@ -1629,7 +1619,7 @@ def write_snapshots(run, gen_dir, text, numbered):
 
 
 def write_report(args, text, numbered):
-    outp = args.out or os.path.join(args.run, "report.md")
+    outp = args.out or report_path(args.run)
     # This render's generation: stamped into the report, with its snapshots
     # kept under .render/<generation>/ (the last twenty).
     rdir = os.path.join(args.run, ".render")

@@ -1,4 +1,4 @@
-import json, os, re, subprocess, sys
+import datetime, json, os, re, subprocess, sys
 from collections import namedtuple
 import ids, paths
 from loading import load_script, readable
@@ -7,11 +7,12 @@ from markdown_text import section, table_rows
 mf = load_script("merge-findings.py")
 
 
-def read_text(path, missing=""):
+def read_text(path, missing="", strip=True):
     if not path or not os.path.exists(path):
         return missing
     with open(path, encoding="utf-8") as f:
-        return f.read().strip()
+        text = f.read()
+    return text.strip() if strip else text
 
 
 def merged_key(text):
@@ -147,6 +148,47 @@ def plan_path(run):
     return os.path.join(run, "plan.md")
 
 
+def raw_dir(run):
+    return os.path.join(run, "raw")
+
+
+def final_dir(run):
+    return os.path.join(run, "final")
+
+
+def below_path(run):
+    return os.path.join(final_dir(run), "below.md")
+
+
+def summary_path(run):
+    return os.path.join(run, "summary.md")
+
+
+def scope_path(run):
+    return os.path.join(run, "scope.md")
+
+
+RAW_HEAD_BYTES = 800
+RAW_LENS_HEADER = re.compile(r"^# (\S+) on", re.M)
+RAW_STEM_SUFFIX = re.compile(r"(-part\d+|-\d+)$")
+
+
+def raw_paths(run):
+    directory = raw_dir(run)
+    names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
+    return [os.path.join(directory, name) for name in names if name.endswith(".md")]
+
+
+def raw_head(path):
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        return f.read(RAW_HEAD_BYTES)
+
+
+def raw_lens(path, head=None):
+    header = RAW_LENS_HEADER.search(raw_head(path) if head is None else head)
+    return header.group(1) if header else RAW_STEM_SUFFIX.sub("", os.path.basename(path)[:-3])
+
+
 def verify_dir(run):
     return os.path.join(run, "verify")
 
@@ -164,7 +206,7 @@ def verify_path(run, merged_id):
 
 
 def final_verify_path(run, new_id):
-    return verify_path(os.path.join(run, "final"), new_id)
+    return verify_path(final_dir(run), new_id)
 
 
 VERIFY_FILE = re.compile(r"^(\d+)\.md$")
@@ -247,6 +289,16 @@ def report_path(run):
     return os.path.join(run, "report.md")
 
 
+def report_lines(run):
+    text = read_text(report_path(run), missing=None, strip=False)
+    return [] if text is None else text.split("\n")
+
+
+def report_time(run):
+    path = report_path(run)
+    return datetime.datetime.fromtimestamp(os.path.getmtime(path)) if os.path.exists(path) else None
+
+
 def target_path(run):
     return os.path.join(run, "target.txt")
 
@@ -287,7 +339,7 @@ def read_overrides(run):
         match = re.match(r"^(\d+)\.md$", name)
         if not match:
             continue
-        text = open(os.path.join(directory, name), encoding="utf-8").read()
+        text = read_text(os.path.join(directory, name), strip=False)
         entries = mf.parse_entries(
             ["- lens: override"] + ["  " + line if not line.startswith("  ") and line.strip() else line for line in text.splitlines()], name
         )
@@ -317,12 +369,10 @@ def credit_ids(entries):
 
 def read_titles(run):
     titles = {}
-    path = os.path.join(run, "titles.tsv")
-    if os.path.exists(path):
-        for line in open(path, encoding="utf-8"):
-            parts = line.rstrip("\n").split("\t", 1)
-            if len(parts) == 2 and parts[0].isdigit():
-                titles[int(parts[0])] = parts[1].strip()
+    for line in read_text(os.path.join(run, "titles.tsv"), strip=False).splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) == 2 and parts[0].isdigit():
+            titles[int(parts[0])] = parts[1].strip()
     return titles
 
 
@@ -446,8 +496,7 @@ def write_instructions(run, instructions):
     for mid, instruction in instructions.items():
         note_path = os.path.join(notes_dir, f"{mid}.md")
         if instruction.get("text"):
-            os.makedirs(notes_dir, exist_ok=True)
-            open(note_path, "w", encoding="utf-8").write(instruction["text"].strip() + "\n")
+            write_text(note_path, instruction["text"].strip() + "\n")
         elif os.path.exists(note_path):
             os.remove(note_path)
 
@@ -512,7 +561,7 @@ Target = namedtuple("Target", "target base head")
 
 def read_target(run):
     path = target_path(run)
-    lines = [line.strip() for line in open(path, encoding="utf-8").read().splitlines()] if os.path.exists(path) else []
+    lines = [line.strip() for line in read_text(path, strip=False).splitlines()]
     return Target(*(lines + ["", "", ""])[:3])
 
 
@@ -899,9 +948,7 @@ def run_label(run):
 
 
 def write_previous(run, label):
-    os.makedirs(reconcile_path(run, ""), exist_ok=True)
-    with open(reconcile_path(run, "previous.txt"), "w", encoding="utf-8") as f:
-        f.write(label + "\n")
+    write_text(reconcile_path(run, "previous.txt"), label + "\n")
 
 
 def previous_state(status, finding_of, mid):

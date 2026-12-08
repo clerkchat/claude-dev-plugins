@@ -94,7 +94,7 @@ def fix_commits(repo, status, run=None):
         text += [commit_row[1] for commit_row in rf.read_rows(rf.commits_path(run)) if len(commit_row) > 1]
         rdir = os.path.join(run, "resolution")
         for name in sorted(os.listdir(rdir)) if os.path.isdir(rdir) else []:
-            text.append(open(os.path.join(rdir, name), encoding="utf-8").read())
+            text.append(rf.read_text(os.path.join(rdir, name)))
     return set(rf.commits_named(repo, "\n".join(text)))
 
 
@@ -118,10 +118,10 @@ def narrow_covered(repo):
     covered = set()
     root = paths.runs_dir(repo)
     for run_name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-        narrow_path = os.path.join(root, run_name, "narrow.txt")
-        if run_name.endswith("-feature") or not os.path.exists(narrow_path):
+        if run_name.endswith("-feature"):
             continue
-        lines = open(narrow_path).read().splitlines()
+        narrow_path = os.path.join(root, run_name, "narrow.txt")
+        lines = rf.read_text(narrow_path, strip=False).splitlines()
         if len(lines) < 3:
             continue
         base, head = lines[1].strip(), lines[2].split()[0].strip()

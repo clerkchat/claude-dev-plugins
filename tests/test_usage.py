@@ -96,6 +96,14 @@ class BatchedTest(UsageCase):
         self.assertNotIn("batched verifier", self.verifier_table())
 
 
+class ReviewerLensTest(UsageCase):
+    def test_a_raw_file_is_counted_under_the_lens_in_its_header(self):
+        self.write_new("raw/security-reread.md", "# security on all\nmodel: opus  usage: 30.0k tokens, 2m 00s\n")
+        reviewers = self.usage().split("### Reviewers")[1]
+        self.assertIn("security", reviewers)
+        self.assertNotIn("security-reread", reviewers)
+
+
 class AppendTest(UsageCase):
     def setUp(self):
         super().setUp()
