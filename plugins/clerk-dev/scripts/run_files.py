@@ -7,11 +7,12 @@ from markdown_text import section, table_rows
 mf = load_script("merge-findings.py")
 
 
-def read_text(path, missing=""):
+def read_text(path, missing="", strip=True):
     if not path or not os.path.exists(path):
         return missing
     with open(path, encoding="utf-8") as f:
-        return f.read().strip()
+        text = f.read()
+    return text.strip() if strip else text
 
 
 def merged_key(text):

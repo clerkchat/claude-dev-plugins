@@ -666,6 +666,10 @@ class FinalReportCardLineTest(FinalReportCardLineCase):
         self.write("report.md", "# Review\n\n" + self.card_text(7))
         self.assertTrue(self.still_open().endswith("(`report.md:3`)"))
 
+    def test_counts_leading_blank_lines(self):
+        self.write("report.md", "\n\n# Review\n\n" + self.card_text(7))
+        self.assertTrue(self.still_open().endswith("(`report.md:5`)"))
+
     def test_skips_a_card_quoted_in_a_fence(self):
         self.write("report.md", "# Review\n\n```\n" + self.card_text(7) + "```\n\n" + self.card_text(7))
         self.assertTrue(self.still_open().endswith("(`report.md:9`)"))
