@@ -22,8 +22,6 @@ import argparse, os, re, statistics
 import run_files as rf
 
 BATCHED = "batched verifier"
-BATCH_WRITTEN = re.compile(r"^model:[^\n]*\bbatch:", re.M)
-MODEL_LINE = re.compile(r"^model:\s*(\S+)", re.M)
 
 
 def tokens(text):
@@ -80,7 +78,7 @@ def read_whole(path):
 
 
 def read_batch_header(path):
-    return read_whole(path).split("\n\n", 1)[0]
+    return rf.split_batch(read_whole(path))[0]
 
 
 def new_row():
@@ -113,31 +111,30 @@ def main():
     scope = os.path.join(args.run, "scope.md")
     since = os.path.getmtime(scope) if os.path.exists(scope) else 0
 
-    def files(directory):
-        if not os.path.isdir(directory):
-            return []
-        return [
-            path
-            for path in (os.path.join(directory, name) for name in sorted(os.listdir(directory)) if name.endswith(".md"))
-            if os.path.getmtime(path) >= since
-        ]
+    def recent(paths):
+        return [path for path in paths if os.path.getmtime(path) >= since]
+
+    def numbered(directory):
+        return recent(path for _, path in sorted(rf.numbered_files(directory).items()))
+
+    def raw_files(directory):
+        names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
+        return recent(os.path.join(directory, name) for name in names if name.endswith(".md"))
 
     def raw_key(path, text):
         lens = re.search(r"^# (\S+) on", text, re.M)
-        model = re.search(r"model:\s*(\S+)", text)
-        return (lens.group(1) if lens else os.path.basename(path)[:-3]), (model.group(1) if model else "?")
+        return (lens.group(1) if lens else os.path.basename(path)[:-3]), rf.model_line(text).model or "?"
 
     def verify_key(_p, text):
-        model = MODEL_LINE.search(text)
-        return "verifier", (model.group(1) if model else "?")
+        return "verifier", rf.model_line(text).model or "?"
 
     def batch_key(path, text):
         return BATCHED, verify_key(path, text)[1]
 
-    verify_texts = {path: read_whole(path) for path in files(rf.verify_dir(args.run))}
-    own = [path for path, text in verify_texts.items() if not BATCH_WRITTEN.search(text)]
+    verify_texts = {path: read_whole(path) for path in numbered(rf.verify_dir(args.run))}
+    own = [path for path, text in verify_texts.items() if not rf.model_line(text).batch]
     verifier_rows = collect(own, verify_key, read_whole)
-    batch_rows = collect(files(rf.verify_batches_dir(args.run)), batch_key, read_batch_header)
+    batch_rows = collect(numbered(rf.verify_batches_dir(args.run)), batch_key, read_batch_header)
     for row in batch_rows.values():
         row["findings"] = 0
     for path, text in verify_texts.items():
@@ -146,7 +143,7 @@ def main():
             row["findings"] += 1
 
     out = ["## Actual usage", ""]
-    out += table("Reviewers", collect(files(os.path.join(args.run, "raw")), raw_key))
+    out += table("Reviewers", collect(raw_files(os.path.join(args.run, "raw")), raw_key))
     out += table("Verifiers", {**verifier_rows, **batch_rows}, with_findings=True)
     text = "\n".join(out).rstrip() + "\n"
     print(text, end="")

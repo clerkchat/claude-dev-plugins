@@ -8,7 +8,10 @@ mf = load_script("merge-findings.py")
 
 
 def read_text(path, missing=""):
-    return open(path, encoding="utf-8").read().strip() if path and os.path.exists(path) else missing
+    if not path or not os.path.exists(path):
+        return missing
+    with open(path, encoding="utf-8") as f:
+        return f.read().strip()
 
 
 def merged_key(text):
@@ -156,6 +159,10 @@ def verify_path(run, merged_id):
     return verify_file(verify_dir(run), merged_id)
 
 
+def final_verify_path(run, new_id):
+    return verify_file(os.path.join(run, "final", "verify"), new_id)
+
+
 VERIFY_FILE = re.compile(r"^(\d+)\.md$")
 VERDICT_LINE = re.compile(r"^\s*id:\s*(\d+)\s*\|(.*)$")
 
@@ -174,6 +181,32 @@ def verdict_field(text, key, default="", stop="|\n"):
     return match.group(1).strip() if match else default
 
 
+def verdict_bar(text):
+    match = re.search(r"^bar:\s*(.*)$", text, re.M)
+    return match.group(1) if match else None
+
+
+MODEL_LINE = re.compile(r"^model:[^\n]*", re.M)
+FINDINGS_LINE = re.compile(r"^findings:(.*)$", re.M)
+ModelLine = namedtuple("ModelLine", "model batch")
+
+
+def model_line(text):
+    match = MODEL_LINE.search(text)
+    line = match.group(0) if match else ""
+    return ModelLine(verdict_field(line, "model", stop=" \n"), verdict_field(line, "batch", stop=" \n"))
+
+
+def split_batch(text):
+    header, _, reply = text.partition("\n\n")
+    return header, reply
+
+
+def batch_findings(header):
+    listed = FINDINGS_LINE.search(header)
+    return list(dict.fromkeys(int(digits) for digits in re.findall(r"\d+", listed.group(1)))) if listed else []
+
+
 def parse_verdict(text):
     conf = re.sub(r"\D", "", verdict_field(text, "confidence", "0")) or "0"
     return {
@@ -188,12 +221,10 @@ def parse_verdict(text):
 
 def read_verdicts(run):
     verdicts = {merged_id: parse_verdict(read_text(path)) for merged_id, path in numbered_files(verify_dir(run)).items()}
-    flat = os.path.join(run, "verdicts.txt")
-    if os.path.exists(flat):
-        for line in open(flat, encoding="utf-8"):
-            match = VERDICT_LINE.match(line)
-            if match:
-                verdicts.setdefault(int(match.group(1)), parse_verdict(match.group(2)))
+    for line in read_text(os.path.join(run, "verdicts.txt")).splitlines():
+        match = VERDICT_LINE.match(line)
+        if match:
+            verdicts.setdefault(int(match.group(1)), parse_verdict(match.group(2)))
     return verdicts
 
 

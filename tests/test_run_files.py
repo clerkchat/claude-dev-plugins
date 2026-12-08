@@ -751,5 +751,37 @@ class IncludedFilesTest(RunCase):
         self.assertEqual(run_files.included_files(self.run_dir), [])
 
 
+class VerifyFormatTest(unittest.TestCase):
+    def test_reads_the_bar_line(self):
+        self.assertEqual(run_files.verdict_bar("verdict: confirmed\nbar: security: leaks\n"), "security: leaks")
+
+    def test_reads_no_bar_without_the_line(self):
+        self.assertIsNone(run_files.verdict_bar("verdict: confirmed\n"))
+
+    def test_places_the_final_verify_file_under_final(self):
+        self.assertEqual(run_files.final_verify_path("run", 4), os.path.join("run", "final", "verify", "4.md"))
+
+    def test_reads_the_model_and_batch_of_a_split_verify_file(self):
+        text = "id: 7\nmodel: sonnet  batch: verify-batches/1.md\n"
+        self.assertEqual(run_files.model_line(text), run_files.ModelLine("sonnet", "verify-batches/1.md"))
+
+    def test_reads_the_model_of_a_per_finding_verify_file(self):
+        text = "verdict: confirmed\nmodel: opus  usage: 30.0k tokens, 2m 00s\n"
+        self.assertEqual(run_files.model_line(text), run_files.ModelLine("opus", ""))
+
+    def test_reads_an_empty_model_line_without_one(self):
+        self.assertEqual(run_files.model_line("verdict: confirmed\n"), run_files.ModelLine("", ""))
+
+    def test_splits_a_batch_file_at_the_first_blank_line(self):
+        header, reply = run_files.split_batch("# batch\nfindings: 7, 9\n\nid: 7 | verdict: confirmed\n\nmore\n")
+        self.assertEqual((header, reply), ("# batch\nfindings: 7, 9", "id: 7 | verdict: confirmed\n\nmore\n"))
+
+    def test_lists_each_finding_of_a_batch_header_once(self):
+        self.assertEqual(run_files.batch_findings("findings: 7, 9, 7"), [7, 9])
+
+    def test_lists_no_findings_without_the_line(self):
+        self.assertEqual(run_files.batch_findings("# batch"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

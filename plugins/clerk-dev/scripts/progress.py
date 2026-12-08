@@ -32,7 +32,6 @@ current line and exits. The script exits when every watched run has its report.
 import argparse, os, time
 import paths
 import run_files as rf
-from run_files import read_instances
 
 
 def mtime(path):
@@ -43,14 +42,13 @@ def state(run):
     """(step, detail, when the step started or None)."""
     if not run or not os.path.isdir(run):
         return ("not started", "", None)
-    if os.path.exists(os.path.join(run, "report.md")):
+    if os.path.exists(rf.report_path(run)):
         return ("done", "", None)
-    vdir = rf.verify_dir(run)
-    checked = len([name for name in os.listdir(vdir) if name.endswith(".md")]) if os.path.isdir(vdir) else 0
+    checked = len(rf.numbered_files(rf.verify_dir(run)))
     merged = mtime(rf.merged_path(run))
     if checked:
         return ("verifying", f"{checked} checked", merged)
-    inst = read_instances(run)
+    inst = rf.read_instances(run)
     raws = [modified for modified in (mtime(os.path.join(run, instance.raw)) for instance in inst or []) if modified]
     if merged:
         return ("merging", "", max(raws, default=None))

@@ -29,7 +29,6 @@ import argparse, collections, os, re, sys
 import run_files as rf
 
 VERDICTS = ("confirmed", "adjusted", "rejected")
-FINDINGS_LINE = re.compile(r"^findings:(.*)$", re.M)
 WRAPPED_BLOCK = re.compile(r"^\s*(?:(?:[-*]|\d+\.)\s+)?(`?)(.*?)\1\s*$")
 NOTE_FIELD = re.compile(r"\|?\s*note:.*$")
 
@@ -56,14 +55,12 @@ def answers(reply):
 
 
 def read_batch(batch_file):
-    header, _, reply = rf.read_text(batch_file).partition("\n\n")
-    listed = FINDINGS_LINE.search(header)
-    findings = list(dict.fromkeys(int(digits) for digits in re.findall(r"\d+", listed.group(1)))) if listed else []
+    header, reply = rf.split_batch(rf.read_text(batch_file))
+    findings = rf.batch_findings(header)
     if not findings:
         return None
-    model = re.search(r"^model:\s*(\S+)", header, re.M)
     valid = {merged_id: found[0] for merged_id, found in answers(reply).items() if merged_id in findings and len(found) == 1 and is_valid(found[0])}
-    return Batch(model.group(1) if model else "unknown", findings, valid)
+    return Batch(rf.model_line(header).model or "unknown", findings, valid)
 
 
 def split(run, batch_file, out):
