@@ -191,7 +191,8 @@ for nothing wider.
 8. Tell the user in two or three sentences: what changed, the commit, the
    recheck verdict, the rollout considerations when there are any, and the
    progress line. Do not suggest running `--recheck`
-   yourself; it already ran.
+   yourself; it already ran. Any next step offered follows "The next step
+   after committed work" in `skills/review/tracking.md`.
 
 ## Queue mode
 

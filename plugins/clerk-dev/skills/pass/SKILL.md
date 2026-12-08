@@ -122,7 +122,9 @@ commit rules below.
    the pass review's findings by lens with the run label. The pass ends here.
    Findings are fixed through `review-fix` with the run label ("fix F-k3f9
    <label>") or `review-triage`; never start fixing them, or a second pass, on
-   your own. After the report, run a closing checkpoint, as "Closing checkpoint" in the `checkpoint` skill describes.
+   your own. A pass outside a milestone names its next step as "The next step
+   after committed work" in `skills/review/tracking.md` says; its own pass
+   review counts only as far as status reports it. After the report, run a closing checkpoint, as "Closing checkpoint" in the `checkpoint` skill describes.
 
 ## Answers during a pass
 

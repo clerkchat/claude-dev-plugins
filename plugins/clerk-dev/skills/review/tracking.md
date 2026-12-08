@@ -424,6 +424,29 @@ inventory stays out of it unless they ask.
   of the problem. A trivial choice, settled in one line, gets one sentence of
   situation and no example.
 
+### The next step after committed work
+
+When a unit of work that committed code ends (a handoff or a queue in
+`building`, a pass, a fix, the follow-ups, the triage's fix queue) and the
+message offers a next step, take the step from the branch's review state,
+printed by `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/status.py <worktree> --focus
+review --no-mark`. An improvised next step is how a branch gets pushed
+unreviewed, because pushing or a pull request description is the obvious guess.
+
+- Commits no review has read, no review at all included: say plainly that the
+  branch is unreviewed, and offer the review status prints as the next step.
+  Never offer a push, a pull request description, or a pull request.
+- Every commit reviewed, but the fix or discussion queue is not empty: offer
+  the triage.
+- Every commit reviewed and both queues empty: a pull request description
+  (`pr-draft`) or a push may be offered, naming the source items still open:
+  the branch's backlog item while it is not done, and findings open in Fix
+  before merging.
+
+Inside a milestone with passes left, the next pass is the next step, as
+Milestones in the `building` skill says. Pushing, merging, and pull requests
+stay the user's call; this rule only says what a message may offer.
+
 ### The session's model
 
 The `deliberate`, `feature`, and `design-check` skills hold the dialog in the
