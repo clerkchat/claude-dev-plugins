@@ -42,7 +42,7 @@ def has_section(text, heading, level=2):
 
 
 def _section_match(text, heading, level):
-    return re.search(rf"{heading_line(heading, level)}\n(.*?)(?=^#{{2,{level}}} |\Z)", text, re.S | re.M)
+    return re.search(rf"{heading_line(heading, level)}(?:\n|\Z)(.*?)(?=^#{{2,{level}}} |\Z)", text, re.S | re.M)
 
 
 def section(text, heading, level=2):
@@ -55,9 +55,9 @@ def append_to_section(text, heading, line, level=2):
     match = _section_match(text, heading, level)
     if not match:
         return text
-    body = match.group(1).rstrip()
-    rest = text[match.end(1) :]
-    return f"{text[: match.start(1)]}{body}\n{line}\n" + (f"\n{rest}" if rest else "")
+    head, body, rest = text[: match.start(1)], match.group(1).rstrip(), text[match.end(1) :]
+    lines = "".join(f"{part}\n" for part in (body, line) if part)
+    return (head if head.endswith("\n") else head + "\n") + lines + (f"\n{rest}" if rest else "")
 
 
 def body_section(body, heading):

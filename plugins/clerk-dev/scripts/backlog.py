@@ -421,41 +421,85 @@ def instruct(worktree, text, value, note=None):
     return item
 
 
-def rescope(worktree, text, scope):
-    _, item = load(worktree, text)
+def move(item, scope):
     item["scope"] = scope
     write_item(item)
+
+
+def rescope(worktree, text, scope):
+    _, item = load(worktree, text)
+    move(item, scope)
     return item["id"]
 
 
-def branch_worktree(store, branch):
+def checked_out_at(store, branch):
     return next((wt.path for wt in gitutil.worktrees(store.wt) if wt.branch == branch), None)
 
 
-def mentions(purpose, item_id):
-    number = ids.parse(item_id).number
-    named = re.findall(rf"\b{ids.BL}-([{ids.ALPHABET}]{{{ids.SHORTEST},{ids.NUMBER_LENGTH}}})\b", purpose)
-    return any(number.startswith(prefix) for prefix in named)
+PURPOSE = "Purpose"
+OUT_OF_SCOPE = "Out of scope:"
+
+
+def purpose_takes_up(purpose, item_id, known):
+    taking_up = "\n".join(line for line in purpose.splitlines() if not line.lstrip("- ").startswith(OUT_OF_SCOPE))
+    return item_id in ids.cited(taking_up, known, ids.BL)
 
 
 def purpose_line(item):
     return f"- {datetime.date.today().isoformat()}. Also takes up {item['id']}: {item['title']} (rescoped onto this branch)."
 
 
-def add_to_purpose(worktree, text, branch):
-    """Name the item in the Purpose of the worktree that has branch checked out, or say why it could not."""
-    store, item = load(worktree, text)
-    target = branch_worktree(store, branch)
+def purpose_line_pattern(item_id):
+    return re.compile(rf"^- \d{{4}}-\d{{2}}-\d{{2}}\. Also takes up {re.escape(item_id)}: .*\(rescoped onto this branch\)\.\n?", re.M)
+
+
+def read_notes(worktree):
+    path = paths.notes(worktree)
+    return path, (open(path, encoding="utf-8").read() if os.path.exists(path) else "")
+
+
+def warn(message):
+    print(f"warning: {message}", file=sys.stderr)
+
+
+def name_in_purpose(worktree, store, item, branch):
+    """The line saying the item was added to the Purpose of the worktree that has branch checked out; warns when it could not be."""
+    target = checked_out_at(store, branch)
     if target is None:
-        return f"warning: no worktree has {branch} checked out, so no Purpose names {item['id']}; add it to the branch notes when one does"
-    path = paths.notes(target)
-    notes = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
-    if not markdown_text.has_section(notes, "Purpose"):
-        return f"warning: {path} has no Purpose section, so it does not name {item['id']}; draft one that does"
-    if mentions(markdown_text.section(notes, "Purpose"), item["id"]):
+        return warn(f"no worktree has {branch} checked out, so no Purpose names {item['id']}; add it to the branch notes when one does")
+    path, notes = read_notes(target)
+    if not markdown_text.has_section(notes, PURPOSE):
+        return warn(f"{path} has no Purpose section, so it does not name {item['id']}; draft one that does")
+    if purpose_takes_up(markdown_text.section(notes, PURPOSE), item["id"], known_ids(feature_stores(worktree))):
         return None
-    records.write_atomic(path, markdown_text.append_to_section(notes, "Purpose", purpose_line(item)))
+    records.write_atomic(path, markdown_text.append_to_section(notes, PURPOSE, purpose_line(item)))
     return f"Purpose: added {item['id']} to {path}"
+
+
+def drop_from_purpose(store, item, branch):
+    """The line saying the dated line a rescope onto branch wrote was taken out of its Purpose, or None when there was none."""
+    target = checked_out_at(store, branch)
+    if target is None:
+        return None
+    path, notes = read_notes(target)
+    kept = purpose_line_pattern(item["id"]).sub("", notes)
+    if kept == notes:
+        return None
+    records.write_atomic(path, kept)
+    return f"Purpose: removed {item['id']} from {path}"
+
+
+def rescope_command(worktree, text, scope):
+    """Rescope the item, keeping the Purpose of the branches it leaves and joins in step."""
+    store, item = load(worktree, text)
+    left = item.get("scope", "")
+    move(item, scope)
+    lines = [f"{item['id']} scoped to {scope}"]
+    if left not in ("", NEW, scope):
+        lines.append(drop_from_purpose(store, item, left))
+    if scope != NEW:
+        lines.append(name_in_purpose(worktree, store, item, scope))
+    return [line for line in lines if line]
 
 
 def days_old(item):
@@ -696,10 +740,7 @@ def main():
         item = instruct(args.wt, args.iid, args.instruction, args.note)
         print(f"{item['id']}: {item['instruction']}")
     elif args.cmd == "rescope":
-        print(f"{rescope(args.wt, args.iid, args.scope)} scoped to {args.scope}")
-        purpose = add_to_purpose(args.wt, args.iid, args.scope) if args.scope != NEW else None
-        if purpose:
-            print(purpose, file=sys.stderr if purpose.startswith("warning:") else sys.stdout)
+        print("\n".join(rescope_command(args.wt, args.iid, args.scope)))
     elif args.cmd == "check":
         print("\n".join(check(args.wt, args.iid)))
 

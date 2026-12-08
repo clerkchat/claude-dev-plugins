@@ -44,6 +44,21 @@ class HasSectionTests(unittest.TestCase):
         self.assertEqual(markdown_text.body_section(text, "Purpose"), "What it builds.")
 
 
+class AppendToSectionTests(unittest.TestCase):
+    def test_a_middle_section_keeps_its_blank_line_before_the_next_heading(self):
+        text = "## Purpose\nBuilds X.\n\n## Guidance\n"
+        self.assertEqual(markdown_text.append_to_section(text, "Purpose", "- also Y"), "## Purpose\nBuilds X.\n- also Y\n\n## Guidance\n")
+
+    def test_the_last_section_gets_no_trailing_blank_line(self):
+        self.assertEqual(markdown_text.append_to_section("## Purpose\nBuilds X.\n\n", "Purpose", "- also Y"), "## Purpose\nBuilds X.\n- also Y\n")
+
+    def test_an_empty_heading_at_the_end_of_the_file(self):
+        self.assertEqual(markdown_text.append_to_section("## Purpose", "Purpose", "- also Y"), "## Purpose\n- also Y\n")
+
+    def test_a_missing_section_leaves_the_text_unchanged(self):
+        self.assertEqual(markdown_text.append_to_section("## Guidance\n", "Purpose", "- also Y"), "## Guidance\n")
+
+
 class GistTests(TempCase):
     def gist_of(self, body):
         write_record(self.tmp, 1, "decision", "One", body=body)
