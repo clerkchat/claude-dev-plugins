@@ -98,8 +98,9 @@ numbered list on what goes wrong and for whom. What follows depends on how the
 causes relate to the changes, and the first case that applies wins:
 
 - When the change improves performance, or each cause is corrected by a
-  change of its own: **Improvements**, one bullet per problem, and The problem
-  holds the cause.
+  change of its own: **Improvements**, one bullet per cause, and The problem
+  holds the causes. When The problem numbers its causes, each bullet ends by
+  naming the cause it answers ("(cause 2)").
 - Otherwise, when one cause takes several changes or one change corrects
   several causes: **The cause** (why), then **The fix** (bullets, one per
   change).
@@ -402,8 +403,8 @@ The ClickHouse projection `arrival_order` sorts `contact_history` by `teamId, _p
 
 ### Improvements
 
-- The query orders by `_publishedAt, id, _version`, so ClickHouse reads `arrival_order` (problem 1)
-- The page query turns on top-K dynamic filtering, so ClickHouse stops after about one granule per part (problem 2)
+- The query orders by `_publishedAt, id, _version`, so ClickHouse reads `arrival_order` (cause 1)
+- The page query turns on top-K dynamic filtering, so ClickHouse stops after about one granule per part (cause 2)
 
 ### Timings
 
