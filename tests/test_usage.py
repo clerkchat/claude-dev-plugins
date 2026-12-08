@@ -69,6 +69,10 @@ class BatchedTest(UsageCase):
         self.touch("verify-batches/1.md", 10)
         self.assertNotIn("| batched verifier | sonnet | 1 |", self.verifier_table())
 
+    def test_a_batch_file_with_no_usage_figure_is_unknown(self):
+        self.write_new("verify-batches/1.md", BATCH_HEADER.replace("61.4k tokens, 6m 40s", "unknown"))
+        self.assertIn("| batched verifier | sonnet | 1 | 2 | - | - | - | 1 |", self.verifier_table())
+
     def test_no_batched_row_without_batch_files(self):
         os.remove(os.path.join(self.run_dir, "verify-batches/1.md"))
         self.assertNotIn("batched verifier", self.verifier_table())
