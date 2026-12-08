@@ -199,7 +199,13 @@ list the owing repository, file it by name through the registry with `--repo
 <name> --scope new`, for whoever takes it up next. When the registry does not
 name the repository either, `backlog.py add` refuses in one line; say so, and
 file nothing. Nothing moves when a worktree for the owing repository appears
-later: taking the item up is a rescope to that branch.
+later: taking the item up is a rescope to that branch. A rescope onto a branch
+adds a dated line naming the item to the Purpose of the worktree that has the
+branch checked out, unless Purpose already names it outside its "Out of
+scope" line, because building and review read the branch's scope from Purpose.
+When it cannot (no worktree has the branch, or its notes have no Purpose), it
+warns; pass the warning on to the user. A rescope off a branch takes that
+dated line back out of the branch's Purpose and leaves lines the user wrote.
 
 The item's short form (`BL-k3f9`) is the handle in conversation, with its
 canonical id (`web-app::BL-k3f9xa2`) in what a session passes between commands.

@@ -41,9 +41,23 @@ def has_section(text, heading, level=2):
     return re.search(heading_line(heading, level), text, re.M) is not None
 
 
+def _section_match(text, heading, level):
+    return re.search(rf"{heading_line(heading, level)}(?:\n|\Z)(.*?)(?=^#{{2,{level}}} |\Z)", text, re.S | re.M)
+
+
 def section(text, heading, level=2):
-    match = re.search(rf"{heading_line(heading, level)}\n(.*?)(?=^#{{2,{level}}} |\Z)", text, re.S | re.M)
+    match = _section_match(text, heading, level)
     return match.group(1) if match else ""
+
+
+def append_to_section(text, heading, line, level=2):
+    """The text with line added at the end of the section's body; the text unchanged when it has no such section."""
+    match = _section_match(text, heading, level)
+    if not match:
+        return text
+    head, body, rest = text[: match.start(1)], match.group(1).rstrip(), text[match.end(1) :]
+    lines = "".join(f"{part}\n" for part in (body, line) if part)
+    return (head if head.endswith("\n") else head + "\n") + lines + (f"\n{rest}" if rest else "")
 
 
 def body_section(body, heading):
