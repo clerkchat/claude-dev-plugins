@@ -278,6 +278,12 @@ practice: a cross-tenant leak through a rare path is still `blocker`; a cosmetic
 error on a hot path may be `minor`. Confidence is only about whether it is real.
 Keep them separate.
 
+A cleanup, simplification, or refactor confined to test code is `minor` at
+most, whichever lens reports it: tests that are awkward to change slow the next
+change but never ship wrong behavior, so they must not stop a build. A test
+that cannot catch the regression it exists for is a defect, not a cleanup, and
+is rated as one.
+
 ## Finding format
 
 Emit findings as a fenced block so the orchestrator can parse them. One entry

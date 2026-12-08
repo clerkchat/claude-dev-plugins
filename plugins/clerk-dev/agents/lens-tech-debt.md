@@ -281,6 +281,8 @@ codebase or its libraries, for a refactor-first finding the change would be
 clearly smaller on top of, and when the debt is already causing defects or will
 make the next change in this area risky (a function every feature has to edit,
 logic duplicated in places that have already drifted apart); otherwise `minor`.
+A proposal confined to test code is `minor` whatever else holds, as Severity in
+the review protocol says.
 Never `blocker`. Confidence is your confidence that the proposal preserves
 behavior and makes the code plainer; a proposal a reasonable reviewer might
 decline as taste is still worth reporting at a lower confidence.
