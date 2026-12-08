@@ -39,14 +39,44 @@ repository: when the file does not exist or has no row, run the
 
 ## The walk
 
-1. Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py list <worktree>` and
+1. Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py list <worktree> --full` and
    `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py check <worktree>`.
-2. Show the open items in prose, grouped by kind (ideas, cleanups,
-   follow-ups), each with its title, its scope (a branch, new work, or "from
-   feat/x, branch gone"), its age from its `date`
-   (`backlog.py show <worktree> <item>`), and for a row another repository owns,
-   "owned by api, also touches agent-swarm". An owed item whose scope branch
-   still exists is shown with that branch and that it still exists.
+2. Show the open items as one table per kind, in the order ideas, follow-ups,
+   cleanups, leaving out a kind with no items:
+
+   | Item | What it is | Scope | Age |
+   | --- | --- | --- | --- |
+   | BL-k3f9 | Lets a review skip re-verifying minor findings, which costs more than the review | new work | 9 days |
+
+   - Item: the short id (`records.py names`), with no gloss, since the next
+     column is its gloss. A row another repository owns shows its whole
+     `api::BL-k3f9xa2` id, since taking it needs that form.
+   - What it is: one line in plain words on what the item would change for the
+     user. For an idea or a cleanup, write it from its why, trigger, or removes,
+     never its title restated: those titles name the change in code terms
+     (`helpers.typed_backlog_id`), which says nothing about what it is for. A
+     follow-up's title is already its need in plain words, so show it as
+     written, with the gist of its contract (`changed:` or `wanted:`) when it
+     has one; never add what this repository should do about it, since the
+     sender does not say.
+   - Scope: a branch, new work, or "from feat/x, branch gone". An owed item
+     whose scope branch still exists shows that branch and that it still
+     exists. A row another repository owns adds "owned by api, also touches
+     agent-swarm".
+   - Age: as the listing prints it ("9 days old").
+   - Cleanups add a Status column, from what `check` printed for the item;
+     `check` looks only at this repository's own cleanups:
+     - "likely done" for "gone from main";
+     - "still on main" for "still present on main";
+     - "not landed yet" for "absent from main, but its code has not landed";
+     - "waiting on <its trigger>" for a trigger line, which becomes "ready"
+       once the user says the trigger has happened (step 5), or "not
+       checkable" when its trigger is none;
+     - "checked in api" for a row another repository owns, since `check` does
+       not look at it, and step 5 does not ask about it.
+
+   Within each table, the items that look finished or ready come first, so
+   the ones that need only a yes are read first.
 3. For each item whose branch is gone, offer to rescope it to new work
    (`backlog.py rescope <worktree> <item> new`) or drop it
    (`backlog.py set <worktree> <item> dropped --ref "<reason>"`).

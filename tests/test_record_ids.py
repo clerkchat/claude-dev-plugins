@@ -315,6 +315,21 @@ class FromTests(TypedIdCase):
         self.assertEqual(self.listed(), before)
 
 
+class WithNoFeatureTests(StartsFromTemplate, TempCase):
+    def build_template(self):
+        self.root = self.registered_repo("api", with_origin=False).path
+
+    def test_hub_is_the_worktree_itself(self):
+        self.assertEqual(run_ok("records", "hub", self.root), os.path.abspath(self.root))
+
+    def test_guidance_is_written(self):
+        self.assertIn("Branch scope", run_ok("records", "guidance", self.root))
+
+    def test_names_a_backlog_item(self):
+        write_backlog_item(self.root, "k3f9xa2", title="Streaming export")
+        self.assertEqual(run_ok("records", "names", self.root, "BL-k3f9"), "BL-k3f9: idea (open): Streaming export")
+
+
 class FeatureIdsCase(HubCase):
     def build_template(self):
         super().build_template()

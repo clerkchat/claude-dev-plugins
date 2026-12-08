@@ -1536,6 +1536,32 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
 WRITES_THEN_INDEXES = ("start", "new", "discard", "reactivate", "tag", "rename-area", "stamp-overview")
 
 
+def print_hub(args):
+    print(hub(args.wt))
+
+
+def print_guidance(args):
+    if args.ref and args.area is not None:
+        sys.exit("--for and --area both choose the area; give one")
+    text, warnings = guidance(args.wt, area_for(args.wt, args.ref) if args.ref else args.area, args.context)
+    for warning in warnings:
+        print(warning, file=sys.stderr)
+    if args.out:
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        open(args.out, "w", encoding="utf-8").write(text)
+        print(args.out)
+    else:
+        sys.stdout.write(text)
+
+
+def print_names(args):
+    known = feature_ids(args.wt)
+    print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))
+
+
+WITHOUT_FEATURE = {"hub": print_hub, "guidance": print_guidance, "names": print_names}
+
+
 def main():
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(dest="cmd", required=True)
@@ -1591,21 +1617,8 @@ def main():
     guidance_parser.add_argument("--out")
     args = parser.parse_args()
 
-    if args.cmd == "hub":
-        print(hub(args.wt))
-        return
-    if args.cmd == "guidance":
-        if args.ref and args.area is not None:
-            sys.exit("--for and --area both choose the area; give one")
-        text, warnings = guidance(args.wt, area_for(args.wt, args.ref) if args.ref else args.area, args.context)
-        for warning in warnings:
-            print(warning, file=sys.stderr)
-        if args.out:
-            os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-            open(args.out, "w", encoding="utf-8").write(text)
-            print(args.out)
-        else:
-            sys.stdout.write(text)
+    if args.cmd in WITHOUT_FEATURE:
+        WITHOUT_FEATURE[args.cmd](args)
         return
     hub_dir = hub(args.wt)
     # concatenate exits on a worktree with no config row, so look it up before a record changes.
@@ -1690,9 +1703,6 @@ def main():
         print(re.sub(r"\[overview.md\]\(overview.md\)", paths.overview(hub_dir), overview_line(hub_dir)))
     elif args.cmd == "suggest":
         print("\n".join(suggestions(hub_dir) + (["The overview is missing or stale; refresh it."] if overview_stale(hub_dir) else [])) or "nothing to suggest")
-    elif args.cmd == "names":
-        known = feature_ids(args.wt)
-        print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))
 
 
 if __name__ == "__main__":
