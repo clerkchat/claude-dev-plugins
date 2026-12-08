@@ -251,8 +251,7 @@ own when a conversation that wrote, superseded, or retagged records reaches a
 pause: say so in one line and do it.
 
 To refresh: write `records.py digest <worktree>` to a scratch file, and hand it
-to a `general-purpose` subagent on `model: fable`, effort `high` (finding the
-gaps and disagreements across every record is the part that needs it; falling back to Opus at the same effort as Model fallback in the `review` skill describes), with the path of `records.md` (for the format
+to a `general-purpose` subagent on `model: opus`, effort `high`, with the path of `records.md` (for the format
 and rules) and the output path `.clerk-dev/overview.md` in the hub, asking it
 to write the overview from the digest alone, citing ids for every statement.
 The digest marks each brief built or not and lists every idea with its status;
@@ -281,7 +280,7 @@ them up into a design that cites them), a design older than several decisions
 or breakdown (file it as one, `--from` that decision), no plan yet on a large
 feature. A roll-up design or plan restates what the decisions settled, citing
 them; it does not decide anything new. Draft it with a `general-purpose`
-subagent on `model: fable`, effort `high` (falling back to Opus at the same effort as Model fallback in the `review` skill describes), given the records it
+subagent on `model: opus`, effort `high`, given the records it
 rolls up and the template, asked to cite every decision it draws on and to
 list, rather than resolve, any that do not fit together. Fix the recording
 defects in that list as "Recording defects" above describes.

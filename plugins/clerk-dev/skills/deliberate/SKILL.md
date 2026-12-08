@@ -28,9 +28,8 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 
 One way to weigh a choice before the user makes it, so a finding, a design
 question, and a stopped handoff are judged alike. The session runs it and
-holds the dialog, since the choice is the user's; a Fable subagent only
-prepares the facts for a real choice, since a few pages of them steer the
-work that follows. It ends when the user decides. Recording the answer stays with the skill that ran
+holds the dialog, since the choice is the user's; an Opus subagent only
+prepares the facts for a real choice. It ends when the user decides. Recording the answer stays with the skill that ran
 it.
 
 `records.py` below is `${CLAUDE_PLUGIN_ROOT}/scripts/records.py`.
@@ -154,8 +153,7 @@ first, then prepare only the borderline ones:
    a trivial item, and take them through step 7 with
    the user together. The rest are borderline.
 2. For the borderline items, launch one `general-purpose` subagent per item, all in one message, with
-   `model: fable` and effort `high` (falling back to Opus at the same effort as
-   Model fallback in the `review` skill describes). Give each the item by path,
+   `model: opus` and effort `high`. Give each the item by path,
    or, for a choice raised in this conversation, its context written out in the
    prompt: the choice, the user's stated constraints, the answers they already
    gave, and the options they ruled out; the guidance file; and steps 1, 2, 4, and 5 above as its task, and have it write its prep notes to
