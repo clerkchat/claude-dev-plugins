@@ -545,8 +545,6 @@ def warn_open_fence(lines, cards, finding_of):
 
 def read_card_blocks(run, finding_of):
     lines = report_lines(run)
-    if not lines:
-        return {}
     cards = card_blocks(lines)
     warn_open_fence(lines, cards, finding_of)
     return cards
