@@ -91,8 +91,11 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         self.assertEqual(len(out.splitlines()), 1, out)
         return out
 
+    def item_path(self, iid, wt=None):
+        return run_ok("backlog", "path", wt or self.api.path, iid, env=self.env)
+
     def item(self, iid, wt=None):
-        return backlog.read_item(run_ok("backlog", "path", wt or self.api.path, iid, env=self.env))
+        return backlog.read_item(self.item_path(iid, wt))
 
     def purpose(self, wt):
         return records.branch_notes(wt)[0]
@@ -115,15 +118,13 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         return out.splitlines(), err.splitlines()
 
     def refuse_replacing(self, path):
-        path = os.path.realpath(path)
-        self.refused_paths.add(path)
-        return path
+        self.refused_paths.add(os.path.realpath(path))
 
     def refuse_writes_to(self, iid):
-        self.refuse_replacing(run_ok("backlog", "path", self.api.path, iid, env=self.env))
+        self.refuse_replacing(self.item_path(iid))
 
     def allow_writes_to(self, iid):
-        self.refused_paths.discard(os.path.realpath(run_ok("backlog", "path", self.api.path, iid, env=self.env)))
+        self.refused_paths.discard(os.path.realpath(self.item_path(iid)))
 
     def retry_line(self, err):
         return next(line for line in err if "to retry, run: " in line)
