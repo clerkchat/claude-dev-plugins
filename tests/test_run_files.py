@@ -751,5 +751,64 @@ class IncludedFilesTest(RunCase):
         self.assertEqual(run_files.included_files(self.run_dir), [])
 
 
+class VerifyFormatTest(unittest.TestCase):
+    def test_reads_the_bar_line(self):
+        self.assertEqual(run_files.verdict_bar("verdict: confirmed\nbar: security: leaks\n"), "security: leaks")
+
+    def test_reads_no_bar_without_the_line(self):
+        self.assertIsNone(run_files.verdict_bar("verdict: confirmed\n"))
+
+    def test_places_the_final_verify_file_under_final(self):
+        self.assertEqual(run_files.final_verify_path("run", 4), os.path.join("run", "final", "verify", "4.md"))
+
+    def test_reads_the_model_and_batch_of_a_split_verify_file(self):
+        text = "id: 7\nmodel: sonnet  batch: verify-batches/1.md\n"
+        self.assertEqual(run_files.model_line(text), run_files.ModelLine("sonnet", "verify-batches/1.md"))
+
+    def test_reads_the_model_of_a_per_finding_verify_file(self):
+        text = "verdict: confirmed\nmodel: opus  usage: 30.0k tokens, 2m 00s\n"
+        self.assertEqual(run_files.model_line(text), run_files.ModelLine("opus", ""))
+
+    def test_reads_the_unknown_model_without_a_model_line(self):
+        self.assertEqual(run_files.model_line("verdict: confirmed\n"), run_files.ModelLine(run_files.UNKNOWN_MODEL, ""))
+
+    def test_an_empty_model_is_written_as_the_unknown_model_and_reads_back(self):
+        text = run_files.model_line_text(run_files.ModelLine("", "verify-batches/1.md"))
+        self.assertEqual(run_files.model_line(f"verdict: confirmed\n{text}\n"), run_files.ModelLine(run_files.UNKNOWN_MODEL, "verify-batches/1.md"))
+
+    def test_writes_the_model_line_of_a_split_verify_file(self):
+        line = run_files.ModelLine("sonnet", "verify-batches/1.md")
+        self.assertEqual(run_files.model_line_text(line), "model: sonnet  batch: verify-batches/1.md")
+
+    def test_writes_no_batch_field_for_a_per_finding_verify_file(self):
+        self.assertEqual(run_files.model_line_text(run_files.ModelLine("opus", "")), "model: opus")
+
+    def test_a_written_model_line_reads_back(self):
+        for line in (run_files.ModelLine("sonnet", "verify-batches/1.md"), run_files.ModelLine("opus", "")):
+            with self.subTest(line=line):
+                self.assertEqual(run_files.model_line(f"verdict: confirmed\n{run_files.model_line_text(line)}\n"), line)
+
+    def test_splits_a_batch_file_at_the_first_blank_line(self):
+        header, reply = run_files.split_batch("# batch\nfindings: 7, 9\n\nid: 7 | verdict: confirmed\n\nmore\n")
+        self.assertEqual((header, reply), ("# batch\nfindings: 7, 9", "id: 7 | verdict: confirmed\n\nmore\n"))
+
+    def test_lists_each_finding_of_a_batch_header_once(self):
+        self.assertEqual(run_files.batch_findings("findings: 7, 9, 7"), [7, 9])
+
+    def test_lists_no_findings_without_the_line(self):
+        self.assertEqual(run_files.batch_findings("# batch"), [])
+
+
+class NumberedPathsTest(RunCase):
+    def test_lists_the_numbered_files_in_number_order(self):
+        for name in ("10.md", "2.md", "notes.md"):
+            self.write(f"verify/{name}", "")
+        verify_dir = run_files.verify_dir(self.run_dir)
+        self.assertEqual(run_files.numbered_paths(verify_dir), [os.path.join(verify_dir, "2.md"), os.path.join(verify_dir, "10.md")])
+
+    def test_lists_nothing_without_the_directory(self):
+        self.assertEqual(run_files.numbered_paths(run_files.verify_dir(self.run_dir)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

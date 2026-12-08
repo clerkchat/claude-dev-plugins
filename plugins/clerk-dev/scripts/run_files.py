@@ -8,7 +8,10 @@ mf = load_script("merge-findings.py")
 
 
 def read_text(path, missing=""):
-    return open(path, encoding="utf-8").read().strip() if path and os.path.exists(path) else missing
+    if not path or not os.path.exists(path):
+        return missing
+    with open(path, encoding="utf-8") as f:
+        return f.read().strip()
 
 
 def merged_key(text):
@@ -138,6 +141,106 @@ def review_run(worktree, label=None):
 
 def merged_path(run):
     return os.path.join(run, "merged.md")
+
+
+def plan_path(run):
+    return os.path.join(run, "plan.md")
+
+
+def verify_dir(run):
+    return os.path.join(run, "verify")
+
+
+def verify_batches_dir(run):
+    return os.path.join(run, "verify-batches")
+
+
+def verify_file(directory, merged_id):
+    return os.path.join(directory, f"{merged_id}.md")
+
+
+def verify_path(run, merged_id):
+    return verify_file(verify_dir(run), merged_id)
+
+
+def final_verify_path(run, new_id):
+    return verify_path(os.path.join(run, "final"), new_id)
+
+
+VERIFY_FILE = re.compile(r"^(\d+)\.md$")
+VERDICT_LINE = re.compile(r"^\s*id:\s*(\d+)\s*\|(.*)$")
+
+
+def numbered_files(directory):
+    names = os.listdir(directory) if os.path.isdir(directory) else []
+    return {int(match.group(1)): os.path.join(directory, match.group(0)) for match in map(VERIFY_FILE.match, names) if match}
+
+
+def numbered_paths(directory):
+    return [path for _, path in sorted(numbered_files(directory).items())]
+
+
+def batch_paths(run):
+    return numbered_paths(verify_batches_dir(run))
+
+
+def verdict_field(text, key, default="", stop="|\n"):
+    match = re.search(rf"{key}:\s*([^{stop}]+)", text)
+    return match.group(1).strip() if match else default
+
+
+def verdict_bar(text):
+    match = re.search(r"^bar:\s*(.*)$", text, re.M)
+    return match.group(1) if match else None
+
+
+MODEL_LINE = re.compile(r"^model:[^\n]*", re.M)
+FINDINGS_LINE = re.compile(r"^findings:(.*)$", re.M)
+ModelLine = namedtuple("ModelLine", "model batch")
+UNKNOWN_MODEL = "?"
+
+
+def model_line(text):
+    match = MODEL_LINE.search(text)
+    line = match.group(0) if match else ""
+    model, batch = (verdict_field(line, field, stop=" \n") for field in ModelLine._fields)
+    return ModelLine(model or UNKNOWN_MODEL, batch)
+
+
+def model_line_text(line):
+    fields = [("model", line.model or UNKNOWN_MODEL), ("batch", line.batch)]
+    return "  ".join(f"{field}: {value}" for field, value in fields if value)
+
+
+def split_batch(text):
+    header, _, reply = text.partition("\n\n")
+    return header, reply
+
+
+def batch_findings(header):
+    listed = FINDINGS_LINE.search(header)
+    return list(dict.fromkeys(int(digits) for digits in re.findall(r"\d+", listed.group(1)))) if listed else []
+
+
+def parse_verdict(text):
+    conf = re.sub(r"\D", "", verdict_field(text, "confidence", "0")) or "0"
+    return {
+        "verdict": verdict_field(text, "verdict", "confirmed").lower(),
+        "confidence": int(conf),
+        "severity": verdict_field(text, "severity").lower(),
+        "note": verdict_field(text, "note", stop="\n"),
+        "origin": verdict_field(text, "origin").lower(),
+        "fix_size": verdict_field(text, "fix_size").lower(),
+    }
+
+
+def read_verdicts(run):
+    verdicts = {merged_id: parse_verdict(read_text(path)) for merged_id, path in numbered_files(verify_dir(run)).items()}
+    for line in read_text(os.path.join(run, "verdicts.txt")).splitlines():
+        match = VERDICT_LINE.match(line)
+        if match:
+            verdicts.setdefault(int(match.group(1)), parse_verdict(match.group(2)))
+    return verdicts
 
 
 def report_path(run):
@@ -470,7 +573,7 @@ NotRun = namedtuple("NotRun", "lens cause")
 
 
 def plan_table(run, heading):
-    text = read_text(os.path.join(run, "plan.md"), None)
+    text = read_text(plan_path(run), None)
     return None if text is None else table_rows(section(text, heading))
 
 
