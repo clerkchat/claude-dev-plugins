@@ -69,11 +69,6 @@ def table(title, rows, with_findings=False):
     return out
 
 
-def read_head(path):
-    with open(path, encoding="utf-8", errors="ignore") as f:
-        return f.read(800)
-
-
 def read_whole(path):
     with open(path, encoding="utf-8", errors="ignore") as f:
         return f.read()
@@ -108,16 +103,9 @@ def recent(paths, since):
     return [path for path in paths if os.path.getmtime(path) >= since]
 
 
-def reviewer_lens(path, text):
-    lens = re.search(r"^# (\S+) on", text, re.M)
-    return lens.group(1) if lens else os.path.basename(path)[:-3]
-
-
 def reviewer_rows(run, since):
-    directory = rf.raw_dir(run)
-    names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
-    paths = recent((os.path.join(directory, name) for name in names if name.endswith(".md")), since)
-    return collect({path: read_head(path) for path in paths}, reviewer_lens)
+    paths = recent(rf.raw_paths(run), since)
+    return collect({path: rf.raw_head(path) for path in paths}, rf.raw_lens)
 
 
 def verifier_rows(run, since):

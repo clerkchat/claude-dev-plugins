@@ -152,6 +152,27 @@ def raw_dir(run):
     return os.path.join(run, "raw")
 
 
+RAW_HEAD_BYTES = 800
+RAW_LENS_HEADER = re.compile(r"^# (\S+) on", re.M)
+RAW_STEM_SUFFIX = re.compile(r"(-part\d+|-\d+)$")
+
+
+def raw_paths(run):
+    directory = raw_dir(run)
+    names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
+    return [os.path.join(directory, name) for name in names if name.endswith(".md")]
+
+
+def raw_head(path):
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        return f.read(RAW_HEAD_BYTES)
+
+
+def raw_lens(path, head=None):
+    header = RAW_LENS_HEADER.search(raw_head(path) if head is None else head)
+    return header.group(1) if header else RAW_STEM_SUFFIX.sub("", os.path.basename(path)[:-3])
+
+
 def verify_dir(run):
     return os.path.join(run, "verify")
 

@@ -13,6 +13,14 @@ import paths
 import run_files
 
 
+class RawLensTest(unittest.TestCase):
+    def test_names_the_lens_in_the_header(self):
+        self.assertEqual(run_files.raw_lens("raw/security-entities.md", "# security on all\n"), "security")
+
+    def test_falls_back_to_the_stem_without_part_or_number_suffix(self):
+        self.assertEqual(run_files.raw_lens("raw/security-part2.md", "no header"), "security")
+
+
 class LineSpanTest(unittest.TestCase):
     def test_names_a_single_line(self):
         self.assertEqual(run_files.line_span(3, 3), "3")
