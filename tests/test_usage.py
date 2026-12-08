@@ -1,0 +1,78 @@
+import os
+import subprocess
+import sys
+import unittest
+
+from helpers import SCRIPTS, RunCase
+
+LONG_NOTE = "The code path looks wrong because of the earlier branch. " * 12
+BATCH_HEADER = "# verify batch 1\nmodel: sonnet  effort: medium  started: 10:00  finished: 10:07\nfindings: 7, 9\nusage: 61.4k tokens, 6m 40s\n\nbody\n"
+
+
+class UsageCase(RunCase):
+    def setUp(self):
+        super().setUp()
+        self.write("scope.md", "scope\n")
+        self.touch("scope.md", 1000)
+
+    def touch(self, name, mtime):
+        os.utime(os.path.join(self.run_dir, name), (mtime, mtime))
+
+    def write_new(self, name, text):
+        self.write(name, text)
+        self.touch(name, 2000)
+
+    def verifier_table(self):
+        out = subprocess.run([sys.executable, os.path.join(SCRIPTS, "usage.py"), self.run_dir], capture_output=True, text=True, check=True).stdout
+        return out.split("### Verifiers")[1]
+
+
+class PerFindingTest(UsageCase):
+    def test_the_table_for_a_run_with_no_batch(self):
+        self.write_new("verify/1.md", "verdict\nmodel: opus  usage: 30.0k tokens, 2m 00s\n")
+        self.assertEqual(
+            self.verifier_table().splitlines()[2:5],
+            [
+                "| scope | model | instances | findings | tokens | total time | median time | unknown |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+                "| verifier | opus | 1 | 1 | 30k | 2m 00s | 2m 00s | 0 |",
+            ],
+        )
+
+    def test_usage_is_read_after_a_long_note(self):
+        self.write_new("verify/1.md", f"{LONG_NOTE}\nmodel: opus  usage: 30.0k tokens, 2m 00s\n")
+        self.assertIn("| verifier | opus | 1 | 1 | 30k | 2m 00s | 2m 00s | 0 |", self.verifier_table())
+
+    def test_files_older_than_scope_are_left_out(self):
+        self.write_new("verify/1.md", "model: opus  usage: 30.0k tokens, 2m 00s\n")
+        self.write("verify/2.md", "model: opus  usage: 30.0k tokens, 2m 00s\n")
+        self.touch("verify/2.md", 10)
+        self.assertIn("| verifier | opus | 1 | 1 |", self.verifier_table())
+
+
+class BatchedTest(UsageCase):
+    def setUp(self):
+        super().setUp()
+        self.write_new("verify-batches/1.md", BATCH_HEADER)
+        self.write_new("verify/7.md", f"{LONG_NOTE}\nmodel: sonnet  batch: verify-batches/1.md\n")
+        self.write_new("verify/9.md", "verdict\nmodel: sonnet  batch: verify-batches/1.md\n")
+
+    def test_the_batched_verifier_is_its_own_row_with_its_findings(self):
+        self.assertIn("| batched verifier | sonnet | 1 | 2 | 61k | 6m 40s | 6m 40s | 0 |", self.verifier_table())
+
+    def test_batch_written_files_are_not_instances_and_not_unknown(self):
+        table = self.verifier_table()
+        self.assertNotIn("| verifier | sonnet", table)
+        self.assertIn("Total: 1 instances, 61k tokens.", table)
+
+    def test_a_batch_file_older_than_scope_is_left_out(self):
+        self.touch("verify-batches/1.md", 10)
+        self.assertNotIn("| batched verifier | sonnet | 1 |", self.verifier_table())
+
+    def test_no_batched_row_without_batch_files(self):
+        os.remove(os.path.join(self.run_dir, "verify-batches/1.md"))
+        self.assertNotIn("batched verifier", self.verifier_table())
+
+
+if __name__ == "__main__":
+    unittest.main()

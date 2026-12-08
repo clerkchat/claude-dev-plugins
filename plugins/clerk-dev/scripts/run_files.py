@@ -144,6 +144,10 @@ def verify_dir(run):
     return os.path.join(run, "verify")
 
 
+def verify_batches_dir(run):
+    return os.path.join(run, "verify-batches")
+
+
 def verify_path(run, merged_id):
     return os.path.join(verify_dir(run), f"{merged_id}.md")
 
