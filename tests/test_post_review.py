@@ -2269,6 +2269,14 @@ class WhenTheAnswerNamesAFindingByItsMergedIdTest(SaveDraftsCase):
         self.assertIn("line 1 of the answer: a heading `## <finding>: <form>` was expected", self.refused(self.answer_part(1, "comment", "One.")))
 
 
+class WhenTheAnswerNamesAFindingByTheStartOfItsNumberTest(SaveDraftsCase):
+    def answer_name(self, mid):
+        return self.finding_of(mid).split("F-", 1)[1][0]
+
+    def test_refuses_the_heading(self):
+        self.assertIn("line 1 of the answer: a heading `## <finding>: <form>` was expected", self.refused(self.answer_part(3, "comment", "Three.")))
+
+
 class GroupedSaveDraftsTest(SaveDraftsCase):
     def setUp(self):
         super().setUp()
