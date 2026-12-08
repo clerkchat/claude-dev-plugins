@@ -428,6 +428,36 @@ def rescope(worktree, text, scope):
     return item["id"]
 
 
+def branch_worktree(store, branch):
+    return next((wt.path for wt in gitutil.worktrees(store.wt) if wt.branch == branch), None)
+
+
+def mentions(purpose, item_id):
+    number = ids.parse(item_id).number
+    named = re.findall(rf"\b{ids.BL}-([{ids.ALPHABET}]{{{ids.SHORTEST},{ids.NUMBER_LENGTH}}})\b", purpose)
+    return any(number.startswith(prefix) for prefix in named)
+
+
+def purpose_line(item):
+    return f"- {datetime.date.today().isoformat()}. Also takes up {item['id']}: {item['title']} (rescoped onto this branch)."
+
+
+def add_to_purpose(worktree, text, branch):
+    """Name the item in the Purpose of the worktree that has branch checked out, or say why it could not."""
+    store, item = load(worktree, text)
+    target = branch_worktree(store, branch)
+    if target is None:
+        return f"warning: no worktree has {branch} checked out, so no Purpose names {item['id']}; add it to the branch notes when one does"
+    path = paths.notes(target)
+    notes = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+    if not markdown_text.has_section(notes, "Purpose"):
+        return f"warning: {path} has no Purpose section, so it does not name {item['id']}; draft one that does"
+    if mentions(markdown_text.section(notes, "Purpose"), item["id"]):
+        return None
+    records.write_atomic(path, markdown_text.append_to_section(notes, "Purpose", purpose_line(item)))
+    return f"Purpose: added {item['id']} to {path}"
+
+
 def days_old(item):
     try:
         return (datetime.date.today() - datetime.date.fromisoformat(item.get("date", ""))).days
@@ -667,6 +697,9 @@ def main():
         print(f"{item['id']}: {item['instruction']}")
     elif args.cmd == "rescope":
         print(f"{rescope(args.wt, args.iid, args.scope)} scoped to {args.scope}")
+        purpose = add_to_purpose(args.wt, args.iid, args.scope) if args.scope != NEW else None
+        if purpose:
+            print(purpose, file=sys.stderr if purpose.startswith("warning:") else sys.stdout)
     elif args.cmd == "check":
         print("\n".join(check(args.wt, args.iid)))
 

@@ -788,6 +788,61 @@ class RescopeTests(BacklogCase):
         self.assertEqual({k: v for k, v in after.items() if k != "scope"}, {k: v for k, v in before.items() if k != "scope"})
 
 
+class RescopeOntoABranchTests(BacklogCase):
+    def setUp(self):
+        super().setUp()
+        self.item = self.followup()
+        self.other = self.worktree(self.api, "api/fix", "fix/other")
+        self.notes = paths.notes(self.other)
+
+    def write_notes(self, purpose):
+        os.makedirs(os.path.dirname(self.notes), exist_ok=True)
+        with open(self.notes, "w", encoding="utf-8") as f:
+            f.write(f"# Branch notes\n\n## Purpose\n{purpose}\n\n## Guidance\n\n### A rule\nWhy: a reason.\n")
+
+    def read_notes(self):
+        with open(self.notes, encoding="utf-8") as f:
+            return f.read()
+
+    def rescope(self):
+        _, stdout, stderr = self.streams("rescope", self.feat, self.item, "fix/other")
+        return stdout.splitlines(), stderr.splitlines()
+
+    def test_adds_a_dated_line_naming_the_item_to_the_end_of_purpose(self):
+        self.write_notes("What this branch builds: something else.")
+        stdout, _ = self.rescope()
+        self.assertEqual(stdout, [f"{self.item} scoped to fix/other", f"Purpose: added {self.item} to {self.notes}"])
+        today = datetime.date.today().isoformat()
+        self.assertEqual(
+            self.read_notes(),
+            "# Branch notes\n\n## Purpose\nWhat this branch builds: something else.\n"
+            f"- {today}. Also takes up {self.item}: Handle exportId (rescoped onto this branch).\n\n"
+            "## Guidance\n\n### A rule\nWhy: a reason.\n",
+        )
+
+    def test_leaves_a_purpose_that_names_the_item_by_a_short_id(self):
+        short = "BL-" + backlog.ids.parse(self.item).number[:4]
+        self.write_notes(f"What this branch builds: {short}.")
+        before = self.read_notes()
+        stdout, stderr = self.rescope()
+        self.assertEqual((stdout, stderr), ([f"{self.item} scoped to fix/other"], []))
+        self.assertEqual(self.read_notes(), before)
+
+    def test_warns_when_the_branch_notes_have_no_purpose(self):
+        _, stderr = self.rescope()
+        self.assertEqual(stderr, [f"warning: {self.notes} has no Purpose section, so it does not name {self.item}; draft one that does"])
+
+    def test_warns_when_no_worktree_has_the_branch(self):
+        _, _, stderr = self.streams("rescope", self.feat, self.item, "feat/gone")
+        self.assertEqual(
+            stderr.splitlines(), [f"warning: no worktree has feat/gone checked out, so no Purpose names {self.item}; add it to the branch notes when one does"]
+        )
+
+    def test_rescoping_to_new_work_touches_no_branch_notes(self):
+        _, stdout, stderr = self.streams("rescope", self.feat, self.item, "new")
+        self.assertEqual((stdout.splitlines(), stderr.splitlines()), ([f"{self.item} scoped to new"], []))
+
+
 class RegistryTests(TwoRepositoryCase):
     def setUp(self):
         super().setUp()
