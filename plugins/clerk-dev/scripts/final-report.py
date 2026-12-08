@@ -87,7 +87,7 @@ Analysis = namedtuple("Analysis", "when kept reopened open_fix counts below lens
 
 
 def bar_of(run, mid, new_id):
-    for path in (os.path.join(run, "final", "verify", f"{new_id}.md"), os.path.join(run, "verify", f"{mid}.md")):
+    for path in (os.path.join(run, "final", "verify", f"{new_id}.md"), rf.verify_path(run, mid)):
         match = re.search(r"^bar:\s*(.*)$", read(path), re.M)
         if match:
             return match.group(1)

@@ -114,6 +114,7 @@ from run_files import (
     read_slices,
     read_status,
     read_text,
+    read_verdicts,
     report_titles,
     reviewed_head,
     posted_path,
@@ -159,41 +160,6 @@ TITLE_BY_ID = {}
 CREDITS = set()
 FOUND = {}
 REVIEWED = ""
-
-
-def read_verdicts(run):
-    verdicts = {}
-    vdir = os.path.join(run, "verify")
-    if os.path.isdir(vdir):
-        for filename in os.listdir(vdir):
-            match = re.match(r"^(\d+)\.md$", filename)
-            if not match:
-                continue
-            text = open(os.path.join(vdir, filename), encoding="utf-8").read()
-            verdicts[int(match.group(1))] = parse_verdict(text)
-    flat = os.path.join(run, "verdicts.txt")
-    if os.path.exists(flat):
-        for line in open(flat, encoding="utf-8"):
-            match = re.match(r"^\s*id:\s*(\d+)\s*\|(.*)$", line)
-            if match:
-                verdicts.setdefault(int(match.group(1)), parse_verdict(match.group(2)))
-    return verdicts
-
-
-def parse_verdict(text):
-    def g(key, default="", stop="|\n"):
-        match = re.search(rf"{key}:\s*([^{stop}]+)", text)
-        return match.group(1).strip() if match else default
-
-    conf = re.sub(r"\D", "", g("confidence", "0")) or "0"
-    return {
-        "verdict": g("verdict", "confirmed").lower(),
-        "confidence": int(conf),
-        "severity": g("severity", "").lower(),
-        "note": g("note", "", "\n"),
-        "origin": g("origin", "").lower(),
-        "fix_size": g("fix_size", "").lower(),
-    }
 
 
 ORIGIN_WORDS = {"new": "New on this branch", "worsened": "Made worse by this branch", "existing": "Already on main: fix in a separate pull request"}

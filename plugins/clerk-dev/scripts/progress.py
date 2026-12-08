@@ -45,7 +45,7 @@ def state(run):
         return ("not started", "", None)
     if os.path.exists(os.path.join(run, "report.md")):
         return ("done", "", None)
-    vdir = os.path.join(run, "verify")
+    vdir = rf.verify_dir(run)
     checked = len([name for name in os.listdir(vdir) if name.endswith(".md")]) if os.path.isdir(vdir) else 0
     merged = mtime(rf.merged_path(run))
     if checked:

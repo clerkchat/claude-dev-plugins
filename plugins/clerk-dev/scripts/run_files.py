@@ -140,6 +140,51 @@ def merged_path(run):
     return os.path.join(run, "merged.md")
 
 
+def verify_dir(run):
+    return os.path.join(run, "verify")
+
+
+def verify_path(run, merged_id):
+    return os.path.join(verify_dir(run), f"{merged_id}.md")
+
+
+VERIFY_FILE = re.compile(r"^(\d+)\.md$")
+VERDICT_LINE = re.compile(r"^\s*id:\s*(\d+)\s*\|(.*)$")
+
+
+def parse_verdict(text):
+    def g(key, default="", stop="|\n"):
+        match = re.search(rf"{key}:\s*([^{stop}]+)", text)
+        return match.group(1).strip() if match else default
+
+    conf = re.sub(r"\D", "", g("confidence", "0")) or "0"
+    return {
+        "verdict": g("verdict", "confirmed").lower(),
+        "confidence": int(conf),
+        "severity": g("severity", "").lower(),
+        "note": g("note", "", "\n"),
+        "origin": g("origin", "").lower(),
+        "fix_size": g("fix_size", "").lower(),
+    }
+
+
+def read_verdicts(run):
+    verdicts = {}
+    vdir = verify_dir(run)
+    if os.path.isdir(vdir):
+        for filename in os.listdir(vdir):
+            match = VERIFY_FILE.match(filename)
+            if match:
+                verdicts[int(match.group(1))] = parse_verdict(read_text(os.path.join(vdir, filename)))
+    flat = os.path.join(run, "verdicts.txt")
+    if os.path.exists(flat):
+        for line in open(flat, encoding="utf-8"):
+            match = VERDICT_LINE.match(line)
+            if match:
+                verdicts.setdefault(int(match.group(1)), parse_verdict(match.group(2)))
+    return verdicts
+
+
 def report_path(run):
     return os.path.join(run, "report.md")
 
