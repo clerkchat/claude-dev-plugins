@@ -15,7 +15,7 @@ judge alone belongs to the part it serves.
 | Shape | When | What the Description holds |
 | --- | --- | --- |
 | Small | it sits in one place, is a few edits of one kind (a rename, a dependency bump, a refactor with no behavior change), or is one config or registry entry | a "This PR" sentence or bullets |
-| Fix | it corrects wrong or slow behavior whose cause needs explaining | The problem, The cause, The fix |
+| Fix | it corrects wrong or slow behavior whose cause needs explaining | The problem, then The cause and The fix, or Improvements |
 | Feature | it adds or changes one or two parts | a paragraph, then one `###` section per part |
 | Multi-part | it has three or more parts | a paragraph and "This PR" bullets, then a Walkthrough of the parts |
 
@@ -38,7 +38,9 @@ Description (and the Walkthrough), in the template's order.
 
 Each fact has one home. The Description says why the change exists and what
 it sets out to do; each part's section says what changes in that part. No
-section summarizes another.
+section summarizes another. A fix's cause is stated once, in the section that
+explains it, and the sections after it refer to it rather than explain it
+again.
 
 Open questions and known bugs are not in the draft: the skill reports them and
 offers them as follow-ups. A `## Discussion` section, before the template's
@@ -47,9 +49,10 @@ as one paragraph.
 
 ## Title
 
-One line, under about 70 characters, naming what the change adds: "CRM contact
-sync: retries and conflict resolution". No ticket or PR number, no emoji, no kind
-prefix.
+One line, under about 70 characters, stating the goal: the improvement the
+change brings, not the mechanism that brings it. "Change feed: full syncs in a
+tenth of the requests", not "Change feed: 1000-row pages and a 10 s limit". No
+ticket or PR number, no emoji, no kind prefix.
 
 ## TLDR
 
@@ -70,7 +73,7 @@ from the code's owners to people new to it; err toward explaining.
 - **After the PR.** Every statement describes the state after the PR. The
   context a newcomer needs to place the change (what a table holds, what a
   route serves) belongs; prose about what was missing before does not. A fix
-  is the one exception: its problem and cause describe the wrong behavior, and
+  is the one exception: its problem (and cause) describe the wrong behavior, and
   say plainly that it is the behavior before the PR.
 - **What it answers.** When the change answers a review comment or an issue,
   the Description links it after the problem, or after the opening paragraph
@@ -90,17 +93,33 @@ from the code's owners to people new to it; err toward explaining.
   that introduces it, belongs when it says more than a sentence about it
   would.
 
-A fix's Description is three `###` sections, each a few sentences or a short
-numbered list: **The problem** (what goes wrong, and for whom), **The cause**
-(why), and **The fix** (bullets, one per change). Evidence, when the problem
-or the fix was measured, follows in a `###` section named for what it holds
-(Timings, a reproduction), as a Before/After table of the measurements and a
-sentence on where they were taken.
+A fix's Description opens with **The problem**, a few sentences or a short
+numbered list on what goes wrong and for whom. What follows depends on how the
+cause relates to the change:
+
+- When the change corrects wrong behavior and its cause takes an explanation
+  of its own: **The cause** (why), then **The fix** (bullets, one per change).
+- When the change improves performance rather than correcting wrong behavior,
+  or each cause maps one-to-one onto its change: **Improvements**, one bullet
+  per problem, and The problem holds the cause.
+
+A bullet of The fix or Improvements says what changes for the reader and what
+it achieves, in a sentence or two. Constants, settings, and how the code keeps
+them in step are read in the diff.
+
+Evidence follows in a `###` section named for what it holds (Timings, a
+reproduction), as a Before/After table of the measurements and a sentence on
+where they were taken. It belongs only when it shows something a reader could
+not derive from the change itself: ten times the page size for a tenth of the
+requests is arithmetic, not evidence. Each row measures one quantity in one
+unit, the same on both sides, and a measurement with no counterpart on the
+other side is left out.
 
 ### Client-facing changes
 
 A `###` section of the Description, in every shape but small, belongs when
-routes or fields change for callers. In a fix it follows The fix. It says only
+routes or fields change for callers. In a fix it follows The fix or
+Improvements. It says only
 what breaks or changes for callers.
 
 - Input (what callers send) and output (what they get back) get separate
@@ -229,6 +248,16 @@ part's heading) and What changes (a short phrase).
 - **Precise nouns.** Qualify a generic noun on first use (a *background*
   job, an *HTTP* request, a *database* transaction); a reviewer outside the work
   cannot tell which one is meant.
+- **The system on every mention.** When a request passes through several
+  systems (API pods, Postgres, Redis, ClickHouse), name the system a component
+  belongs to on every mention ("a ClickHouse replica", never "a replica"), and
+  say what the component is on first use.
+- **Only measured or known facts.** No figure derived from an assumed time or
+  rate ("about 11 hours" as requests times a guessed latency). A cost the team
+  knows is stated as a fact, not hedged.
+- **No stronger than the facts.** A read that takes longer is "slower", not
+  "slow" or "fails"; a cache holds "the data a query reads", not the whole
+  table; a read that is bounded says its bound.
 - **Name the path, not "production".** "for live traffic", "in the test runner";
   avoid "in production" when the PR is about test tooling.
 - **No bare "Here".** In prose say "This PR" or "This change".
@@ -349,7 +378,7 @@ Sibling pull requests:
 ````markdown
 ## Title
 
-Change feed: bounded page scans on ClickHouse Cloud
+Change feed: full syncs in linear time
 
 ## TLDR
 
@@ -359,19 +388,17 @@ A full sync of a team's history was O(n²), now O(n).
 
 ### The problem
 
-Before this PR, `GET /public/v2/contacts/changes` scans a team's whole history to return one page. For the largest team, a first page scans 7.19M rows (1.02 GiB) to return 100, taking 9.9 s cold, past the query's time limit. Every later page scans everything after its cursor, so a full sync's cost grows with the square of the team's history.
+Before this PR, `GET /public/v2/contacts/changes` scans a team's whole history to return one page. For the largest team, a first page scans 7.19M rows to return 100, taking 9.9 s cold, past the query's time limit. Every later page scans everything after its cursor, so a full sync's cost grows with the square of the team's history.
 
-### The cause
+The ClickHouse projection `arrival_order` sorts `contact_history` by `teamId, _publishedAt, id, _version` for the feed, but two things keep the page query from reading it in order and stopping at the page:
 
-The `arrival_order` projection sorts `contact_history` by `teamId, _publishedAt, id, _version` for the feed. Two things kept the query from reading it in order and stopping at the page:
-
-1. **It ordered by `teamId` first.** With `teamId` in `ORDER BY`, ClickHouse Cloud reads the base table and sorts all of the team's rows.
+1. **The query orders by `teamId` first.** With `teamId` in `ORDER BY`, ClickHouse Cloud reads the base table and sorts all of the team's rows.
 2. **ClickHouse Cloud pins `compatibility = 25.8`.** That turns off top-K dynamic filtering, which is what lets ClickHouse read the projection in order and skip every granule that cannot reach the page.
 
-### The fix
+### Improvements
 
-- Order by `_publishedAt, id, _version`, so the query reads `arrival_order`
-- Turn on top-K dynamic filtering for the page query, so it stops after about one granule per part
+- The query orders by `_publishedAt, id, _version`, so ClickHouse reads `arrival_order` (problem 1)
+- The page query turns on top-K dynamic filtering, so ClickHouse stops after about one granule per part (problem 2)
 
 ### Timings
 
@@ -380,7 +407,8 @@ Measured on prod for the largest team:
 | | Before | After |
 | --- | --- | --- |
 | First page, rows scanned | 7.19M | 112k |
-| First page, time | 9.9 s cold, 2.0 s warm | about 1.2 s cold, 25 ms warm |
+| First page, cold | 9.9 s | about 1.2 s |
+| First page, warm | 2.0 s | 25 ms |
 ````
 
 ### Feature

@@ -249,8 +249,8 @@ report (step 10):
   refactor or chore a writer found to change behavior), plus, on a stacked
   base, those changing code on the base. Each is listed with the row or
   sentence that holds it: a Before/After row in a part or in Client-facing
-  changes, the fix, or a small change's "This PR" sentence when callers do
-  not see it.
+  changes, The fix or Improvements, or a small change's "This PR" sentence
+  when callers do not see it.
 - **Fields.** Each request and response field the writers returned, with the
   Client-facing row, or the new route's part, that holds it. A removed
   field's row names what replaces it.
