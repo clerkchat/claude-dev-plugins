@@ -157,6 +157,7 @@ def git(path, *args):
         text=True,
         env=GIT_ENV,
     )
+    gitutil.forget()
     if done.returncode != 0:
         raise AssertionError(f"git {args} failed: {done.stderr}")
     return done.stdout.strip()
@@ -382,23 +383,18 @@ def log_field(root, entry_id, key):
     return ""
 
 
-def fresh_log(root):
-    gitutil.forget()
-    return build.log(str(root))
-
-
 def log_state(root):
-    found = fresh_log(root)
+    found = build.log(str(root))
     return found.relinked, [entry["id"] for entry in found.unlinked]
 
 
 def log_unlinked_commit(root, entry_id):
-    return next(entry["f"]["Commit"] for entry in fresh_log(root).unlinked if entry["id"] == entry_id)
+    return next(entry["f"]["Commit"] for entry in build.log(str(root)).unlinked if entry["id"] == entry_id)
 
 
 def log_error(root):
     try:
-        fresh_log(root)
+        build.log(str(root))
     except SystemExit as e:
         return str(e)
     return "no error"
