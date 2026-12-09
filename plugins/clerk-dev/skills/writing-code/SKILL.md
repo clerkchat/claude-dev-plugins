@@ -101,8 +101,13 @@ riskier than it is.
   across unrelated concerns. When a file collects things one name cannot
   cover, split it by concern instead of naming the bucket. A domain term that
   happens to match (a `tools` module holding an agent's tool definitions) is
-  not a bucket. Searching such directories for code to reuse stays right where
-  they exist.
+  not a bucket, and neither is a name the workspace or language sets (a
+  monorepo's `libs/` or `packages/` root, Rust's `src/lib.rs`). The rule
+  applies to the file or directory that directly holds the code, not its
+  ancestors. Adding to an existing bucket beside its siblings is fine because
+  that is where the codebase keeps such code, but a new concern goes in a
+  module named for it rather than into the bucket. Searching such directories
+  for code to reuse stays right where they exist.
 - Before creating a file, name the existing directory and role suffix it
   belongs to (`queries/`, `guards/`, `*.query.ts`). When none fits, say so in
   the report as a deviation or question instead of placing it at the module

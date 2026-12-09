@@ -51,23 +51,25 @@ guidance.
      that creates, `validate` that mutates, `send` that only enqueues, `isX`
      that returns a non-boolean); a type whose fields contradict its name; a
      new module, file, class, or directory named as a bucket (`helpers`,
-     `utils`, and the others the writing-code skill lists under Reuse), or a
-     change that adds to an existing one, because a bucket name describes the
-     container and not what it holds. The fix is to split by concern and name
-     each part for what it holds. A change that only reads from an existing
-     bucket is not a finding, and neither is a name that is a domain term (a
-     `tools` module that holds an agent's tool definitions).
+     `utils`, and the others the writing-code skill lists under Reuse),
+     because a bucket name describes the container and not what it holds. The
+     fix is to name it for what it holds. Growth of an existing bucket is not
+     a finding, at most a line under "Noticed, out of scope", because
+     splitting it is a refactor the tech-debt lens's survey proposes. A change
+     that only reads from an existing bucket is not a finding either, and
+     neither is a name that is a domain term (a `tools` module that holds an
+     agent's tool definitions) or a name the workspace or language sets (a
+     monorepo's `libs/` or `packages/` root, Rust's `src/lib.rs`). Judge the
+     file or directory that directly holds the code, not its ancestors.
    - Design: Does each function or type the design names do what its name
      promises, no less and no more, and does any new module, file, class, or
-     directory, or any addition to an existing one, carry a bucket name
-     instead of what it holds?
+     directory carry a bucket name instead of what it holds?
    - Survey: Which functions and types in these files do less or more than
      their names promise, and which modules, files, classes, or directories
      are named as a bucket rather than for what they hold?
    - Pass: Rename a function or type that does less or more than its name
      promises, or change what it does to match, and name each new module,
-     file, class, or directory for what it holds, splitting by concern
-     instead of adding to a bucket.
+     file, class, or directory for what it holds instead of as a bucket.
 4. **Abstraction fit.**
    - Review: a name that exposes the implementation where the caller does not
      care (`RedisCache` in a domain interface), or hides it where the caller
