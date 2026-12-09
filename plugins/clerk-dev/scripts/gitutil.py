@@ -41,7 +41,7 @@ def is_remembered_read(args):
     return is_symbolic_ref_read(args) or is_one_of(args, REMEMBERED_READS)
 
 
-def run_git(worktree, args, input=None):
+def spawn_git(worktree, args, input=None):
     return subprocess.run(["git", "-C", worktree, *args], capture_output=True, text=True, input=input)
 
 
@@ -49,12 +49,12 @@ def git_run(worktree, *args, input=None):
     if not is_remembered_read(args):
         if not is_one_of(args, WORKING_TREE_READS):
             forget()
-        return run_git(worktree, args, input)
+        return spawn_git(worktree, args, input)
     if input is not None:
-        return run_git(worktree, args, input)
+        return spawn_git(worktree, args, input)
     key = (os.path.realpath(worktree), args)
     if key not in answers:
-        result = run_git(worktree, args)
+        result = spawn_git(worktree, args)
         if result.returncode != 0:
             return result
         answers[key] = result
