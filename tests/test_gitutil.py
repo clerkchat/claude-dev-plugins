@@ -43,14 +43,14 @@ class GitRunMemoryCase(TempCase):
         return self.subprocess_run.call_count
 
 
-class ARepeatedReadOnlyQuery(GitRunMemoryCase):
+class ARepeatedReadOnlyQueryTests(GitRunMemoryCase):
     def test_runs_git_once(self):
         gitutil.common_dir(self.repo.path)
         gitutil.common_dir(self.repo.path)
         self.assertEqual(self.git_calls(), 1)
 
 
-class AQueryThroughASymlinkToTheWorktree(GitRunMemoryCase):
+class AQueryThroughASymlinkToTheWorktreeTests(GitRunMemoryCase):
     def test_shares_the_answer_of_its_real_path(self):
         link = self.path("link")
         os.symlink(self.repo.path, link)
@@ -59,7 +59,7 @@ class AQueryThroughASymlinkToTheWorktree(GitRunMemoryCase):
         self.assertEqual(self.git_calls(), 1)
 
 
-class WhenSymbolicRefWrites(GitRunMemoryCase):
+class WhenSymbolicRefWritesTests(GitRunMemoryCase):
     def test_a_new_target_is_seen_by_the_next_read(self):
         gitutil.branch_of(self.repo.path)
         gitutil.git(self.repo.path, "symbolic-ref", "HEAD", "refs/heads/elsewhere")
@@ -72,14 +72,14 @@ class WhenSymbolicRefWrites(GitRunMemoryCase):
         self.assertEqual(gitutil.git(self.repo.path, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"), "")
 
 
-class WhenAWriteComesBetweenTwoQueries(GitRunMemoryCase):
+class WhenAWriteComesBetweenTwoQueriesTests(GitRunMemoryCase):
     def test_the_second_query_runs_git(self):
         gitutil.branch_of(self.repo.path)
         gitutil.git(self.repo.path, "checkout", "-q", "-b", "other")
         self.assertEqual(gitutil.branch_of(self.repo.path), "other")
 
 
-class AFailedQuery(GitRunMemoryCase):
+class AFailedQueryTests(GitRunMemoryCase):
     def test_is_asked_again(self):
         not_yet_a_repo = self.path("later")
         os.makedirs(not_yet_a_repo)
@@ -88,7 +88,7 @@ class AFailedQuery(GitRunMemoryCase):
         self.assertTrue(gitutil.common_dir(not_yet_a_repo))
 
 
-class AQueryWithInput(GitRunMemoryCase):
+class AQueryWithInputTests(GitRunMemoryCase):
     def test_runs_git_each_time(self):
         gitutil.git_run(self.repo.path, "rev-parse", "HEAD", input="")
         gitutil.git_run(self.repo.path, "rev-parse", "HEAD", input="")
