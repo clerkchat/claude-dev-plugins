@@ -18,7 +18,18 @@ is live until it is merged into `main`.
 
 ## Tests
 
-Run `python3 -m unittest discover tests -q` from the repository root. The
+The full suite takes over ten minutes, so run it less often than the tests a
+change touches. While building and before each commit, run the affected modules
+with `scripts/affected-tests.py --run`, which runs the test modules that cover
+the changes since the merge base with `main` (the command works unchanged in
+fish and zsh because it needs no shell substitution). Pass a revision to narrow
+it: `scripts/affected-tests.py --run HEAD` covers only what is uncommitted.
+Without `--run` it prints the module names, or `FULL` when a change cannot be
+mapped (`tests/helpers.py`, `plugin.json`, `ruff.toml`, a new kind of file),
+and `--run` then runs the whole suite itself.
+
+Run the full suite with `python3 -m unittest discover tests -q` from the
+repository root when a milestone's draft is whole and before a merge. The
 scripts and tests use the Python standard library only. A single module needs
 `PYTHONPATH=tests`, for example
 `PYTHONPATH=tests python3 -m unittest tests.test_post_review -q`. Tests never
