@@ -247,13 +247,12 @@ report (step 11):
 - **Behavior changes.** The commits `skills/review/commits.md` marks live or
   breaking (sorted from the diff when untyped, and counting as live a typed
   refactor or chore a writer found to change behavior), plus, on a stacked
-  base, those changing code on the base. A change earns a Before/After row
-  only when a caller of deployed code sees it; changed text alone earns none.
-  Each is listed with the row or sentence that holds it: a Before/After row in
-  a part or in Client-facing changes, The fix or Improvements, a small
-  change's "This PR" sentence when callers do not see it, or "refactor
-  fallout, no row" for documentation text that falls out of a refactor
-  (`style.md` Parts).
+  base, those changing code on the base. Each is listed with the row or sentence
+  that holds it, as `style.md` Parts says a change earns a Before/After row:
+  a row in a part or in Client-facing changes, The fix or Improvements, a
+  small change's "This PR" sentence, the Description for a change no caller
+  sees, or "refactor fallout, no row" for documentation text that falls out
+  of a refactor.
 - **Fields.** Each request and response field the writers returned, with the
   Client-facing row, or the new route's part, that holds it. A removed
   field's row names what replaces it.
@@ -357,10 +356,10 @@ record of what the skill wrote, against which step 3 finds the user's edits.
 First run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py ensure <worktree>`,
 which creates `.clerk-dev/` and excludes it from git; say so once when it had to.
 
-Write every proposal of step 8 to the path `paths.py <worktree> pr-cuts`
+Write every proposal of step 8 to the path `paths.py <worktree> pr-proposals`
 prints, replacing an earlier file, also when no proposal was made. The file is
 kept for calibrating the critics later, and no step reads it. Under a
-`# Critic cuts` title it holds `## Applied`, then `## Rejected`, each entry
+`# Critic proposals` title it holds `## Applied`, then `## Rejected`, each entry
 as its critic returned it, its heading numbered from 1 across both rounds
 (`## 3. cut, one home`), and a rejected entry ending in
 `- Rejected because: <the reason>`. A last `## Left out` section names each

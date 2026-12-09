@@ -201,8 +201,9 @@ shape, in this order:
 A part's section holds nothing else: what Words lists under **Only what the
 diff does not show.** stays out, and so do guarantees, which the Description
 states when they matter; refactors and cleanups get no section of their own. A behavior change to code the base
-already runs is a Before/After row in the part it serves, or in Client-facing
-changes when callers see it. Documentation text that falls out of a refactor
+already runs is a Before/After row only when a caller of deployed code sees
+it: in Client-facing changes, or in the part it serves. A change no caller
+sees gets no row; the Description states it. Documentation text that falls out of a refactor
 (descriptions deduplicated or reworded on routes not yet deployed) gets no
 Before/After row; the Description states the guarantee the refactor gives (two
 outputs stay in sync), and neither how the code arranges it nor the text that
@@ -297,8 +298,6 @@ part's heading) and What changes (a short phrase).
   covers.
 - **A rollout flag once.** Name a rollout flag once, as what gates the
   feature; never describe its on and off responses.
-- **No values that drift.** Leave out configuration values that live in code
-  (partition counts, sizes, limits that may change); name the constant.
 - **No sizes, no later work.** No line counts or sizes of the change,
   anywhere, and no remarks on what later work would take.
 - **Named AI agents** (an assistant with a name) are referred to by name or "it", never a pronoun
@@ -316,7 +315,8 @@ part's heading) and What changes (a short phrase).
   the diff. Leave out the kinds of text read there: algorithms and lengths (a
   hash algorithm and its digest length), mechanics (startup steps
   included), validation rules, metrics, constants and settings
-  and how the code keeps them in step, constant and class names in prose a
+  and how the code keeps them in step, configuration values that may change
+  (name the constant when a reviewer weighs by it), class names in prose a
   reviewer weighs nothing by, refactors and cleanups made along the way, a
   table of contents, and a restated rule.
 - **List punctuation.** List items end with no punctuation, or a period when
