@@ -174,23 +174,19 @@ out of scope" at most.
      together as a type.
 10. **Large files and modules.**
    - Review: a file doing several unrelated jobs, or one that every change in
-     the area has to touch; a change that adds an import, lazy import, or
-     dynamic load that closes an import cycle, where the split that breaks it
-     is the finding. Where the repository checks import cycles mechanically,
-     that check is the source of truth, so do not re-derive what it covers.
+     the area has to touch.
    - Design: Is there a tangled module in that area that the feature would make
      worse: a file doing several unrelated jobs, or one that every change in
-     the area has to touch, or does it make modules depend on each other?
+     the area has to touch?
    - Survey: Which of these files is a tangled module that the next change here
      would make worse: one doing several unrelated jobs, or one that every
-     change in the area has to touch? Which modules form an import cycle
-     (lazy imports and dynamic loads included), and what split breaks it?
-     Which module is named as a bucket (`helpers`, `utils`, and the others
-     the writing-code skill lists under Reuse) and holds several concerns,
-     where splitting it by concern is the refactor?
+     change in the area has to touch? Which module is named as a bucket
+     (`helpers`, `utils`, and the others the writing-code skill lists under
+     Reuse) and holds several concerns, where splitting it by concern is the
+     refactor?
    - Pass: Put the piece's code in the file it belongs to, not the one every
-     change in the area touches, split a file the piece would make do several
-     unrelated jobs, and keep the piece's imports one-directional.
+     change in the area touches, and split a file the piece would make do
+     several unrelated jobs.
 11. **Data shape.**
    - Review: repeated conversion between two shapes of the same thing,
      stringly-typed values that want an enum or a type, maps used as structs.
