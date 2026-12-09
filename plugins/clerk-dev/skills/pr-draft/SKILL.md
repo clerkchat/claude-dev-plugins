@@ -311,7 +311,10 @@ or a `style.md` rule backs it; a rewrite holds when it loses no fact; a
 definition holds when it checks against the diff or the base, as a writer's
 claim does (step 6). A proposal that would undo a user's edit or a note step 3
 carries is rejected, and when two proposals touch the same text, a cut wins
-over a rewrite.
+over a rewrite. A proposal whose Was is not in the draft word for word is
+rejected, since applying it would mean guessing which text the critic meant. A
+critic whose answer is missing or not in the answer format is launched once
+more; when the second answer fails too, the round goes on without it.
 
 A second round runs on the edited draft only when the first round's applied
 proposals changed it, with the first round's rejected proposals and their
