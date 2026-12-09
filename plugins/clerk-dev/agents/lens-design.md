@@ -109,15 +109,27 @@ guidance.
      when that home exists, the new code works only with that subject, and it
      pulls in nothing the home avoids. The fix is to move it into the home
      beside its siblings; cite the home and two sibling operations already
-     there.
-   - Design: Does the design couple modules that are separate today, and does
-     each new helper live beside the operations on the subject it works on?
+     there. Import cycles: a change that adds an import, lazy import, or
+     dynamic load that closes an import cycle (an import inside a function, a
+     `require()` or `import()` at call time, a loader such as `importlib`, or
+     a dependency-injection or service-locator lookup that hides the
+     dependency), because a lower module must never reach a higher one. Fix by
+     moving the shared part down into a module both import, or by passing the
+     caller's function in. When the repository checks import cycles
+     mechanically (a linter rule, a test over the import graph, or a rule that
+     forces imports to the top of the file so a cycle fails at load), that
+     check is the source of truth, so do not re-derive the cycles it covers.
+   - Design: Does the design couple modules that are separate today, does it
+     make two modules depend on each other, and does each new helper live
+     beside the operations on the subject it works on?
    - Survey: Which modules in these files are coupled although they are
-     separate concerns, and which helpers live away from the operations on the
-     subject they work on?
-   - Pass: Keep new coupling between modules to what the piece needs, and put
-     each new helper in the home of the subject it works on, beside its sibling
-     operations.
+     separate concerns, which form an import cycle (lazy imports and dynamic
+     loads included) and what split breaks it, and which helpers live away from
+     the operations on the subject they work on?
+   - Pass: Keep new coupling between modules to what the piece needs, keep the
+     piece's imports one-directional (no import, lazy import, or dynamic load
+     that closes an import cycle), and put each new helper in the home of the
+     subject it works on, beside its sibling operations.
 6. **Redundant work.**
    - Review: reloading an entity already in hand; re-validating what a base
      class or guard validated; a lookup whose result is unused; a wrapper

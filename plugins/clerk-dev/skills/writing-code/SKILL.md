@@ -80,6 +80,18 @@ riskier than it is.
 - Do things the way the codebase already does them: one way to handle errors,
   wire dependencies, build queries, lay out modules. A second pattern needs a
   reason, even when it is nicer.
+- Modules depend in one direction. A lower module never imports or loads a
+  higher one, and a lazy reference does not exempt it: an import inside a
+  function, a `require()` or `import()` at call time, a loader such as
+  `importlib` or `load_script`, and a dependency-injection or service-locator
+  lookup all hide a dependency from readers and tools, so each counts as an
+  import. When two modules need each other, move the shared part down into a
+  module both import, or pass the caller's function in, because either breaks
+  the import cycle where a lazy reference only hides it.
+- When the repository checks import cycles mechanically (a linter rule such as
+  `import/no-cycle`, madge, a rule that forces imports to the top of the file
+  so a cycle fails at load, or a test over the import graph), that check is the
+  source of truth: write code it accepts, and do not re-derive what it covers.
 - Before creating a file, name the existing directory and role suffix it
   belongs to (`queries/`, `guards/`, `*.query.ts`). When none fits, say so in
   the report as a deviation or question instead of placing it at the module
