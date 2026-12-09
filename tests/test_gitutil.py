@@ -50,6 +50,28 @@ class ARepeatedReadOnlyQuery(GitRunMemoryCase):
         self.assertEqual(self.git_calls(), 1)
 
 
+class AQueryThroughASymlinkToTheWorktree(GitRunMemoryCase):
+    def test_shares_the_answer_of_its_real_path(self):
+        link = self.path("link")
+        os.symlink(self.repo.path, link)
+        gitutil.common_dir(self.repo.path)
+        gitutil.common_dir(link)
+        self.assertEqual(self.git_calls(), 1)
+
+
+class WhenSymbolicRefWrites(GitRunMemoryCase):
+    def test_a_new_target_is_seen_by_the_next_read(self):
+        gitutil.branch_of(self.repo.path)
+        gitutil.git(self.repo.path, "symbolic-ref", "HEAD", "refs/heads/elsewhere")
+        self.assertEqual(gitutil.branch_of(self.repo.path), "elsewhere")
+
+    def test_a_deleted_ref_is_seen_by_the_next_read(self):
+        self.repo.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/main")
+        gitutil.git(self.repo.path, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+        gitutil.git(self.repo.path, "symbolic-ref", "-d", "refs/remotes/origin/HEAD")
+        self.assertEqual(gitutil.git(self.repo.path, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"), "")
+
+
 class WhenAWriteComesBetweenTwoQueries(GitRunMemoryCase):
     def test_the_second_query_runs_git(self):
         gitutil.branch_of(self.repo.path)
