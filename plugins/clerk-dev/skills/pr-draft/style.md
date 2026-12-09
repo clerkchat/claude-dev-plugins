@@ -200,14 +200,14 @@ shape, in this order:
 
 A part's section holds nothing else: what Words lists under **Only what the
 diff does not show.** stays out, and so do guarantees, which the Description
-states when they matter; refactors and cleanups get no section of their own. A behavior change to code the base
-already runs is a Before/After row only when a caller of deployed code sees
-it: in Client-facing changes, or in the part it serves. A change no caller
-sees gets no row; the Description states it. Documentation text that falls out of a refactor
-(descriptions deduplicated or reworded on routes not yet deployed) gets no
-Before/After row; the Description states the guarantee the refactor gives (two
-outputs stay in sync), and neither how the code arranges it nor the text that
-moved.
+states when they matter; refactors and cleanups get no section of their own.
+A behavior change to code the base already runs is a Before/After row only
+when a caller of deployed code sees it: in Client-facing changes, or in the
+part it serves. A change no caller sees gets no row, and the Description
+states it. Documentation text that falls out of a refactor (descriptions
+deduplicated or reworded on routes not yet deployed) is such a change: the
+Description states the guarantee the refactor gives (two outputs stay in
+sync), and neither how the code arranges it nor the text that moved.
 
 After the last part, the files no part covers get the same collapsed table
 under `<summary>Other files, outside any part</summary>`.
@@ -314,9 +314,9 @@ part's heading) and What changes (a short phrase).
 - **Only what the diff does not show.** Say what a reviewer cannot see from
   the diff. Leave out the kinds of text read there: algorithms and lengths (a
   hash algorithm and its digest length), mechanics (startup steps
-  included), validation rules, metrics, constants and settings
-  and how the code keeps them in step, configuration values that may change
-  (name the constant when a reviewer weighs by it), class names in prose a
+  included), validation rules, metrics, constants, settings, and
+  configuration values and how the code keeps them in step (name a constant
+  only when a reviewer weighs by it), class names in prose a
   reviewer weighs nothing by, refactors and cleanups made along the way, a
   table of contents, and a restated rule.
 - **List punctuation.** List items end with no punctuation, or a period when
