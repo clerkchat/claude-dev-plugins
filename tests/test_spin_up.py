@@ -30,6 +30,7 @@ import paths
 sys.path.insert(0, SCRIPTS)
 import backlog
 import config
+import gitutil
 import ids
 import records
 
@@ -317,6 +318,11 @@ class TheAfterCreateCommand(SpinUpCase):
     def test_an_interruption_says_to_rerun_it(self):
         with mock.patch.object(spin_up.subprocess, "run", side_effect=KeyboardInterrupt):
             self.assertEqual(spin_up.run_after_create("make setup", self.wt), f"after-create: make setup interrupted; rerun it in {self.wt}")
+
+    def test_forgets_what_git_answered(self):
+        gitutil.branch_of(self.api.path)
+        spin_up.run_after_create("git checkout -q -b other", self.api.path)
+        self.assertEqual(gitutil.branch_of(self.api.path), "other")
 
 
 class WhenTheNameIsTaken(SpinUpCase):

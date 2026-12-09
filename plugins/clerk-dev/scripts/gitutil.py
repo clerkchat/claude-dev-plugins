@@ -4,8 +4,44 @@ import os, subprocess, sys
 from typing import NamedTuple
 
 
-def git_run(worktree, *args, input=None):
+READ_ONLY_COMMANDS = (("rev-parse",), ("merge-base",), ("log",), ("worktree", "list"))
+
+# A script that changes git state other than through git_run must call forget(), or it reads stale answers.
+answers = {}
+
+
+def forget():
+    answers.clear()
+
+
+def is_symbolic_ref_read(args):
+    if args[:1] != ("symbolic-ref",):
+        return False
+    refs = [arg for arg in args[1:] if not arg.startswith("-")]
+    return len(refs) == 1 and not {"-d", "--delete"} & set(args)
+
+
+def is_read_only(args):
+    return is_symbolic_ref_read(args) or any(args[: len(command)] == command for command in READ_ONLY_COMMANDS)
+
+
+def run_git(worktree, args, input=None):
     return subprocess.run(["git", "-C", worktree, *args], capture_output=True, text=True, input=input)
+
+
+def git_run(worktree, *args, input=None):
+    if not is_read_only(args):
+        forget()
+        return run_git(worktree, args, input)
+    if input is not None:
+        return run_git(worktree, args, input)
+    key = (os.path.realpath(worktree), args)
+    if key not in answers:
+        result = run_git(worktree, args)
+        if result.returncode != 0:
+            return result
+        answers[key] = result
+    return answers[key]
 
 
 def git_failure(worktree, args, result):

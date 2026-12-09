@@ -125,6 +125,8 @@ def run_after_create(cmd, path):
         code = subprocess.run(cmd, shell=True, cwd=path).returncode
     except KeyboardInterrupt:
         return f"after-create: {cmd} interrupted; rerun it in {path}"
+    finally:
+        gitutil.forget()
     if code == 0:
         return f"after-create: {cmd} (exit 0)"
     return f"after-create: {cmd} failed with exit {code}; rerun it in {path}"

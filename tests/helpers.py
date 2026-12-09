@@ -23,6 +23,7 @@ sys.path.insert(0, SCRIPTS)
 import build
 import config
 import gh_api
+import gitutil
 import ids
 import paths
 import records
@@ -95,6 +96,7 @@ def run_path_in_process(path, *args, env=None):
 
 
 def run_as_main(path):
+    gitutil.forget()
     try:
         runpy.run_path(path, run_name="__main__")
     except SystemExit as e:
@@ -380,18 +382,23 @@ def log_field(root, entry_id, key):
     return ""
 
 
+def fresh_log(root):
+    gitutil.forget()
+    return build.log(str(root))
+
+
 def log_state(root):
-    found = build.log(str(root))
+    found = fresh_log(root)
     return found.relinked, [entry["id"] for entry in found.unlinked]
 
 
 def log_unlinked_commit(root, entry_id):
-    return next(entry["f"]["Commit"] for entry in build.log(str(root)).unlinked if entry["id"] == entry_id)
+    return next(entry["f"]["Commit"] for entry in fresh_log(root).unlinked if entry["id"] == entry_id)
 
 
 def log_error(root):
     try:
-        build.log(str(root))
+        fresh_log(root)
     except SystemExit as e:
         return str(e)
     return "no error"
@@ -617,6 +624,7 @@ TEMPLATES = TemplateStore()
 
 class TempCase(unittest.TestCase):
     def setUp(self):
+        gitutil.forget()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = os.path.realpath(tmp.name)

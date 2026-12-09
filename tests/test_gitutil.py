@@ -1,5 +1,7 @@
 import os
+import subprocess
 import unittest
+from unittest import mock
 
 from helpers import TempCase, git, init_repo
 import gitutil
@@ -27,6 +29,48 @@ class WhenTheBranchHasNoCommitsYetTests(TempCase):
 
     def test_names_the_branch(self):
         self.assertEqual(gitutil.branch_of(self.unborn), "main")
+
+
+class GitRunMemoryCase(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = init_repo(self.path("wt"), with_origin=False)
+        patcher = mock.patch.object(gitutil.subprocess, "run", wraps=subprocess.run)
+        self.subprocess_run = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def git_calls(self):
+        return self.subprocess_run.call_count
+
+
+class ARepeatedReadOnlyQuery(GitRunMemoryCase):
+    def test_runs_git_once(self):
+        gitutil.common_dir(self.repo.path)
+        gitutil.common_dir(self.repo.path)
+        self.assertEqual(self.git_calls(), 1)
+
+
+class WhenAWriteComesBetweenTwoQueries(GitRunMemoryCase):
+    def test_the_second_query_runs_git(self):
+        gitutil.branch_of(self.repo.path)
+        gitutil.git(self.repo.path, "checkout", "-q", "-b", "other")
+        self.assertEqual(gitutil.branch_of(self.repo.path), "other")
+
+
+class AFailedQuery(GitRunMemoryCase):
+    def test_is_asked_again(self):
+        not_yet_a_repo = self.path("later")
+        os.makedirs(not_yet_a_repo)
+        gitutil.common_dir(not_yet_a_repo)
+        git(not_yet_a_repo, "init", "-q")
+        self.assertTrue(gitutil.common_dir(not_yet_a_repo))
+
+
+class AQueryWithInput(GitRunMemoryCase):
+    def test_runs_git_each_time(self):
+        gitutil.git_run(self.repo.path, "rev-parse", "HEAD", input="")
+        gitutil.git_run(self.repo.path, "rev-parse", "HEAD", input="")
+        self.assertEqual(self.git_calls(), 2)
 
 
 if __name__ == "__main__":
