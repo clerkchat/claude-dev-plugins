@@ -114,8 +114,8 @@ by a lock and a version check, takes The cause and The fix: one cause, two
 changes. The same cache corrected by the lock alone takes Improvements.
 
 A bullet of The fix or Improvements says what changes for the reader and what
-it achieves, in a sentence or two. Constants, settings, and how the code keeps
-them in step are read in the diff.
+it achieves, in a sentence or two, and leaves out what Words lists under **Only what
+the diff does not show.**
 
 Evidence follows in a `###` section named for what it holds (Timings, a
 reproduction), as a Before/After table of the measurements and a sentence on
@@ -198,9 +198,9 @@ shape, in this order:
   per file, or per few files that define one thing, naming the types and
   functions it defines. Small edits and tests are left out.
 
-A part's section holds nothing else. Guarantees, mechanics, validation rules,
-and metrics are read in the diff, and so are refactors and cleanups made along
-the way, which get no section of their own. A behavior change to code the base
+A part's section holds nothing else: what Words lists under **Only what the
+diff does not show.** stays out, and so do guarantees, which the Description
+states when they matter; refactors and cleanups get no section of their own. A behavior change to code the base
 already runs is a Before/After row in the part it serves, or in Client-facing
 changes when callers see it. Documentation text that falls out of a refactor
 (descriptions deduplicated or reworded on routes not yet deployed) gets no
@@ -292,8 +292,9 @@ part's heading) and What changes (a short phrase).
   same thing is said only where it differs, as a contrast on the field ("the
   name when the version was written; v1 serves the current name").
 - **What breaks, not what still works.** Never state that existing behavior
-  still works, and leave out transient effects of a rolling deploy that a
-  client's retry covers.
+  still works or what is always true (that migrations run before the code),
+  and leave out transient effects of a rolling deploy that a client's retry
+  covers.
 - **A rollout flag once.** Name a rollout flag once, as what gates the
   feature; never describe its on and off responses.
 - **No values that drift.** Leave out configuration values that live in code
@@ -305,19 +306,23 @@ part's heading) and What changes (a short phrase).
 - **One name per thing**, the same in every draft of a unit, and each draft
   defines the terms it shares with its siblings in the same words, so each PR
   stands alone.
-- No internal ids (records, findings, follow-ups, passes, handoffs), no local
-  tooling (`just` recipes, plugin scripts, `.clerk-dev/` paths), no
-  placeholders (`{{...}}`, "TBD", a template's sample text), and no code
-  comments in code the draft quotes or writes.
-- **What the diff shows.** Say what a reviewer cannot see from the diff. Leave
-  out, among the rest: algorithms and lengths (a hash algorithm and its
-  digest length), startup mechanics, constant and class names in prose a
-  reviewer weighs nothing by, a table of contents, and a restated rule.
-- **What is always true.** Leave it out (that migrations run before the code).
-- List items end with no punctuation, or a period when they hold full
-  sentences; never a trailing semicolon. A bullet with more than one fact gets
-  sub-bullets.
-- Plain Markdown with no hard wrapping: one line per paragraph and per bullet.
+- **No internal ids.** Records, findings, follow-ups, passes, and handoffs
+  are not named.
+- **No local tooling.** `just` recipes, plugin scripts, and `.clerk-dev/`
+  paths are not named.
+- **No placeholders.** No `{{...}}`, "TBD", or a template's sample text.
+- **No code comments** in code the draft quotes or writes.
+- **Only what the diff does not show.** Say what a reviewer cannot see from
+  the diff. Leave out the kinds of text read there: algorithms and lengths (a
+  hash algorithm and its digest length), mechanics (startup steps
+  included), validation rules, metrics, constants and settings
+  and how the code keeps them in step, constant and class names in prose a
+  reviewer weighs nothing by, refactors and cleanups made along the way, a
+  table of contents, and a restated rule.
+- **List punctuation.** List items end with no punctuation, or a period when
+  they hold full sentences; never a trailing semicolon. A bullet with more
+  than one fact gets sub-bullets.
+- **No hard wrapping.** Plain Markdown, one line per paragraph and per bullet.
   GitHub turns every newline in a PR body into a line break.
 
 ## Template sections

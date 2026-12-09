@@ -272,7 +272,7 @@ removes text, a **rewrite** replaces a sentence with a shorter one, and a
 
 | Critic | Focus | Returns |
 | --- | --- | --- |
-| diff details | text a reviewer reads in the diff, of the kinds `style.md` Words lists under **What the diff shows** | cuts |
+| diff details | text a reviewer reads in the diff, of the kinds `style.md` Words lists under **Only what the diff does not show.** | cuts |
 | newcomer | a term used before it is explained | one definition per such term, nothing else |
 | one home | a fact stated in more than one place (`style.md` Shapes, "Each fact has one home") | cuts of every statement but the fact's home |
 | section rules | text that the `style.md` rules for its section do not allow | cuts and rewrites |
