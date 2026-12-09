@@ -50,6 +50,29 @@ class ARepeatedReadOnlyQueryTests(GitRunMemoryCase):
         self.assertEqual(self.git_calls(), 1)
 
 
+class ARepeatedRefListingTests(GitRunMemoryCase):
+    def test_runs_git_once(self):
+        gitutil.git(self.repo.path, "for-each-ref", "refs/heads/")
+        gitutil.git(self.repo.path, "for-each-ref", "refs/heads/")
+        self.assertEqual(self.git_calls(), 1)
+
+
+class WhenAWorkingTreeReadComesBetweenTwoQueriesTests(GitRunMemoryCase):
+    def test_the_second_query_is_still_remembered(self):
+        gitutil.common_dir(self.repo.path)
+        gitutil.git_run(self.repo.path, "check-ignore", "-q", ".clerk-dev")
+        gitutil.common_dir(self.repo.path)
+        self.assertEqual(self.git_calls(), 2)
+
+
+class ARepeatedWorkingTreeReadTests(GitRunMemoryCase):
+    def test_sees_a_file_changed_in_between(self):
+        gitutil.git(self.repo.path, "diff", "--name-only")
+        with open(os.path.join(self.repo.path, "file.txt"), "a") as f:
+            f.write("changed\n")
+        self.assertEqual(gitutil.git(self.repo.path, "diff", "--name-only"), "file.txt")
+
+
 class AQueryThroughASymlinkToTheWorktreeTests(GitRunMemoryCase):
     def test_shares_the_answer_of_its_real_path(self):
         link = self.path("link")

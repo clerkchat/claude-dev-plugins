@@ -4,7 +4,19 @@ import os, subprocess, sys
 from typing import NamedTuple
 
 
-READ_ONLY_COMMANDS = (("rev-parse",), ("merge-base",), ("log",), ("worktree", "list"))
+REMEMBERED_READS = (
+    ("rev-parse",),
+    ("merge-base",),
+    ("log",),
+    ("worktree", "list"),
+    ("rev-list",),
+    ("show",),
+    ("for-each-ref",),
+    ("ls-files",),
+    ("remote", "get-url"),
+)
+# These read files the scripts write directly, without a git command that would forget, so they run every time.
+WORKING_TREE_READS = (("status",), ("diff",), ("check-ignore",))
 
 # A script that changes git state other than through git_run must call forget(), or it reads stale answers.
 answers = {}
@@ -21,8 +33,12 @@ def is_symbolic_ref_read(args):
     return len(refs) == 1 and not {"-d", "--delete"} & set(args)
 
 
-def is_read_only(args):
-    return is_symbolic_ref_read(args) or any(args[: len(command)] == command for command in READ_ONLY_COMMANDS)
+def is_one_of(args, commands):
+    return any(args[: len(command)] == command for command in commands)
+
+
+def is_remembered_read(args):
+    return is_symbolic_ref_read(args) or is_one_of(args, REMEMBERED_READS)
 
 
 def run_git(worktree, args, input=None):
@@ -30,8 +46,9 @@ def run_git(worktree, args, input=None):
 
 
 def git_run(worktree, *args, input=None):
-    if not is_read_only(args):
-        forget()
+    if not is_remembered_read(args):
+        if not is_one_of(args, WORKING_TREE_READS):
+            forget()
         return run_git(worktree, args, input)
     if input is not None:
         return run_git(worktree, args, input)
