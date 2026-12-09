@@ -21,7 +21,7 @@ printed as missing rather than failing the call.
 
 import argparse, os, re
 from records import last_fetch, plural, workspace_rows
-from gitutil import branch_or_head, common_dir, git, git_run, remote_main
+from gitutil import branch_base, branch_or_head, common_dir, git, git_run, remote_main
 from markdown_text import body_section, has_section
 import backlog, config, paths
 import run_files as rf
@@ -125,7 +125,7 @@ def block(path, log_n):
     head = git(worktree, "rev-parse", "HEAD")
     common = common_dir(worktree)
     main = remote_main(worktree)
-    base = git(worktree, "merge-base", "HEAD", main) if main else ""
+    base = branch_base(worktree)
     return (
         heading_lines(worktree, head, common) + setup_lines(worktree) + branch_lines(worktree, head, common, main, base) + git_sections(worktree, base, log_n)
     )

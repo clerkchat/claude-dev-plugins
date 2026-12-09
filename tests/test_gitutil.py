@@ -1,8 +1,7 @@
 import os
 import unittest
-from unittest import mock
 
-from helpers import TempCase, git, init_repo
+from helpers import TempCase, count_git_runs, git, init_repo
 import gitutil
 
 
@@ -34,9 +33,7 @@ class GitRunMemoryCase(TempCase):
     def setUp(self):
         super().setUp()
         self.repo = init_repo(self.path("wt"), with_origin=False)
-        patcher = mock.patch.object(gitutil, "spawn_git", wraps=gitutil.spawn_git)
-        self.spawn_git = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.spawn_git = count_git_runs(self)
 
     def git_calls(self):
         return self.spawn_git.call_count
@@ -127,6 +124,27 @@ class AFailedQueryTests(GitRunMemoryCase):
         gitutil.git(self.repo.path, "update-ref", "refs/remotes/origin/main", "HEAD")
         gitutil.git(self.repo.path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
         self.assertEqual(self.ask_for_the_missing_origin_head(), "main")
+
+
+class AnErroringQueryTests(GitRunMemoryCase):
+    def ask_for_a_ref_that_is_not_a_revision(self):
+        return gitutil.git_run(self.repo.path, "rev-parse", "--abbrev-ref", "origin/HEAD")
+
+    def test_exits_above_one_and_runs_git_again(self):
+        self.assertEqual(self.ask_for_a_ref_that_is_not_a_revision().returncode, 128)
+        self.ask_for_a_ref_that_is_not_a_revision()
+        self.assertEqual(self.git_calls(), 2)
+
+    def test_a_missing_ref_is_a_no_that_runs_git_once(self):
+        gitutil.git(self.repo.path, "rev-parse", "--verify", "-q", "refs/heads/nope")
+        gitutil.git(self.repo.path, "rev-parse", "--verify", "-q", "refs/heads/nope")
+        self.assertEqual(self.git_calls(), 1)
+
+    def test_a_ref_created_after_a_transient_failure_is_seen(self):
+        self.ask_for_a_ref_that_is_not_a_revision()
+        self.repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.repo.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.assertEqual(gitutil.git(self.repo.path, "rev-parse", "--abbrev-ref", "origin/HEAD"), "origin/main")
 
 
 class AQueryWithInputTests(GitRunMemoryCase):

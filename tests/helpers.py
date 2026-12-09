@@ -618,6 +618,13 @@ class TemplateStore:
 TEMPLATES = TemplateStore()
 
 
+def count_git_runs(case):
+    patcher = mock.patch.object(gitutil, "spawn_git", wraps=gitutil.spawn_git)
+    spawn_git = patcher.start()
+    case.addCleanup(patcher.stop)
+    return spawn_git
+
+
 class TempCase(unittest.TestCase):
     def setUp(self):
         gitutil.forget()

@@ -18,6 +18,9 @@ REMEMBERED_READS = (
 # These read files the scripts write directly, without a git command that would forget, so they run every time.
 WORKING_TREE_READS = (("status",), ("diff",), ("check-ignore",))
 
+# Git exits 1 for a deterministic "no" (a missing ref, a detached HEAD, not an ancestor); a higher code is an error that may pass.
+REMEMBERED_EXIT_CODES = (0, 1)
+
 # A script that changes git state other than through git_run must call forget(), or it reads stale answers.
 answers = {}
 
@@ -54,9 +57,12 @@ def git_run(worktree, *args, input=None):
     if input is not None:
         return spawn_git(worktree, args, input)
     key = (os.path.realpath(worktree), args)
-    if key not in answers:
-        answers[key] = spawn_git(worktree, args)
-    return answers[key]
+    if key in answers:
+        return answers[key]
+    result = spawn_git(worktree, args)
+    if result.returncode in REMEMBERED_EXIT_CODES:
+        answers[key] = result
+    return result
 
 
 def git_failure(worktree, args, result):
@@ -79,7 +85,7 @@ def branch_of(worktree):
 
 
 def origin_head(worktree):
-    return git(worktree, "rev-parse", "--abbrev-ref", "origin/HEAD").removeprefix("origin/")
+    return git(worktree, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/")
 
 
 def remote_main(worktree):
@@ -96,6 +102,21 @@ def is_ancestor(worktree, ancestor, descendant="HEAD"):
 
 def merge_base(worktree, left, right):
     return git(worktree, "merge-base", left, right)
+
+
+def branch_base(worktree):
+    """The merge base with the remote main branch, or "" when there is none."""
+    main = remote_main(worktree)
+    if not main:
+        git(worktree, "rev-parse", "--git-dir", check=True)
+        return ""
+    args = ("merge-base", "HEAD", main)
+    result = git_run(worktree, *args)
+    if result.returncode > 1:
+        if not git(worktree, "rev-parse", "--verify", "-q", "HEAD"):
+            return ""
+        sys.exit(git_failure(worktree, args, result))
+    return result.stdout.strip()
 
 
 def common_dir(worktree):

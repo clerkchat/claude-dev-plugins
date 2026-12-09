@@ -72,7 +72,7 @@ import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import entry_with_id, find_entry, ids_of, next_id, plural, read_ledger, write_atomic
 from markdown_text import section
-from gitutil import git, git_failure, git_run, is_ancestor, remote_main
+from gitutil import branch_base, git, is_ancestor
 import ids, passes, paths, records
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -904,21 +904,6 @@ def catalogue():
         if match and match.group(1) not in ("pass", "category"):
             lenses[match.group(1)] = [lens.strip() for lens in match.group(2).split(",") if lens.strip()]
     return lenses
-
-
-def branch_base(worktree):
-    """The merge base with the remote main branch, or "" when there is none."""
-    main = remote_main(worktree)
-    if not main:
-        git(worktree, "rev-parse", "--git-dir", check=True)
-        return ""
-    args = ("merge-base", "HEAD", main)
-    result = git_run(worktree, *args)
-    if result.returncode > 1:
-        if not git(worktree, "rev-parse", "--verify", "-q", "HEAD"):
-            return ""
-        sys.exit(git_failure(worktree, args, result))
-    return result.stdout.strip()
 
 
 def branch_commits(worktree):

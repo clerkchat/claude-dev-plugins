@@ -675,6 +675,12 @@ class PreflightTests(BlockersCase):
         self.configure()
         self.assertIn(f"preflight failed: {config.UNLISTED.format(worktree=self.repo.path, config=self.config_file)}", run_ok("preflight", self.repo.path))
 
+    def test_a_worktree_whose_merge_base_fails_fails_its_block_with_gits_message(self):
+        self.repo.commit("tip")
+        tip = self.repo.git("rev-parse", "HEAD")
+        os.remove(os.path.join(self.repo.path, ".git", "objects", tip[:2], tip[2:]))
+        self.assertIn("preflight failed: git merge-base HEAD origin/main failed", run_ok("preflight", self.repo.path))
+
 
 class ParkedIdeasTests(BacklogStatusCase):
     def setUp(self):

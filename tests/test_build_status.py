@@ -10,6 +10,7 @@ from helpers import (
     TempCase,
     add_backlog_item,
     clone,
+    count_git_runs,
     created,
     git,
     init_repo,
@@ -30,7 +31,6 @@ from helpers import (
 )
 import build
 import config
-import gitutil
 import paths
 
 
@@ -703,13 +703,15 @@ class GitFailureTests(DecisionsOnlyCase):
 class BranchBaseTests(TempCase):
     def setUp(self):
         super().setUp()
-        patcher = mock.patch.object(gitutil, "spawn_git", wraps=gitutil.spawn_git)
-        self.spawn_git = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.spawn_git = count_git_runs(self)
 
-    def test_with_a_remote_main_it_is_the_merge_base_in_two_git_runs(self):
+    def test_with_a_remote_main_it_is_the_merge_base(self):
         repo = init_repo(self.path("wt"))
         self.assertEqual(build.branch_base(repo.path), repo.git("rev-parse", "HEAD"))
+
+    def test_with_a_remote_main_it_stays_within_the_budget_of_two_git_runs(self):
+        repo = init_repo(self.path("wt"))
+        build.branch_base(repo.path)
         self.assertEqual(self.spawn_git.call_count, 2)
 
     def test_with_no_remote_main_it_is_empty(self):
