@@ -2,9 +2,11 @@
 """Run tests as `python -m unittest <unittest_args>` does, recording what they ran.
 
 Each test module's entry in the executed map at executed_map_file becomes the
-plugin scripts whose code ran in-process during it; the entries of modules this
-run did not reach stay. Without sys.monitoring, or while another tool holds its
-coverage tool id, the tests run and the map stays as it was.
+plugin scripts whose code ran in-process during it, and the entries of modules
+this run did not reach stay. A module with a failure or an error loses its
+entry, so it is selected again by the reach of its imports. Without
+sys.monitoring, or while another tool holds its coverage tool id, the tests run
+and the map stays as it was.
 affected-tests.py --run runs its tests through this script.
 """
 
@@ -14,6 +16,7 @@ import itertools
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 UNITTEST = "python -m unittest"
@@ -23,14 +26,16 @@ affected_tests = importlib.util.module_from_spec(affected_tests_spec)
 affected_tests_spec.loader.exec_module(affected_tests)
 
 
-def write_executed_map(executed_map_file, executed_map):
-    """Merges executed_map into the one stored at executed_map_file: its modules' entries replace theirs, the others stay. An unreadable stored map is replaced."""
+def write_executed_map(executed_map_file, executed_map, failed_modules=frozenset()):
+    """Merges executed_map into the one stored at executed_map_file: its modules' entries replace theirs, failed_modules lose theirs, the others stay. An unreadable stored map is replaced."""
     merged = {**affected_tests.read_executed_map(executed_map_file, warn=False), **executed_map}
-    partial = executed_map_file + ".partial"
-    with open(partial, "w", encoding="utf-8") as f:
-        json.dump({module: sorted(scripts) for module, scripts in merged.items()}, f, indent=2, sort_keys=True)
+    kept = {module: sorted(scripts) for module, scripts in merged.items() if module not in failed_modules}
+    directory, file_name = os.path.split(executed_map_file)
+    # A name of its own, so two runs finishing together cannot write into one file or rename it from under each other.
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory, prefix=file_name + ".", suffix=".partial", delete=False) as f:
+        json.dump(kept, f, indent=2, sort_keys=True)
         f.write("\n")
-    os.replace(partial, executed_map_file)
+    os.replace(f.name, executed_map_file)
 
 
 def tests_in(suite):
@@ -42,11 +47,12 @@ def tests_in(suite):
 
 
 class ScriptRecorder:
-    """Collects, per test module, the scripts in scripts_dir whose code runs while the module's tests run."""
+    """Collects, per test module, the scripts in scripts_dir whose code runs while the module's tests run, and the modules that had a failure or an error."""
 
     def __init__(self, scripts_dir):
         self.scripts_dir = scripts_dir
         self.executed_map = {}
+        self.failed_modules = set()
         self.current = None
 
     def start(self):
@@ -76,6 +82,10 @@ class ScriptRecorder:
         return unittest.TestSuite(ModuleSuite(self, module, tests) for module, tests in modules)
 
 
+def problem_count(result):
+    return len(result.failures) + len(result.errors)
+
+
 class ModuleSuite(unittest.TestSuite):
     # The module is entered as its suite starts, not in startTest, so its setUpModule and setUpClass count for it.
     def __init__(self, recorder, module, tests):
@@ -85,7 +95,11 @@ class ModuleSuite(unittest.TestSuite):
 
     def run(self, result, debug=False):
         self.recorder.enter(self.module)
-        return super().run(result, debug)
+        problems_before = problem_count(result)
+        super().run(result, debug)
+        if problem_count(result) > problems_before:
+            self.recorder.failed_modules.add(self.module)
+        return result
 
 
 class RecordingProgram(unittest.TestProgram):
@@ -108,7 +122,7 @@ def run_unittest_recording(executed_map_file, unittest_args):
         RecordingProgram(recorder, argv)
     except SystemExit:
         # Not on an interrupt, which would leave the last module's entry short.
-        write_executed_map(executed_map_file, recorder.executed_map)
+        write_executed_map(executed_map_file, recorder.executed_map, recorder.failed_modules)
         raise
 
 

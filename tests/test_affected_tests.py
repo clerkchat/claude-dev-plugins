@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -112,7 +113,18 @@ class ChangedScriptThroughTestHelpersTests(FixtureTreeCase):
 
 
 class ChangedScriptWithExecutedMapTests(FixtureTreeCase):
-    EXECUTED = {"test_top": {"top-level", "middle", "leaf"}, "test_middle": {"middle"}, "test_leaf": set()}
+    EXECUTED = {
+        "test_top": {"top-level", "middle", "leaf"},
+        "test_middle": {"middle"},
+        "test_leaf": set(),
+        "test_subprocess": set(),
+        "test_in_process": {"top-level"},
+    }
+
+    def setUp(self):
+        super().setUp()
+        write_file(os.path.join(self.root, "tests", "test_subprocess.py"), 'run_in_subprocess("top-level")\n')
+        write_file(os.path.join(self.root, "tests", "test_in_process.py"), 'run_ok("top-level")\n')
 
     def affected(self, *changed):
         return affected_tests.affected(list(changed), self.root, self.EXECUTED)
@@ -128,6 +140,30 @@ class ChangedScriptWithExecutedMapTests(FixtureTreeCase):
 
     def test_a_module_without_an_entry_keeps_its_reach_through_the_test_helpers(self):
         self.assertIn("test_names_reader", self.affected(SCRIPTS + "shared.py"))
+
+    def test_a_module_that_runs_a_script_in_a_subprocess_is_affected_by_what_the_script_imports(self):
+        self.assertIn("test_subprocess", self.affected(SCRIPTS + "leaf.py"))
+
+    def test_a_module_that_runs_a_script_in_process_is_affected_only_by_what_its_entry_says_ran(self):
+        self.assertNotIn("test_in_process", self.affected(SCRIPTS + "leaf.py"))
+
+
+class UnparsableTestHelpersTests(FixtureTreeCase):
+    def setUp(self):
+        super().setUp()
+        write_file(os.path.join(self.root, "tests", "helpers.py"), "def read_shared(:\n")
+
+    def test_any_change_means_the_full_suite(self):
+        self.assertEqual(self.affected(SCRIPTS + "leaf.py"), affected_tests.FULL)
+
+
+class UnparsableTestModuleTests(FixtureTreeCase):
+    def setUp(self):
+        super().setUp()
+        write_file(os.path.join(self.root, "tests", "test_half_written.py"), "from helpers import read_shared\n\ndef test_x(:\n")
+
+    def test_it_reaches_the_test_helpers_definitions_its_text_names(self):
+        self.assertIn("test_half_written", self.affected(SCRIPTS + "shared.py"))
 
 
 class DeletedScriptTests(FixtureTreeCase):
@@ -244,10 +280,17 @@ RECORDED_SUITE = {
         + "class ClassSetUp(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n        idle.idle()\n\n    def test_nothing(self):\n        pass\n"
     ),
     "tests/test_fails.py": RECORDED_PRELUDE + "class Fails(unittest.TestCase):\n    def test_fails(self):\n        self.fail()\n",
+    "tests/test_errors.py": (
+        RECORDED_PRELUDE
+        + "class Errors(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n        raise RuntimeError\n\n    def test_runs(self):\n        ran.run()\n"
+    ),
+    "tests/test_interrupted.py": (
+        RECORDED_PRELUDE + "class Interrupted(unittest.TestCase):\n    def test_interrupted(self):\n        ran.run()\n        raise KeyboardInterrupt\n"
+    ),
 }
 
 
-class RecordedRunCase(unittest.TestCase):
+class RecordedSuiteCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -263,8 +306,16 @@ class RecordedRunCase(unittest.TestCase):
     def run_recorded(cls, *modules):
         return affected_tests.run_tests(list(modules), cls.executed_map_file, cls.root, capture_output=True)
 
+    def executed_map(self):
+        return affected_tests.read_executed_map(self.executed_map_file)
+
     def entry(self, module):
-        return affected_tests.read_executed_map(self.executed_map_file)[module]
+        return self.executed_map()[module]
+
+
+@unittest.skipUnless(hasattr(sys, "monitoring"), "recording needs sys.monitoring")
+class RecordedRunCase(RecordedSuiteCase):
+    pass
 
 
 class RecordedRunTests(RecordedRunCase):
@@ -308,6 +359,30 @@ class RecordedRunStatusTests(RecordedRunCase):
         self.assertEqual(self.run_recorded("test_fails"), 1)
 
 
+class FailedRunTests(RecordedRunCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        record_tests.write_executed_map(cls.executed_map_file, {"test_fails": {"idle"}})
+        cls.run_recorded("test_fails", "test_errors", "test_runs")
+
+    def test_a_module_with_a_failing_test_loses_its_stored_entry(self):
+        self.assertNotIn("test_fails", self.executed_map())
+
+    def test_a_module_whose_class_setup_errors_gets_no_entry(self):
+        self.assertNotIn("test_errors", self.executed_map())
+
+    def test_a_module_that_passed_in_the_same_run_is_recorded(self):
+        self.assertEqual(self.entry("test_runs"), {"ran"})
+
+
+class InterruptedRunTests(RecordedRunCase):
+    def test_the_map_stays_as_it_was(self):
+        record_tests.write_executed_map(self.executed_map_file, {"test_interrupted": {"idle"}})
+        self.run_recorded("test_interrupted")
+        self.assertEqual(self.executed_map(), {"test_interrupted": {"idle"}})
+
+
 class UnreadableMapTests(TempCase):
     def read_with_warning(self, text):
         path = self.path("executed.json")
@@ -339,28 +414,60 @@ class UnreadableMapTests(TempCase):
         self.assertEqual(affected_tests.read_executed_map(path), {"test_runs": {"ran"}})
 
 
-class HeldToolIdTests(RecordedRunCase):
+class WriteExecutedMapTests(TempCase):
+    def test_each_write_goes_through_a_temporary_file_of_its_own(self):
+        path = self.path("executed.json")
+        with mock.patch.object(record_tests.os, "replace", wraps=os.replace) as replace:
+            record_tests.write_executed_map(path, {"test_runs": {"ran"}})
+            record_tests.write_executed_map(path, {"test_imports": set()})
+        first, second = (call.args[0] for call in replace.call_args_list)
+        self.assertNotEqual(first, second)
+
+
+class UnrecordedRunTests:
+    """What a run that cannot record must do; each subclass's run_unrecorded says why it cannot."""
+
     def setUp(self):
+        super().setUp()
         record_tests.write_executed_map(self.executed_map_file, {"test_imports": {"idle"}})
+
+    def test_the_tests_run_without_recording(self):
+        code, _ = self.run_unrecorded("test_fails")
+        self.assertEqual(code, 1)
+
+    def test_the_map_stays_as_it_was(self):
+        self.run_unrecorded("test_runs")
+        self.assertEqual(self.executed_map(), {"test_imports": {"idle"}})
+
+
+class HeldToolIdTests(UnrecordedRunTests, RecordedRunCase):
+    def setUp(self):
+        super().setUp()
         patch(self, sys.monitoring, "use_tool_id", side_effect=ValueError)
 
-    def run_recorded_in_process(self, *modules):
+    def run_unrecorded(self, *modules):
         """The exit code and error output of a run of modules in this process, so the run sees the patched tool id."""
         with contextlib.chdir(self.root), mock.patch.object(sys, "path", [os.path.join(self.root, "tests"), *sys.path]), mock.patch.dict(sys.modules):
             code, _, err = run_path_in_process(RECORD_TESTS, self.executed_map_file, *modules)
         return code, err
 
-    def test_the_tests_run_without_recording(self):
-        code, _ = self.run_recorded_in_process("test_fails")
-        self.assertEqual(code, 1)
-
     def test_a_note_says_recording_was_skipped(self):
-        _, err = self.run_recorded_in_process("test_runs")
+        _, err = self.run_unrecorded("test_runs")
         self.assertIn("running without recording", err)
 
-    def test_the_map_stays_as_it_was(self):
-        self.run_recorded_in_process("test_runs")
-        self.assertEqual(affected_tests.read_executed_map(self.executed_map_file), {"test_imports": {"idle"}})
+
+WITHOUT_MONITORING = "import runpy, sys\nvars(sys).pop('monitoring', None)\nsys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name='__main__')\n"
+
+
+class MissingMonitoringTests(UnrecordedRunTests, RecordedSuiteCase):
+    def run_unrecorded(self, *modules):
+        """The exit code and error output of a run of modules in an interpreter without sys.monitoring.
+
+        It runs in a child process because a recorded run of this suite needs sys.monitoring in its own."""
+        command = [sys.executable, "-c", WITHOUT_MONITORING, RECORD_TESTS, self.executed_map_file, *modules]
+        env = {**os.environ, "PYTHONPATH": os.path.join(self.root, "tests")}
+        done = subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True)
+        return done.returncode, done.stderr
 
 
 class MainCase(unittest.TestCase):
