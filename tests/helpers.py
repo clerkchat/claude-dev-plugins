@@ -23,6 +23,7 @@ sys.path.insert(0, SCRIPTS)
 import build
 import config
 import gh_api
+import gitutil
 import ids
 import paths
 import records
@@ -95,6 +96,7 @@ def run_path_in_process(path, *args, env=None):
 
 
 def run_as_main(path):
+    gitutil.forget()
     try:
         runpy.run_path(path, run_name="__main__")
     except SystemExit as e:
@@ -155,6 +157,7 @@ def git(path, *args):
         text=True,
         env=GIT_ENV,
     )
+    gitutil.forget()
     if done.returncode != 0:
         raise AssertionError(f"git {args} failed: {done.stderr}")
     return done.stdout.strip()
@@ -617,6 +620,7 @@ TEMPLATES = TemplateStore()
 
 class TempCase(unittest.TestCase):
     def setUp(self):
+        gitutil.forget()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = os.path.realpath(tmp.name)

@@ -4,8 +4,62 @@ import os, subprocess, sys
 from typing import NamedTuple
 
 
-def git_run(worktree, *args, input=None):
+REMEMBERED_READS = (
+    ("rev-parse",),
+    ("merge-base",),
+    ("log",),
+    ("worktree", "list"),
+    ("rev-list",),
+    ("show",),
+    ("for-each-ref",),
+    ("ls-files",),
+    ("remote", "get-url"),
+)
+# These read files the scripts write directly, without a git command that would forget, so they run every time.
+WORKING_TREE_READS = (("status",), ("diff",), ("check-ignore",))
+
+# A script that changes git state other than through git_run must call forget(), or it reads stale answers.
+answers = {}
+
+
+def forget():
+    answers.clear()
+
+
+def is_symbolic_ref_read(args):
+    if args[:1] != ("symbolic-ref",):
+        return False
+    refs = [arg for arg in args[1:] if not arg.startswith("-")]
+    return len(refs) == 1 and not {"-d", "--delete"} & set(args)
+
+
+def is_one_of(args, commands):
+    return any(args[: len(command)] == command for command in commands)
+
+
+def is_remembered_read(args):
+    return is_symbolic_ref_read(args) or is_one_of(args, REMEMBERED_READS)
+
+
+def spawn_git(worktree, args, input=None):
     return subprocess.run(["git", "-C", worktree, *args], capture_output=True, text=True, input=input)
+
+
+def git_run(worktree, *args, input=None):
+    if is_one_of(args, WORKING_TREE_READS):
+        return spawn_git(worktree, args, input)
+    if not is_remembered_read(args):
+        forget()
+        return spawn_git(worktree, args, input)
+    if input is not None:
+        return spawn_git(worktree, args, input)
+    key = (os.path.realpath(worktree), args)
+    if key not in answers:
+        result = spawn_git(worktree, args)
+        if result.returncode != 0:
+            return result
+        answers[key] = result
+    return answers[key]
 
 
 def git_failure(worktree, args, result):
