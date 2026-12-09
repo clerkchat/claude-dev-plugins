@@ -55,10 +55,7 @@ def git_run(worktree, *args, input=None):
         return spawn_git(worktree, args, input)
     key = (os.path.realpath(worktree), args)
     if key not in answers:
-        result = spawn_git(worktree, args)
-        if result.returncode != 0:
-            return result
-        answers[key] = result
+        answers[key] = spawn_git(worktree, args)
     return answers[key]
 
 

@@ -11,6 +11,8 @@ from helpers import (
     add_backlog_item,
     clone,
     created,
+    git,
+    init_repo,
     pass_id,
     read_feature_md,
     record_id,
@@ -26,7 +28,9 @@ from helpers import (
     write_record,
     write_workspace,
 )
+import build
 import config
+import gitutil
 import paths
 
 
@@ -694,6 +698,47 @@ class GitFailureTests(DecisionsOnlyCase):
         code, out = self.repo.status()
         self.assertEqual(code, 0, out)
         self.assertIn("**Implementation:** the build log could not be read: git merge-base", out)
+
+
+class BranchBaseTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(gitutil, "spawn_git", wraps=gitutil.spawn_git)
+        self.spawn_git = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_with_a_remote_main_it_is_the_merge_base_in_two_git_runs(self):
+        repo = init_repo(self.path("wt"))
+        self.assertEqual(build.branch_base(repo.path), repo.git("rev-parse", "HEAD"))
+        self.assertEqual(self.spawn_git.call_count, 2)
+
+    def test_with_no_remote_main_it_is_empty(self):
+        repo = init_repo(self.path("wt"), with_origin=False)
+        self.assertEqual(build.branch_base(repo.path), "")
+
+    def test_with_no_commit_it_is_empty(self):
+        unborn = self.path("unborn")
+        os.makedirs(unborn)
+        git(unborn, "init", "-q", "-b", "main")
+        git(unborn, "remote", "add", "origin", unborn)
+        git(unborn, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.assertEqual(build.branch_base(unborn), "")
+
+    def test_outside_a_git_repository_it_exits_with_gits_message(self):
+        outside = self.path("norepo")
+        os.makedirs(outside)
+        with self.assertRaises(SystemExit) as raised:
+            build.branch_base(outside)
+        self.assertIn("not a git repository", str(raised.exception.code))
+
+    def test_a_failing_merge_base_exits_with_gits_message(self):
+        repo = init_repo(self.path("wt"))
+        repo.commit("tip")
+        tip = repo.git("rev-parse", "HEAD")
+        os.remove(os.path.join(repo.path, ".git", "objects", tip[:2], tip[2:]))
+        with self.assertRaises(SystemExit) as raised:
+            build.branch_base(repo.path)
+        self.assertIn("git merge-base HEAD origin/main failed", str(raised.exception.code))
 
 
 class SupersededStepTests(TempCase):

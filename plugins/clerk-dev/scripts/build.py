@@ -908,13 +908,15 @@ def catalogue():
 
 def branch_base(worktree):
     """The merge base with the remote main branch, or "" when there is none."""
-    git(worktree, "rev-parse", "--git-dir", check=True)
     main = remote_main(worktree)
-    if not main or not git(worktree, "rev-parse", "--verify", "-q", "HEAD"):
+    if not main:
+        git(worktree, "rev-parse", "--git-dir", check=True)
         return ""
     args = ("merge-base", "HEAD", main)
     result = git_run(worktree, *args)
     if result.returncode > 1:
+        if not git(worktree, "rev-parse", "--verify", "-q", "HEAD"):
+            return ""
         sys.exit(git_failure(worktree, args, result))
     return result.stdout.strip()
 

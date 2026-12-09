@@ -1,5 +1,4 @@
 import os
-import subprocess
 import unittest
 from unittest import mock
 
@@ -35,12 +34,12 @@ class GitRunMemoryCase(TempCase):
     def setUp(self):
         super().setUp()
         self.repo = init_repo(self.path("wt"), with_origin=False)
-        patcher = mock.patch.object(gitutil.subprocess, "run", wraps=subprocess.run)
-        self.subprocess_run = patcher.start()
+        patcher = mock.patch.object(gitutil, "spawn_git", wraps=gitutil.spawn_git)
+        self.spawn_git = patcher.start()
         self.addCleanup(patcher.stop)
 
     def git_calls(self):
-        return self.subprocess_run.call_count
+        return self.spawn_git.call_count
 
 
 class ARepeatedReadOnlyQueryTests(GitRunMemoryCase):
@@ -103,12 +102,31 @@ class WhenAWriteComesBetweenTwoQueriesTests(GitRunMemoryCase):
 
 
 class AFailedQueryTests(GitRunMemoryCase):
-    def test_is_asked_again(self):
-        not_yet_a_repo = self.path("later")
-        os.makedirs(not_yet_a_repo)
-        gitutil.common_dir(not_yet_a_repo)
-        git(not_yet_a_repo, "init", "-q")
-        self.assertTrue(gitutil.common_dir(not_yet_a_repo))
+    def ask_for_the_missing_origin_head(self):
+        return gitutil.origin_head(self.repo.path)
+
+    def test_runs_git_once_across_two_calls(self):
+        self.ask_for_the_missing_origin_head()
+        self.ask_for_the_missing_origin_head()
+        self.assertEqual(self.git_calls(), 1)
+
+    def test_runs_git_again_after_forget(self):
+        self.ask_for_the_missing_origin_head()
+        gitutil.forget()
+        self.ask_for_the_missing_origin_head()
+        self.assertEqual(self.git_calls(), 2)
+
+    def test_a_failed_symbolic_ref_on_a_detached_head_runs_git_once(self):
+        self.repo.git("checkout", "-q", "--detach")
+        gitutil.branch_of(self.repo.path)
+        gitutil.branch_of(self.repo.path)
+        self.assertEqual(self.git_calls(), 1)
+
+    def test_a_write_through_gitutil_clears_it(self):
+        self.ask_for_the_missing_origin_head()
+        gitutil.git(self.repo.path, "update-ref", "refs/remotes/origin/main", "HEAD")
+        gitutil.git(self.repo.path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.assertEqual(self.ask_for_the_missing_origin_head(), "main")
 
 
 class AQueryWithInputTests(GitRunMemoryCase):
