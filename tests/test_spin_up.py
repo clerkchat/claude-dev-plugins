@@ -708,11 +708,55 @@ class WhenAnItemIsGivenTwice(WithSeveralItems):
         self.assertEqual(self.refused_creating_nothing(self.first, typed_id(self.first)), f"{self.first} given more than once")
 
 
-class WhenTwoIdeasAreGiven(WithSeveralItems):
-    def test_refuses_naming_both(self):
+class WhenTwoIdeasAreSpunUp(WithSeveralItems):
+    def setUp(self):
+        super().setUp()
         self.first = self.idea("One")
         self.second = self.idea("Two")
-        self.assertEqual(self.refused_creating_nothing(self.first, self.second), f"{self.first}, {self.second} are ideas; a worktree takes at most one idea")
+        self.third = self.cleanup()
+        self.create("feat/x", self.first, self.second, self.third)
+
+    def brainstorm_titled(self, title):
+        [record] = [r for r in records.records(self.wt) if r["title"] == title]
+        return records.parse(record["path"])
+
+    def test_makes_one_brainstorm_per_idea(self):
+        self.assertEqual(sorted(r["title"] for r in records.records(self.wt)), ["One", "Two"])
+
+    def test_each_brainstorm_lists_the_rest_of_the_group(self):
+        _, body = self.brainstorm_titled("One")
+        self.assertIn(f"Also taken up in this worktree:\n\n- {self.second} Two\n- {self.third} Remove the export flag\n\nFiled", body)
+        _, body = self.brainstorm_titled("Two")
+        self.assertIn(f"Also taken up in this worktree:\n\n- {self.first} One\n- {self.third} Remove the export flag\n\nFiled", body)
+
+    def test_each_brainstorm_is_filed_from_its_own_idea(self):
+        self.assertIn(f"as {self.first}.", self.brainstorm_titled("One")[1])
+        self.assertIn(f"as {self.second}.", self.brainstorm_titled("Two")[1])
+
+    def test_adopts_each_idea_by_its_own_brainstorm(self):
+        for idea, title in ((self.first, "One"), (self.second, "Two")):
+            self.assertEqual(self.item(idea, self.wt)["outcome"], f"adopted as {self.brainstorm_titled(title)[0]['id']}")
+
+    def test_the_purpose_headlines_the_first_idea_and_lists_the_rest(self):
+        self.assertEqual(
+            self.purpose(self.wt).splitlines()[2:4],
+            ["What this branch builds: One.", f"Also takes up: {self.second} Two, {self.third} Remove the export flag."],
+        )
+
+    def test_rescopes_and_quotes_only_the_owed_item(self):
+        self.assertEqual(self.item(self.third, self.wt)["scope"], "feat/x")
+        self.assertNotIn(f"### {self.first}", self.notes(self.wt))
+
+
+class WhenSeedingFailsAfterTwoIdeasAreAdopted(WithSeveralItems):
+    def test_the_printed_commands_reopen_both(self):
+        self.first = self.idea("One")
+        self.second = self.idea("Two")
+        self.third = self.followup()
+        self.refuse_writes_to(self.third)
+        _, err = self.create_here("feat/x", self.first, self.second, self.third)
+        self.run_undo(err)
+        self.assertEqual([self.item(idea)["status"] for idea in (self.first, self.second)], ["open", "open"])
 
 
 class WhenItemsAreFromTwoRepositories(WithSeveralItems):
