@@ -28,8 +28,14 @@ Without `--run` it prints the module names, or `FULL` when a change cannot be
 mapped (`tests/helpers.py`, `plugin.json`, `ruff.toml`, a new kind of file),
 and `--run` then runs the whole suite itself.
 
-Run the full suite with `python3 -m unittest discover tests -q` from the
-repository root when a milestone's draft is whole and before a merge. The
+A run through `--run` records which plugin scripts each test module executed
+in-process, in a map in the worktree's git directory, and later runs map a
+script change to the modules that executed it or name it in their own text. A
+module the map has no entry for falls back to the scripts its imports reach.
+
+Run the full suite with `scripts/affected-tests.py --run --all` from the
+repository root when a milestone's draft is whole and before a merge, because
+it records every module and so keeps the map whole. The
 scripts and tests use the Python standard library only. A single module needs
 `PYTHONPATH=tests`, for example
 `PYTHONPATH=tests python3 -m unittest tests.test_post_review -q`. Tests never
