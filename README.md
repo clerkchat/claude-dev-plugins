@@ -388,4 +388,4 @@ hook refuses a merge into main whose version is not greater than main's,
 and the `pre-commit` hook does the same when a conflicted merge is finished
 with `git commit` (`--no-verify` skips either).
 
-Run the tests from the repository root with `python3 -m unittest discover tests -v` (Python 3 standard library only).
+Run the whole suite from the repository root with `scripts/affected-tests.py --run --all`, which also records which scripts each test module runs, and the tests a change affects with `scripts/affected-tests.py --run` (Python 3 standard library only). CLAUDE.md says when to run which.
