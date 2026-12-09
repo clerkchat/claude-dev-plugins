@@ -46,9 +46,10 @@ def spawn_git(worktree, args, input=None):
 
 
 def git_run(worktree, *args, input=None):
+    if is_one_of(args, WORKING_TREE_READS):
+        return spawn_git(worktree, args, input)
     if not is_remembered_read(args):
-        if not is_one_of(args, WORKING_TREE_READS):
-            forget()
+        forget()
         return spawn_git(worktree, args, input)
     if input is not None:
         return spawn_git(worktree, args, input)
