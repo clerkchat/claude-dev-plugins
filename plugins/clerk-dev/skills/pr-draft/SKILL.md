@@ -44,10 +44,10 @@ per shape. Read `style.md` before writing anything and follow it.
 A first draft is rarely the last. The skill has three modes, picked from what
 the user asks:
 
-- **Draft** (steps 1 to 10): write the descriptions, or write them again.
-- **Refine** (step 11): change a draft as the user asks, and log each change
+- **Draft** (steps 1 to 11): write the descriptions, or write them again.
+- **Refine** (step 12): change a draft as the user asks, and log each change
   as a note, so a later draft keeps it.
-- **Post** (step 12): only when the user asks to post. Push the branches,
+- **Post** (step 13): only when the user asks to post. Push the branches,
   create the pull requests, and link the siblings to each other.
 
 The scripts below are in `${CLAUDE_PLUGIN_ROOT}/scripts/`.
@@ -134,7 +134,7 @@ For each repository, read:
 - the pull request's current body, when there is one, and an earlier
   `.clerk-dev/pr-description.md`, when there is one: the author's own
   statement, to build on where it still holds;
-- the draft notes (`paths.py <worktree> pr-notes`, step 11), when there are
+- the draft notes (`paths.py <worktree> pr-notes`, step 12), when there are
   any: every note for this repository is a rule for this draft, and every
   open note for this pull request is an edit it keeps;
 - the review's state: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/status.py
@@ -147,7 +147,7 @@ where it came from.
 
 When re-drafting, keep the user's edits. They are the differences between
 `.clerk-dev/pr-description.md` and the generated copy (`paths.py <worktree> pr-generated`),
-the copy of what the skill last wrote (step 9), together with the open notes
+the copy of what the skill last wrote (step 10), together with the open notes
 for this pull request. Carry each into the new draft unless the code has
 changed under it, and then say so in the report. An edit or a repository note
 in a section `style.md` no longer has (Left out on purpose, Gaps, sizes, a
@@ -170,7 +170,7 @@ as `style.md` says.
 ## 5. The shape
 
 Before writing, choose the draft's shape from the change's kind and its parts,
-as `style.md` Shapes says. The report names it (step 10), so the user can
+as `style.md` Shapes says. The report names it (step 11), so the user can
 redirect it.
 
 For a feature or a multi-part change, list its parts, in the order
@@ -207,7 +207,7 @@ following, and follow the same yourself when you write a draft or a part:
 - the shared terms its part explains, and those other parts explain, so it
   links rather than explains them again;
 - the notes for this repository and the open notes for this pull request
-  that bear on its part (step 11);
+  that bear on its part (step 12);
 - the path of `style.md`, to write exactly as it says, a part writer as its
   Parts and Words say;
 - these duties: read its diff in full, and write about no other file; check
@@ -242,15 +242,17 @@ home. Any claim in the Description about the base is checked like the parts'
 are.
 
 Two checks, made on every draft, are written out, and their lists go in the
-report (step 10):
+report (step 11):
 
 - **Behavior changes.** The commits `skills/review/commits.md` marks live or
   breaking (sorted from the diff when untyped, and counting as live a typed
   refactor or chore a writer found to change behavior), plus, on a stacked
-  base, those changing code on the base. Each is listed with the row or
-  sentence that holds it: a Before/After row in a part or in Client-facing
-  changes, The fix or Improvements, or a small change's "This PR" sentence
-  when callers do not see it.
+  base, those changing code on the base. Each is listed with the row or sentence
+  that holds it, as `style.md` Parts says a change earns a Before/After row:
+  a row in a part or in Client-facing changes, The fix or Improvements, a
+  small change's "This PR" sentence, the Description for a change no caller
+  sees, or "refactor fallout, no row" for documentation text that falls out
+  of a refactor.
 - **Fields.** Each request and response field the writers returned, with the
   Client-facing row, or the new route's part, that holds it. A removed
   field's row names what replaces it.
@@ -258,7 +260,77 @@ report (step 10):
 A change or field held nowhere is given a home; a small draft that needs a
 row for it takes the fix or feature shape instead (`style.md` Shapes).
 
-## 8. Several repositories
+## 8. Critics
+
+Five critics read every draft the Draft mode writes before the user sees it;
+Refine and Post run none. A **critic** is a subagent that reads the assembled
+draft with one focus and returns **proposals**, each one change: a **cut**
+removes text, a **rewrite** replaces a sentence with a shorter one, and a
+**definition** adds one sentence after the sentence that first uses a term. A
+**round** is every critic run once on the current draft.
+
+| Critic | Focus | Returns |
+| --- | --- | --- |
+| diff details | text a reviewer reads in the diff, of the kinds `style.md` Words lists under **Only what the diff does not show.** | cuts |
+| newcomer | a term used before it is explained | one definition per such term, nothing else |
+| one home | a fact stated in more than one place (`style.md` Shapes, "Each fact has one home") | cuts of every statement but the fact's home |
+| section rules | text that the `style.md` rules for its section do not allow | cuts and rewrites |
+| concision | filler, a lead-in that announces, a sentence that repeats its table or example | rewrites that lose no fact |
+
+Put each assembled draft in the scratchpad, since the draft file is written
+only in step 10, and write what its critics share to one brief there:
+
+- the draft's path, the path of `style.md`, the worktree and `origin/<base>`,
+  and the diff stat, with which a critic opens a path of the diff when unsure;
+- the user's edits and the notes step 3 carries, which no proposal may undo;
+- these duties: edit nothing and write no file; propose when unsure whether
+  text earns its place, since the session judges every proposal;
+- the answer: one entry per proposal, or the line "No proposals." alone.
+
+  ```
+  ## <cut | rewrite | definition>, <critic>
+
+  - Section: <the draft heading the text sits under>
+  - Was: <the text exactly as the draft has it, in full>
+  - Now: <the replacement; "removed" for a cut>
+  - Why: <the reason>
+  - Rule: <the style.md section and the rule's bold lead, or its first words when it has none; or "none">
+  ```
+
+  For a definition, Was is the sentence that first uses the term, and Now is
+  that sentence followed by the definition.
+
+Launch every critic of the unit in one message, five per draft, as
+`general-purpose` with `model: opus`, each with the brief's path and its
+focus; no critic reads another's proposals.
+
+Apply each proposal that holds and reject the rest, each with a reason. A cut
+holds when the diff or another section of the draft carries what it removes,
+or a `style.md` rule backs it; a rewrite holds when it loses no fact; a
+definition holds when it checks against the diff or the base, as a writer's
+claim does (step 6). A proposal that would undo a user's edit or a note step 3
+carries is rejected, and when two proposals touch the same text, a cut wins
+over a rewrite. A proposal whose Was is not word for word in the draft the
+round's critics read is rejected, since applying it would mean guessing which
+text the critic meant. Read the entries out of each answer, ignoring text and
+fences around them; an entry missing a field is rejected on its own. A critic
+whose answer holds no readable entry and no "No proposals." line is launched
+once more, told what was wrong; when that answer fails too, the round goes on
+without it.
+
+A second round runs on the edited draft only when the first round's applied
+proposals changed it, with the first round's rejected proposals and their
+reasons added to the brief so no critic returns them again; a proposal
+rejected for a Was that did not match is left off that list, so its critic may
+quote the text again. No third round
+runs. After the last round, run the checks of step 7 again on the edited draft
+and put back whatever they need; a proposal a check undoes counts as rejected.
+
+The critics run before the pass over several drafts (step 9), because that
+pass puts shared terms and the deploy order in the same words in every draft,
+and a critic would reword one draft's copy.
+
+## 9. Several repositories
 
 Draft each repository in its own worktree with its own base, then make one
 pass over all the drafts:
@@ -272,10 +344,10 @@ pass over all the drafts:
   and follow-ups that state a contract dependency; when none does, ask;
 - the same thing has the same name in every draft.
 
-Drafts name siblings by branch. Posting (step 12) replaces each with its pull
+Drafts name siblings by branch. Posting (step 13) replaces each with its pull
 request's number and link.
 
-## 9. Write the file
+## 10. Write the file
 
 Write each draft to `<worktree>/.clerk-dev/pr-description.md`, replacing an
 earlier one, as plain Markdown with no hard wrapping and no render step, and
@@ -284,11 +356,20 @@ record of what the skill wrote, against which step 3 finds the user's edits.
 First run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py ensure <worktree>`,
 which creates `.clerk-dev/` and excludes it from git; say so once when it had to.
 
+Write every proposal of step 8 to the path `paths.py <worktree> pr-proposals`
+prints, replacing an earlier file, also when no proposal was made. The file is
+kept for calibrating the critics later, and no step reads it. Under a
+`# Critic proposals` title it holds `## Applied`, then `## Rejected`, each entry
+as its critic returned it, its heading numbered from 1 across both rounds
+(`## 3. cut, one home`), and a rejected entry ending in
+`- Rejected because: <the reason>`. A last `## Left out` section names each
+critic left out of a round, with the round and why.
+
 Drafting and refining use only `gh pr view`, and never preview the draft:
-the user previews it with their own tools. Only step 12 creates or edits a
+the user previews it with their own tools. Only step 13 creates or edits a
 pull request.
 
-## 10. Report
+## 11. Report
 
 After writing the draft, show the lifecycle strip (`skills/review/tracking.md`).
 
@@ -336,7 +417,7 @@ ask to post the pull requests, which also links them to each other. When step
 merging, the next step is the review or the triage, and posting comes after it.
 No id is left bare.
 
-## 11. Refine
+## 12. Refine
 
 When the user asks for a change to a draft ("in the PR draft, define pin
 earlier", "drop that section"), make it in `.clerk-dev/pr-description.md` of
@@ -373,7 +454,7 @@ A note whose change a re-draft can no longer carry (the code moved) is marked
 dropped, with why. A change the user makes by hand needs no note: step 3
 finds it by comparing the files.
 
-## 12. Post
+## 13. Post
 
 Only when the user asks to post ("post the PRs", "open the pull requests"),
 for every repository of the unit that has a draft:

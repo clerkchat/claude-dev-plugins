@@ -44,8 +44,9 @@ again.
 
 Open questions and known bugs are not in the draft: the skill reports them and
 offers them as follow-ups. A `## Discussion` section, before the template's
-sections, is written only when the user asks for one, each alternative in it
-as one paragraph.
+sections, is written only when the user asks for one. Each item in it opens with one
+bold question sentence on its own line, then a paragraph of the context behind
+the question, and each alternative is one paragraph.
 
 ## Title
 
@@ -81,7 +82,10 @@ from the code's owners to people new to it; err toward explaining.
   comment](<url>)."
 - **This PR.** "This PR:" then bullets, each led by a bold phrase ("**drives a
   voice pipeline as one call**, turn by turn"), carrying the PR's goals only:
-  never its parts or its mechanics.
+  never its parts or its mechanics. Ask who benefits: a bullet that names a
+  technique (testing approach, file layout, refactor) is mechanics even when
+  phrased as a benefit, and is left out when only the code's maintainers
+  benefit.
 - **Sibling pull requests**, for several repositories: a bullet list, one per
   repository, with its number and link (else the branch) and what it holds.
 - **Stacked on this.** A "Stacked on this:" line names the pull requests
@@ -110,8 +114,8 @@ by a lock and a version check, takes The cause and The fix: one cause, two
 changes. The same cache corrected by the lock alone takes Improvements.
 
 A bullet of The fix or Improvements says what changes for the reader and what
-it achieves, in a sentence or two. Constants, settings, and how the code keeps
-them in step are read in the diff.
+it achieves, in a sentence or two, and leaves out what Words lists under **Only what
+the diff does not show.**
 
 Evidence follows in a `###` section named for what it holds (Timings, a
 reproduction), as a Before/After table of the measurements and a sentence on
@@ -164,9 +168,11 @@ shape, in this order:
   After (a blank first header, then Before, After) only where something
   existed before, and an empty side says "none". Every cell is a short phrase,
   about six words.
-- **Route.** A new route gets `#### Request`, a Field | Meaning table of what
-  callers send, and `#### Response`, the response's shape as an indented
-  outline in a code block, with a note only on the fields new to readers.
+- **Route.** A new route with arguments or a payload a reviewer needs defined
+  gets `#### Request`, a Field | Meaning table of what callers send, and
+  `#### Response`, the response's shape as an indented outline in a code block,
+  with a note only on the fields new to readers. Path placeholders the route
+  already shows and standard status codes (304, 404) earn neither section.
 - **Examples.** A library, API, or DSL others write against is shown by its
   general shape and two or three examples, taken from the real code and tests,
   that cover its variants. Paging is shown by what a cursor holds and a few
@@ -192,11 +198,16 @@ shape, in this order:
   per file, or per few files that define one thing, naming the types and
   functions it defines. Small edits and tests are left out.
 
-A part's section holds nothing else. Guarantees, mechanics, validation rules,
-and metrics are read in the diff, and so are refactors and cleanups made along
-the way, which get no section of their own. A behavior change to code the base
-already runs is a Before/After row in the part it serves, or in Client-facing
-changes when callers see it.
+A part's section holds nothing else: what Words lists under **Only what the
+diff does not show.** stays out, and so do guarantees, which the Description
+states when they matter; refactors and cleanups get no section of their own.
+A behavior change to code the base already runs is a Before/After row only
+when a caller of deployed code sees it: in Client-facing changes, or in the
+part it serves. A change no caller sees gets no row, and the Description
+states it. Documentation text that falls out of a refactor (descriptions
+deduplicated or reworded on routes not yet deployed) is such a change: the
+Description states the guarantee the refactor gives (two outputs stay in
+sync), and neither how the code arranges it nor the text that moved.
 
 After the last part, the files no part covers get the same collapsed table
 under `<summary>Other files, outside any part</summary>`.
@@ -282,12 +293,11 @@ part's heading) and What changes (a short phrase).
   same thing is said only where it differs, as a contrast on the field ("the
   name when the version was written; v1 serves the current name").
 - **What breaks, not what still works.** Never state that existing behavior
-  still works, and leave out transient effects of a rolling deploy that a
-  client's retry covers.
+  still works or what is always true (that migrations run before the code),
+  and leave out transient effects of a rolling deploy that a client's retry
+  covers.
 - **A rollout flag once.** Name a rollout flag once, as what gates the
   feature; never describe its on and off responses.
-- **No values that drift.** Leave out configuration values that live in code
-  (partition counts, sizes, limits that may change); name the constant.
 - **No sizes, no later work.** No line counts or sizes of the change,
   anywhere, and no remarks on what later work would take.
 - **Named AI agents** (an assistant with a name) are referred to by name or "it", never a pronoun
@@ -295,16 +305,24 @@ part's heading) and What changes (a short phrase).
 - **One name per thing**, the same in every draft of a unit, and each draft
   defines the terms it shares with its siblings in the same words, so each PR
   stands alone.
-- No internal ids (records, findings, follow-ups, passes, handoffs), no local
-  tooling (`just` recipes, plugin scripts, `.clerk-dev/` paths), no
-  placeholders (`{{...}}`, "TBD", a template's sample text), and no code
-  comments in code the draft quotes or writes.
-- Say what a reviewer cannot see from the diff; leave out what is always true
-  (that migrations run before the code).
-- List items end with no punctuation, or a period when they hold full
-  sentences; never a trailing semicolon. A bullet with more than one fact gets
-  sub-bullets.
-- Plain Markdown with no hard wrapping: one line per paragraph and per bullet.
+- **No internal ids.** Records, findings, follow-ups, passes, and handoffs
+  are not named.
+- **No local tooling.** `just` recipes, plugin scripts, and `.clerk-dev/`
+  paths are not named.
+- **No placeholders.** No `{{...}}`, "TBD", or a template's sample text.
+- **No code comments** in code the draft quotes or writes.
+- **Only what the diff does not show.** Say what a reviewer cannot see from
+  the diff. Leave out the kinds of text read there: algorithms and lengths (a
+  hash algorithm and its digest length), mechanics (startup steps
+  included), validation rules, metrics, constants, settings, and
+  configuration values and how the code keeps them in step (name a constant
+  only when a reviewer weighs by it), class names in prose a
+  reviewer weighs nothing by, refactors and cleanups made along the way, a
+  table of contents, and a restated rule.
+- **List punctuation.** List items end with no punctuation, or a period when
+  they hold full sentences; never a trailing semicolon. A bullet with more
+  than one fact gets sub-bullets.
+- **No hard wrapping.** Plain Markdown, one line per paragraph and per bullet.
   GitHub turns every newline in a PR body into a line break.
 
 ## Template sections
