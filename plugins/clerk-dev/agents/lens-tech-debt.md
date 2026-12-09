@@ -185,6 +185,9 @@ out of scope" at most.
      would make worse: one doing several unrelated jobs, or one that every
      change in the area has to touch? Which modules form an import cycle
      (lazy imports and dynamic loads included), and what split breaks it?
+     Which module is named as a bucket (`helpers`, `utils`, `common`, `misc`,
+     `shared`, and the like) and holds several concerns, where splitting it
+     by concern is the refactor?
    - Pass: Put the piece's code in the file it belongs to, not the one every
      change in the area touches, split a file the piece would make do several
      unrelated jobs, and keep the piece's imports one-directional.

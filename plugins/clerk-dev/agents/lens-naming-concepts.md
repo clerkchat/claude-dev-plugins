@@ -49,13 +49,26 @@ guidance.
 3. **Honest names.**
    - Review: a function whose name promises less or more than it does (`get`
      that creates, `validate` that mutates, `send` that only enqueues, `isX`
-     that returns a non-boolean); a type whose fields contradict its name.
+     that returns a non-boolean); a type whose fields contradict its name; a
+     new module, file, class, or directory named as a bucket (`helpers`,
+     `utils`, `util`, `common`, `misc`, `shared`, `core`, `lib`, `tools`,
+     `support`, `kit`), or a change that adds to an existing one, because a
+     bucket name describes the container and not what it holds. The fix is to
+     split by concern and name each part for what it holds. A change that only
+     reads from an existing bucket is not a finding, and neither is a name
+     that is a domain term (a `tools` module that holds an agent's tool
+     definitions).
    - Design: Does each function or type the design names do what its name
-     promises, no less and no more?
+     promises, no less and no more, and does any new module, file, class, or
+     directory, or any addition to an existing one, carry a bucket name
+     instead of what it holds?
    - Survey: Which functions and types in these files do less or more than
-     their names promise?
+     their names promise, and which modules, files, classes, or directories
+     are named as a bucket rather than for what they hold?
    - Pass: Rename a function or type that does less or more than its name
-     promises, or change what it does to match.
+     promises, or change what it does to match, and name each new module,
+     file, class, or directory for what it holds, splitting by concern
+     instead of adding to a bucket.
 4. **Abstraction fit.**
    - Review: a name that exposes the implementation where the caller does not
      care (`RedisCache` in a domain interface), or hides it where the caller

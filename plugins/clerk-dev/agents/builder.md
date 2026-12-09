@@ -73,7 +73,11 @@ On any stop before editing, the report says `files: none` and
    closes an import cycle, and when two modules need each other, move the
    shared part down into a module both import or pass the caller's function in.
    Where the repository checks import cycles mechanically, that check is the
-   source of truth.
+   source of truth. Name each new module, class, file, and directory for what
+   it holds or does, in the domain's words, never as a bucket name (`helpers`,
+   `utils`, `common`, `misc`, `shared`, `core`, `lib`, `tools`, `support`,
+   `kit`); when a file collects things one name cannot cover, split it by
+   concern.
 2. When the handoff names later handoffs or pieces that touch the same code,
    shape this handoff's code so they land as small additions, without
    building any of them.

@@ -92,6 +92,15 @@ riskier than it is.
   `import/no-cycle`, madge, a rule that forces imports to the top of the file
   so a cycle fails at load, or a test over the import graph), that check is the
   source of truth: write code it accepts, and do not re-derive what it covers.
+- Name a module, class, or directory for what it holds or does, in the
+  domain's words, never as a bucket name: `helpers`, `utils`, `util`,
+  `common`, `misc`, `shared`, `core`, `lib`, `tools`, `support`, `kit`. A
+  bucket name describes the container and not its contents, so the file grows
+  across unrelated concerns. When a file collects things one name cannot
+  cover, split it by concern instead of naming the bucket. A domain term that
+  happens to match (a `tools` module holding an agent's tool definitions) is
+  not a bucket. Searching such directories for code to reuse stays right where
+  they exist.
 - Before creating a file, name the existing directory and role suffix it
   belongs to (`queries/`, `guards/`, `*.query.ts`). When none fits, say so in
   the report as a deviation or question instead of placing it at the module
