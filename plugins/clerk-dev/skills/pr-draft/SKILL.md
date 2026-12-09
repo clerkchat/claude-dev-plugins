@@ -311,14 +311,19 @@ or a `style.md` rule backs it; a rewrite holds when it loses no fact; a
 definition holds when it checks against the diff or the base, as a writer's
 claim does (step 6). A proposal that would undo a user's edit or a note step 3
 carries is rejected, and when two proposals touch the same text, a cut wins
-over a rewrite. A proposal whose Was is not in the draft word for word is
-rejected, since applying it would mean guessing which text the critic meant. A
-critic whose answer is missing or not in the answer format is launched once
-more; when the second answer fails too, the round goes on without it.
+over a rewrite. A proposal whose Was is not word for word in the draft the
+round's critics read is rejected, since applying it would mean guessing which
+text the critic meant. Read the entries out of each answer, ignoring text and
+fences around them; an entry missing a field is rejected on its own. A critic
+whose answer holds no readable entry and no "No proposals." line is launched
+once more, told what was wrong; when that answer fails too, the round goes on
+without it.
 
 A second round runs on the edited draft only when the first round's applied
 proposals changed it, with the first round's rejected proposals and their
-reasons added to the brief so no critic returns them again. No third round
+reasons added to the brief so no critic returns them again; a proposal
+rejected for a Was that did not match is left off that list, so its critic may
+quote the text again. No third round
 runs. After the last round, run the checks of step 7 again on the edited draft
 and put back whatever they need; a proposal a check undoes counts as rejected.
 
@@ -358,7 +363,8 @@ kept for calibrating the critics later, and no step reads it. Under a
 `# Critic cuts` title it holds `## Applied`, then `## Rejected`, each entry
 as its critic returned it, its heading numbered from 1 across both rounds
 (`## 3. cut, one home`), and a rejected entry ending in
-`- Rejected because: <the reason>`.
+`- Rejected because: <the reason>`. A last `## Left out` section names each
+critic left out of a round, with the round and why.
 
 Drafting and refining use only `gh pr view`, and never preview the draft:
 the user previews it with their own tools. Only step 13 creates or edits a
