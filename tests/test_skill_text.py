@@ -228,6 +228,12 @@ class PrDraftSkillTest(unittest.TestCase):
         steps = set(re.findall(r"## (\d+)\. ", self.text))
         self.assertLessEqual(set(re.findall(r"\bsteps? (\d+)", self.text)), steps)
 
+    def test_modes_cite_refine_and_post_by_their_step_numbers(self):
+        for mode in ("Refine", "Post"):
+            with self.subTest(mode=mode):
+                number = re.search(rf"## (\d+)\. {mode} ", self.text).group(1)
+                self.assertIn(f"**{mode}** (step {number})", self.text)
+
 
 class PromptPathsTest(unittest.TestCase):
     LEDGER = re.compile(r"\.ledger/")

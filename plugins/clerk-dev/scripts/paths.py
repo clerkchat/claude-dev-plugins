@@ -72,6 +72,10 @@ def pr_notes(worktree):
     return os.path.join(ledger(worktree), "pr-draft-notes.md")
 
 
+def pr_cuts(worktree):
+    return os.path.join(ledger(worktree), "pr-draft-cuts.md")
+
+
 def pr_posted(worktree):
     return os.path.join(ledger(worktree), "pr-posted.tsv")
 
@@ -168,6 +172,7 @@ PRINTABLE = {
         pr_generated,
         pr_body,
         pr_notes,
+        pr_cuts,
         pr_posted,
         build_log,
         passes,
