@@ -26,9 +26,7 @@ fish and zsh because it needs no shell substitution). Pass a revision to narrow
 it: `scripts/affected-tests.py --run HEAD` covers only what is uncommitted.
 Without `--run` it prints the module names, or `FULL` when a change cannot be
 mapped (`tests/helpers.py`, `plugin.json`, `ruff.toml`, a new kind of file),
-and `--run` then runs the whole suite itself. A builder that gets FULL runs
-only the modules covering its own files and leaves the whole suite to the
-session.
+and `--run` then runs the whole suite itself.
 
 A run through `--run` records which plugin scripts each test module executed
 in-process, in a map in the worktree's git directory, and later runs map a

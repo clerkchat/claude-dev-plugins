@@ -424,7 +424,10 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    a line, and record it when it changes a decision) or sent back with a
    correction.
 6. Read the diff (`git diff --stat`, then the parts that carry the handoff's
-   shape), and run the handoff's tests yourself. Read each test file the
+   shape), and run the handoff's tests yourself; when the builder's `tests:`
+   line left the whole suite to the session, run only the modules it ran,
+   since the whole suite runs once when the milestone's draft is whole and
+   before a merge. Read each test file the
    handoff added or rewrote against Tests in the `writing-code` skill. Send a
    miss back once, to the same builder with SendMessage, with the correction,
    as step 5 sends a deviation back. Check the diff for a rename the handoff did not
@@ -544,7 +547,7 @@ skill:
    handoffs and the plan's later milestones; it may end with no changes.
 3. **The draft** is the happy-path pass: start it, build it in handoffs as
    above (logged in the build log, committed one by one), end it when the
-   draft is whole, and run its pass review.
+   draft is whole, run the whole test suite once, and run its pass review.
 4. **The other passes**, in order, each as the `pass` skill runs one: its own
    builder with its one lens's Pass mode text, then its pass review.
 5. **Complete** when every planned pass has run or was skipped with a reason
