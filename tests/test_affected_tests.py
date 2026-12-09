@@ -1,14 +1,17 @@
 import contextlib
-import glob
 import io
 import os
+import sys
+import tempfile
 import unittest
 from unittest import mock
 
-from helpers import ROOT, TempCase, exit_message, init_repo, write_file
+from helpers import ROOT, TempCase, exit_message, init_repo, run_path_in_process, write_file
 import loading
 
+RECORD_TESTS = os.path.join(ROOT, "scripts", "record-tests.py")
 affected_tests = loading.load_path(os.path.join(ROOT, "scripts", "affected-tests.py"))
+record_tests = loading.load_path(RECORD_TESTS)
 
 SCRIPTS = "plugins/clerk-dev/scripts/"
 FIXTURE = {
@@ -45,6 +48,12 @@ FIXTURE = {
     "tests/test_hooks.py": 'HOOKS = os.path.join(ROOT, ".githooks")\n',
     "tests/test_version.py": 'BUMP = os.path.join(ROOT, "scripts", "bump-version.py")\n',
 }
+
+
+def patch(case, target, name, **keywords):
+    patcher = mock.patch.object(target, name, **keywords)
+    case.addCleanup(patcher.stop)
+    return patcher.start()
 
 
 class FixtureTreeCase(TempCase):
@@ -96,8 +105,13 @@ class ChangedScriptThroughTestHelpersTests(FixtureTreeCase):
     def test_a_module_naming_a_definition_whose_local_variable_shares_the_script_name_is_not_affected(self):
         self.assertNotIn("test_names_local", self.affected(SCRIPTS + "shared.py"))
 
+    def test_a_script_the_test_helpers_import_affects_only_the_modules_whose_named_definitions_reach_it(self):
+        self.assertEqual(
+            self.affected(SCRIPTS + "shared.py"), ["test_every_script", "test_names_derived", "test_names_reader", "test_names_wrapper", "test_uses_attribute"]
+        )
 
-class ChangedScriptWithRecordedMapTests(FixtureTreeCase):
+
+class ChangedScriptWithExecutedMapTests(FixtureTreeCase):
     EXECUTED = {"test_top": {"top-level", "middle", "leaf"}, "test_middle": {"middle"}, "test_leaf": set()}
 
     def affected(self, *changed):
@@ -114,13 +128,6 @@ class ChangedScriptWithRecordedMapTests(FixtureTreeCase):
 
     def test_a_module_without_an_entry_keeps_its_reach_through_the_test_helpers(self):
         self.assertIn("test_names_reader", self.affected(SCRIPTS + "shared.py"))
-
-
-class RepositoryReachTests(unittest.TestCase):
-    def test_a_script_change_affects_fewer_modules_than_the_whole_suite(self):
-        total = len(glob.glob(os.path.join(ROOT, "tests", "test_*.py")))
-        affected = affected_tests.affected(["plugins/clerk-dev/scripts/stale-findings.py"])
-        self.assertLess(len(affected), total)
 
 
 class DeletedScriptTests(FixtureTreeCase):
@@ -209,6 +216,18 @@ class ChangedPathsTests(TempCase):
         self.assertTrue(message.startswith("git diff --name-only --no-renames no-such-revision failed:"), message)
 
 
+class ExecutedMapPathTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = init_repo(self.path("repo"), with_origin=False)
+        self.worktree = self.path("worktree")
+        self.repo.git("worktree", "add", "-q", "-b", "feat", self.worktree)
+
+    def test_a_worktree_keeps_its_executed_map_in_its_own_git_directory(self):
+        expected = os.path.join(self.repo.path, ".git", "worktrees", "worktree", affected_tests.EXECUTED_MAP_FILE_NAME)
+        self.assertEqual(affected_tests.executed_map_path(self.worktree), expected)
+
+
 RECORDED_PRELUDE = (
     "import os\nimport sys\nimport unittest\n\n"
     'sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins", "clerk-dev", "scripts"))\n'
@@ -228,25 +247,31 @@ RECORDED_SUITE = {
 }
 
 
-class RecordedRunCase(TempCase):
-    def setUp(self):
-        super().setUp()
-        self.root = self.path("repo")
+class RecordedRunCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        temporary = os.path.realpath(tmp.name)
+        cls.root = os.path.join(temporary, "repo")
         for path, text in RECORDED_SUITE.items():
-            write_file(os.path.join(self.root, path), text)
-        self.executed_map = self.path("executed.json")
+            write_file(os.path.join(cls.root, path), text)
+        cls.executed_map_file = os.path.join(temporary, "executed.json")
 
-    def run_recorded(self, *modules):
-        return affected_tests.run_tests(list(modules), self.root, self.executed_map, capture_output=True)
+    @classmethod
+    def run_recorded(cls, *modules):
+        return affected_tests.run_tests(list(modules), cls.executed_map_file, cls.root, capture_output=True)
 
     def entry(self, module):
-        return affected_tests.read_executed(self.executed_map)[module]
+        return affected_tests.read_executed_map(self.executed_map_file)[module]
 
 
 class RecordedRunTests(RecordedRunCase):
-    def setUp(self):
-        super().setUp()
-        self.run_recorded("test_runs", "test_runs_too", "test_imports", "test_class_setup")
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.run_recorded("test_runs", "test_runs_too", "test_imports", "test_class_setup")
 
     def test_a_module_that_runs_a_script_in_process_is_recorded_with_it(self):
         self.assertEqual(self.entry("test_runs"), {"ran"})
@@ -262,10 +287,11 @@ class RecordedRunTests(RecordedRunCase):
 
 
 class RerecordedRunTests(RecordedRunCase):
-    def setUp(self):
-        super().setUp()
-        affected_tests.write_executed(self.executed_map, {"test_runs": {"idle"}, "test_imports": {"idle"}})
-        self.run_recorded("test_runs")
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        record_tests.write_executed_map(cls.executed_map_file, {"test_runs": {"idle"}, "test_imports": {"idle"}})
+        cls.run_recorded("test_runs")
 
     def test_the_entry_of_a_module_it_ran_is_replaced(self):
         self.assertEqual(self.entry("test_runs"), {"ran"})
@@ -287,66 +313,63 @@ class UnreadableMapTests(TempCase):
         path = self.path("executed.json")
         write_file(path, text)
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            return affected_tests.read_executed(path), err.getvalue(), path
+            return affected_tests.read_executed_map(path), err.getvalue(), path
 
     def test_a_map_that_is_not_json_reads_as_empty_and_warns_with_its_file(self):
-        executed, warning, path = self.read_with_warning("{not json")
-        self.assertEqual(executed, {})
+        executed_map, warning, path = self.read_with_warning("{not json")
+        self.assertEqual(executed_map, {})
         self.assertIn(path, warning)
 
     def test_a_map_that_is_not_an_object_of_script_lists_reads_as_empty_and_warns(self):
-        executed, warning, _ = self.read_with_warning('{"test_runs": "ran"}')
-        self.assertEqual(executed, {})
+        executed_map, warning, _ = self.read_with_warning('{"test_runs": "ran"}')
+        self.assertEqual(executed_map, {})
         self.assertNotEqual(warning, "")
 
     def test_a_missing_map_reads_as_empty_silently(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(affected_tests.read_executed(self.path("missing.json")), {})
+            self.assertEqual(affected_tests.read_executed_map(self.path("missing.json")), {})
         self.assertEqual(err.getvalue(), "")
 
     def test_a_recorded_run_replaces_an_unreadable_map_without_warning(self):
         path = self.path("executed.json")
         write_file(path, "{not json")
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            affected_tests.write_executed(path, {"test_runs": {"ran"}})
+            record_tests.write_executed_map(path, {"test_runs": {"ran"}})
         self.assertEqual(err.getvalue(), "")
-        self.assertEqual(affected_tests.read_executed(path), {"test_runs": {"ran"}})
+        self.assertEqual(affected_tests.read_executed_map(path), {"test_runs": {"ran"}})
 
 
 class HeldToolIdTests(RecordedRunCase):
     def setUp(self):
-        super().setUp()
-        affected_tests.write_executed(self.executed_map, {"test_imports": {"idle"}})
-        patcher = mock.patch.object(affected_tests.sys.monitoring, "use_tool_id", side_effect=ValueError)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.main = mock.patch.object(affected_tests.unittest, "main", return_value="ran").start()
-        self.addCleanup(mock.patch.stopall)
-        with contextlib.redirect_stderr(io.StringIO()) as self.err, contextlib.chdir(self.root):
-            self.result = affected_tests.record_tests(self.executed_map, ["test_runs"])
+        record_tests.write_executed_map(self.executed_map_file, {"test_imports": {"idle"}})
+        patch(self, sys.monitoring, "use_tool_id", side_effect=ValueError)
+
+    def run_recorded_in_process(self, *modules):
+        """The exit code and error output of a run of modules in this process, so the run sees the patched tool id."""
+        with contextlib.chdir(self.root), mock.patch.object(sys, "path", [os.path.join(self.root, "tests"), *sys.path]), mock.patch.dict(sys.modules):
+            code, _, err = run_path_in_process(RECORD_TESTS, self.executed_map_file, *modules)
+        return code, err
 
     def test_the_tests_run_without_recording(self):
-        self.assertEqual(self.result, "ran")
+        code, _ = self.run_recorded_in_process("test_fails")
+        self.assertEqual(code, 1)
 
     def test_a_note_says_recording_was_skipped(self):
-        self.assertIn("running without recording", self.err.getvalue())
+        _, err = self.run_recorded_in_process("test_runs")
+        self.assertIn("running without recording", err)
 
     def test_the_map_stays_as_it_was(self):
-        self.assertEqual(affected_tests.read_executed(self.executed_map), {"test_imports": {"idle"}})
+        self.run_recorded_in_process("test_runs")
+        self.assertEqual(affected_tests.read_executed_map(self.executed_map_file), {"test_imports": {"idle"}})
 
 
 class MainCase(unittest.TestCase):
     def setUp(self):
-        self.changed_paths = self.patch("changed_paths", return_value=["a changed path"])
-        self.executed_map_path = self.patch("executed_map_path", return_value="executed.json")
-        self.read_executed = self.patch("read_executed", return_value={"test_ids": {"ids"}})
-        self.affected = self.patch("affected", return_value=[])
-        self.run_tests = self.patch("run_tests", return_value=0)
-
-    def patch(self, name, **keywords):
-        patcher = mock.patch.object(affected_tests, name, **keywords)
-        self.addCleanup(patcher.stop)
-        return patcher.start()
+        self.changed_paths = patch(self, affected_tests, "changed_paths", return_value=["a changed path"])
+        self.executed_map_path = patch(self, affected_tests, "executed_map_path", return_value="executed.json")
+        self.read_executed_map = patch(self, affected_tests, "read_executed_map", return_value={"test_ids": {"ids"}})
+        self.affected = patch(self, affected_tests, "affected", return_value=[])
+        self.run_tests = patch(self, affected_tests, "run_tests", return_value=0)
 
     def run_main(self, *argv):
         out = io.StringIO()
@@ -369,13 +392,13 @@ class MainTests(MainCase):
         self.run_main()
         self.changed_paths.assert_called_once_with(None)
 
-    def test_the_changed_paths_are_mapped_with_the_recorded_map(self):
+    def test_the_changed_paths_are_mapped_with_the_executed_map(self):
         self.run_main()
-        self.affected.assert_called_once_with(["a changed path"], executed={"test_ids": {"ids"}})
+        self.affected.assert_called_once_with(["a changed path"], executed_map={"test_ids": {"ids"}})
 
-    def test_the_recorded_map_is_read_from_the_git_directory(self):
+    def test_the_executed_map_is_read_from_its_path_in_the_git_directory(self):
         self.run_main()
-        self.read_executed.assert_called_once_with("executed.json")
+        self.read_executed_map.assert_called_once_with("executed.json")
 
     def test_all_prints_the_marker_whatever_changed(self):
         self.assertEqual(self.run_main("--all"), "FULL\n")
@@ -405,16 +428,16 @@ class RunTests(MainCase):
     def test_run_runs_the_affected_modules(self):
         self.affected.return_value = ["test_ids", "test_paths"]
         self.run_main_exit_code("--run")
-        self.run_tests.assert_called_once_with(["test_ids", "test_paths"])
+        self.run_tests.assert_called_once_with(["test_ids", "test_paths"], "executed.json")
 
     def test_run_runs_the_whole_suite_on_the_marker(self):
         self.affected.return_value = affected_tests.FULL
         self.run_main_exit_code("--run")
-        self.run_tests.assert_called_once_with("FULL")
+        self.run_tests.assert_called_once_with("FULL", "executed.json")
 
     def test_run_all_runs_the_whole_suite(self):
         self.run_main_exit_code("--run", "--all")
-        self.run_tests.assert_called_once_with("FULL")
+        self.run_tests.assert_called_once_with("FULL", "executed.json")
 
     def test_run_exits_with_a_passing_test_run_status(self):
         self.affected.return_value = ["test_ids"]

@@ -12,31 +12,29 @@ With --run it runs the affected modules, or the whole suite on FULL, and exits
 with the test run's status. --all takes the whole suite whatever changed.
 
 A run records, per test module, the plugin scripts whose code ran in-process
-during it, in a map in the worktree's git directory. A script change then
-affects a recorded module only when its entry or its own text names the script;
-a module the map has no entry for keeps the reach its imports give it.
+during it, in the executed map in the worktree's git directory. A script change
+then affects a recorded module only when its entry or its own text names the
+script; a module the executed map has no entry for keeps the reach its imports
+give it.
 """
 
 import argparse
 import ast
 import glob
-import itertools
 import json
 import os
 import re
 import subprocess
 import sys
-import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 SCRIPTS = "plugins/clerk-dev/scripts"
 FULL = "FULL"
 IGNORED = {"CLAUDE.md", ".git-blame-ignore-revs"}
 GENERATED = {"__pycache__", ".DS_Store"}
-EXECUTED_MAP = "affected-tests-executed.json"
-RECORD_TO = "--record-to"
-UNITTEST = "python -m unittest"
-FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+EXECUTED_MAP_FILE_NAME = "affected-tests-executed.json"
+RECORD_TESTS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "record-tests.py")
+FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 IMPORT = re.compile(r"^\s*import ([\w, .]+)", re.M)
 IMPORT_FROM = re.compile(r"^\s*from (\w+) import", re.M)
@@ -105,7 +103,7 @@ def bound_in(function):
             bound.add(node.arg)
         elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
             bound.add(node.id)
-        if not isinstance(node, FUNCTIONS):
+        if not isinstance(node, FUNCTION_NODES):
             pending.extend(ast.iter_child_nodes(node))
     return bound
 
@@ -115,7 +113,7 @@ def read_names(node):
     if isinstance(node, ast.Name):
         return {node.id} if isinstance(node.ctx, ast.Load) else set()
     names = set().union(*(read_names(child) for child in ast.iter_child_nodes(node)))
-    return names - bound_in(node) if isinstance(node, FUNCTIONS) else names
+    return names - bound_in(node) if isinstance(node, FUNCTION_NODES) else names
 
 
 def definition_scripts(text, known):
@@ -147,16 +145,23 @@ def names_from_module(text, module):
     return names
 
 
+def imported_reach(text, closures, helpers_reach):
+    """The scripts a test module reaches through what it imports or names, and through the test helpers' definitions it names."""
+    named = referenced_scripts(text, set(closures))
+    named |= set().union(*(helpers_reach.get(used, set()) for used in names_from_module(text, "helpers")))
+    return set().union(*(closures[script] for script in named))
+
+
+def recorded_reach(text, closures, ran_scripts):
+    """The scripts a test module imports or names, and those its entry in the executed map says it ran."""
+    return referenced_scripts(text, set(closures)) | ran_scripts
+
+
 class TestModule:
-    def __init__(self, name, text, closures, helpers_reach, executed=None):
+    def __init__(self, name, text, reached):
         self.name = name
         self.text = text
-        named = referenced_scripts(text, set(closures))
-        if executed is None:
-            named |= set().union(*(helpers_reach.get(used, set()) for used in names_from_module(text, "helpers")))
-            self.reached = set().union(*(closures[script] for script in named))
-        else:
-            self.reached = named | executed
+        self.reached = reached
         self.reads_all_scripts = bool(READS_ALL_SCRIPTS.search(text))
         self.reads_plugin_text = bool(READS_PLUGIN_TEXT.search(text))
 
@@ -164,10 +169,17 @@ class TestModule:
         return self.reads_all_scripts or script in self.reached
 
 
-def test_modules(root, closures, executed):
+def test_modules(root, closures, executed_map):
     helpers_reach = definition_scripts(read(os.path.join(root, "tests", "helpers.py")), set(closures))
-    paths = sorted(glob.glob(os.path.join(root, "tests", "test_*.py")))
-    return [TestModule(stem(path), read(path), closures, helpers_reach, executed.get(stem(path))) for path in paths]
+    modules = []
+    for path in sorted(glob.glob(os.path.join(root, "tests", "test_*.py"))):
+        name, text = stem(path), read(path)
+        if name in executed_map:
+            reached = recorded_reach(text, closures, executed_map[name])
+        else:
+            reached = imported_reach(text, closures, helpers_reach)
+        modules.append(TestModule(name, text, reached))
+    return modules
 
 
 def reads_file(script_text, path):
@@ -175,14 +187,14 @@ def reads_file(script_text, path):
     return os.path.basename(path) in script_text or ("/agents/" in path and '"agents"' in script_text)
 
 
-def affected(changed, root=ROOT, executed=None):
+def affected(changed, root=ROOT, executed_map=None):
     """Names of the test modules the changed paths (relative to root) affect, or FULL when a path cannot be mapped.
 
-    executed is the recorded map, each test module to the scripts that ran in-process during it."""
+    executed_map maps each recorded test module to the scripts that ran in-process during it."""
     texts = script_texts(root)
     removed = {stem(path) for path in changed if is_script(path) and stem(path) not in texts}
     closures = script_closures(texts, set(texts) | removed)
-    modules = test_modules(root, closures, executed or {})
+    modules = test_modules(root, closures, executed_map or {})
     names = set()
     for path in changed:
         parts = path.split("/")
@@ -218,147 +230,54 @@ def changed_paths(rev=None, root=ROOT):
 
 
 def executed_map_path(root=ROOT):
-    return os.path.join(git_lines(root, "rev-parse", "--absolute-git-dir")[0], EXECUTED_MAP)
+    return os.path.join(git_lines(root, "rev-parse", "--absolute-git-dir")[0], EXECUTED_MAP_FILE_NAME)
 
 
-def is_script_map(value):
+def is_executed_map(value):
     return isinstance(value, dict) and all(isinstance(scripts, list) and all(isinstance(script, str) for script in scripts) for scripts in value.values())
 
 
-def stored_executed(path):
-    """The recorded map at path, each test module to the set of scripts it ran; empty when nothing was recorded. Raises ValueError when the file is not a map."""
+def load_executed_map_or_raise(executed_map_file):
+    """The executed map stored at executed_map_file, each test module to the set of scripts it ran; empty when nothing was recorded. Raises ValueError when the file is not an executed map."""
     try:
-        with open(path, encoding="utf-8") as f:
-            recorded = json.load(f)
+        with open(executed_map_file, encoding="utf-8") as f:
+            stored = json.load(f)
     except FileNotFoundError:
         return {}
-    if not is_script_map(recorded):
-        raise ValueError(path)
-    return {module: set(scripts) for module, scripts in recorded.items()}
+    if not is_executed_map(stored):
+        raise ValueError(executed_map_file)
+    return {module: set(scripts) for module, scripts in stored.items()}
 
 
-def read_executed(path):
-    """The recorded map at path, or empty with a warning when it cannot be read."""
+def read_executed_map(executed_map_file, warn=True):
+    """The executed map stored at executed_map_file, or empty when it cannot be read, with a warning unless warn is false."""
     try:
-        return stored_executed(path)
+        return load_executed_map_or_raise(executed_map_file)
     except ValueError:
-        print(f"affected-tests: ignoring unreadable map {path}; a recorded run replaces it", file=sys.stderr)
+        if warn:
+            print(f"affected-tests: ignoring unreadable map {executed_map_file}; a recorded run replaces it", file=sys.stderr)
         return {}
 
 
-def write_executed(path, recorded):
-    """Merges recorded into the map at path: the recorded modules' entries replace theirs, the others stay. An unreadable map is replaced."""
-    try:
-        stored = stored_executed(path)
-    except ValueError:
-        stored = {}
-    executed = {**stored, **recorded}
-    partial = path + ".partial"
-    with open(partial, "w", encoding="utf-8") as f:
-        json.dump({module: sorted(scripts) for module, scripts in executed.items()}, f, indent=2, sort_keys=True)
-        f.write("\n")
-    os.replace(partial, path)
-
-
-def tests_in(suite):
-    for test in suite:
-        if isinstance(test, unittest.BaseTestSuite):
-            yield from tests_in(test)
-        else:
-            yield test
-
-
-class ScriptRecorder:
-    """Collects, per test module, the scripts in scripts_dir whose code runs while the module's tests run."""
-
-    def __init__(self, scripts_dir):
-        self.scripts_dir = scripts_dir
-        self.executed = {}
-        self.current = None
-
-    def start(self):
-        """Whether recording began; false when another tool holds the coverage tool id."""
-        monitoring = sys.monitoring
-        try:
-            monitoring.use_tool_id(monitoring.COVERAGE_ID, "affected-tests")
-        except ValueError:
-            print("affected-tests: sys.monitoring is held by another tool; running without recording", file=sys.stderr)
-            return False
-        monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.PY_START, self.code_started)
-        monitoring.set_events(monitoring.COVERAGE_ID, monitoring.events.PY_START)
-        return True
-
-    def code_started(self, code, instruction_offset):
-        if self.current is not None and os.path.dirname(code.co_filename) == self.scripts_dir:
-            self.current.add(stem(code.co_filename))
-        return sys.monitoring.DISABLE
-
-    def enter(self, module):
-        self.current = self.executed.setdefault(module, set())
-        # Code an earlier module ran is disabled until events restart, and this module must see it start again.
-        sys.monitoring.restart_events()
-
-    def by_module(self, suite):
-        modules = itertools.groupby(tests_in(suite), key=lambda test: type(test).__module__)
-        return unittest.TestSuite(ModuleSuite(self, module, tests) for module, tests in modules)
-
-
-class ModuleSuite(unittest.TestSuite):
-    # The module is entered as its suite starts, not in startTest, so its setUpModule and setUpClass count for it.
-    def __init__(self, recorder, module, tests):
-        super().__init__(tests)
-        self.recorder = recorder
-        self.module = module
-
-    def run(self, result, debug=False):
-        self.recorder.enter(self.module)
-        return super().run(result, debug)
-
-
-class RecordingProgram(unittest.TestProgram):
-    def __init__(self, recorder, argv):
-        self.recorder = recorder
-        super().__init__(module=None, argv=argv)
-
-    def createTests(self, *args, **keywords):
-        super().createTests(*args, **keywords)
-        self.test = self.recorder.by_module(self.test)
-
-
-def record_tests(executed_map, unittest_args):
-    """Runs and exits as `python -m unittest <unittest_args>` does, merging what each module ran into the map when sys.monitoring can record it."""
-    argv = [UNITTEST, *unittest_args]
-    recorder = ScriptRecorder(os.path.join(os.getcwd(), SCRIPTS))
-    if not hasattr(sys, "monitoring") or not recorder.start():
-        return unittest.main(module=None, argv=argv)
-    try:
-        RecordingProgram(recorder, argv)
-    except SystemExit:
-        # Not on an interrupt, which would leave the last module's entry short.
-        write_executed(executed_map, recorder.executed)
-        raise
-
-
-def run_tests(modules, root=ROOT, executed_map=None, capture_output=False):
+def run_tests(modules, executed_map_file, root=ROOT, capture_output=False):
     arguments = ["discover", "tests"] if modules == FULL else modules
-    command = [sys.executable, os.path.realpath(__file__), RECORD_TO, executed_map or executed_map_path(root), *arguments, "-q"]
+    command = [sys.executable, RECORD_TESTS, executed_map_file, *arguments, "-q"]
     env = {**os.environ, "PYTHONPATH": os.path.join(root, "tests")}
     return subprocess.run(command, cwd=root, env=env, capture_output=capture_output).returncode
 
 
 def main(argv):
-    if argv[:1] == [RECORD_TO]:
-        return record_tests(argv[1], argv[2:])
     parser = argparse.ArgumentParser(prog="affected-tests.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("rev", nargs="?")
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--all", action="store_true")
     args = parser.parse_args(argv)
-    modules = FULL if args.all else affected(changed_paths(args.rev), executed=read_executed(executed_map_path()))
+    executed_map_file = executed_map_path()
+    modules = FULL if args.all else affected(changed_paths(args.rev), executed_map=read_executed_map(executed_map_file))
     if not args.run:
         print(modules if modules == FULL else " ".join(modules))
     elif modules:
-        sys.exit(run_tests(modules))
+        sys.exit(run_tests(modules, executed_map_file))
     else:
         print("no affected tests")
 
