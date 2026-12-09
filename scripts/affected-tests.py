@@ -225,24 +225,34 @@ def is_script_map(value):
     return isinstance(value, dict) and all(isinstance(scripts, list) and all(isinstance(script, str) for script in scripts) for scripts in value.values())
 
 
-def read_executed(path):
-    """The recorded map at path, each test module to the set of scripts it ran; empty when nothing was recorded."""
+def stored_executed(path):
+    """The recorded map at path, each test module to the set of scripts it ran; empty when nothing was recorded. Raises ValueError when the file is not a map."""
     try:
         with open(path, encoding="utf-8") as f:
             recorded = json.load(f)
-        if not is_script_map(recorded):
-            raise ValueError(path)
-        return {module: set(scripts) for module, scripts in recorded.items()}
     except FileNotFoundError:
         return {}
+    if not is_script_map(recorded):
+        raise ValueError(path)
+    return {module: set(scripts) for module, scripts in recorded.items()}
+
+
+def read_executed(path):
+    """The recorded map at path, or empty with a warning when it cannot be read."""
+    try:
+        return stored_executed(path)
     except ValueError:
-        print(f"affected-tests: ignoring unreadable map {path}; the next --run rewrites it", file=sys.stderr)
+        print(f"affected-tests: ignoring unreadable map {path}; a recorded run replaces it", file=sys.stderr)
         return {}
 
 
 def write_executed(path, recorded):
-    """Merges recorded into the map at path: the recorded modules' entries replace theirs, the others stay."""
-    executed = {**read_executed(path), **recorded}
+    """Merges recorded into the map at path: the recorded modules' entries replace theirs, the others stay. An unreadable map is replaced."""
+    try:
+        stored = stored_executed(path)
+    except ValueError:
+        stored = {}
+    executed = {**stored, **recorded}
     partial = path + ".partial"
     with open(partial, "w", encoding="utf-8") as f:
         json.dump({module: sorted(scripts) for module, scripts in executed.items()}, f, indent=2, sort_keys=True)

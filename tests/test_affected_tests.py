@@ -304,6 +304,14 @@ class UnreadableMapTests(TempCase):
             self.assertEqual(affected_tests.read_executed(self.path("missing.json")), {})
         self.assertEqual(err.getvalue(), "")
 
+    def test_a_recorded_run_replaces_an_unreadable_map_without_warning(self):
+        path = self.path("executed.json")
+        write_file(path, "{not json")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            affected_tests.write_executed(path, {"test_runs": {"ran"}})
+        self.assertEqual(err.getvalue(), "")
+        self.assertEqual(affected_tests.read_executed(path), {"test_runs": {"ran"}})
+
 
 class HeldToolIdTests(RecordedRunCase):
     def setUp(self):
