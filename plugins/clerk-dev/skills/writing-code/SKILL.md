@@ -89,9 +89,11 @@ riskier than it is.
   module both import, or pass the caller's function in, because either breaks
   the import cycle where a lazy reference only hides it.
 - When the repository checks import cycles mechanically (a linter rule such as
-  `import/no-cycle`, madge, a rule that forces imports to the top of the file
-  so a cycle fails at load, or a test over the import graph), that check is the
+  `import/no-cycle`, madge, or a test over the import graph), that check is the
   source of truth: write code it accepts, and do not re-derive what it covers.
+  A rule that forces imports to the top of the file only removes the lazy-import
+  hiding place and does not detect a cycle, so where it is the only check,
+  trace the cycles by hand.
 - Name a module, class, or directory for what it holds or does, in the
   domain's words, never as a bucket name: `helpers`, `utils`, `util`,
   `common`, `misc`, `shared`, `core`, `lib`, `tools`, `support`, `kit`. A

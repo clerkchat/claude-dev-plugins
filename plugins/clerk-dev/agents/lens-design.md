@@ -116,9 +116,11 @@ guidance.
      dependency), because a lower module must never reach a higher one. Fix by
      moving the shared part down into a module both import, or by passing the
      caller's function in. When the repository checks import cycles
-     mechanically (a linter rule, a test over the import graph, or a rule that
-     forces imports to the top of the file so a cycle fails at load), that
-     check is the source of truth, so do not re-derive the cycles it covers.
+     mechanically (a linter rule or a test over the import graph), that check
+     is the source of truth, so do not re-derive the cycles it covers. A rule
+     that forces imports to the top of the file only removes the lazy-import
+     hiding place and does not detect a cycle, so where it is the only check,
+     trace the cycles by hand.
    - Design: Does the design couple modules that are separate today, does it
      make two modules depend on each other, and does each new helper live
      beside the operations on the subject it works on?
