@@ -1,71 +1,89 @@
 import contextlib
-import importlib.util
 import io
 import os
 import unittest
 from unittest import mock
 
-from helpers import ROOT
+from helpers import ROOT, TempCase, exit_message, init_repo, write_file
+import loading
 
-SCRIPT = os.path.join(ROOT, "scripts", "affected-tests.py")
-spec = importlib.util.spec_from_file_location("affected_tests", SCRIPT)
-affected_tests = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(affected_tests)
+affected_tests = loading.load_path(os.path.join(ROOT, "scripts", "affected-tests.py"))
 
 SCRIPTS = "plugins/clerk-dev/scripts/"
-SKILL = "plugins/clerk-dev/skills/pr-draft/SKILL.md"
+FIXTURE = {
+    SCRIPTS + "leaf.py": "LEAF = 1\n",
+    SCRIPTS + "middle.py": "import leaf\n",
+    SCRIPTS + "top-level.py": "import middle\n",
+    SCRIPTS + "shared.py": "SHARED = 1\n",
+    SCRIPTS + "reader.py": 'PASSES = "passes.md"\n',
+    SCRIPTS + "agent_reader.py": 'AGENTS = os.path.join(PLUGIN, "agents")\n',
+    "tests/helpers.py": "import shared\n",
+    "tests/test_leaf.py": "import leaf\n",
+    "tests/test_middle.py": "import middle\n",
+    "tests/test_top.py": 'top = load_script("top-level.py")\n',
+    "tests/test_shared.py": "from helpers import ROOT\n",
+    "tests/test_every_script.py": 'paths = glob.glob(os.path.join(SCRIPTS, "*.py"))\n',
+    "tests/test_skill_text.py": "text = read(SKILLS)\n",
+    "tests/test_reader.py": "import reader\n",
+    "tests/test_agents.py": "import agent_reader\n",
+    "tests/test_hooks.py": 'HOOKS = os.path.join(ROOT, ".githooks")\n',
+    "tests/test_version.py": 'BUMP = os.path.join(ROOT, "scripts", "bump-version.py")\n',
+}
 
 
-def affected(*changed):
-    return affected_tests.affected(list(changed), ROOT)
+class FixtureTreeCase(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.root = self.path("repo")
+        for path, text in FIXTURE.items():
+            write_file(os.path.join(self.root, path), text)
+
+    def affected(self, *changed):
+        return affected_tests.affected(list(changed), self.root)
 
 
-class ChangedTestModuleTests(unittest.TestCase):
+class ChangedTestModuleTests(FixtureTreeCase):
     def test_a_changed_test_module_is_affected_itself(self):
-        self.assertEqual(affected("tests/test_ids.py"), ["test_ids"])
+        self.assertEqual(self.affected("tests/test_leaf.py"), ["test_leaf"])
 
     def test_a_deleted_test_module_is_not_affected(self):
-        self.assertEqual(affected("tests/test_deleted_long_ago.py"), [])
+        self.assertEqual(self.affected("tests/test_deleted_long_ago.py"), [])
 
 
-class ChangedScriptTests(unittest.TestCase):
-    def test_a_script_affects_the_modules_that_run_it(self):
-        self.assertIn("test_spin_up", affected(SCRIPTS + "spin-up.py"))
+class ChangedScriptTests(FixtureTreeCase):
+    def test_a_script_affects_what_imports_runs_or_reads_it_directly_or_through_another_script(self):
+        self.assertEqual(self.affected(SCRIPTS + "leaf.py"), ["test_every_script", "test_leaf", "test_middle", "test_top"])
 
-    def test_a_script_leaves_unrelated_modules_out(self):
-        self.assertNotIn("test_ids", affected(SCRIPTS + "spin-up.py"))
+    def test_a_script_leaves_out_modules_that_reach_only_what_it_imports(self):
+        self.assertEqual(self.affected(SCRIPTS + "middle.py"), ["test_every_script", "test_middle", "test_top"])
 
-    def test_a_script_affects_the_modules_that_import_it(self):
-        self.assertIn("test_ids", affected(SCRIPTS + "ids.py"))
-
-    def test_a_script_affects_what_reaches_it_through_another_script(self):
-        self.assertIn("markdown_text", affected_tests.script_closures(ROOT)["records"])
-        self.assertLessEqual(set(affected(SCRIPTS + "records.py")), set(affected(SCRIPTS + "markdown_text.py")))
-
-    def test_a_script_every_helper_user_imports_affects_every_such_module(self):
-        self.assertIn("test_vocabulary", affected(SCRIPTS + "paths.py"))
-
-    def test_a_module_that_reads_every_script_is_always_affected(self):
-        self.assertIn("test_script_smoke", affected(SCRIPTS + "lens-mode.py"))
+    def test_a_script_the_test_helpers_import_affects_every_module_that_imports_the_helpers(self):
+        self.assertEqual(self.affected(SCRIPTS + "shared.py"), ["test_every_script", "test_shared"])
 
 
-class ChangedMarkdownTests(unittest.TestCase):
-    def test_a_skill_affects_the_modules_that_read_skill_text(self):
-        self.assertEqual({"test_skill_text", "test_allowed_tools"} - set(affected(SKILL)), set())
+class DeletedScriptTests(FixtureTreeCase):
+    def setUp(self):
+        super().setUp()
+        os.remove(os.path.join(self.root, SCRIPTS + "leaf.py"))
 
-    def test_a_skill_leaves_script_modules_out(self):
-        self.assertNotIn("test_ids", affected(SKILL))
+    def test_a_deleted_script_affects_what_reached_it(self):
+        self.assertEqual(self.affected(SCRIPTS + "leaf.py"), ["test_every_script", "test_leaf", "test_middle", "test_top"])
 
-    def test_a_markdown_file_a_script_reads_affects_that_script_modules(self):
-        self.assertIn("test_build_status", affected("plugins/clerk-dev/skills/pass/passes.md"))
+
+class ChangedMarkdownTests(FixtureTreeCase):
+    def test_a_skill_affects_only_the_modules_that_read_plugin_text(self):
+        self.assertEqual(self.affected("plugins/clerk-dev/skills/pr-draft/SKILL.md"), ["test_skill_text"])
+
+    def test_a_markdown_file_a_script_names_affects_that_script_modules(self):
+        self.assertEqual(self.affected("plugins/clerk-dev/skills/pass/passes.md"), ["test_every_script", "test_reader", "test_skill_text"])
 
     def test_an_agent_file_affects_the_modules_of_the_script_that_reads_agents(self):
-        self.assertIn("test_lens_sections", affected("plugins/clerk-dev/agents/lens-credit.md"))
+        self.assertEqual(self.affected("plugins/clerk-dev/agents/lens-credit.md"), ["test_agents", "test_every_script", "test_skill_text"])
 
 
-class UnmappedChangeTests(unittest.TestCase):
-    def assert_full(self, path):
-        self.assertEqual(affected(path), affected_tests.FULL)
+class UnmappedChangeTests(FixtureTreeCase):
+    def assert_full(self, *paths):
+        self.assertEqual(self.affected(*paths), affected_tests.FULL)
 
     def test_the_test_helpers_mean_the_full_suite(self):
         self.assert_full("tests/helpers.py")
@@ -80,45 +98,128 @@ class UnmappedChangeTests(unittest.TestCase):
         self.assert_full("plugins/clerk-dev/skills/pr-draft/diagram.png")
 
     def test_one_unmapped_path_among_mapped_ones_means_the_full_suite(self):
-        self.assert_full_among("tests/test_ids.py", "ruff.toml")
-
-    def assert_full_among(self, *paths):
-        self.assertEqual(affected(*paths), affected_tests.FULL)
+        self.assert_full("tests/test_leaf.py", "ruff.toml")
 
 
-class RepositoryFileTests(unittest.TestCase):
+class RepositoryFileTests(FixtureTreeCase):
     def test_the_contributor_notes_affect_no_test(self):
-        self.assertEqual(affected("CLAUDE.md"), [])
+        self.assertEqual(self.affected("CLAUDE.md"), [])
+
+    def test_a_bytecode_cache_affects_no_test(self):
+        self.assertEqual(self.affected("tests/__pycache__/helpers.cpython-312.pyc"), [])
+
+    def test_a_finder_file_affects_no_test(self):
+        self.assertEqual(self.affected(".DS_Store"), [])
 
     def test_a_repository_script_affects_the_modules_that_name_it(self):
-        self.assertIn("test_version", affected("scripts/bump-version.py"))
+        self.assertEqual(self.affected("scripts/bump-version.py"), ["test_version"])
 
-    def test_this_script_affects_its_own_tests(self):
-        self.assertEqual(affected("scripts/affected-tests.py"), ["test_affected_tests"])
+    def test_a_git_hook_affects_the_modules_that_name_the_hooks_directory(self):
+        self.assertEqual(self.affected(".githooks/pre-commit"), ["test_hooks"])
 
 
-class MainTests(unittest.TestCase):
-    def run_main(self, changed, *argv):
+class ChangedPathsTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = init_repo(self.path("repo"), with_origin=False)
+        self.repo.git("checkout", "-q", "-b", "feat")
+        self.repo.commit("feat change", "committed.txt")
+
+    def changed(self, rev=None):
+        return affected_tests.changed_paths(rev, self.repo.path)
+
+    def test_the_default_covers_commits_since_the_merge_base_with_main(self):
+        self.assertEqual(self.changed(), ["committed.txt"])
+
+    def test_a_revision_covers_only_changes_since_it(self):
+        self.assertEqual(self.changed("HEAD"), [])
+
+    def test_an_untracked_file_counts(self):
+        write_file(os.path.join(self.repo.path, "untracked.txt"), "new\n")
+        self.assertEqual(self.changed("HEAD"), ["untracked.txt"])
+
+    def test_a_rename_lists_the_old_path(self):
+        self.repo.git("mv", "committed.txt", "renamed.txt")
+        self.assertEqual(self.changed("HEAD"), ["committed.txt", "renamed.txt"])
+
+    def test_a_failing_git_command_exits_with_its_error(self):
+        message = exit_message(affected_tests.changed_paths, "no-such-revision", self.repo.path)
+        self.assertTrue(message.startswith("git diff --name-only --no-renames no-such-revision failed:"), message)
+
+
+class MainCase(unittest.TestCase):
+    def setUp(self):
+        self.changed_paths = self.patch("changed_paths", return_value=["a changed path"])
+        self.affected = self.patch("affected", return_value=[])
+        self.run_tests = self.patch("run_tests", return_value=0)
+
+    def patch(self, name, **keywords):
+        patcher = mock.patch.object(affected_tests, name, **keywords)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def run_main(self, *argv):
         out = io.StringIO()
-        with mock.patch.object(affected_tests, "changed_paths", return_value=changed), contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out):
             affected_tests.main(list(argv))
         return out.getvalue()
 
-    def test_no_affecting_change_prints_an_empty_line(self):
-        self.assertEqual(self.run_main(["CLAUDE.md"]), "\n")
+    def run_main_exit_code(self, *argv):
+        with self.assertRaises(SystemExit) as exited:
+            self.run_main(*argv)
+        return exited.exception.code
+
+
+class MainTests(MainCase):
+    def test_the_revision_given_narrows_the_changed_paths(self):
+        self.run_main("HEAD")
+        self.changed_paths.assert_called_once_with("HEAD")
+
+    def test_no_revision_leaves_the_default_to_the_changed_paths(self):
+        self.run_main()
+        self.changed_paths.assert_called_once_with(None)
+
+    def test_the_changed_paths_are_mapped(self):
+        self.run_main()
+        self.affected.assert_called_once_with(["a changed path"])
+
+    def test_no_affected_module_prints_an_empty_line(self):
+        self.assertEqual(self.run_main(), "\n")
 
     def test_modules_print_space_separated_on_one_line(self):
-        self.assertEqual(self.run_main(["tests/test_ids.py", "tests/test_paths.py"]), "test_ids test_paths\n")
+        self.affected.return_value = ["test_ids", "test_paths"]
+        self.assertEqual(self.run_main(), "test_ids test_paths\n")
 
     def test_an_unmapped_change_prints_the_marker(self):
-        self.assertEqual(self.run_main(["ruff.toml"]), "FULL\n")
+        self.affected.return_value = affected_tests.FULL
+        self.assertEqual(self.run_main(), "FULL\n")
 
-    def test_run_with_no_affected_test_runs_nothing(self):
-        with mock.patch.object(affected_tests, "run_tests") as run_tests:
-            self.assertEqual(self.run_main(["CLAUDE.md"], "--run"), "no affected tests\n")
-        run_tests.assert_not_called()
+    def test_two_revisions_exit_with_the_usage(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(self.run_main_exit_code("HEAD", "main"), 2)
+        self.assertIn("usage: affected-tests.py", err.getvalue())
+
+
+class RunTests(MainCase):
+    def test_run_with_no_affected_module_runs_nothing(self):
+        self.assertEqual(self.run_main("--run"), "no affected tests\n")
+        self.run_tests.assert_not_called()
+
+    def test_run_runs_the_affected_modules(self):
+        self.affected.return_value = ["test_ids", "test_paths"]
+        self.run_main_exit_code("--run")
+        self.run_tests.assert_called_once_with(["test_ids", "test_paths"])
 
     def test_run_runs_the_whole_suite_on_the_marker(self):
-        with mock.patch.object(affected_tests, "run_tests", return_value=0) as run_tests, self.assertRaises(SystemExit):
-            self.run_main(["ruff.toml"], "--run")
-        run_tests.assert_called_once_with("FULL")
+        self.affected.return_value = affected_tests.FULL
+        self.run_main_exit_code("--run")
+        self.run_tests.assert_called_once_with("FULL")
+
+    def test_run_exits_with_a_passing_test_run_status(self):
+        self.affected.return_value = ["test_ids"]
+        self.assertEqual(self.run_main_exit_code("--run"), 0)
+
+    def test_run_exits_with_a_failing_test_run_status(self):
+        self.affected.return_value = ["test_ids"]
+        self.run_tests.return_value = 1
+        self.assertEqual(self.run_main_exit_code("--run"), 1)

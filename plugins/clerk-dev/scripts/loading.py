@@ -1,10 +1,14 @@
-"""Loading the plugin's hyphenated scripts as modules, and reads that may fail."""
+"""Loading hyphenated scripts as modules, and reads that may fail."""
 
 import importlib.util, os
 
 
 def load_script(name):
-    spec = importlib.util.spec_from_file_location(name.replace(".py", ""), os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
+    return load_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
+
+
+def load_path(path):
+    spec = importlib.util.spec_from_file_location(os.path.basename(path).replace(".py", ""), path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
