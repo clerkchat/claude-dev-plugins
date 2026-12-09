@@ -78,11 +78,16 @@ On any stop before editing, the report says `files: none` and
    Keep existing names unless their meaning changed. Do not make a rename
    that is worth making in this handoff; name it under `refactor:` so it gets
    its own commit.
-4. Run the handoff's test command, and only that command's scope; tests in
-   this repository may share databases and must not run in parallel with
-   others. If tests fail because of your change, fix it, in at most two
-   attempts at the same failure; if they still fail, or fail for an unrelated
-   reason, stop with `tests:` saying what failed.
+4. Run the handoff's test command once your edits are done, not between
+   edits, and only that command's scope; tests in this repository may share
+   databases and must not run in parallel with others. When the command would
+   run the whole suite because the repository cannot narrow it (for example
+   an affected-tests script answering FULL), run only the test modules that
+   cover the files you changed and say on `tests:` that the whole suite is
+   left to the session, which runs it once per milestone. If tests fail
+   because of your change, fix it, in at most two attempts at the same
+   failure; if they still fail, or fail for an unrelated reason, stop with
+   `tests:` saying what failed.
 5. Do not commit, push, or stage. Write nothing under `.clerk-dev/` (reading
    it is fine). Touch no untracked file you did not create, and no file
    outside the handoff except as the writing-code skill allows within it.

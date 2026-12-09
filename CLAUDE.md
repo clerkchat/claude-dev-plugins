@@ -26,7 +26,9 @@ fish and zsh because it needs no shell substitution). Pass a revision to narrow
 it: `scripts/affected-tests.py --run HEAD` covers only what is uncommitted.
 Without `--run` it prints the module names, or `FULL` when a change cannot be
 mapped (`tests/helpers.py`, `plugin.json`, `ruff.toml`, a new kind of file),
-and `--run` then runs the whole suite itself.
+and `--run` then runs the whole suite itself. A builder that gets FULL runs
+only the modules covering its own files and leaves the whole suite to the
+session.
 
 Run the full suite with `python3 -m unittest discover tests -q` from the
 repository root when a milestone's draft is whole and before a merge. The

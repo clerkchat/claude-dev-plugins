@@ -27,9 +27,10 @@ whether reshaping that code first would make the change smaller or plainer:
 - a data shape to fix, so the change needs no conversions;
 - dead code or a leftover option to drop, so the change has fewer cases.
 
-If so, do that refactor first, in its own commits, with the tests passing and
-behavior unchanged, and build the change on it; the change's own commits should
-read as small additions. If not, say in one line that the baseline is clean.
+If so, do that refactor first, in its own commits, keeping behavior unchanged,
+and build the change on it; the change's own commits should read as small
+additions. Within one handoff, the refactor and the change share one test run
+at the end. If not, say in one line that the baseline is clean.
 
 When the change is one part of several (a plan's milestones, a feature's
 pieces, a brief's handoffs), look ahead too: read what the later parts will
