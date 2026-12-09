@@ -1,4 +1,5 @@
 import contextlib
+import glob
 import io
 import os
 import unittest
@@ -17,11 +18,22 @@ FIXTURE = {
     SCRIPTS + "shared.py": "SHARED = 1\n",
     SCRIPTS + "reader.py": 'PASSES = "passes.md"\n',
     SCRIPTS + "agent_reader.py": 'AGENTS = os.path.join(PLUGIN, "agents")\n',
-    "tests/helpers.py": "import shared\n",
+    "tests/helpers.py": (
+        "import shared\n"
+        'ROOT = "/"\n'
+        "def read_shared():\n    return shared.SHARED\n"
+        "def wrapper():\n    return read_shared()\n"
+        "class Base:\n    shared_value = read_shared()\n"
+        "class Derived(Base):\n    pass\n"
+    ),
     "tests/test_leaf.py": "import leaf\n",
     "tests/test_middle.py": "import middle\n",
     "tests/test_top.py": 'top = load_script("top-level.py")\n',
     "tests/test_shared.py": "from helpers import ROOT\n",
+    "tests/test_names_reader.py": "from helpers import read_shared\n",
+    "tests/test_names_wrapper.py": "from helpers import wrapper\n",
+    "tests/test_names_derived.py": "from helpers import Derived\n",
+    "tests/test_uses_attribute.py": "import helpers\n\nhelpers.read_shared()\n",
     "tests/test_every_script.py": 'paths = glob.glob(os.path.join(SCRIPTS, "*.py"))\n',
     "tests/test_skill_text.py": "text = read(SKILLS)\n",
     "tests/test_reader.py": "import reader\n",
@@ -57,8 +69,29 @@ class ChangedScriptTests(FixtureTreeCase):
     def test_a_script_leaves_out_modules_that_reach_only_what_it_imports(self):
         self.assertEqual(self.affected(SCRIPTS + "middle.py"), ["test_every_script", "test_middle", "test_top"])
 
-    def test_a_script_the_test_helpers_import_affects_every_module_that_imports_the_helpers(self):
-        self.assertEqual(self.affected(SCRIPTS + "shared.py"), ["test_every_script", "test_shared"])
+
+class ChangedScriptThroughTestHelpersTests(FixtureTreeCase):
+    def test_a_module_naming_only_definitions_that_do_not_reach_the_script_is_not_affected(self):
+        self.assertNotIn("test_shared", self.affected(SCRIPTS + "shared.py"))
+
+    def test_a_module_naming_a_definition_that_references_the_script_is_affected(self):
+        self.assertIn("test_names_reader", self.affected(SCRIPTS + "shared.py"))
+
+    def test_a_module_naming_a_definition_that_calls_another_definition_is_affected(self):
+        self.assertIn("test_names_wrapper", self.affected(SCRIPTS + "shared.py"))
+
+    def test_a_module_naming_a_definition_whose_base_class_reaches_the_script_is_affected(self):
+        self.assertIn("test_names_derived", self.affected(SCRIPTS + "shared.py"))
+
+    def test_a_module_using_a_definition_as_a_helpers_attribute_is_affected(self):
+        self.assertIn("test_uses_attribute", self.affected(SCRIPTS + "shared.py"))
+
+
+class RepositoryReachTests(unittest.TestCase):
+    def test_a_script_change_affects_fewer_modules_than_the_whole_suite(self):
+        total = len(glob.glob(os.path.join(ROOT, "tests", "test_*.py")))
+        affected = affected_tests.affected(["plugins/clerk-dev/scripts/stale-findings.py"])
+        self.assertLess(len(affected), total)
 
 
 class DeletedScriptTests(FixtureTreeCase):
