@@ -282,6 +282,51 @@ class RecordedRunStatusTests(RecordedRunCase):
         self.assertEqual(self.run_recorded("test_fails"), 1)
 
 
+class UnreadableMapTests(TempCase):
+    def read_with_warning(self, text):
+        path = self.path("executed.json")
+        write_file(path, text)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            return affected_tests.read_executed(path), err.getvalue(), path
+
+    def test_a_map_that_is_not_json_reads_as_empty_and_warns_with_its_file(self):
+        executed, warning, path = self.read_with_warning("{not json")
+        self.assertEqual(executed, {})
+        self.assertIn(path, warning)
+
+    def test_a_map_that_is_not_an_object_of_script_lists_reads_as_empty_and_warns(self):
+        executed, warning, _ = self.read_with_warning('{"test_runs": "ran"}')
+        self.assertEqual(executed, {})
+        self.assertNotEqual(warning, "")
+
+    def test_a_missing_map_reads_as_empty_silently(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(affected_tests.read_executed(self.path("missing.json")), {})
+        self.assertEqual(err.getvalue(), "")
+
+
+class HeldToolIdTests(RecordedRunCase):
+    def setUp(self):
+        super().setUp()
+        affected_tests.write_executed(self.executed_map, {"test_imports": {"idle"}})
+        patcher = mock.patch.object(affected_tests.sys.monitoring, "use_tool_id", side_effect=ValueError)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.main = mock.patch.object(affected_tests.unittest, "main", return_value="ran").start()
+        self.addCleanup(mock.patch.stopall)
+        with contextlib.redirect_stderr(io.StringIO()) as self.err, contextlib.chdir(self.root):
+            self.result = affected_tests.record_tests(self.executed_map, ["test_runs"])
+
+    def test_the_tests_run_without_recording(self):
+        self.assertEqual(self.result, "ran")
+
+    def test_a_note_says_recording_was_skipped(self):
+        self.assertIn("running without recording", self.err.getvalue())
+
+    def test_the_map_stays_as_it_was(self):
+        self.assertEqual(affected_tests.read_executed(self.executed_map), {"test_imports": {"idle"}})
+
+
 class MainCase(unittest.TestCase):
     def setUp(self):
         self.changed_paths = self.patch("changed_paths", return_value=["a changed path"])

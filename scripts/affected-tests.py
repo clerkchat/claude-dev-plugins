@@ -221,12 +221,22 @@ def executed_map_path(root=ROOT):
     return os.path.join(git_lines(root, "rev-parse", "--absolute-git-dir")[0], EXECUTED_MAP)
 
 
+def is_script_map(value):
+    return isinstance(value, dict) and all(isinstance(scripts, list) and all(isinstance(script, str) for script in scripts) for scripts in value.values())
+
+
 def read_executed(path):
     """The recorded map at path, each test module to the set of scripts it ran; empty when nothing was recorded."""
     try:
         with open(path, encoding="utf-8") as f:
-            return {module: set(scripts) for module, scripts in json.load(f).items()}
+            recorded = json.load(f)
+        if not is_script_map(recorded):
+            raise ValueError(path)
+        return {module: set(scripts) for module, scripts in recorded.items()}
     except FileNotFoundError:
+        return {}
+    except ValueError:
+        print(f"affected-tests: ignoring unreadable map {path}; the next --run rewrites it", file=sys.stderr)
         return {}
 
 
@@ -257,10 +267,16 @@ class ScriptRecorder:
         self.current = None
 
     def start(self):
+        """Whether recording began; false when another tool holds the coverage tool id."""
         monitoring = sys.monitoring
-        monitoring.use_tool_id(monitoring.COVERAGE_ID, "affected-tests")
+        try:
+            monitoring.use_tool_id(monitoring.COVERAGE_ID, "affected-tests")
+        except ValueError:
+            print("affected-tests: sys.monitoring is held by another tool; running without recording", file=sys.stderr)
+            return False
         monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.PY_START, self.code_started)
         monitoring.set_events(monitoring.COVERAGE_ID, monitoring.events.PY_START)
+        return True
 
     def code_started(self, code, instruction_offset):
         if self.current is not None and os.path.dirname(code.co_filename) == self.scripts_dir:
@@ -302,10 +318,9 @@ class RecordingProgram(unittest.TestProgram):
 def record_tests(executed_map, unittest_args):
     """Runs and exits as `python -m unittest <unittest_args>` does, merging what each module ran into the map when sys.monitoring can record it."""
     argv = [UNITTEST, *unittest_args]
-    if not hasattr(sys, "monitoring"):
-        return unittest.main(module=None, argv=argv)
     recorder = ScriptRecorder(os.path.join(os.getcwd(), SCRIPTS))
-    recorder.start()
+    if not hasattr(sys, "monitoring") or not recorder.start():
+        return unittest.main(module=None, argv=argv)
     try:
         RecordingProgram(recorder, argv)
     except SystemExit:
