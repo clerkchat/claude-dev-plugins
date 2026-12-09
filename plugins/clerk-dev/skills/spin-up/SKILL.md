@@ -109,7 +109,8 @@ open for later.
    follow-up, `chore/<slug>` for a cleanup, the slug lowercase with hyphens.
    For a group, `feat/<slug>` when it has any idea or follow-up and
    `chore/<slug>` when it is all cleanups, the slug from the headline item:
-   the idea, else the first item named. The user confirms it or gives another.
+   the first idea named, else the first item named. The user confirms it or
+   gives another.
    Without an idea, the first named item is the headline and names the branch,
    so order the items on purpose.
 2. Run
@@ -132,9 +133,9 @@ It refuses in one line, creating nothing, when the branch exists (here or on
 origin), the path exists, an item is neither open nor owed (an item in
 progress on a branch that still exists names it; one whose branch is gone is
 taken up as owed), an item is given twice, the items come from more than one
-repository, the group has more than one idea, an item from another repository
-has no config row, or the base `origin/<main>` does not exist (fix the named
-`Main branch` cell with the user). Otherwise it creates the worktree off the
+repository, an item from another repository has no config row, or the base
+`origin/<main>` does not exist (fix the named `Main branch` cell with the
+user). Otherwise it creates the worktree off the
 base, prints `worktree:`, `branch:`, and `base:` at once, seeds it, and then
 runs the after-create command there with its output shown. Seeding:
 
@@ -143,10 +144,11 @@ runs the after-create command there with its output shown. Seeding:
   and an empty Guidance; with several items, the Purpose also lists the rest
   ("Also takes up: ..."); nothing from any item's body, contract, or removes
   goes into Purpose;
-- an idea: the feature, named for the item, with the item's why quoted as its
-  summary, and its first brainstorm with the item's text quoted as its
-  context, followed by the group's owed items by id and title; the idea is
-  marked adopted by that brainstorm;
+- an idea: the feature, named for the first idea given, with that idea's why
+  quoted as its summary, and a brainstorm per idea with that idea's text
+  quoted as its context, followed by the rest of the group (the other ideas
+  and the owed items) by id and title; each idea is marked adopted by its own
+  brainstorm;
 - a follow-up or cleanup: no feature and no record; the item's text is quoted
   in a "From the item" section of the branch notes, which is neither Purpose
   nor Guidance, under a `### <item>. <title>` heading per item when there are

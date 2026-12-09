@@ -155,16 +155,16 @@ def is_idea(item):
 
 class Group(NamedTuple):
     items: list
-    idea: Taken | None
+    ideas: list
 
     def headline(self):
-        return self.idea or self.items[0]
+        return self.ideas[0] if self.ideas else self.items[0]
 
     def ids(self):
         return [taken.id for taken in self.items]
 
     def owed(self):
-        return [taken for taken in self.items if taken is not self.idea]
+        return [taken for taken in self.items if taken not in self.ideas]
 
     def several(self):
         return len(self.items) > 1
@@ -208,10 +208,10 @@ def provenance(item):
     return f"Filed {item.get('date', '')} from {item.get('from', '')} on {item.get('branch', '')} in {item.get('repo', '')}, as {item['id']}."
 
 
-def context(group):
-    item = group.idea.item
-    text, owed = item_text(item), group.owed()
-    listed = "Also taken up in this worktree:\n\n" + "\n".join(f"- {label(taken)}" for taken in owed) + "\n\n" if owed else ""
+def context(group, idea):
+    item = idea.item
+    text, rest = item_text(item), [taken for taken in group.items if taken is not idea]
+    listed = "Also taken up in this worktree:\n\n" + "\n".join(f"- {label(taken)}" for taken in rest) + "\n\n" if rest else ""
     return "## Context\n\n" + (f"### From the item (quoted)\n\n{text}\n\n" if text else "") + listed + provenance(item) + "\n"
 
 
@@ -226,13 +226,19 @@ def adopt(worktree, taken, brainstorm_id, undo):
     return [f"backlog: {taken.id} {adopted['outcome']}"]
 
 
-def seed_idea(worktree, group, undo):
-    taken = group.idea
-    feature = records.start_feature(worktree, taken.title, summary(taken))
-    meta, path = records.new_record(worktree, BRAINSTORM, taken.title, src=taken.id)
+def seed_brainstorm(worktree, group, idea):
+    meta, path = records.new_record(worktree, BRAINSTORM, idea.title, src=idea.id)
     with open(path, "a", encoding="utf-8") as f:
-        f.write(context(group))
-    return [f"seeded: {feature}", f"seeded: {meta['id']} {path}", *adopt(worktree, taken, meta["id"], undo)]
+        f.write(context(group, idea))
+    return meta["id"], f"seeded: {meta['id']} {path}"
+
+
+def seed_ideas(worktree, group, undo):
+    head = group.headline()
+    feature = records.start_feature(worktree, head.title, summary(head))
+    brainstorms = [(idea, *seed_brainstorm(worktree, group, idea)) for idea in group.ideas]
+    adopted = [line for idea, brainstorm_id, _ in brainstorms for line in adopt(worktree, idea, brainstorm_id, undo)]
+    return [f"seeded: {feature}", *(seeded for _, _, seeded in brainstorms), *adopted]
 
 
 def seed_owed(worktree, taken, undo):
@@ -255,8 +261,8 @@ def seed(worktree, group, undo):
     refuse_seeded(worktree)
     paths.ensure(worktree)
     notes = write_notes(worktree, group)
-    idea = seed_idea(worktree, group, undo) if group.idea else []
-    return [notes, *idea, *(line for taken in group.owed() for line in seed_owed(worktree, taken, undo))]
+    ideas = seed_ideas(worktree, group, undo) if group.ideas else []
+    return [notes, *ideas, *(line for taken in group.owed() for line in seed_owed(worktree, taken, undo))]
 
 
 def live_branch(store, item):
@@ -287,11 +293,7 @@ def take(worktree, texts):
     apart = [taken.id for taken in items if backlog.owner(taken.item) != backlog.owner(first.item)]
     if apart:
         sys.exit(f"{', '.join(apart)} not in the same repository's backlog as {first.id}")
-    ideas = [taken for taken in items if is_idea(taken.item)]
-    if len(ideas) > 1:
-        sys.exit(f"{', '.join(taken.id for taken in ideas)} are ideas; a worktree takes at most one idea")
-    idea = ideas[0] if ideas else None
-    return Group(items, idea)
+    return Group(items, [taken for taken in items if is_idea(taken.item)])
 
 
 def say(line):
