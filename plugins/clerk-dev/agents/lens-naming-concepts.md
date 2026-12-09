@@ -51,13 +51,12 @@ guidance.
      that creates, `validate` that mutates, `send` that only enqueues, `isX`
      that returns a non-boolean); a type whose fields contradict its name; a
      new module, file, class, or directory named as a bucket (`helpers`,
-     `utils`, `util`, `common`, `misc`, `shared`, `core`, `lib`, `tools`,
-     `support`, `kit`), or a change that adds to an existing one, because a
-     bucket name describes the container and not what it holds. The fix is to
-     split by concern and name each part for what it holds. A change that only
-     reads from an existing bucket is not a finding, and neither is a name
-     that is a domain term (a `tools` module that holds an agent's tool
-     definitions).
+     `utils`, and the others the writing-code skill lists under Reuse), or a
+     change that adds to an existing one, because a bucket name describes the
+     container and not what it holds. The fix is to split by concern and name
+     each part for what it holds. A change that only reads from an existing
+     bucket is not a finding, and neither is a name that is a domain term (a
+     `tools` module that holds an agent's tool definitions).
    - Design: Does each function or type the design names do what its name
      promises, no less and no more, and does any new module, file, class, or
      directory, or any addition to an existing one, carry a bucket name

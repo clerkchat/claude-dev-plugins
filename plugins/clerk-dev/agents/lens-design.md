@@ -110,17 +110,15 @@ guidance.
      pulls in nothing the home avoids. The fix is to move it into the home
      beside its siblings; cite the home and two sibling operations already
      there. Import cycles: a change that adds an import, lazy import, or
-     dynamic load that closes an import cycle (an import inside a function, a
-     `require()` or `import()` at call time, a loader such as `importlib`, or
-     a dependency-injection or service-locator lookup that hides the
-     dependency), because a lower module must never reach a higher one. Fix by
-     moving the shared part down into a module both import, or by passing the
-     caller's function in. When the repository checks import cycles
-     mechanically (a linter rule or a test over the import graph), that check
-     is the source of truth, so do not re-derive the cycles it covers. A rule
-     that forces imports to the top of the file only removes the lazy-import
-     hiding place and does not detect a cycle, so where it is the only check,
-     trace the cycles by hand.
+     dynamic load that closes an import cycle (the lazy and dynamic forms are
+     the ones the writing-code skill lists under Reuse), because a lower module
+     must never reach a higher one. Fix by moving the shared part down into a
+     module both import, or by passing the caller's function in. When the
+     repository checks import cycles mechanically (a linter rule or a test over
+     the import graph), that check is the source of truth, so do not re-derive
+     the cycles it covers. A rule that forces imports to the top of the file
+     only removes the lazy-import hiding place and does not detect a cycle, so
+     where it is the only check, trace the cycles by hand.
    - Design: Does the design couple modules that are separate today, does it
      make two modules depend on each other, and does each new helper live
      beside the operations on the subject it works on?

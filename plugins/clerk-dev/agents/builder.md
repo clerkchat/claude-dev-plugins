@@ -68,16 +68,8 @@ On any stop before editing, the report says `files: none` and
 
 1. Follow the writing-code skill. Its refactor-first step applies within the
    handoff: a reshaping of code inside the files you were given is fine; a
-   refactor beyond them goes under `refactor:`, not into the change. Keep
-   imports one-directional: add no import, lazy import, or dynamic load that
-   closes an import cycle, and when two modules need each other, move the
-   shared part down into a module both import or pass the caller's function in.
-   Where the repository checks import cycles mechanically, that check is the
-   source of truth. Name each new module, class, file, and directory for what
-   it holds or does, in the domain's words, never as a bucket name (`helpers`,
-   `utils`, `common`, `misc`, `shared`, `core`, `lib`, `tools`, `support`,
-   `kit`); when a file collects things one name cannot cover, split it by
-   concern.
+   refactor beyond them goes under `refactor:`, not into the change. That
+   includes its Reuse rules on import direction and module names.
 2. When the handoff names later handoffs or pieces that touch the same code,
    shape this handoff's code so they land as small additions, without
    building any of them.
