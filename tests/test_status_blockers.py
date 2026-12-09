@@ -5,7 +5,6 @@ from unittest import mock
 
 from helpers import (
     RunCase,
-    SCRIPTS,
     StartsFromTemplate,
     add_backlog_item,
     check_file,
@@ -581,24 +580,6 @@ class SetupTests(BlockersCase):
         store = os.path.join(paths.repo_dir(self.repo.path), "backlog")
         write_file(os.path.join(store, "004.md"), "---\nid: BL-4\n---\n")
         self.assertIn(f"- 004.md in {store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog", self.setup_gaps())
-
-    def test_the_new_layout_asks_for_no_move(self):
-        self.assertNotIn("old file layout", self.setup_gaps())
-
-    def test_the_users_own_files_ask_for_no_move(self):
-        write_file(os.path.join(paths.clerk_dev(self.repo.path), "notes", "troubleshooting.md"), "mine\n")
-        write_file(os.path.join(paths.clerk_dev(self.repo.path), "logs", "api.log"), "mine\n")
-        self.assertNotIn("old file layout", self.setup_gaps())
-
-
-class WhenThePluginFilesHaveTheOldLayoutTests(BlockersCase):
-    def setUp(self):
-        super().setUp()
-        write_file(os.path.join(paths.clerk_dev(self.repo.path), "build.md"), "old\n")
-
-    def test_setup_names_the_move_command(self):
-        script = os.path.join(SCRIPTS, "migrate-layout.py")
-        self.assertIn(f"- old file layout in .clerk-dev/: move it with python3 {script} {self.repo.path} (--dry-run first)", self.setup_gaps())
 
 
 class WhenTheWorktreeHasNoConfigRowTests(BlockersCase):

@@ -78,9 +78,8 @@ Prints a short Markdown summary:
 --setup prints only what a feature work session is missing, one line each with
 what to do, or "Setup: complete.": a clerk-dev config with a row for this
 worktree's repository (without one, the checks that need its name are left
-out, and every other view exits with that line); the move of plugin files
-left in the old layout (migrate-layout.py); a Purpose in the branch notes; a
-hub and feature when the worktree has a build log or passes, or another
+out, and every other view exits with that line); a Purpose in the branch
+notes; a hub and feature when the worktree has a build log or passes, or another
 worktree names it in its workspace and holds feature records; a review
 workspace when records, briefs, or follow-ups name other repositories (or it
 lacks a row for one); workspace rows whose worktree is missing, or whose Repo
@@ -236,15 +235,6 @@ def milestone_drift(worktree, hub_dir, entries):
     return out
 
 
-def layout_gaps(worktree):
-    migrate_script = load_script("migrate-layout.py")
-    return (
-        [f"old file layout in .clerk-dev/: move it with python3 {os.path.abspath(migrate_script.__file__)} {worktree} (--dry-run first)"]
-        if migrate_script.old_names(worktree)
-        else []
-    )
-
-
 def purpose_gaps(worktree):
     purpose, _ = records.branch_notes(worktree)
     return (
@@ -343,7 +333,6 @@ def setup_gaps(here, built):
     named = coverage_gaps(here) if here.own_repo else []
     return (
         name_gaps(here)
-        + layout_gaps(here.worktree)
         + purpose_gaps(here.worktree)
         + workspace_gaps(here)
         + feature_gaps(here, built)
