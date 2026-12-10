@@ -67,7 +67,9 @@ guidance.
      directory carry a bucket name instead of what it holds?
    - Survey: Which functions and types in these files do less or more than
      their names promise, and which modules, files, classes, or directories
-     are named as a bucket rather than for what they hold?
+     that hold one concern are named as a bucket rather than for what they
+     hold? A bucket that holds several concerns is left to the tech-debt
+     lens's survey, because its fix is a split, not a rename.
    - Pass: Rename a function or type that does less or more than its name
      promises, or change what it does to match, and name each new module,
      file, class, or directory for what it holds instead of as a bucket.
