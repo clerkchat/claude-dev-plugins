@@ -13,6 +13,7 @@ full repo-relative path (fnmatch, so ** behaves like *).
 """
 
 import argparse, fnmatch, re
+from markdown_text import table
 
 DEFAULT_GLOBS = [
     "**/*.lock",
@@ -96,15 +97,20 @@ def main():
         f"files: {len(files)}, included: {len(included)} (~{sum(file['tokens'] for file in included):,} tokens), excluded: {len(excluded)} (~{sum(file['tokens'] for file in excluded):,} tokens)",
         "",
         "## Excluded",
-        "| file | tokens | lines | reason |",
-        "| --- | --- | --- | --- |",
-    ]
-    report_lines += [
-        f"| {file['file']} | {file['tokens']:,} | +{file['added']} -{file['removed']} | {file['excluded']} |"
-        for file in sorted(excluded, key=lambda file: -file["tokens"])
-    ] or ["| none | | | |"]
-    report_lines += ["", "## Included", "| file | tokens | lines |", "| --- | --- | --- |"] + [
-        f"| {file['file']} | {file['tokens']:,} | +{file['added']} -{file['removed']} |" for file in sorted(included, key=lambda file: -file["tokens"])
+        *table(
+            ["file", "tokens", "lines", "reason"],
+            [
+                [file["file"], f"{file['tokens']:,}", f"+{file['added']} -{file['removed']}", file["excluded"]]
+                for file in sorted(excluded, key=lambda file: -file["tokens"])
+            ]
+            or [["none", "", "", ""]],
+        ),
+        "",
+        "## Included",
+        *table(
+            ["file", "tokens", "lines"],
+            [[file["file"], f"{file['tokens']:,}", f"+{file['added']} -{file['removed']}"] for file in sorted(included, key=lambda file: -file["tokens"])],
+        ),
     ]
     text = "\n".join(report_lines)
     if args.md:

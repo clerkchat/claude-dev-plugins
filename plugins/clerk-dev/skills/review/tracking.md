@@ -402,11 +402,20 @@ inventory stays out of it unless they ask.
   not the plugin's ("PASS-7qm2 done, BUILD-9bz3 closed, DEC-x7qa stamped").
 - Bookkeeping gets at most one short closing line, and only when the user
   might want to correct it: a rule recorded from their answer, a decision
-  written down, an idea parked. Say what it says and its reach, not the
+  written down. Say what it says and its reach, not the
   mechanics ("Noted as a rule for the voice runtime: no retries on hangup."),
   never the file, the record kind, a script, or the steps taken. Routine
   writes (stamps, statuses, logs, progress, checkpoint notes that only restate
   the conversation) go unmentioned.
+- Every backlog item filed since the last summary (an idea, a cleanup, or a
+  follow-up, in any repository's backlog) is listed in the next summary, after
+  the substance. Keep the id each `backlog.py add` printed, and list them all
+  with one `backlog.py table <worktree> <id>...`, which prints one table
+  across repositories. The ids select the rows because the backlog is shared
+  with other sessions, so a table chosen any other way can show their items
+  as this session's. It is a table even in a short answer, because a
+  one-line mention scrolls past and the user cannot check or redirect an item
+  they missed.
 - Use the plugin's vocabulary (pass, piece, brief, handoff, milestone, record,
   item, lens, area, overview) only when the user needs it to steer the work, and then in
   plain words ("the edge-cases work on the voice runtime", not "PASS-7qm2"). If the

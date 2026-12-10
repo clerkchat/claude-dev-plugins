@@ -509,13 +509,23 @@ def days_old(item):
         return None
 
 
-def configured_main(store):
-    repo = config.by_common_dir(config.load(), gitutil.common_dir(store.wt))
+def configured_main(worktree):
+    repo = config.by_common_dir(config.load(), gitutil.common_dir(worktree))
     return repo.main if repo else ""
 
 
+def known_main(worktree):
+    """The repository's main branch, from the config else origin, or "" when neither names one."""
+    return configured_main(worktree) or gitutil.remote_main(worktree).removeprefix(REMOTE)
+
+
+def on_main(worktree):
+    branch = gitutil.branch_of(worktree)
+    return bool(branch) and branch == known_main(worktree)
+
+
 def main_of(store):
-    main = configured_main(store) or gitutil.remote_main(store.wt).removeprefix(REMOTE)
+    main = known_main(store.wt)
     if not main:
         sys.exit(
             f"no remote main in {store.wt} (no origin/HEAD, origin/main, or origin/master); run git remote set-head origin --auto there, or register the repository with its main branch in {config.path()}"
@@ -656,6 +666,23 @@ def listing(reader, args):
     return read(reader, args.kind, args.scope, args.all)
 
 
+TABLE_HEAD = ["id", "kind", "title", "scope"]
+
+
+def item_table(worktree, found):
+    known = known_ids(feature_stores(worktree))
+    rows = [[ids.short(item["id"], known), kind_name(item), item.get("title", "").replace("|", "\\|"), item.get("scope", "")] for item in found]
+    return markdown_text.table(TABLE_HEAD, rows)
+
+
+def named_items(worktree, texts):
+    found = {}
+    for text in texts:
+        item = load(worktree, text)[1]
+        found.setdefault(item["id"], item)
+    return list(found.values())
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="The repository's backlog, <git common dir>/clerk-dev/backlog/: ideas, cleanups, and follow-ups as one file per item, BL-<number>.md, with the id <repo>::BL-<number> (api::BL-k3f9xa2). A command takes an item's id as typed: a prefix of at least four characters of the number that names one item of the feature's backlogs (bl-k3f9), or the whole id of an item elsewhere."
@@ -694,6 +721,11 @@ def main():
     list_parser.add_argument(
         "--full", action="store_true", help="each item's own fields under its line: why and when, trigger and removes, contract, finding, and instruction"
     )
+    table_parser = subparsers.add_parser("table")
+    table_parser.add_argument("wt")
+    table_parser.add_argument(
+        "iids", nargs="+", metavar="iid", help="the items to list, as typed, such as the ids add printed; an id given twice is listed once"
+    )
     for command in ("show", "path"):
         command_parser = subparsers.add_parser(command)
         command_parser.add_argument("wt")
@@ -729,6 +761,8 @@ def main():
             print("\n".join([line(item)] + (details(item) if args.full else [])))
         for problem in reader.problems:
             print(problem, file=sys.stderr)
+    elif args.cmd == "table":
+        print("\n".join(item_table(args.wt, named_items(args.wt, args.iids))))
     elif args.cmd == "show":
         sys.stdout.write(open(load(args.wt, args.iid)[1]["path"], encoding="utf-8").read())
     elif args.cmd == "path":

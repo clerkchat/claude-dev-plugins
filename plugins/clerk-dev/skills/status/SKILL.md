@@ -22,6 +22,8 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 Start with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/status.py <worktree> --setup`,
 which prints what the worktree is missing for feature work (a Purpose, a hub
 and feature, a review workspace, a plan with done lines) or "Setup: complete."
+On the repository's main branch it asks for no Purpose, because main is not a
+feature branch.
 Settle any gap with the user before going on: say what is missing and what it
 would take to fix, and fix it when they agree.
 
@@ -79,7 +81,12 @@ brainstorm, a settle-first design question, a brief no build log names, the
 follow-ups and cleanups owed here, else the worktrees the building happens in,
 else the Purpose), suggests no review, and puts the Backlog
 block's steps last, each beginning "Optional: ". Confirm that first step, and do
-not suggest a review. Mention anything striking the list does not say, such as many staged
+not suggest a review. On the repository's main branch there is no Purpose to
+start, so status prints no Purpose line, and Next opens with picking a backlog
+item and spinning up a worktree for it ("spin up BL-k3f9" or "take up BL-k3f9",
+through the `spin-up` skill), before the optional chores. Its example is an
+item free to take (new work, scoped to main, or orphaned), never one a live
+branch owns, and the step names none when no item is free. Mention anything striking the list does not say, such as many staged
 and unstaged files at once, or a follow-up whose source no longer exists.
 
 Do not start any of the steps; the user picks one. Do not read the report, the
@@ -87,10 +94,13 @@ findings, or the diffs to embellish the summary.
 
 The one exception is the **Backlog** block at the end of the repository part,
 present when this repository's backlog has open items. It shows the open count
-by kind and the oldest three items, every orphan (a feature-scoped item whose
-branch is gone: "from feat/x, branch gone"), the owed cleanups whose code is
+by kind and the oldest three items (on the main branch, every open item with
+its kind, scope, and date, for the user to pick from), every orphan (a feature-scoped item whose
+branch is gone: "from feat/x, branch gone"; on the main branch the full list
+marks it "branch gone" after its scope instead of listing it again), the owed cleanups whose code is
 gone from the remote main with the time of the last fetch, and each follow-up,
-new work or orphaned, that this branch could take up. Its steps are offers, and while the branch's own work has not started they come
+new work or orphaned, that this branch could take up (none on the main branch,
+where work is taken up by spinning up a worktree instead). Its steps are offers, and while the branch's own work has not started they come
 last in Next, each beginning "Optional: ":
 after showing the output, ask in one line per offer, each item glossed, and on
 the user's yes act through `${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py`:

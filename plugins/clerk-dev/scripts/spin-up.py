@@ -81,7 +81,7 @@ def base_of(target):
     remote = backlog.remote_ref(local)
     if not has_ref(target, f"refs/remotes/{remote}"):
         sys.exit(f"{remote} does not exist in {target.wt}; fix the {config.MAIN} cell of {target.name} in {config.path()}")
-    warn_moved_main(target, backlog.configured_main(store))
+    warn_moved_main(target, backlog.configured_main(target.wt))
     if not has_ref(target, f"refs/heads/{local}"):
         return remote, f"{remote} (no local {local})"
     return local, f"{local} (local; {drift(target, local, remote)})"

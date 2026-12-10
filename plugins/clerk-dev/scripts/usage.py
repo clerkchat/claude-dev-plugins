@@ -20,6 +20,7 @@ anything older than the run's scope.md.
 
 import argparse, collections, os, re, statistics
 import run_files as rf
+import markdown_text
 
 ACTUAL_USAGE = "## Actual usage"
 
@@ -57,13 +58,22 @@ def table(title, rows, with_findings=False):
     columns = ["scope", "model", "instances", "tokens", "total time", "median time", "unknown"]
     if with_findings:
         columns.insert(3, "findings")
-    out = [f"### {title}", "", "| " + " | ".join(columns) + " |", "| " + " | ".join("---" for _ in columns) + " |"]
+    body_rows = []
     for (scope, model), row in sorted(rows.items(), key=lambda entry: -sum(entry[1]["tokens"])):
         token_counts, durations = row["tokens"], row["secs"]
-        findings_cell = f" {row['findings']} |" if with_findings else ""
-        out.append(
-            f"| {scope} | {model} | {row['n']} |{findings_cell} {fmt_t(sum(token_counts)) if token_counts else '-'} | {fmt_s(sum(durations)) if durations else '-'} | {fmt_s(statistics.median(durations)) if durations else '-'} | {row['unknown']} |"
-        )
+        cells = [
+            scope,
+            model,
+            str(row["n"]),
+            fmt_t(sum(token_counts)) if token_counts else "-",
+            fmt_s(sum(durations)) if durations else "-",
+            fmt_s(statistics.median(durations)) if durations else "-",
+            str(row["unknown"]),
+        ]
+        if with_findings:
+            cells.insert(3, str(row["findings"]))
+        body_rows.append(cells)
+    out = [f"### {title}", "", *markdown_text.table(columns, body_rows)]
     total_tokens = sum(sum(row["tokens"]) for row in rows.values())
     out += ["", f"Total: {sum(row['n'] for row in rows.values())} instances, {fmt_t(total_tokens)} tokens.", ""]
     return out

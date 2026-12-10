@@ -81,7 +81,7 @@ import argparse, os, re, shutil, subprocess, sys, textwrap
 from collections import namedtuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import ids
+import ids, markdown_text
 from records import ROUTING, hub, load_script, next_feature_id, next_id, phrase_of, phrases, plural, read_plain_names, report_shortener
 from run_files import (
     CLOSED_STATUSES,
@@ -1066,18 +1066,6 @@ def decided(mid):
     return bool(choice_of(mid)) or status_of(STATUS, mid) != "open" or has_posted_comment(mid)
 
 
-def md_table(rows):
-    """Pipe table with padded columns, the way common formatters align it, so a
-    resave with a formatter changes nothing."""
-    widths = [max(3, max(len(row[i]) for row in rows)) for i in range(len(rows[0]))]
-
-    def line(row):
-        return "| " + " | ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)) + " |"
-
-    sep = "| " + " | ".join("-" * max(3, width) for width in widths) + " |"
-    return [line(rows[0]), sep] + [line(row) for row in rows[1:]]
-
-
 def front_matter_length(lines):
     if lines[0] != "---":
         return 0
@@ -1457,12 +1445,15 @@ def front_matter(args, title, routed):
     return [line.rstrip() for line in front_lines]
 
 
+GLANCE_HEAD = ["Id", "Finding", "Area", "Focus", "Size", "Action", "Triage", "Status"]
+
+
 def glance_rows(numbered, slices):
     def glance_title(entry):
         title = title_of(entry, TITLES)
         return title + " (also on the PR)" if entry["id"] in PR_LINKS else title
 
-    return [["Id", "Finding", "Area", "Focus", "Size", "Action", "Triage", "Status"]] + [
+    return [
         [
             report_id(entry["_n"]),
             glance_title(entry),
@@ -1599,7 +1590,11 @@ def render_report(args, merged, verdicts, routed, ordered_areas, numbered, slice
     out = front_matter(args, title, routed) + [f"# {title}", "", "## Summary", "", read_text(args.summary, "(summary pending)"), ""]
     if RECON["label"]:
         out += since_lines(numbered, routed)
-    out += ["## Findings at a glance", "", progress_line(numbered), "", triage_line(numbered), ""] + md_table(glance_rows(numbered, slices)) + [""]
+    out += (
+        ["## Findings at a glance", "", progress_line(numbered), "", triage_line(numbered), ""]
+        + markdown_text.table(GLANCE_HEAD, glance_rows(numbered, slices))
+        + [""]
+    )
     out += section_lines(args, routed, ordered_areas, slices)
     out += ["---", "", "## Not reviewed this run", "", read_text(args.not_reviewed, "(not provided)"), ""]
     out += about_lines(merged, verdicts, unverified, rejected, hidden_minor, numbered, overlapping)

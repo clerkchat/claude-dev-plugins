@@ -157,8 +157,8 @@ event, a schema), file it there as a `wanted:` follow-up, as "Follow-ups" in
 differs from today's, the need is what this repository builds against, and the
 item goes to the providing repository's backlog.
 File it once the record that relies on the shape is written, cite that record
-in `--from`, and say in one line what was filed and where ("filed BL-k3f9 in the api backlog:
-wanted GET /contacts?q= to match phoneNumber"). A shape the user is still
+in `--from`, and list it in the next summary as "Talking to the user" in
+`skills/review/tracking.md` says. A shape the user is still
 undecided about stays an open question in the record, not a follow-up.
 
 ## When a record changes another
@@ -232,7 +232,8 @@ idea --from <record id, check question, or "this session"> --why "<what it
 would buy>" --when "<what would make it worth doing>"`, with `--area` when it
 belongs to one. The scope defaults to the hub's branch, so it is a feature
 idea, filed in the hub repository's backlog whichever worktree of the feature
-it is said in. One line to the user ("parked as BL-m2xq"). Offer to park ideas
+it is said in. List it in the next summary as "Talking to the user" in
+`skills/review/tracking.md` says. Offer to park ideas
 the conversation drops without deciding, at most once per pause, listing them
 in a line each.
 

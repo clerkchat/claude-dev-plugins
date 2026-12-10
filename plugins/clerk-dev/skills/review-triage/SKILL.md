@@ -100,7 +100,8 @@ When `<run>/cleanups.md` exists, offer each of its lines that ends with neither
 ` filed: <item>` nor ` declined`, as "Cleanups" in `skills/review/tracking.md`
 describes, with `--from "<run> rollout"`. On yes, append ` filed: <item id>` to
 the line; on no, append ` declined`. With `check`, do not offer; say how many
-lines are unfiled. Name each item filed with its gloss.
+lines are unfiled. List the items filed in the next summary as "Talking to
+the user" in `skills/review/tracking.md` says.
 
 ### Findings whose code moved
 
@@ -392,7 +393,8 @@ branch's pull request.
    <worktree> "<the rule>" --kind idea --repo claude-dev-plugins --scope new
    --why "<the correction it came from>"`), since the drafter's rules change
    only there. Either way, say in one line what the rule says and where it
-   went.
+   went; an idea filed is also listed in the next summary as "Talking to the
+   user" in `skills/review/tracking.md` says.
 8. Ask "Post these N comments to your pending review on pull request #<n>?",
    counting the comments that are new or changed since posting, leaving out
    those under "published; changes on GitHub at once"; with no comment to
