@@ -113,12 +113,6 @@ def load(config_path=None):
     return expanded(cfg)
 
 
-def table(head, rows):
-    widths = [max(len(cell) for cell in col) for col in zip(head, *rows)]
-    line = lambda cells: "| " + " | ".join(cell.ljust(width) for cell, width in zip(cells, widths)) + " |"
-    return [line(head), line(["-" * width for width in widths]), *map(line, rows)]
-
-
 def render(cfg, header):
     return "\n".join(
         [
@@ -132,7 +126,7 @@ def render(cfg, header):
             "",
             f"## {REPOSITORIES}",
             "",
-            *table([NAME, CHECKOUT, MAIN], [list(repo) for repo in cfg.repos]),
+            *markdown_text.table([NAME, CHECKOUT, MAIN], [list(repo) for repo in cfg.repos]),
             "",
             f"## {WORKTREES}",
             "",

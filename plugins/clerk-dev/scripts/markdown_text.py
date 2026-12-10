@@ -1,4 +1,4 @@
-"""Readers for the Markdown the plugin keeps: tables, list items, headings."""
+"""Readers and writers for the Markdown the plugin keeps: tables, list items, headings."""
 
 import re
 
@@ -9,6 +9,17 @@ def table_cells(line):
 
 def table_separator(cells):
     return all(set(cell) <= set("-: ") for cell in cells)
+
+
+def table(head, rows):
+    """Pipe table with padded columns, the way common formatters align it, so a
+    resave with a formatter changes nothing."""
+    widths = [max(3, *map(len, column)) for column in zip(head, *rows)]
+
+    def line(cells):
+        return "| " + " | ".join(cell.ljust(width) for cell, width in zip(cells, widths)) + " |"
+
+    return [line(head), line(["-" * width for width in widths]), *map(line, rows)]
 
 
 def table_rows(text):

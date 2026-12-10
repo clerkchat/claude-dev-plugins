@@ -680,7 +680,7 @@ TABLE_HEAD = ["id", "kind", "title", "scope"]
 def table(worktree, found):
     known = known_ids(feature_stores(worktree))
     rows = [[ids.short(item["id"], known), kind_name(item), item.get("title", "").replace("|", "\\|"), item.get("scope", "")] for item in found]
-    return config.table(TABLE_HEAD, rows)
+    return markdown_text.table(TABLE_HEAD, rows)
 
 
 def list_lines(worktree, found, args):
