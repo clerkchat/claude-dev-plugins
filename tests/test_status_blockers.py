@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import unittest
 from unittest import mock
 
@@ -926,6 +927,64 @@ class WithAFollowUpForNewWorkTests(BacklogStatusCase):
             f"Take up the follow-up on this branch by rescoping it to feat, or leave it for later.\n   - {self.short(self.followup_item)}: Send exportId back",
             self.repo.status_ok(),
         )
+
+
+class PurposeGapTests(BacklogStatusCase):
+    def test_a_feature_branch_without_branch_notes_asks_for_a_purpose(self):
+        self.assertIn("- Purpose: no .clerk-dev/branch-notes.md", self.setup_gaps())
+
+
+class OnMainCase(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        shutil.rmtree(paths.feature_dir(self.repo.path))
+        self.repo.git("checkout", "-q", "main")
+
+
+class OnMainTests(OnMainCase):
+    def test_setup_asks_for_no_purpose(self):
+        self.assertNotIn("Purpose", self.setup_gaps())
+
+    def test_prints_no_purpose_line(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nWhat this branch builds: the widget.\n")
+        self.assertNotIn("**Purpose:**", self.repo.status_ok())
+
+    def test_next_says_to_spin_up_a_worktree_for_new_work(self):
+        self.assertEqual(self.next_steps(), ["The backlog is empty; spin up a worktree for new work with the spin-up skill."])
+
+
+class OnMainWithABacklogTests(OnMainCase):
+    def setUp(self):
+        super().setUp()
+        self.items = [self.idea(f"Idea {number}") for number in range(1, 5)]
+        self.followup_item = self.followup("Send exportId back", "--scope", "new")
+
+    def test_lists_every_open_item_with_its_scope(self):
+        listed = [line for line in self.repo.status_ok().splitlines() if re.match(r"- .*, scope: \S+, since ", line)]
+        self.assertEqual(len(listed), 5)
+
+    def test_lists_a_follow_up_with_its_kind_and_scope(self):
+        self.assertRegex(self.repo.status_ok(), rf"\n- {re.escape(self.short(self.followup_item))}: Send exportId back \(follow-up, scope: new, since ")
+
+    def test_does_not_offer_to_take_up_a_follow_up_here(self):
+        self.assertNotIn("could take up here", self.repo.status_ok())
+
+    def test_next_opens_with_spinning_up_a_worktree_for_an_item(self):
+        self.assertEqual(
+            self.next_steps()[0], f'Pick a backlog item and spin up a worktree for it with the spin-up skill: "spin up {self.short(self.items[0])}".'
+        )
+
+
+class OnMainWithAnOrphanTests(OnMainCase):
+    def setUp(self):
+        super().setUp()
+        self.orphan = orphan_idea(self.repo)
+
+    def test_still_names_the_orphan(self):
+        self.assertIn(f"- orphaned: {self.short(self.orphan)}: Will be orphaned", self.repo.status_ok())
+
+    def test_offers_the_rescope_last_as_optional(self):
+        self.assertTrue(self.next_steps()[-1].startswith("Optional: Rescope the orphaned item"))
 
 
 class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):

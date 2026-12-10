@@ -514,8 +514,18 @@ def configured_main(store):
     return repo.main if repo else ""
 
 
+def known_main(store):
+    """The repository's main branch, from the config else origin, or "" when neither names one."""
+    return configured_main(store) or gitutil.remote_main(store.wt).removeprefix(REMOTE)
+
+
+def on_main(store):
+    branch = gitutil.branch_of(store.wt)
+    return bool(branch) and branch == known_main(store)
+
+
 def main_of(store):
-    main = configured_main(store) or gitutil.remote_main(store.wt).removeprefix(REMOTE)
+    main = known_main(store)
     if not main:
         sys.exit(
             f"no remote main in {store.wt} (no origin/HEAD, origin/main, or origin/master); run git remote set-head origin --auto there, or register the repository with its main branch in {config.path()}"
