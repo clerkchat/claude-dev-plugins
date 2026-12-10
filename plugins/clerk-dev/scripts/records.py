@@ -60,7 +60,7 @@ import argparse, datetime, hashlib, json, os, re, sys, tempfile, time
 from typing import NamedTuple
 import config, gitutil, ids, paths, run_files
 from loading import load_script, readable
-from markdown_text import LIST_RE, body_section, headings, section, table_cells, table_rows
+from markdown_text import LIST_RE, body_section, headings, section, table, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
 RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
@@ -674,11 +674,11 @@ def concatenate(hub_dir, worktree):
         rows += [f"- **{item['id']}**{' (' + item['area'] + ')' if item.get('area') else ''}: {item.get('title', '')}" for item in parked] + [""]
     check_list = checks(hub_dir)
     if check_list:
-        rows += ["## Checks", "", "| Check | Records | Open | Closed |", "| --- | --- | --- | --- |"]
-        rows += [
-            f"| [{check['name']}]({os.path.relpath(check_path(hub_dir, check['name']), here)}) | {records_cell(check)} | {check['open']} | {check['closed']} |"
+        check_rows = [
+            [f"[{check['name']}]({os.path.relpath(check_path(hub_dir, check['name']), here)})", records_cell(check), str(check["open"]), str(check["closed"])]
             for check in check_list
-        ] + [""]
+        ]
+        rows += ["## Checks", "", *table(["Check", "Records", "Open", "Closed"], check_rows), ""]
     for area, grp in groups:
         rows += [f"## {area}", ""]
         for record in grp:

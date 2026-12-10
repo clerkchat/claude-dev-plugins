@@ -27,6 +27,7 @@ summary.md.
 
 import argparse, datetime, os, re
 from collections import namedtuple
+from markdown_text import table
 from records import ROUTING, load_script, phrases, plural, read_plain_names, report_shortener
 import paths
 import run_files as rf
@@ -271,10 +272,9 @@ def main():
         all_pass = all_pass and cres.passed
         kids.append((name, crun, cres))
     head = PASSED if all_pass else "NOT PASSED"
-    out = [f"# Final review of the feature: {head}", "", "| Repository | Verdict | Report |", "| --- | --- | --- |"]
-    for name, crun, cres in kids:
-        out.append(f"| {name} | {verdict_line(cres)} | `{rf.final_report_path(crun)}` |")
-    out.append(f"| cross-repository check | {verdict_line(res)} | below |")
+    verdict_rows = [[name, verdict_line(cres), f"`{rf.final_report_path(crun)}`"] for name, crun, cres in kids]
+    verdict_rows.append(["cross-repository check", verdict_line(res), "below"])
+    out = [f"# Final review of the feature: {head}", "", *table(["Repository", "Verdict", "Report"], verdict_rows)]
     out += ["", "Each repository's file lists what was checked there; findings are triaged in that repository's `report.md`.", ""]
     out += body(run, res, names)
     path = write(run, out)

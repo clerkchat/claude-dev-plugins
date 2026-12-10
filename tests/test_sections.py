@@ -202,6 +202,29 @@ class TableRowsTests(unittest.TestCase):
         self.assertEqual(markdown_text.table_rows("Hub: api\n"), [])
 
 
+class TableTests(unittest.TestCase):
+    def test_columns_are_padded_to_the_widest_cell(self):
+        self.assertEqual(
+            markdown_text.table(["Repo", "Main"], [["api", "origin/main"], ["web-app", ""]]),
+            [
+                "| Repo    | Main        |",
+                "| ------- | ----------- |",
+                "| api     | origin/main |",
+                "| web-app |             |",
+            ],
+        )
+
+    def test_a_narrow_column_keeps_three_dashes(self):
+        self.assertEqual(markdown_text.table(["n"], [["1"]]), ["| n   |", "| --- |", "| 1   |"])
+
+    def test_no_rows_leaves_the_header_and_separator(self):
+        self.assertEqual(markdown_text.table(["Name", "Size"], []), ["| Name | Size |", "| ---- | ---- |"])
+
+    def test_the_output_reads_back_through_table_rows(self):
+        lines = markdown_text.table(["Name", "Size"], [["a", "1"]])
+        self.assertEqual(markdown_text.table_rows("\n".join(lines)), [{"Name": "a", "Size": "1"}])
+
+
 class RenderTests(unittest.TestCase):
     ID = record_id("decision", 1)
     META = {"id": ID, "title": "T", "kind": "idea", "path": "/x"}

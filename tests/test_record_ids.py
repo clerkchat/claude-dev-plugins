@@ -39,6 +39,7 @@ import items
 import passes
 import paths
 import records
+from markdown_text import table_rows
 
 BRIEF_BODY = "## Requirements\n\n1. One thing.\n2. Two things.\n"
 CHECK = "# Design check\n\nChecked 2026-12-01: {record}.\n\n- [ ] Q-1. Which store holds it?\n  - Weight: settle-first\n"
@@ -716,7 +717,8 @@ class CheckFileTests(ChecksCase):
     def test_the_index_links_the_check_to_its_file(self):
         self.records("index")
         link = feature_md_link(self.root, check_path(self.root, self.check_id))
-        self.assertIn(f"| [{self.check_id}]({link}) | {self.made_earlier} | 1 | 0 |", read_feature_md(self.root))
+        rows = table_rows(read_feature_md(self.root))
+        self.assertIn({"Check": f"[{self.check_id}]({link})", "Records": self.made_earlier, "Open": "1", "Closed": "0"}, rows)
 
     def test_the_digest_cites_an_open_question_by_the_checks_id(self):
         self.assertIn(f"- {question_id(self.check_id, 1)} (settle-first): Which store holds it?", self.records("digest"))
