@@ -22,6 +22,7 @@ from helpers import (
 )
 
 sys.path.insert(0, SCRIPTS)
+import markdown_text
 import records
 
 SURVEY = """# Survey: src/export
@@ -74,7 +75,10 @@ class SurveyFileCase(TempCase):
         return read_feature_md(self.root)
 
     def survey_row(self, cells):
-        return f"| [{self.survey_id}]({feature_md_link(self.root, self.survey)}) | {cells} |"
+        return [f"[{self.survey_id}]({feature_md_link(self.root, self.survey)})", *(cell.strip() for cell in cells.split("|"))]
+
+    def check_rows(self):
+        return [list(row.values()) for row in markdown_text.table_rows(markdown_text.section(self.index(), "Checks"))]
 
 
 class SurveyHeaderTests(SurveyFileCase):
@@ -83,7 +87,7 @@ class SurveyHeaderTests(SurveyFileCase):
             self.assertEqual(records.check_header(f.read()), (records.SURVEY, [self.brief]))
 
     def test_the_index_lists_the_survey_under_checks_with_its_record(self):
-        self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.index())
+        self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.check_rows())
 
     def test_names_glosses_the_survey(self):
         self.assertEqual(run_ok("records", "names", self.root, self.survey_id), f"{self.short(self.survey_id)}: survey of src/export")
@@ -103,7 +107,7 @@ class SurveyForNoRecordTests(SurveyFileCase):
     target = "none"
 
     def test_the_index_lists_paths_as_its_records(self):
-        self.assertIn(self.survey_row("paths | 2 | 0"), self.index())
+        self.assertIn(self.survey_row("paths | 2 | 0"), self.check_rows())
 
     def test_no_brief_counts_it_as_its_design_check(self):
         self.assertIn(f"- {self.short(self.brief)} Spec five: not ready: no design check", self.status("--focus", "design"))
@@ -149,7 +153,7 @@ class SurveyWithoutSurveyedLineTests(SurveyFileCase):
         self.assertEqual(records.check_header("Surveyed on some day.\n", survey_id(1)), (records.SURVEY, []))
 
     def test_the_index_lists_it_as_a_survey_of_paths(self):
-        self.assertIn(self.survey_row("paths | 0 | 0"), self.index())
+        self.assertIn(self.survey_row("paths | 0 | 0"), self.check_rows())
 
     def test_a_design_check_without_a_checked_line_stays_a_design_check(self):
         self.assertEqual(records.check_header("# Check\n", self.design_check), (records.DESIGN_CHECK, []))
@@ -194,7 +198,7 @@ class SurveyBoxCheckedButStatusOpenTests(SurveyFileCase):
         write_file(self.survey, text.replace("- [ ] Q-1.", "- [x] Q-1."))
 
     def test_the_index_counts_the_item_open(self):
-        self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.index())
+        self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.check_rows())
 
     def test_the_feature_counts_the_item_open(self):
         self.assertIn(f"- survey items open in {self.short(self.survey_id)} (survey of src/export): 2", self.status())
