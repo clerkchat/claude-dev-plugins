@@ -7,6 +7,7 @@ tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write, NotebookEdit
 skills:
   - clerk-dev:review-protocol
+  - clerk-dev:writing-code
 color: pink
 ---
 
