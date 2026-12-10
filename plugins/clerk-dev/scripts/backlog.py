@@ -666,27 +666,21 @@ def listing(reader, args):
     return read(reader, args.kind, args.scope, args.all)
 
 
-def since_created(worktree, text):
-    return text if ids.is_created(text) else load(worktree, text)[1]["created"]
-
-
-def filed_since(found, created):
-    return [item for item in found if item["created"] >= created]
-
-
 TABLE_HEAD = ["id", "kind", "title", "scope"]
 
 
-def table(worktree, found):
+def item_table(worktree, found):
     known = known_ids(feature_stores(worktree))
     rows = [[ids.short(item["id"], known), kind_name(item), item.get("title", "").replace("|", "\\|"), item.get("scope", "")] for item in found]
     return markdown_text.table(TABLE_HEAD, rows)
 
 
-def list_lines(worktree, found, args):
-    if args.table:
-        return table(worktree, found) if found else []
-    return [entry for item in found for entry in [line(item), *(details(item) if args.full else [])]]
+def named_items(worktree, texts):
+    found = {}
+    for text in texts:
+        item = load(worktree, text)[1]
+        found.setdefault(item["id"], item)
+    return list(found.values())
 
 
 def main():
@@ -725,15 +719,12 @@ def main():
     view.add_argument("--owed", action="store_true", help="the follow-ups this branch owes: scoped to its branch, without new work or orphans")
     view.add_argument("--parked", action="store_true", help="the feature's parked ideas: scoped to the hub's branch, as status counts them")
     list_parser.add_argument(
-        "--since",
-        help=f"only the items made at or after this item, as typed, or this created time ({records.CREATED_FORM}), such as the first item a session filed",
-    )
-    shape = list_parser.add_mutually_exclusive_group()
-    shape.add_argument(
         "--full", action="store_true", help="each item's own fields under its line: why and when, trigger and removes, contract, finding, and instruction"
     )
-    shape.add_argument(
-        "--table", action="store_true", help="a Markdown table of id, kind, title, and scope, ids short as status shows them; nothing when no item matches"
+    table_parser = subparsers.add_parser("table")
+    table_parser.add_argument("wt")
+    table_parser.add_argument(
+        "iids", nargs="+", metavar="iid", help="the items to list, as typed, such as the ids add printed; an id given twice is listed once"
     )
     for command in ("show", "path"):
         command_parser = subparsers.add_parser(command)
@@ -766,13 +757,12 @@ def main():
         if (args.owed or args.parked) and (args.kind or args.scope or args.repo):
             sys.exit("--owed and --parked take no --kind, --scope, or --repo")
         reader = Reader(args.wt)
-        found = listing(reader, args)
-        if args.since:
-            found = filed_since(found, since_created(args.wt, args.since))
-        for entry in list_lines(args.wt, found, args):
-            print(entry)
+        for item in listing(reader, args):
+            print("\n".join([line(item)] + (details(item) if args.full else [])))
         for problem in reader.problems:
             print(problem, file=sys.stderr)
+    elif args.cmd == "table":
+        print("\n".join(item_table(args.wt, named_items(args.wt, args.iids))))
     elif args.cmd == "show":
         sys.stdout.write(open(load(args.wt, args.iid)[1]["path"], encoding="utf-8").read())
     elif args.cmd == "path":

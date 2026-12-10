@@ -409,9 +409,11 @@ inventory stays out of it unless they ask.
   the conversation) go unmentioned.
 - Every backlog item filed since the last summary (an idea, a cleanup, or a
   follow-up, in any repository's backlog) is listed in the next summary, after
-  the substance, as the table `backlog.py list <worktree> --since <the first
-  item filed> --table` prints, plus one with `--repo <name>` for each other
-  repository filed into. It is a table even in a short answer, because a
+  the substance. Keep the id each `backlog.py add` printed, and list them all
+  with one `backlog.py table <worktree> <id>...`, which prints one table
+  across repositories. The ids select the rows because the backlog is shared
+  with other sessions, so a table chosen any other way can show their items
+  as this session's. It is a table even in a short answer, because a
   one-line mention scrolls past and the user cannot check or redirect an item
   they missed.
 - Use the plugin's vocabulary (pass, piece, brief, handoff, milestone, record,

@@ -15,7 +15,6 @@ from helpers import (
     add_idea,
     backlog_id,
     backlog_path,
-    created,
     finding_id,
     git,
     init_repo,
@@ -434,25 +433,15 @@ class ListTests(BacklogCase):
         self.assertEqual(found[0]["path"], self.ok("path", self.feat, self.owed_here))
 
 
-class ListSinceTests(BacklogCase):
-    def setUp(self):
-        super().setUp()
-        self.before = write_backlog_item(self.feat, "aaaa001", at=1)
-        self.first = write_backlog_item(self.feat, "bbbb002", at=2)
-        self.after = write_backlog_item(self.feat, "cccc003", at=3)
+class TableCase(BacklogCase):
+    def tabled(self, *typed, wt=None):
+        return self.ok("table", wt or self.feat, *typed).splitlines()
 
-    def test_since_an_id_lists_that_item_and_the_ones_made_after_it(self):
-        self.assertEqual(self.ids_listed("--since", typed_id(self.first)), [self.first, self.after])
-
-    def test_since_a_created_time_lists_the_items_made_at_or_after_it(self):
-        self.assertEqual(self.ids_listed("--since", created(2)), [self.first, self.after])
-
-    def test_since_composes_with_kind(self):
-        cleanup = write_backlog_item(self.feat, "dddd004", at=4, kind="cleanup", status="owed")
-        self.assertEqual(self.ids_listed("--since", typed_id(self.first), "--kind", "cleanup"), [cleanup])
+    def ids_tabled(self, *typed, wt=None):
+        return [row.split("|")[1].strip() for row in self.tabled(*typed, wt=wt)[2:]]
 
 
-class ListTableTests(BacklogCase):
+class TableTests(TableCase):
     def setUp(self):
         super().setUp()
         self.idea_item = write_backlog_item(self.feat, "aaaa001", at=1, title="Phone digits")
@@ -460,7 +449,7 @@ class ListTableTests(BacklogCase):
 
     def test_prints_a_markdown_table_of_short_id_kind_name_title_and_scope(self):
         self.assertEqual(
-            self.listed("--table"),
+            self.tabled(self.idea_item, self.followup_item),
             [
                 "| id      | kind      | title           | scope  |",
                 "| ------- | --------- | --------------- | ------ |",
@@ -469,23 +458,39 @@ class ListTableTests(BacklogCase):
             ],
         )
 
+    def test_lists_only_the_items_given(self):
+        write_backlog_item(self.feat, "cccc003", at=3, title="Filed by another session")
+        later = write_backlog_item(self.feat, "dddd004", at=4)
+        self.assertEqual(self.ids_tabled(self.idea_item, later), ["BL-aaaa", "BL-dddd"])
+
+    def test_takes_ids_as_typed(self):
+        self.assertEqual(self.ids_tabled(typed_id(self.idea_item)), ["BL-aaaa"])
+
+    def test_an_item_given_twice_is_listed_once(self):
+        self.assertEqual(self.ids_tabled(self.idea_item, typed_id(self.idea_item)), ["BL-aaaa"])
+
     def test_a_pipe_in_a_title_is_escaped(self):
-        write_backlog_item(self.feat, "cccc003", at=3, title="Read a | b")
-        self.assertIn("| BL-cccc | idea      | Read a \\| b     | new    |", self.listed("--table"))
+        item = write_backlog_item(self.feat, "cccc003", at=3, title="Read a | b")
+        self.assertIn("| BL-cccc | idea | Read a \\| b | new   |", self.tabled(item))
 
-    def test_prints_nothing_when_no_item_matches(self):
-        self.assertEqual(self.listed("--table", "--since", created(3)), [])
+    def test_an_unknown_id_is_refused_with_its_reason(self):
+        self.assertIn("bl-zzzz names no id of this feature", self.refused("table", self.feat, "bl-zzzz"))
+
+    def test_no_id_is_refused(self):
+        code, _ = self.attempt("table", self.feat)
+        self.assertNotEqual(code, 0)
 
 
-class ListSinceWithRepoTests(TwoRepositoryCase):
-    def setUp(self):
-        super().setUp()
+class TableAcrossRepositoriesTests(TwoRepositoryCase, TableCase):
+    def test_items_of_the_features_repositories_share_one_table(self):
         self.link_workspace(self.feat, "api", [("api", self.feat), ("web", self.web_feat)])
-        self.before = write_backlog_item(self.web_feat, "aaaa001", repo="web", at=1)
-        self.first = write_backlog_item(self.web_feat, "bbbb002", repo="web", at=2)
+        parked = self.idea("Phone digits", wt=self.web_feat)
+        owed = self.followup("Handle exportId", wt=self.web_feat)
+        self.assertEqual(self.ids_tabled(parked, owed, wt=self.web_feat), [ids.short(parked, [parked, owed]), ids.short(owed, [parked, owed])])
 
-    def test_since_an_item_of_that_repository_lists_its_backlog_from_that_item(self):
-        self.assertEqual(self.ids_listed("--repo", "web", "--since", self.first), [self.first])
+    def test_an_item_outside_the_feature_keeps_its_whole_id(self):
+        elsewhere = write_backlog_item(self.web_feat, "aaaa001", repo="web")
+        self.assertEqual(self.ids_tabled(elsewhere), [elsewhere])
 
 
 class OrderTests(BacklogCase):
