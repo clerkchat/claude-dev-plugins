@@ -7,6 +7,7 @@ tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write, NotebookEdit
 skills:
   - clerk-dev:review-protocol
+  - clerk-dev:writing-code
 color: cyan
 ---
 
@@ -180,7 +181,10 @@ out of scope" at most.
      the area has to touch?
    - Survey: Which of these files is a tangled module that the next change here
      would make worse: one doing several unrelated jobs, or one that every
-     change in the area has to touch?
+     change in the area has to touch? Which module is named as a bucket
+     (`helpers`, `utils`, and the others the writing-code skill lists under
+     Reuse) and holds several concerns, where splitting it by concern is the
+     refactor?
    - Pass: Put the piece's code in the file it belongs to, not the one every
      change in the area touches, and split a file the piece would make do
      several unrelated jobs.

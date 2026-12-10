@@ -7,6 +7,7 @@ tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write, NotebookEdit
 skills:
   - clerk-dev:review-protocol
+  - clerk-dev:writing-code
 color: pink
 ---
 
@@ -49,13 +50,29 @@ guidance.
 3. **Honest names.**
    - Review: a function whose name promises less or more than it does (`get`
      that creates, `validate` that mutates, `send` that only enqueues, `isX`
-     that returns a non-boolean); a type whose fields contradict its name.
+     that returns a non-boolean); a type whose fields contradict its name; a
+     new module, file, class, or directory named as a bucket (`helpers`,
+     `utils`, and the others the writing-code skill lists under Reuse),
+     because a bucket name describes the container and not what it holds. The
+     fix is to name it for what it holds. Growth of an existing bucket is not
+     a finding, at most a line under "Noticed, out of scope", because
+     splitting it is a refactor the tech-debt lens's survey proposes. A change
+     that only reads from an existing bucket is not a finding either, and
+     neither is a name that is a domain term (a `tools` module that holds an
+     agent's tool definitions) or a name the workspace or language sets (a
+     monorepo's `libs/` or `packages/` root, Rust's `src/lib.rs`). Judge the
+     file or directory that directly holds the code, not its ancestors.
    - Design: Does each function or type the design names do what its name
-     promises, no less and no more?
+     promises, no less and no more, and does any new module, file, class, or
+     directory carry a bucket name instead of what it holds?
    - Survey: Which functions and types in these files do less or more than
-     their names promise?
+     their names promise, and which modules, files, classes, or directories
+     that hold one concern are named as a bucket rather than for what they
+     hold? A bucket that holds several concerns is left to the tech-debt
+     lens's survey, because its fix is a split, not a rename.
    - Pass: Rename a function or type that does less or more than its name
-     promises, or change what it does to match.
+     promises, or change what it does to match, and name each new module,
+     file, class, or directory for what it holds instead of as a bucket.
 4. **Abstraction fit.**
    - Review: a name that exposes the implementation where the caller does not
      care (`RedisCache` in a domain interface), or hides it where the caller

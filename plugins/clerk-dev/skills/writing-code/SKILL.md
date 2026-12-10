@@ -80,6 +80,34 @@ riskier than it is.
 - Do things the way the codebase already does them: one way to handle errors,
   wire dependencies, build queries, lay out modules. A second pattern needs a
   reason, even when it is nicer.
+- Modules depend in one direction. A lower module never imports or loads a
+  higher one, and a lazy reference does not exempt it: an import inside a
+  function, a `require()` or `import()` at call time, a loader such as
+  `importlib` or `load_script`, and a dependency-injection or service-locator
+  lookup all hide a dependency from readers and tools, so each counts as an
+  import. When two modules need each other, move the shared part down into a
+  module both import, or pass the caller's function in, because either breaks
+  the import cycle where a lazy reference only hides it.
+- When the repository checks import cycles mechanically (a linter rule such as
+  `import/no-cycle`, madge, or a test over the import graph), that check is the
+  source of truth: write code it accepts, and do not re-derive what it covers.
+  A rule that forces imports to the top of the file only removes the lazy-import
+  hiding place and does not detect a cycle, so where it is the only check,
+  trace the cycles by hand.
+- Name a module, class, or directory for what it holds or does, in the
+  domain's words, never as a bucket name: `helpers`, `utils`, `util`,
+  `common`, `misc`, `shared`, `core`, `lib`, `tools`, `support`, `kit`. A
+  bucket name describes the container and not its contents, so the file grows
+  across unrelated concerns. When a file collects things one name cannot
+  cover, split it by concern instead of naming the bucket. A domain term that
+  happens to match (a `tools` module holding an agent's tool definitions) is
+  not a bucket, and neither is a name the workspace or language sets (a
+  monorepo's `libs/` or `packages/` root, Rust's `src/lib.rs`). The rule
+  applies to the file or directory that directly holds the code, not its
+  ancestors. Adding to an existing bucket beside its siblings is fine because
+  that is where the codebase keeps such code, but a new concern goes in a
+  module named for it rather than into the bucket. Searching such directories
+  for code to reuse stays right where they exist.
 - Before creating a file, name the existing directory and role suffix it
   belongs to (`queries/`, `guards/`, `*.query.ts`). When none fits, say so in
   the report as a deviation or question instead of placing it at the module

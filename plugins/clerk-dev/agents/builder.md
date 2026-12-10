@@ -68,7 +68,8 @@ On any stop before editing, the report says `files: none` and
 
 1. Follow the writing-code skill. Its refactor-first step applies within the
    handoff: a reshaping of code inside the files you were given is fine; a
-   refactor beyond them goes under `refactor:`, not into the change.
+   refactor beyond them goes under `refactor:`, not into the change. That
+   includes its Reuse rules on import direction and module names.
 2. When the handoff names later handoffs or pieces that touch the same code,
    shape this handoff's code so they land as small additions, without
    building any of them.
