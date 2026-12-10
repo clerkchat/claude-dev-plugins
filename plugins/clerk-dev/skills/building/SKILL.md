@@ -475,9 +475,10 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    handoff is logged, otherwise the source item. In a queue, collect the offers
    and make them once when the queue ends, so no handoff waits on an answer.
 9. Say one line: the handoff, the commit, the tests, anything accepted, the
-   rollout considerations when `rollout:` is not "none", the worktrees that
-   got a follow-up (with its `<item>`), each cleanup filed, the source items step 7 closed, and the count it moves
+   rollout considerations when `rollout:` is not "none", the source items step 7 closed, and the count it moves
    ("BUILD-9bz3 (export dialog) done in 4c1e2ab, tests pass: BRIEF-4tn8 now 27 of 32").
+   The follow-ups and cleanups step 8 filed are listed in the next summary as
+   "Talking to the user" in `skills/review/tracking.md` says.
    When the last handoff of a request or a queue lands outside a milestone,
    end with the next step as "The next step after committed work" in
    `skills/review/tracking.md` says.

@@ -92,7 +92,9 @@ session.
 In a few lines:
 
 - what was written, one line each, with names ("decision DEC-x7qa, chunk C ships
-  the seams as PRs to main ahead of the core chunk");
+  the seams as PRs to main ahead of the core chunk"), except backlog items
+  filed, which are listed as "Talking to the user" in
+  `skills/review/tracking.md` says;
 - what is still open and only in this conversation, if anything;
 - what is in flight, with the next-step notes just written;
 - **safe to clear** or **not yet, because ...**;

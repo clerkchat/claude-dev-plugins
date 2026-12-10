@@ -15,6 +15,7 @@ from helpers import (
     add_idea,
     backlog_id,
     backlog_path,
+    created,
     finding_id,
     git,
     init_repo,
@@ -431,6 +432,60 @@ class ListTests(BacklogCase):
         self.assertEqual([(it["id"], it["orphaned"]) for it in found], [(self.owed_here, False), (self.owed_elsewhere, False)])
         self.assertIn(f"# {self.owed_here}. Owed here", found[0]["body"])
         self.assertEqual(found[0]["path"], self.ok("path", self.feat, self.owed_here))
+
+
+class ListSinceTests(BacklogCase):
+    def setUp(self):
+        super().setUp()
+        self.before = write_backlog_item(self.feat, "aaaa001", at=1)
+        self.first = write_backlog_item(self.feat, "bbbb002", at=2)
+        self.after = write_backlog_item(self.feat, "cccc003", at=3)
+
+    def test_since_an_id_lists_that_item_and_the_ones_made_after_it(self):
+        self.assertEqual(self.ids_listed("--since", typed_id(self.first)), [self.first, self.after])
+
+    def test_since_a_created_time_lists_the_items_made_at_or_after_it(self):
+        self.assertEqual(self.ids_listed("--since", created(2)), [self.first, self.after])
+
+    def test_since_composes_with_kind(self):
+        cleanup = write_backlog_item(self.feat, "dddd004", at=4, kind="cleanup", status="owed")
+        self.assertEqual(self.ids_listed("--since", typed_id(self.first), "--kind", "cleanup"), [cleanup])
+
+
+class ListTableTests(BacklogCase):
+    def setUp(self):
+        super().setUp()
+        self.idea_item = write_backlog_item(self.feat, "aaaa001", at=1, title="Phone digits")
+        self.followup_item = write_backlog_item(self.feat, "bbbb002", at=2, kind="followup", status="owed", scope="feat/x", title="Handle exportId")
+
+    def test_prints_a_markdown_table_of_short_id_kind_name_title_and_scope(self):
+        self.assertEqual(
+            self.listed("--table"),
+            [
+                "| id      | kind      | title           | scope  |",
+                "| ------- | --------- | --------------- | ------ |",
+                "| BL-aaaa | idea      | Phone digits    | new    |",
+                "| BL-bbbb | follow-up | Handle exportId | feat/x |",
+            ],
+        )
+
+    def test_a_pipe_in_a_title_is_escaped(self):
+        write_backlog_item(self.feat, "cccc003", at=3, title="Read a | b")
+        self.assertIn("| BL-cccc | idea      | Read a \\| b     | new    |", self.listed("--table"))
+
+    def test_prints_nothing_when_no_item_matches(self):
+        self.assertEqual(self.listed("--table", "--since", created(3)), [])
+
+
+class ListSinceWithRepoTests(TwoRepositoryCase):
+    def setUp(self):
+        super().setUp()
+        self.link_workspace(self.feat, "api", [("api", self.feat), ("web", self.web_feat)])
+        self.before = write_backlog_item(self.web_feat, "aaaa001", repo="web", at=1)
+        self.first = write_backlog_item(self.web_feat, "bbbb002", repo="web", at=2)
+
+    def test_since_an_item_of_that_repository_lists_its_backlog_from_that_item(self):
+        self.assertEqual(self.ids_listed("--repo", "web", "--since", self.first), [self.first])
 
 
 class OrderTests(BacklogCase):
