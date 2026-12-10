@@ -509,23 +509,23 @@ def days_old(item):
         return None
 
 
-def configured_main(store):
-    repo = config.by_common_dir(config.load(), gitutil.common_dir(store.wt))
+def configured_main(worktree):
+    repo = config.by_common_dir(config.load(), gitutil.common_dir(worktree))
     return repo.main if repo else ""
 
 
-def known_main(store):
+def known_main(worktree):
     """The repository's main branch, from the config else origin, or "" when neither names one."""
-    return configured_main(store) or gitutil.remote_main(store.wt).removeprefix(REMOTE)
+    return configured_main(worktree) or gitutil.remote_main(worktree).removeprefix(REMOTE)
 
 
-def on_main(store):
-    branch = gitutil.branch_of(store.wt)
-    return bool(branch) and branch == known_main(store)
+def on_main(worktree):
+    branch = gitutil.branch_of(worktree)
+    return bool(branch) and branch == known_main(worktree)
 
 
 def main_of(store):
-    main = known_main(store)
+    main = known_main(store.wt)
     if not main:
         sys.exit(
             f"no remote main in {store.wt} (no origin/HEAD, origin/main, or origin/master); run git remote set-head origin --auto there, or register the repository with its main branch in {config.path()}"

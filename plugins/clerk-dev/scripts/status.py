@@ -170,7 +170,7 @@ def here_of(worktree):
     hub_problem = "" if name_problem or not hub_dir or same_path(hub_dir, worktree) else config.repo_or_problem(hub_dir)[1]
     featured = bool(hub_dir) and started(hub_dir)
     recs = records.records(hub_dir) if featured else []
-    on_main = bool(own) and backlog.on_main(backlog.store_of(worktree, own.name))
+    on_main = backlog.on_main(worktree)
     return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error, hub_problem, featured, recs, on_main)
 
 
@@ -505,28 +505,40 @@ def cleanup_lines(reader, check):
     return lines, [with_item_ids(f"Mark the cleanup{plural_s(gone)} done: {'its' if len(gone) == 1 else 'their'} code is gone from {check.ref}.", gone)]
 
 
-def oldest(backlog_items):
-    return backlog_items[:3]
-
-
-def since(item):
+def since_label(item):
     return "since " + (item.get("date") or "an unknown date")
 
 
-def listed_lines(open_items, on_main):
-    if on_main:
-        return [f"- {item_line(item, 'scope: ' + (item.get('scope') or 'none'), since(item))}" for item in open_items]
-    return [f"- oldest: {item_line(item, since(item))}" for item in oldest(open_items)]
+def oldest_lines(open_items):
+    return [f"- oldest: {item_line(item, since_label(item))}" for item in open_items[:3]]
 
 
-def spin_up_step(open_items):
+def scope_label(item):
+    return f"scope: {item.get('scope') or 'none'}" + (", branch gone" if item["orphaned"] else "")
+
+
+def every_item_lines(open_items):
+    return [f"- {item_line(item, scope_label(item), since_label(item))}" for item in open_items]
+
+
+def orphan_lines(orphans):
+    return [f"- orphaned: {item_line(item, 'from ' + item['scope'] + ', branch gone')}" for item in orphans]
+
+
+def unowned(item):
+    return item.get("scope") == backlog.NEW or item["orphaned"]
+
+
+def spin_up_step(open_items, main):
     if not open_items:
         return "the backlog is empty; spin up a worktree for new work with the spin-up skill."
-    return f'pick a backlog item and spin up a worktree for it with the spin-up skill: "spin up {open_items[0]["id"]}".'
+    free = [item for item in open_items if unowned(item) or item.get("scope") == main]
+    example = f': "spin up {free[0]["id"]}"' if free else ""
+    return f"pick a backlog item and spin up a worktree for it with the spin-up skill{example}."
 
 
 def takeable(backlog_items):
-    return [item for item in backlog_items if item.get("kind") == backlog.FOLLOWUP and (item.get("scope") == backlog.NEW or item["orphaned"])]
+    return [item for item in backlog_items if item.get("kind") == backlog.FOLLOWUP and unowned(item)]
 
 
 def optional(chores):
@@ -537,9 +549,8 @@ def backlog_section(here, reader, open_items, check, out):
     if not open_items:
         return []
     lines = [f"**Backlog:** {len(open_items)} open ({kind_counts(open_items)})."]
-    lines += listed_lines(open_items, here.on_main)
     orphans = [item for item in open_items if item["orphaned"]]
-    lines += [f"- orphaned: {item_line(item, 'from ' + item['scope'] + ', branch gone')}" for item in orphans]
+    lines += every_item_lines(open_items) if here.on_main else oldest_lines(open_items) + orphan_lines(orphans)
     steps = [with_item_ids(f"Rescope the orphaned item{plural_s(orphans)} to new work, or drop {them(orphans)} with a reason.", orphans)] if orphans else []
     clines, csteps = cleanup_lines(reader, check)
     lines += clines
@@ -1619,8 +1630,10 @@ def findings_section(worktree, run, review, followups, head, out):
     return steps
 
 
-def purpose_lead(worktree):
-    purpose, _ = records.branch_notes(worktree)
+def purpose_lead(here):
+    if here.on_main:
+        return []
+    purpose, _ = records.branch_notes(here.worktree)
     lines = [line.strip() for line in (purpose or "").splitlines() if line.strip()]
     builds = [line.split(":", 1)[1].strip() for line in lines if line.startswith("What this branch builds:")]
     lead = builds[0] if builds else next((line for line in lines if not line.startswith("Drafted ")), "")
@@ -1695,8 +1708,8 @@ def main():
     pass_log = read_passes(worktree)
     own_work = own_work_of(here, reader, check, mine, progress, pass_log[0])
     not_started = work_not_started(reader, run, mine, pass_log, own_work)
-    if not_started and args.focus == "all" and not here.on_main:
-        out += purpose_lead(worktree)
+    if not_started and args.focus == "all":
+        out += purpose_lead(here)
     if args.focus == "design" or args.area is not None:
         logs = [mine] + theirs
         steps = area_view(here, out, args.area, logs) if args.area is not None else design_view(here, out, logs)
@@ -1710,7 +1723,7 @@ def main():
     chores = backlog_section(here, reader, open_items, check, out)
     pass_entries, pass_steps = passes_section(worktree, pass_log, out)
     notes = next_step_lines(pass_entries, mine.entries)
-    start_step = spin_up_step(open_items) if here.on_main else PURPOSE_START
+    start_step = spin_up_step(open_items, branch) if here.on_main else PURPOSE_START
     if args.focus == "implementation":
         out[:] = [out[0]] + setup_lines(gaps) + [line for line in out[1:] if line.startswith("**Working tree")]
         steps = implementation_view(here, out, review.unreviewed, pass_steps, pass_entries, mine, progress, own_work)
