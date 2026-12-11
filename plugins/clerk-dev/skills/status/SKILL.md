@@ -102,7 +102,8 @@ where work is taken up by spinning up a worktree instead). On the main
 branch the block instead lists every open item, for the user to pick from, as
 one table per kind (ideas, follow-ups, cleanups, a kind with no items left out)
 with the columns Item, What it is (the full title), Scope (new work, a branch,
-or "from feat/x, branch gone"), and Age; the cleanups table adds a Status
+"from feat/x, branch gone", or "none"), and Age ("unknown" when the item has no
+date); the cleanups table adds a Status
 column ("likely done" first, "still on main", "not landed yet", "waiting on
 <trigger>", "not checkable", or "not checked" when the check failed), so the
 gone cleanups are not listed again, and only the last fetch stays. Its steps are offers, and while the branch's own work has not started they come

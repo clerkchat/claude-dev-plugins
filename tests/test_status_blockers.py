@@ -276,6 +276,18 @@ class BacklogStatusCase(BlockersCase):
     def detach(self, repo=None):
         (repo or self.repo).git("checkout", "-q", "--detach")
 
+    def land_and_remove(self, filename):
+        """Lands feat on main, then removes the file there and pushes."""
+        self.repo.git("merge", "-q", "feat")
+        self.repo.git("rm", "-q", filename)
+        self.repo.git("commit", "-qm", f"remove {filename}")
+        self.repo.git("push", "-q", "origin", "main")
+
+    def add_flag_cleanup_without_origin(self, *extra):
+        self.repo.git("remote", "remove", "origin")
+        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
+        return self.add("cleanup", "Remove the flag", *extra, "--removes", "EXPORT_V2_FLAG")
+
 
 class FollowUpsOwedHereTests(BacklogStatusCase):
     def test_an_owed_follow_up_shows_its_id_title_and_origin(self):
@@ -789,10 +801,7 @@ class CleanupWhoseCodeIsGoneCase(BacklogStatusCase):
         self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
         self.cleanup_item = self.add("cleanup", "Remove the flag", *self.SCOPE, "--removes", "EXPORT_V2_FLAG")
         self.repo.git("checkout", "-q", "main")
-        self.repo.git("merge", "-q", "feat")
-        self.repo.git("rm", "-q", "flags.txt")
-        self.repo.git("commit", "-qm", "remove the flag")
-        self.repo.git("push", "-q", "origin", "main")
+        self.land_and_remove("flags.txt")
         self.repo.git("checkout", "-q", "feat")
 
 
@@ -941,6 +950,10 @@ class OnMainCase(BacklogStatusCase):
         shutil.rmtree(paths.feature_dir(self.repo.path))
         self.repo.git("checkout", "-q", "main")
 
+    def table_for(self, label):
+        block = self.repo.status_ok().split(f"\n{label}:\n", 1)[1]
+        return markdown_text.table_rows(block.split("\n\n", 1)[0])
+
 
 class OnMainTests(OnMainCase):
     def test_setup_asks_for_no_purpose(self):
@@ -959,10 +972,6 @@ class OnMainWithABacklogTests(OnMainCase):
         super().setUp()
         self.items = [self.idea(f"Idea {number}") for number in range(1, 5)]
         self.followup_item = self.followup("Send exportId back", "--scope", "new")
-
-    def table_for(self, label):
-        block = self.repo.status_ok().split(f"\n{label}:\n", 1)[1]
-        return markdown_text.table_rows(block.split("\n\n", 1)[0])
 
     def test_lists_every_open_item_in_the_table_of_its_kind(self):
         self.assertEqual([row["Item"] for row in self.table_for("Ideas")], [self.short(item) for item in self.items])
@@ -1027,14 +1036,10 @@ class OnMainWithCleanupsTests(OnMainCase):
         self.untriggered = write_backlog_item(self.repo.path, 9, kind="cleanup", status="owed", title="Tidy up")
         self.gone = self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
         self.present = self.add("cleanup", "Remove the old flag", "--scope", "new", "--removes", "OLD_FLAG")
-        self.repo.git("merge", "-q", "feat")
-        self.repo.git("rm", "-q", "flags.txt")
-        self.repo.git("commit", "-qm", "remove the flag")
-        self.repo.git("push", "-q", "origin", "main")
+        self.land_and_remove("flags.txt")
 
     def statuses(self):
-        rows = markdown_text.table_rows(self.repo.status_ok().split("\nCleanups:\n", 1)[1])
-        return {row["Item"]: row["Status"] for row in rows}
+        return {row["Item"]: row["Status"] for row in self.table_for("Cleanups")}
 
     def test_adds_a_status_per_cleanup(self):
         self.assertEqual(
@@ -1053,20 +1058,56 @@ class OnMainWithCleanupsTests(OnMainCase):
     def test_does_not_list_the_gone_cleanup_again_as_a_bullet(self):
         self.assertNotIn("- gone:", self.repo.status_ok())
 
-    def test_keeps_the_last_fetch_and_the_mark_done_step(self):
+    def test_keeps_the_last_fetch(self):
         self.assertRegex(self.repo.status_ok(), r"\n- last fetch: \d{4}-\d{2}-\d{2} ")
+
+    def test_keeps_the_mark_done_step(self):
         self.assertIn("Optional: Mark the cleanup done", self.next_steps()[-1])
+
+
+class OnMainWithACleanupWhoseCodeHasNotLandedTests(OnMainCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git("checkout", "-q", "-b", "unmerged")
+        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
+        self.cleanup_item = self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        self.repo.git("checkout", "-q", "main")
+
+    def test_says_not_landed_yet_in_the_status_column(self):
+        (row,) = self.table_for("Cleanups")
+        self.assertEqual((row["Item"], row["Status"]), (self.short(self.cleanup_item), "not landed yet"))
+
+
+class OnMainWithACleanupWhoseTriggerHoldsAPipeTests(OnMainCase):
+    TRIGGER = "v1 | v2 both retired"
+
+    def test_keeps_the_whole_trigger_in_the_status_cell(self):
+        self.add("cleanup", "Drop v1", "--scope", "new", "--trigger", self.TRIGGER)
+        (row,) = self.table_for("Cleanups")
+        self.assertEqual(row["Status"], f"waiting on {self.TRIGGER}")
+
+
+class OnMainWithAnItemWithNoScopeOrDateTests(OnMainCase):
+    def setUp(self):
+        super().setUp()
+        write_backlog_item(self.repo.path, 7, scope="")
+
+    def test_says_none_in_the_scope_cell(self):
+        (row,) = self.table_for("Ideas")
+        self.assertEqual(row["Scope"], "none")
+
+    def test_says_unknown_in_the_age_cell(self):
+        (row,) = self.table_for("Ideas")
+        self.assertEqual(row["Age"], "unknown")
 
 
 class OnMainWhenTheCleanupCheckFailsTests(OnMainCase):
     def setUp(self):
         super().setUp()
-        self.repo.git("remote", "remove", "origin")
-        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
-        self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        self.add_flag_cleanup_without_origin("--scope", "new")
 
     def test_says_not_checked_in_the_status_column(self):
-        (row,) = markdown_text.table_rows(self.repo.status_ok())
+        (row,) = self.table_for("Cleanups")
         self.assertEqual(row["Status"], "not checked")
 
     def test_keeps_the_cleanups_not_checked_line(self):
@@ -1116,9 +1157,7 @@ class OnADetachedHeadTests(OnMainCase):
 class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.repo.git("remote", "remove", "origin")
-        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
-        self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        self.add_flag_cleanup_without_origin("--scope", "new")
 
     def test_status_still_succeeds(self):
         self.assertEqual(self.repo.status()[0], 0)
@@ -1131,9 +1170,7 @@ class WithACleanupAndNoRemoteMainTests(BacklogStatusCase):
 class WithACleanupOwedHereAndNoRemoteMainTests(BacklogStatusCase):
     def setUp(self):
         super().setUp()
-        self.repo.git("remote", "remove", "origin")
-        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
-        self.cleanup_item = self.add("cleanup", "Remove the flag", "--removes", "EXPORT_V2_FLAG")
+        self.cleanup_item = self.add_flag_cleanup_without_origin()
 
     def test_says_cleanups_were_not_checked(self):
         self.assertIn("- cleanups not checked: ", self.repo.status_ok())

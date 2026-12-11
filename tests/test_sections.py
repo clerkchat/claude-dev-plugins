@@ -201,6 +201,10 @@ class TableRowsTests(unittest.TestCase):
     def test_text_without_a_table_has_no_rows(self):
         self.assertEqual(markdown_text.table_rows("Hub: api\n"), [])
 
+    def test_an_escaped_pipe_stays_in_its_cell(self):
+        rows = markdown_text.table_rows("| Name | Size |\n| - | - |\n| a \\| b | 1 |\n")
+        self.assertEqual(rows, [{"Name": "a | b", "Size": "1"}])
+
 
 class TableTests(unittest.TestCase):
     def test_columns_are_padded_to_the_widest_cell(self):
@@ -219,6 +223,11 @@ class TableTests(unittest.TestCase):
 
     def test_no_rows_leaves_the_header_and_separator(self):
         self.assertEqual(markdown_text.table(["Name", "Size"], []), ["| Name | Size |", "| ---- | ---- |"])
+
+    def test_a_pipe_in_a_cell_is_escaped_and_reads_back(self):
+        lines = markdown_text.table(["Name", "Size"], [["a | b", "1"]])
+        self.assertIn("| a \\| b ", lines[2])
+        self.assertEqual(markdown_text.table_rows("\n".join(lines)), [{"Name": "a | b", "Size": "1"}])
 
     def test_the_output_reads_back_through_table_rows(self):
         lines = markdown_text.table(["Name", "Size"], [["a", "1"]])

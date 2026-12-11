@@ -3,8 +3,18 @@
 import re
 
 
+UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
+
+
+def table_cell(text):
+    return text.replace("|", "\\|")
+
+
 def table_cells(line):
-    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+    inner = line.strip().removeprefix("|")
+    if inner.endswith("|") and not inner.endswith("\\|"):
+        inner = inner[:-1]
+    return [cell.strip().replace("\\|", "|") for cell in UNESCAPED_PIPE_RE.split(inner)]
 
 
 def table_separator(cells):
@@ -13,7 +23,8 @@ def table_separator(cells):
 
 def table(head, rows):
     """Pipe table with padded columns, the way common formatters align it, so a
-    resave with a formatter changes nothing."""
+    resave with a formatter changes nothing. Pipes inside a cell are escaped."""
+    head, rows = [table_cell(cell) for cell in head], [[table_cell(cell) for cell in row] for row in rows]
     widths = [max(3, *map(len, column)) for column in zip(head, *rows)]
 
     def line(cells):
