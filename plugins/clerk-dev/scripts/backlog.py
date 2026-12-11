@@ -580,6 +580,16 @@ def checkable(item):
     return bool(item.get("removes") and item.get("matched"))
 
 
+FATE_WORDS = {PRESENT: "still on main", GONE: "likely done", NOT_LANDED: "not landed yet"}
+
+
+def fate_text(item, fates):
+    """The words for a cleanup's code: its fate from fates (by item id) when the cleanup is checkable, else what it waits on."""
+    if checkable(item):
+        return FATE_WORDS[fates[item["id"]]]
+    return f"waiting on {item['trigger']}" if item.get("trigger") else "not checkable"
+
+
 def grep_line(store, ref, item):
     state = {PRESENT: f"still present on {ref}", GONE: f"gone from {ref}", NOT_LANDED: f"absent from {ref}, but its code has not landed on {ref}"}[
         fate(store, ref, item)
@@ -591,6 +601,13 @@ def grep_line(store, ref, item):
 def age_text(item):
     age = days_old(item)
     return f"{age} day{'' if age == 1 else 's'} old" if age is not None else ""
+
+
+def scope_text(item):
+    if item["orphaned"]:
+        return f"from {item['scope']}, branch gone"
+    scope = item.get("scope") or "none"
+    return "new work" if scope == NEW else scope
 
 
 def trigger_line(item):
@@ -609,10 +626,11 @@ def owed_cleanups(reader, store):
     return [item for item in reader.items(store) if item.get("kind") == CLEANUP and is_open(item)]
 
 
-def gone_cleanups(reader):
+def cleanup_fates(reader):
+    """The remote main ref and each checkable owed cleanup with its fate there, as (item, fate) pairs."""
     greppable = [item for item in owed_cleanups(reader, reader.own) if checkable(item)]
     ref = remote_ref(main_of(reader.own)) if greppable else ""
-    return ref, [item for item in greppable if fate(reader.own, ref, item) == GONE]
+    return ref, [(item, fate(reader.own, ref, item)) for item in greppable]
 
 
 def check(worktree, text=None):
@@ -650,7 +668,7 @@ def line(item):
     if source(item):
         tail.append(f"from {source(item)}")
     if item["orphaned"]:
-        tail.append(f"from {item['scope']}, branch gone")
+        tail.append(scope_text(item))
     if item.get("touches"):
         tail.append(f"owned by {owner(item)}, also touches {item['touches']}")
     return f"{item['id']} {item['kind']} {item['status']} {item.get('scope', '')}: {item.get('title', '')}" + (f"  [{'; '.join(tail)}]" if tail else "")
@@ -671,7 +689,7 @@ TABLE_HEAD = ["id", "kind", "title", "scope"]
 
 def item_table(worktree, found):
     known = known_ids(feature_stores(worktree))
-    rows = [[ids.short(item["id"], known), kind_name(item), item.get("title", "").replace("|", "\\|"), item.get("scope", "")] for item in found]
+    rows = [[ids.short(item["id"], known), kind_name(item), item.get("title", ""), item.get("scope", "")] for item in found]
     return markdown_text.table(TABLE_HEAD, rows)
 
 

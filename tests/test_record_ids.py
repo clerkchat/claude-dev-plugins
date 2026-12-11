@@ -963,6 +963,9 @@ class GlossTests(TypedIdCase):
             self.gloss(f"Take {self.poll}:\n- {self.poll}\n  - {self.poll}"), "Take DEC-x7qa (decision: Poll):\n- DEC-x7qa: Poll\n  - DEC-x7qa: Poll"
         )
 
+    def test_leaves_an_id_that_is_a_whole_table_cell_bare(self):
+        self.assertEqual(self.gloss(f"| Item | Name |\n| {self.poll} | Poll |"), "| Item | Name |\n| DEC-x7qa | Poll |")
+
 
 class ShortFormsInProseTests(TypedIdCase):
     def test_a_checks_header_cites_a_record_by_its_short_form(self):

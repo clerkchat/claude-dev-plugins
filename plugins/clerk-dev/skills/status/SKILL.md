@@ -94,13 +94,19 @@ findings, or the diffs to embellish the summary.
 
 The one exception is the **Backlog** block at the end of the repository part,
 present when this repository's backlog has open items. It shows the open count
-by kind and the oldest three items (on the main branch, every open item with
-its kind, scope, and date, for the user to pick from), every orphan (a feature-scoped item whose
-branch is gone: "from feat/x, branch gone"; on the main branch the full list
-marks it "branch gone" after its scope instead of listing it again), the owed cleanups whose code is
+by kind and the oldest three items, every orphan (a feature-scoped item whose
+branch is gone: "from feat/x, branch gone"), the owed cleanups whose code is
 gone from the remote main with the time of the last fetch, and each follow-up,
 new work or orphaned, that this branch could take up (none on the main branch,
-where work is taken up by spinning up a worktree instead). Its steps are offers, and while the branch's own work has not started they come
+where work is taken up by spinning up a worktree instead). On the main
+branch the block instead lists every open item, for the user to pick from, as
+one table per kind (ideas, follow-ups, cleanups, a kind with no items left out)
+with the columns Item, What it is (the full title), Scope (new work, a branch,
+"from feat/x, branch gone", or "none"), and Age ("unknown" when the item has no
+date); the cleanups table adds a Status
+column ("likely done" first, "still on main", "not landed yet", "waiting on
+<trigger>", "not checkable", or "not checked" when the check failed), so the
+gone cleanups are not listed again, and only the last fetch stays. Its steps are offers, and while the branch's own work has not started they come
 last in Next, each beginning "Optional: ":
 after showing the output, ask in one line per offer, each item glossed, and on
 the user's yes act through `${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py`:
