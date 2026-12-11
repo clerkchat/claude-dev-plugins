@@ -30,6 +30,7 @@ from helpers import (
     write_workspace,
 )
 import config
+import markdown_text
 import paths
 import run_files
 import status
@@ -959,12 +960,30 @@ class OnMainWithABacklogTests(OnMainCase):
         self.items = [self.idea(f"Idea {number}") for number in range(1, 5)]
         self.followup_item = self.followup("Send exportId back", "--scope", "new")
 
-    def test_lists_every_open_item_with_its_scope(self):
-        listed = re.findall(r"^- (\S+): .*, scope: \S+, since ", self.repo.status_ok(), re.M)
-        self.assertEqual(set(listed), {self.short(item) for item in self.items + [self.followup_item]})
+    def table_for(self, label):
+        block = self.repo.status_ok().split(f"\n{label}:\n", 1)[1]
+        return markdown_text.table_rows(block.split("\n\n", 1)[0])
 
-    def test_lists_a_follow_up_with_its_kind_and_scope(self):
-        self.assertRegex(self.repo.status_ok(), rf"\n- {re.escape(self.short(self.followup_item))}: Send exportId back \(follow-up, scope: new, since ")
+    def test_lists_every_open_item_in_the_table_of_its_kind(self):
+        self.assertEqual([row["Item"] for row in self.table_for("Ideas")], [self.short(item) for item in self.items])
+
+    def test_lists_a_follow_up_with_its_scope_and_age(self):
+        (row,) = self.table_for("Follow-ups")
+        self.assertEqual((row["Item"], row["What it is"], row["Scope"]), (self.short(self.followup_item), "Send exportId back", "new work"))
+        self.assertTrue(row["Age"].endswith(" old"))
+
+    def test_has_the_walks_columns(self):
+        self.assertEqual(list(self.table_for("Ideas")[0]), ["Item", "What it is", "Scope", "Age"])
+
+    def test_leaves_out_a_kind_with_no_items(self):
+        self.assertNotIn("Cleanups:", self.repo.status_ok())
+
+    def test_lists_the_kinds_ideas_then_follow_ups(self):
+        output = self.repo.status_ok()
+        self.assertLess(output.index("Ideas:"), output.index("Follow-ups:"))
+
+    def test_prints_no_bullet_per_item(self):
+        self.assertNotIn(f"- {self.short(self.items[0])}:", self.repo.status_ok())
 
     def test_does_not_offer_to_take_up_a_follow_up_here(self):
         self.assertNotIn("could take up here", self.repo.status_ok())
@@ -981,13 +1000,77 @@ class OnMainWithAnOrphanTests(OnMainCase):
         self.orphan = orphan_idea(self.repo)
 
     def test_lists_the_orphan_with_its_branch_gone(self):
-        self.assertIn(f"- {self.short(self.orphan)}: Will be orphaned (idea, scope: spike/gone, branch gone, since ", self.repo.status_ok())
+        (row,) = markdown_text.table_rows(self.repo.status_ok())
+        self.assertEqual((row["Item"], row["Scope"]), (self.short(self.orphan), "from spike/gone, branch gone"))
 
     def test_does_not_list_the_orphan_again(self):
         self.assertNotIn("- orphaned: ", self.repo.status_ok())
 
     def test_offers_the_rescope_last_as_optional(self):
         self.assertTrue(self.next_steps()[-1].startswith("Optional: Rescope the orphaned item"))
+
+
+class OnMainWithALongTitleContainingAPipeTests(OnMainCase):
+    TITLE = "Show every long title in full, never cut short, even when it holds a | pipe and runs well past ninety characters of text"
+
+    def test_keeps_the_whole_title_in_its_cell(self):
+        self.idea(self.TITLE)
+        self.assertIn("| " + self.TITLE.replace("|", "\\|") + " |", self.repo.status_ok())
+
+
+class OnMainWithCleanupsTests(OnMainCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
+        self.repo.commit("OLD_FLAG = true", "old.txt")
+        self.waiting = self.add("cleanup", "Drop v1", "--scope", "new", "--trigger", "all clients on v2")
+        self.untriggered = write_backlog_item(self.repo.path, 9, kind="cleanup", status="owed", title="Tidy up")
+        self.gone = self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+        self.present = self.add("cleanup", "Remove the old flag", "--scope", "new", "--removes", "OLD_FLAG")
+        self.repo.git("merge", "-q", "feat")
+        self.repo.git("rm", "-q", "flags.txt")
+        self.repo.git("commit", "-qm", "remove the flag")
+        self.repo.git("push", "-q", "origin", "main")
+
+    def statuses(self):
+        rows = markdown_text.table_rows(self.repo.status_ok().split("\nCleanups:\n", 1)[1])
+        return {row["Item"]: row["Status"] for row in rows}
+
+    def test_adds_a_status_per_cleanup(self):
+        self.assertEqual(
+            self.statuses(),
+            {
+                self.short(self.gone): "likely done",
+                self.short(self.present): "still on main",
+                self.short(self.waiting): "waiting on all clients on v2",
+                self.short(self.untriggered): "not checkable",
+            },
+        )
+
+    def test_lists_a_likely_done_cleanup_first(self):
+        self.assertEqual(next(iter(self.statuses())), self.short(self.gone))
+
+    def test_does_not_list_the_gone_cleanup_again_as_a_bullet(self):
+        self.assertNotIn("- gone:", self.repo.status_ok())
+
+    def test_keeps_the_last_fetch_and_the_mark_done_step(self):
+        self.assertRegex(self.repo.status_ok(), r"\n- last fetch: \d{4}-\d{2}-\d{2} ")
+        self.assertIn("Optional: Mark the cleanup done", self.next_steps()[-1])
+
+
+class OnMainWhenTheCleanupCheckFailsTests(OnMainCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git("remote", "remove", "origin")
+        self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
+        self.add("cleanup", "Remove the flag", "--scope", "new", "--removes", "EXPORT_V2_FLAG")
+
+    def test_says_not_checked_in_the_status_column(self):
+        (row,) = markdown_text.table_rows(self.repo.status_ok())
+        self.assertEqual(row["Status"], "not checked")
+
+    def test_keeps_the_cleanups_not_checked_line(self):
+        self.assertIn("- cleanups not checked: ", self.repo.status_ok())
 
 
 class OnMainWhenTheOldestItemIsOwnedByALiveBranchTests(OnMainCase):

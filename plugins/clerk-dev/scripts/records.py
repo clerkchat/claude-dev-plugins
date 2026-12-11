@@ -1180,13 +1180,19 @@ def is_list_item(text, match):
     return re.fullmatch(r"\s*- ", before) and not after
 
 
+def is_table_cell(text, match):
+    before, after = line_around(text, match)
+    return before.rstrip().endswith("|") and after.lstrip().startswith("|")
+
+
 def gloss(worktree, text, known, limit=50):
     """The text with every id it cites in its short form and each one's first
     plain mention followed by its short name, so text shown to the user never
     leaves an id bare. An id already glossed ("<id> (the chunk plan)", "the
     chunk plan (<id>)") stays as it is, and so do its later mentions and ids
     inside quotes, which are things to type. An id that is the whole of a list
-    item ("- <id>") is followed by its title every time, as "- <id>: <title>"."""
+    item ("- <id>") is followed by its title every time, as "- <id>: <title>", and
+    an id that is the whole of a table cell stays bare, since its row names it."""
     found = list(ID_RE.finditer(text))
     canonical_of = canonical_mentions(found, known)
     glosses = gloss_names(worktree, list(dict.fromkeys(canonical_of.values())), known, limit)
@@ -1201,7 +1207,7 @@ def gloss(worktree, text, known, limit=50):
         if canonical is None:
             return match.group(0)
         shown = ids.short(canonical, known) + (match.group(2) or "")
-        if canonical not in glosses or in_quotes(text, match):
+        if canonical not in glosses or in_quotes(text, match) or is_table_cell(text, match):
             return shown
         if is_list_item(text, match):
             done.add(canonical)

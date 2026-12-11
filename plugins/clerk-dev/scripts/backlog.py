@@ -580,6 +580,15 @@ def checkable(item):
     return bool(item.get("removes") and item.get("matched"))
 
 
+CLEANUP_STATUS_WORDS = {PRESENT: "still on main", GONE: "likely done", NOT_LANDED: "not landed yet"}
+
+
+def cleanup_status(store, ref, item):
+    if checkable(item):
+        return CLEANUP_STATUS_WORDS[fate(store, ref, item)]
+    return f"waiting on {item['trigger']}" if item.get("trigger") else "not checkable"
+
+
 def grep_line(store, ref, item):
     state = {PRESENT: f"still present on {ref}", GONE: f"gone from {ref}", NOT_LANDED: f"absent from {ref}, but its code has not landed on {ref}"}[
         fate(store, ref, item)

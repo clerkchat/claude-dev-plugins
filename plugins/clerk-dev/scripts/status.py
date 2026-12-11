@@ -108,7 +108,7 @@ import argparse, os, re, sys
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
-from markdown_text import body_section, section, table_rows
+from markdown_text import body_section, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
 import backlog, build, config, ids, items, lifecycle, passes, paths, records
 import run_files as rf
@@ -495,13 +495,13 @@ def gone_check(reader):
         return GoneCheck("", [], str(e))
 
 
-def cleanup_lines(reader, check):
+def cleanup_lines(reader, check, on_main):
     if check.problem:
         return [f"- cleanups not checked: {check.problem}"], []
     gone = check.gone
     if not gone:
         return [], []
-    lines = [gone_line(item, check.ref) for item in gone] + [f"- {backlog.fetch_line(reader.own)}"]
+    lines = ([] if on_main else [gone_line(item, check.ref) for item in gone]) + [f"- {backlog.fetch_line(reader.own)}"]
     return lines, [with_item_ids(f"Mark the cleanup{plural_s(gone)} done: {'its' if len(gone) == 1 else 'their'} code is gone from {check.ref}.", gone)]
 
 
@@ -513,12 +513,43 @@ def oldest_lines(open_items):
     return [f"- oldest: {item_line(item, since_label(item))}" for item in open_items[:3]]
 
 
-def scope_label(item):
-    return f"scope: {item.get('scope') or 'none'}" + (", branch gone" if item["orphaned"] else "")
+WALK_KINDS = (backlog.IDEA, backlog.FOLLOWUP, backlog.CLEANUP)
+LIKELY_DONE = backlog.CLEANUP_STATUS_WORDS[backlog.GONE]
+ITEM_TABLE_HEAD = ["Item", "What it is", "Scope", "Age"]
 
 
-def every_item_lines(open_items):
-    return [f"- {item_line(item, scope_label(item), since_label(item))}" for item in open_items]
+def table_cell(text):
+    return text.replace("|", "\\|")
+
+
+def scope_cell(item):
+    if item["orphaned"]:
+        return f"from {item['scope']}, branch gone"
+    scope = item.get("scope") or ""
+    return "new work" if scope == backlog.NEW else scope
+
+
+def cleanup_status_cell(reader, check, item):
+    return "not checked" if check.problem else backlog.cleanup_status(reader.own, check.ref, item)
+
+
+def item_table_lines(items, statuses):
+    rows = [[item["id"], table_cell(item.get("title", "")), table_cell(scope_cell(item)), backlog.age_text(item)] for item in items]
+    if statuses:
+        rows = [[*row, status] for row, status in zip(rows, statuses)]
+        rows.sort(key=lambda row: row[-1] != LIKELY_DONE)
+    return table([*ITEM_TABLE_HEAD, *(["Status"] if statuses else [])], rows)
+
+
+def kind_table_lines(reader, check, open_items):
+    lines = []
+    for kind in WALK_KINDS:
+        items = [item for item in open_items if item.get("kind") == kind]
+        if not items:
+            continue
+        statuses = [cleanup_status_cell(reader, check, item) for item in items] if kind == backlog.CLEANUP else []
+        lines += [f"{backlog.NAMES[kind].capitalize()}s:", "", *item_table_lines(items, statuses), ""]
+    return lines[:-1]
 
 
 def orphan_lines(orphans):
@@ -550,9 +581,9 @@ def backlog_section(here, reader, open_items, check, out):
         return []
     lines = [f"**Backlog:** {len(open_items)} open ({kind_counts(open_items)})."]
     orphans = [item for item in open_items if item["orphaned"]]
-    lines += every_item_lines(open_items) if here.on_main else oldest_lines(open_items) + orphan_lines(orphans)
+    lines += kind_table_lines(reader, check, open_items) if here.on_main else oldest_lines(open_items) + orphan_lines(orphans)
     steps = [with_item_ids(f"Rescope the orphaned item{plural_s(orphans)} to new work, or drop {them(orphans)} with a reason.", orphans)] if orphans else []
-    clines, csteps = cleanup_lines(reader, check)
+    clines, csteps = cleanup_lines(reader, check, here.on_main)
     lines += clines
     steps += csteps
     branch = branch_of(here.worktree)
