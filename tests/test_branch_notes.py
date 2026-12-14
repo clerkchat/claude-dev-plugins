@@ -18,7 +18,7 @@ class BranchNotesCase(TempCase):
 class ReadBranchNotes(BranchNotesCase):
     def test_is_none_without_notes(self):
         self.assertIsNone(records.read_branch_notes(self.tmp))
-        self.assertIsNone(records.branch_notes(self.tmp))
+        self.assertIsNone(records.branch_purpose(self.tmp))
 
     def test_splits_the_text_above_the_first_section_from_the_sections(self):
         self.write_notes("# Branch notes\n\nRole: author\n\n## Purpose\n\nBuild it.\n\n## Guidance\n\n### Rule\n")
@@ -26,13 +26,13 @@ class ReadBranchNotes(BranchNotesCase):
         self.assertEqual(notes.preamble, "# Branch notes\n\nRole: author")
         self.assertEqual(notes.sections, {"Purpose": "Build it.", "Guidance": "### Rule"})
 
-    def test_branch_notes_returns_only_the_purpose(self):
+    def test_branch_purpose_returns_only_the_purpose(self):
         self.write_notes("# Branch notes\n\n## Purpose\n\nBuild it.\n")
-        self.assertEqual(records.branch_notes(self.tmp), "Build it.")
+        self.assertEqual(records.branch_purpose(self.tmp), "Build it.")
 
-    def test_branch_notes_is_empty_without_a_purpose(self):
+    def test_branch_purpose_is_empty_without_a_purpose(self):
         self.write_notes("# Branch notes\n\n## Guidance\n\nx\n")
-        self.assertEqual(records.branch_notes(self.tmp), "")
+        self.assertEqual(records.branch_purpose(self.tmp), "")
 
 
 class ReadRole(BranchNotesCase):

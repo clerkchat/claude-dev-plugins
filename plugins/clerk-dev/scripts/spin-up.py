@@ -253,7 +253,7 @@ def seed_owed(worktree, taken, undo):
 
 
 def refuse_seeded(worktree):
-    if records.branch_notes(worktree):
+    if records.branch_purpose(worktree):
         sys.exit(f"{paths.notes(worktree)} already has a Purpose; spin-up seeds only a worktree it just created")
 
 

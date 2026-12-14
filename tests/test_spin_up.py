@@ -99,7 +99,7 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         return stores.read_item(self.item_path(iid, wt))
 
     def purpose(self, wt):
-        return records.branch_notes(wt)
+        return records.branch_purpose(wt)
 
     def notes(self, wt):
         with open(paths.notes(wt), encoding="utf-8") as f:

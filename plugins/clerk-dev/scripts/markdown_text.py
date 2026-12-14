@@ -99,6 +99,11 @@ def parse(path):
     return meta, text[match.end() :] if match else text
 
 
+def header_value(value):
+    """value on one line, its line breaks folded into spaces, since parse reads each header line as a field."""
+    return " ".join(str(value).splitlines())
+
+
 def render(meta, body, fields):
-    head = "".join(f"{field}: {meta[field]}\n" for field in fields if meta.get(field))
+    head = "".join(f"{field}: {header_value(meta[field])}\n" for field in fields if meta.get(field))
     return f"---\n{head}---\n{body}"

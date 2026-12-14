@@ -1,6 +1,6 @@
 """Item files: a directory of one Markdown file per item, named by the item's local id (BL-k3f9xa2.md)."""
 
-import os, re
+import os, re, tempfile
 from typing import NamedTuple
 import ids
 from markdown_text import parse, render
@@ -125,14 +125,19 @@ def read(files):
 def create(files, meta, body, fields):
     """Write a new item under a new random number: (its id, None), or (None, why
     nothing was written) when that number's file exists. The id is built before
-    the directory is made, so slots that build no id leave nothing behind."""
+    the directory is made, so slots that build no id leave nothing behind. The
+    item is written whole beside its path and then linked to it, so a reader
+    never sees it half written and a taken number is never overwritten."""
     meta.update(id=id_of(files, ids.new_number()), created=ids.created())
     os.makedirs(files.dir, exist_ok=True)
     path = item_path(files, meta["id"])
+    file_descriptor, partial = tempfile.mkstemp(dir=files.dir, prefix=f".{os.path.basename(path)}.")
     try:
-        file_descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
+            f.write(render(meta, f"\n# {meta['id']}. {meta['title']}\n{body}", fields))
+        os.link(partial, path)
     except FileExistsError:
         return None, f"{path} already exists, so {meta['id']} was not written to {files.label}; run the command again for a new number"
-    with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
-        f.write(render(meta, f"\n# {meta['id']}. {meta['title']}\n{body}", fields))
+    finally:
+        os.remove(partial)
     return meta["id"], None

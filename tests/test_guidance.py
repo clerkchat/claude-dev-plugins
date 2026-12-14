@@ -220,6 +220,35 @@ class SupersedeTests(SupersedeCase):
         self.assertEqual(self.listed(), [])
 
 
+class WhenTheNewRuleIsNarrowerTests(SupersedeCase):
+    def setUp(self):
+        super().setUp()
+        self.old = self.new("repo")
+
+    def refused_supersede(self, scope):
+        return self.refused("new", "guidance", TITLE, "--scope", scope, "--supersedes", typed(self.old))
+
+    def test_a_branch_rule_is_refused_with_the_way_to_record_an_exception(self):
+        self.assertIn("record the new one without --supersedes", self.refused_supersede("branch"))
+
+    def test_the_wider_rule_stays_active(self):
+        self.refused_supersede("branch")
+        self.assertEqual(self.header(self.old)["status"], "active")
+
+    def test_no_rule_is_written(self):
+        self.refused_supersede("branch")
+        self.assertEqual(self.listed(), [self.old])
+
+    def test_a_feature_rule_is_refused(self):
+        self.start_feature()
+        self.assertIn(f"{self.old} holds for the whole repository", self.refused_supersede("feature"))
+
+    def test_a_branch_rule_superseding_a_feature_rule_is_refused(self):
+        self.start_feature()
+        self.old = self.new("feature")
+        self.assertIn(f"{self.old} holds for the whole feature", self.refused_supersede("branch"))
+
+
 class WhenTheRuleIsNotActiveTests(SupersedeCase):
     def setUp(self):
         super().setUp()
@@ -282,7 +311,7 @@ class SupersedeAcrossTheFeatureTests(SupersedeCase):
         self.start_feature()
 
     def test_a_rerun_after_a_half_done_supersede_writes_no_second_rule(self):
-        old = self.new("repo")
+        old = self.new("branch")
         replacement = self.supersede("feature", old)
         records.set_fields({"path": self.file(old)}, status="active", superseded_by=None)
         self.assertEqual(self.supersede("feature", old), replacement)

@@ -121,6 +121,22 @@ class CreateTests(CreateCase):
         meta, body = parse(stores.item_path(self.store, RULE))
         self.assertEqual((meta["id"], body), (RULE, f"\n# {RULE}. A rule\n\nThe body.\n"))
 
+    def test_the_items_path_appears_only_with_its_whole_text(self):
+        seen = []
+        link = os.link
+
+        def linked(partial, path):
+            seen.append((os.path.exists(path), parse(partial)[1]))
+            link(partial, path)
+
+        with mock.patch.object(stores.os, "link", side_effect=linked):
+            self.create()
+        self.assertEqual(seen, [(False, f"\n# {RULE}. A rule\n\nThe body.\n")])
+
+    def test_leaves_only_the_item_in_the_directory(self):
+        self.create()
+        self.assertEqual(os.listdir(self.store.dir), [f"{ids.local(RULE)}.md"])
+
     def test_a_worktree_store_builds_the_id_from_its_repository_and_branch(self):
         self.store = self.store._replace(home=ids.WORKTREE, branch="feat/x")
         self.assertEqual(self.create(), ("api:feat/x:GUIDE-k3f9xa2", None))
@@ -144,6 +160,9 @@ class WhenTheNumbersFileExistsTests(CreateCase):
 
     def test_keeps_the_item_the_file_held(self):
         self.assertEqual(stores.read(self.store).items[0]["created"], "2020-01-01T00:00:00.000Z")
+
+    def test_leaves_no_partial_file_behind(self):
+        self.assertEqual(os.listdir(self.store.dir), [f"{ids.local(RULE)}.md"])
 
 
 if __name__ == "__main__":

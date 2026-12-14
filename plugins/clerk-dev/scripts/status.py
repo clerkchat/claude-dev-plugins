@@ -1701,7 +1701,7 @@ def findings_section(worktree, run, review, followups, head, out):
 def purpose_lead(here):
     if here.on_main:
         return []
-    purpose = records.branch_notes(here.worktree)
+    purpose = records.branch_purpose(here.worktree)
     lines = [line.strip() for line in (purpose or "").splitlines() if line.strip()]
     builds = [line.split(":", 1)[1].strip() for line in lines if line.startswith("What this branch builds:")]
     lead = builds[0] if builds else next((line for line in lines if not line.startswith("Drafted ")), "")

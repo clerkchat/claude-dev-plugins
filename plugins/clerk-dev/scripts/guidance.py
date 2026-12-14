@@ -17,7 +17,7 @@ Usage:
 import argparse, os, re, sys
 import ids
 from markdown_text import body_section, parse
-from records import SCOPES, TRACKING, area_for, branch_notes, gist, hub, joined, read_rules, started
+from records import SCOPES, TRACKING, area_for, branch_purpose, gist, hub, joined, read_rules, started
 
 
 def active(rule_list, area=None):
@@ -108,7 +108,7 @@ def guidance(worktree, area=None):
         f"These are the user's standing rules for this worktree, narrowest scope first: {joined([f'the {scope.name}' for scope in SCOPES])}."
         " Where rules of two scopes disagree, the narrower scope holds. A rule that cannot hold is raised, not silently broken.",
         "",
-        *branch_scope_lines(branch_notes(worktree)),
+        *branch_scope_lines(branch_purpose(worktree)),
     ]
     warnings = []
     for scope in listed_scopes(worktree):

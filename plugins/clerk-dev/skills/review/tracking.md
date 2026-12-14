@@ -381,11 +381,21 @@ CLAUDE.md or the plugin, the rule is discarded with that note (`records.py
 discard <worktree> GUIDE-4tn8 --note "promoted to <where>"`). Refining a rule is
 a supersede and retracting one is a discard, at every scope.
 
+A supersede never goes to a narrower scope, and `records.py new` refuses one,
+because the wider rule's store is shared beyond the narrower scope: a branch
+rule superseding a repository rule would retire it for every worktree while
+the branch rule dies with this one. An exception for this branch or feature is
+a new rule beside the wider one, recorded without `--supersedes`; the narrower
+scope holds where they disagree. Moving a rule to a narrower scope ("that is a
+branch rule, not a repository rule") is a discard of the wider rule with
+`--note "rerouted: to branch guidance"` followed by a new rule at the narrower
+scope.
+
 Nothing the plugin records goes to Claude's memory. Memory is for preferences
 about how sessions behave, not for rules, decisions, or scope.
 
-When new guidance refines or contradicts an active one, supersede it rather
-than add a second, restated in full as "When a record changes another" in
+When new guidance refines or contradicts an active one at the same or a wider
+scope, supersede it rather than add a second, restated in full as "When a record changes another" in
 `skills/feature/SKILL.md` describes. When it contradicts an active decision, record the guidance
 and say which decision it bears on; the user decides whether that decision
 changes. The line to the user gives the rule's id and its scope: "Recorded as

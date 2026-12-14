@@ -188,10 +188,6 @@ def feature_summary(hub):
         return body_section(f.read(), "Summary")
 
 
-def render(meta, body, fields=FIELDS):
-    return markdown_text.render(meta, body, fields)
-
-
 def record_file_metas(hub_dir):
     records_dir = paths.records_dir(hub_dir)
     return [parse(os.path.join(records_dir, filename))[0] for filename in stores.md_files(records_dir)]
@@ -402,7 +398,7 @@ def set_fields(record, **fields):
             meta.pop(key, None)
         else:
             meta[key] = value
-    open(record["path"], "w", encoding="utf-8").write(render(meta, body))
+    write_atomic(record["path"], markdown_text.render(meta, body, FIELDS))
 
 
 DESIGN_CHECK, SURVEY = "design check", "survey"
@@ -812,7 +808,7 @@ def purpose_of(notes):
     return None if notes is None else notes.sections.get("Purpose", "")
 
 
-def branch_notes(worktree):
+def branch_purpose(worktree):
     """The branch's Purpose: "" when the notes have none, None when there are no notes."""
     return purpose_of(read_branch_notes(worktree))
 
@@ -1578,6 +1574,21 @@ def refuse_if_retired(record, action, when_replaced="so use that one instead"):
         sys.exit(f"{record['id']} is {record['status']}; {action} needs an active record, so reactivate it first")
 
 
+def refuse_narrower_supersede(old, scope, rtype="guidance"):
+    """Exit when a new record at scope would supersede old from a narrower scope.
+    The wider store is shared beyond this scope, so the supersede would retire old
+    there too while its replacement holds only here."""
+    old_scope = SCOPE_OF_HOME[ids.parse(old["id"]).home]
+    if SCOPES.index(scope) >= SCOPES.index(old_scope):
+        return
+    sys.exit(
+        f"{old['id']} holds for the whole {old_scope.name}, and a {scope.name} {rtype} superseding it would retire it there"
+        f" while the new one holds only for this {scope.name}. For an exception, record the new one without --supersedes,"
+        f" so the narrower one holds beside {old['id']}. To move the rule to the {scope.name}, discard {old['id']}"
+        f' with --note "rerouted: to {scope.name} {rtype}" and record the new one without --supersedes.'
+    )
+
+
 def unfinished_supersede(rules, old, title):
     """The active rule of an earlier run that wrote a rule of this title for old
     and stopped before marking old superseded, else None."""
@@ -1610,6 +1621,7 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
     old = find_with_rules(worktree, supersedes) if supersedes else None
     if old:
         refuse_if_retired(old, "superseding it")
+        refuse_narrower_supersede(old, FEATURE_SCOPE, rtype)
         finished = finish_unfinished_supersede(worktree, records(hub_dir), old, title)
         if finished:
             return finished
@@ -1623,7 +1635,7 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
         "area": slug(area) if area else "",
     }
     path = os.path.join(paths.records_dir(hub_dir), ids.record_file(ids.local(record_id), rtype, slug(title)))
-    open(path, "w", encoding="utf-8").write(render(meta, f"\n# {meta['id']}. {meta['title']}\n\n"))
+    open(path, "w", encoding="utf-8").write(markdown_text.render(meta, f"\n# {meta['id']}. {meta['title']}\n\n", FIELDS))
     if old:
         supersede(old, meta["id"])
     concatenate(hub_dir, worktree)
@@ -1639,6 +1651,7 @@ def new_rule(worktree, home, title, src="", supersedes=None):
     old = find_with_rules(worktree, supersedes) if supersedes else None
     if old:
         refuse_if_retired(old, "superseding it")
+        refuse_narrower_supersede(old, SCOPE_OF_HOME[home])
         finished = finish_unfinished_supersede(worktree, read_rules(worktree, home).items, old, title)
         if finished:
             return finished
