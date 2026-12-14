@@ -496,28 +496,31 @@ class SubsumptionReviewTextTest(unittest.TestCase):
 class TypesThatMatchTheValueTest(unittest.TestCase):
     def setUp(self):
         raw = open(os.path.join(PLUGIN, "skills", "writing-code", "SKILL.md"), encoding="utf-8").read()
-        self.raw = raw
-        self.section = " ".join(raw.split("## Types that match the value")[1].split("\n## ")[0].split())
+        self.body = raw.split("## Types that match the value")[1].split("\n## ")[0]
+        self.section = " ".join(self.body.split())
 
     def test_names_the_three_cases(self):
         for phrase in ("only some code paths fill", "not one signature that varies by mode", "A partial load returns a type"):
             self.assertIn(phrase, self.section)
 
-    def test_holds_one_code_block(self):
-        body = self.raw.split("## Types that match the value")[1].split("\n## ")[0]
-        self.assertEqual(body.count("```"), 2)
+    def test_holds_exactly_one_code_example(self):
+        self.assertEqual(self.body.count("```"), 2)
 
     def test_names_no_library_utility_type_or_setting(self):
-        for word in ("TypeORM", "Pick", "strictNullChecks"):
+        for word in ("TypeORM", "Pick", "Omit", "Partial<", "strictNullChecks"):
             self.assertNotIn(word, self.section)
 
 
 class ScratchEditSizingTest(unittest.TestCase):
     def setUp(self):
         self.text = text_of(PLUGIN, "skills", "building", "SKILL.md")
+        self.sizing = next(p for p in self.text.split("\n\n") if "scratch edit" in p)
+        self.sizing = " ".join(self.sizing.split())
 
     def test_sizes_a_widely_used_type_by_a_scratch_edit_not_a_grep(self):
-        self.assertIn("counting what breaks, not by an estimate or a grep for the field's readers", self.text)
+        self.assertIn("a grep", self.sizing)
+        self.assertIn("counting what breaks", self.sizing)
 
     def test_reverses_the_scratch_edit_by_hand(self):
-        self.assertIn("Reverse the scratch edit by hand before the item is routed", self.text)
+        self.assertIn("by hand", self.sizing)
+        self.assertIn("never with a git command", self.sizing)
