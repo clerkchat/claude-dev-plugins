@@ -37,23 +37,27 @@ DEFAULT_GLOBS = [
 DATA_EXT = (".json", ".csv", ".yaml", ".yml", ".sql", ".txt", ".tsv", ".ndjson")
 
 
-def measure(path):
+def measure_lines(lines):
     files, cur = [], None
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            match = re.match(r"^diff --git a/(.*?) b/(.*)$", line)
-            if match:
-                cur = {"file": match.group(2).strip(), "bytes": 0, "added": 0, "removed": 0}
-                files.append(cur)
-                continue
-            if cur is None:
-                continue
-            cur["bytes"] += len(line.encode("utf-8"))
-            if line.startswith("+") and not line.startswith("+++"):
-                cur["added"] += 1
-            elif line.startswith("-") and not line.startswith("---"):
-                cur["removed"] += 1
+    for line in lines:
+        match = re.match(r"^diff --git a/(.*?) b/(.*)$", line)
+        if match:
+            cur = {"file": match.group(2).strip(), "bytes": 0, "added": 0, "removed": 0}
+            files.append(cur)
+            continue
+        if cur is None:
+            continue
+        cur["bytes"] += len(line.encode("utf-8"))
+        if line.startswith("+") and not line.startswith("+++"):
+            cur["added"] += 1
+        elif line.startswith("-") and not line.startswith("---"):
+            cur["removed"] += 1
     return files
+
+
+def measure(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return measure_lines(f)
 
 
 def reason(file, globs):
