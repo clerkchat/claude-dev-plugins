@@ -125,6 +125,24 @@ riskier than it is.
 - Before adding a fallback, find where the value is written. When one source
   already holds the resolved value, read only that source.
 
+## Edge cases the code already tolerates
+
+When a change meets an edge case, settle it in this order:
+
+1. A rule in the guidance file that covers it is followed, and nothing is
+   raised.
+2. Otherwise read the sibling code, the code of the same kind in this
+   repository that meets the same case (the other webhook handlers, the other
+   importers), and count where most of it goes, never a lone outlier. When most
+   siblings handle the case, handle it their way.
+3. When most siblings leave it unhandled, or they are split, leave it
+   unhandled in your change and raise it, because whether the gap is
+   acceptable is the user's ruling and not yours. A raised edge case gives the
+   case, the consensus (how many siblings handle it and how many leave it,
+   with one `path:line` per side), and what handling it would take. A builder
+   reports it on its `edge cases raised:` line.
+4. A case with no sibling code is handled as any edge case is.
+
 ## Tests
 
 Agents tend to write a test as one long method that builds everything, runs

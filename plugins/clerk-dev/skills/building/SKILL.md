@@ -391,8 +391,8 @@ status lives only here; the brief is not edited for it.
 When the report of a brief's first handoff (none logged for it before) is read, show the lifecycle strip (`skills/review/tracking.md`).
 
 1. **Read the report.** Read it by its `status`, `size`, `scope`, `files:`,
-   `requirements:`, `questions:`, `deviations:`, `rollout:`, `cleanups:`,
-   `follow-ups:`, and `contract:` lines. A report that is empty, misses a line of the
+   `requirements:`, `questions:`, `deviations:`, `edge cases raised:`,
+   `rollout:`, `cleanups:`, `follow-ups:`, and `contract:` lines. A report that is empty, misses a line of the
    builder's report, or has them out of order is sent back once, to the same
    builder with SendMessage, asking for the report alone; a second such report
    is handled as `status: stopped` with that as its reason, and its `files:`
@@ -473,8 +473,16 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    `skills/review/tracking.md` describes, with `--from <handoff>` when the
    handoff is logged, otherwise the source item. In a queue, collect the offers
    and make them once when the queue ends, so no handoff waits on an answer.
+   Record each `edge cases raised:` entry without asking, as a deferred item
+   (`deferred.py add <worktree> "<the case>" --from <handoff, else the source
+   item> --path "left unhandled, as its siblings leave it" --open "<its
+   handling>"`, then `deferred.py set <worktree> <item> "Discuss" --note
+   "<its consensus>"`), so no handoff waits on one. Drop an entry that a
+   rule recorded since the handoff was sent now covers, or that repeats an
+   open entry. They are put to the user once, as Milestones' Complete step
+   describes.
 9. Say one line: the handoff, the commit, the tests, anything accepted, the
-   rollout considerations when `rollout:` is not "none", the source items step 7 closed, and the count it moves
+   rollout considerations when `rollout:` is not "none", the edge cases step 8 raised, the source items step 7 closed, and the count it moves
    ("BUILD-9bz3 (export dialog) done in 4c1e2ab, tests pass: BRIEF-4tn8 now 27 of 32").
    The follow-ups and cleanups step 8 filed are listed in the next summary as
    "Talking to the user" in `skills/review/tracking.md` says.
@@ -552,7 +560,23 @@ skill:
    builder with its one lens's Pass mode text, then its pass review.
 5. **Complete** when every planned pass has run or was skipped with a reason
    (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one)
-   and the required passes' findings are triaged. `build.py milestones` and
+   and the required passes' findings are triaged.
+   Walk the raised edge cases after the last pass review: put the open Discuss
+   deferred items the milestone raised to the user as one list,
+   weighed as "Several items waiting" in the `deliberate` skill, each with
+   its consensus. Record each ruling without asking, as "Guidance from
+   answers" in `skills/review/tracking.md` describes, as a repository rule
+   with the consensus in its Why (`records.py new <worktree> guidance
+   "<rule>" --scope repo --from <the item>`), confirm it in one line, and
+   write the guidance file again; when the user narrows the ruling to the
+   feature or the branch, the rule goes to that scope. Close the item
+   `wont-fix` naming the rule when the case is left. When the ruling is to
+   handle the case, send the handling in this branch's code through Intake as
+   a request, its own commit, and close the item `fixed` with the commit.
+   An entry the user puts off stays a deferred item, and no rule is written.
+   Work outside a milestone (a queue, one request, a follow-up list) puts its
+   list once, when it ends.
+   `build.py milestones` and
    status say where each milestone stands and what runs next; a complete
    milestone leads to the next one, and the message that starts it shows the
    map of where the work sits (`skills/review/tracking.md`). When the last milestone completes, show the lifecycle strip (`skills/review/tracking.md`). Then run a closing checkpoint, as "Closing checkpoint" in the `checkpoint` skill describes.

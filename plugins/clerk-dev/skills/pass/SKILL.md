@@ -69,7 +69,10 @@ commit rules below.
    (if any) and the code the piece touches, and write what this pass will do in
    this code as items: `passes.py item <worktree> <pass> "<what, with
    path:line>"`, one per change, specific enough that someone else could do it.
-   Leave out anything another pass in the catalogue owns. Show the items in a
+   Leave out anything another pass in the catalogue owns, and an edge case the
+   code already tolerates: it is raised, not listed, as the `writing-code`
+   skill's section "Edge cases the code already tolerates" says, and joins the
+   deferred Discuss list of "After each handoff" in the `building` skill. Show the items in a
    few lines.
 3. **Write.** Follow the `writing-code` skill for the code and the `building`
    skill for the handoffs throughout.
@@ -119,7 +122,9 @@ commit rules below.
    --findings <lens>=<n>,...` (or `--result empty|error`). It exits non-zero
    when a requested lens did not run; say which. Then show the lifecycle strip (`skills/review/tracking.md`).
 6. **Report** in a few lines: the commits, items done and not applicable, and
-   the pass review's findings by lens with the run label. The pass ends here.
+   the pass review's findings by lens with the run label. A pass outside a
+   milestone then puts its open Discuss deferred items to the user as one list,
+   as Milestones' Complete step in the `building` skill describes. The pass ends here.
    Findings are fixed through `review-fix` with the run label ("fix F-k3f9
    <label>") or `review-triage`; never start fixing them, or a second pass, on
    your own. A pass outside a milestone names its next step as "The next step
