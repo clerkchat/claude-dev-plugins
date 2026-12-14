@@ -327,22 +327,21 @@ class EveryLensHasAPlainNameTest(unittest.TestCase):
         self.assertEqual([lens for lens in lens_mode.lenses() if lens != "credit" and lens not in names], [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class GuidanceAndSiblingCodeTest(unittest.TestCase):
     LENSES = ["edge-cases", "error-handling", "concurrency"]
 
     def section(self, lens):
         return markdown_text.section(lens_text(lens), "Guidance and sibling code")
 
+    def words(self, lens):
+        return " ".join(self.section(lens).split())
+
     def test_the_three_lenses_state_it_the_same_way(self):
         self.assertEqual(len({self.section(lens) for lens in self.LENSES}), 1)
 
     def test_names_the_guidance_check_the_consensus_and_the_discuss_prefix(self):
-        for term in ("## Repository guidance", "sibling", "evidence", "path:line", 'start\n  `fix` with "Discuss first:"'):
-            self.assertIn(term, self.section("edge-cases"))
+        for term in ("## Repository guidance", "sibling", "evidence", "path:line", '`fix` with "Discuss first:"'):
+            self.assertIn(term, self.words("edge-cases"))
 
     def test_sits_outside_concerns(self):
         for lens in self.LENSES:
@@ -358,3 +357,7 @@ class DiscussSuggestionTest(unittest.TestCase):
 
     def test_deliberate_suggests_discuss_never_fix(self):
         self.assertIn("is suggested Discuss, never Fix", read(os.path.join(SKILLS, "deliberate", "SKILL.md")))
+
+
+if __name__ == "__main__":
+    unittest.main()
