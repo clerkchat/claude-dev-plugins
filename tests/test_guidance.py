@@ -231,6 +231,11 @@ class WhenTheRuleIsNotActiveTests(SupersedeCase):
         self.assertIn(f"{self.old} is superseded", out)
         self.assertEqual(self.listed(), [self.old, self.replacement])
 
+    def test_a_superseded_rule_refusal_names_its_replacement(self):
+        out = self.refused("new", "guidance", TITLE, "--scope", "branch", "--supersedes", typed(self.old))
+        self.assertIn(f"{self.old} is superseded by {self.replacement}", out)
+        self.assertNotIn("reactivate", out)
+
     def test_a_discarded_rule_is_not_superseded(self):
         self.records("discard", typed(self.replacement))
         out = self.refused("new", "guidance", TITLE, "--scope", "repo", "--supersedes", typed(self.replacement))
@@ -272,6 +277,14 @@ class SupersedeAcrossTheFeatureTests(SupersedeCase):
     def setUp(self):
         super().setUp()
         self.start_feature()
+
+    def test_a_rerun_after_a_half_done_supersede_writes_no_second_rule(self):
+        old = self.new("repo")
+        replacement = self.supersede("feature", old)
+        records.set_fields({"path": self.file(old)}, status="active", superseded_by=None)
+        self.assertEqual(self.supersede("feature", old), replacement)
+        self.assert_superseded(old, replacement)
+        self.assertEqual(sorted(self.listed()), sorted([old, replacement]))
 
     def test_a_feature_rule_supersedes_a_branch_rule(self):
         old = self.new("branch")
@@ -444,6 +457,11 @@ class WhenTheRuleStoreCannotBeListedTests(RuleCase):
         _, out, warnings = run_in_process("records", "list", self.feat, "--type", "guidance")
         self.assertEqual(out, "")
         self.assertIn(f"{self.store} cannot be read (PermissionError); nothing from it is in the repository rules", warnings)
+
+    def test_a_lookup_by_id_warns_that_the_store_cannot_be_read(self):
+        code, out = run_script("records", "discard", self.feat, typed(self.rule))
+        self.assertNotEqual(code, 0)
+        self.assertIn(f"warning: {self.store} cannot be read", out)
 
     def test_the_guidance_file_still_prints_and_warns(self):
         _, out, warnings = run_in_process("guidance", self.feat)

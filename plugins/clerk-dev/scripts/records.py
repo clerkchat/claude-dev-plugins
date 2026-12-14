@@ -375,9 +375,17 @@ def read_scopes(worktree, homes=tuple(SCOPE_OF_HOME)):
     return stores.Read([rule for scope in reads for rule in scope.items], [problem for scope in reads for problem in scope.problems])
 
 
+def warned_rules(worktree, homes=tuple(SCOPE_OF_HOME)):
+    """The rules of read_scopes, with a warning on stderr for each file left out."""
+    rules, problems = read_scopes(worktree, homes)
+    for problem in problems:
+        print(f"warning: {problem}", file=sys.stderr)
+    return rules
+
+
 def branch_and_repository_rules(worktree):
     """The rules of every status that this worktree keeps outside the feature."""
-    return read_scopes(worktree, tuple(RULE_DIRS)).items
+    return warned_rules(worktree, tuple(RULE_DIRS))
 
 
 def find_with_rules(worktree, text):
@@ -1489,6 +1497,8 @@ def supersede(old, new_id):
 
 def refuse_if_retired(record, action):
     """Exit when record is superseded or discarded, so nothing is written for it."""
+    if record.get("status") == "superseded":
+        sys.exit(f"{record['id']} is superseded by {record['superseded_by']}; {action} needs an active record, so use that one instead")
     if record.get("status") in PAST:
         sys.exit(f"{record['id']} is {record['status']}; {action} needs an active record, so reactivate it first")
 
@@ -1509,12 +1519,26 @@ def unfinished_supersede(rules, old, title):
     )
 
 
+def finish_unfinished_supersede(worktree, rules, old, title):
+    """The header and path of the rule an earlier run left unfinished for old,
+    after marking old superseded by it, else None."""
+    unfinished = unfinished_supersede(rules, old, title)
+    if not unfinished:
+        return None
+    supersede(old, unfinished["id"])
+    concatenate(hub(worktree), worktree)
+    return unfinished, unfinished["path"]
+
+
 def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=None):
     hub_dir = hub(worktree)
-    record_id = next_feature_id(hub_dir, ids.KIND_OF_TYPE[rtype])
     old = find_with_rules(worktree, supersedes) if supersedes else None
     if old:
         refuse_if_retired(old, "superseding it")
+        finished = finish_unfinished_supersede(worktree, records(hub_dir), old, title)
+        if finished:
+            return finished
+    record_id = next_feature_id(hub_dir, ids.KIND_OF_TYPE[rtype])
     parts, cited = stored_sources(worktree, src, records(hub_dir))
     area = area if area is not None else inherited_area(old, cited)
     meta = {
@@ -1540,11 +1564,9 @@ def new_rule(worktree, home, title, src="", supersedes=None):
     old = find_with_rules(worktree, supersedes) if supersedes else None
     if old:
         refuse_if_retired(old, "superseding it")
-        unfinished = unfinished_supersede(read_rules(worktree, home).items, old, title)
-        if unfinished:
-            supersede(old, unfinished["id"])
-            concatenate(hub(worktree), worktree)
-            return unfinished, unfinished["path"]
+        finished = finish_unfinished_supersede(worktree, read_rules(worktree, home).items, old, title)
+        if finished:
+            return finished
     sources, _ = stored_sources(worktree, src, [], with_every_name=home == ids.REPOSITORY)
     meta = {**opening_fields("guidance", title, repo, sources, old), "branch": branch}
     rule_id, refusal = stores.create(files, meta, "\n", FIELDS)
@@ -1586,10 +1608,7 @@ def listed_records(args, hub_dir):
     """What list reads: the feature's records, or for guidance the rules of the three scopes, narrowest first."""
     if args.type != "guidance":
         return records(hub_dir)
-    rules, problems = read_scopes(args.wt)
-    for problem in problems:
-        print(f"warning: {problem}", file=sys.stderr)
-    return rules
+    return warned_rules(args.wt)
 
 
 WRITES_THEN_INDEXES = ("start", "new", "discard", "reactivate", "tag", "rename-area", "stamp-overview")
