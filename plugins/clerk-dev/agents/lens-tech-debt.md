@@ -329,8 +329,8 @@ verdict:
   rerun already handles.
 - `simplify`: part of the defense still handles something a rerun does not;
   `change` says what it reduces to, because only that part earns its place.
-- `keep`: everything else. A defense in front of an effect is always kept,
-  because a rerun would repeat the effect, and so is a defense a rule in
+- `keep`: everything else. A defense in a step that is not rerun-safe is
+  always kept, because a rerun would repeat its effect, and so is a defense a rule in
   `GUIDANCE` asks for, with the rule's id in `failure`, because the user
   settled it.
 
