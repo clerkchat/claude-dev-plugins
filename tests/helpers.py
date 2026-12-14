@@ -469,6 +469,9 @@ class Repo:
     def logged(self, *args):
         return printed_id(self.build_ok(*args))
 
+    def record_subsumption(self, milestone, kept=0, removed=0, simplified=0):
+        return self.build_ok("subsumption", milestone, "--kept", str(kept), "--removed", str(removed), "--simplified", str(simplified))
+
     def status(self, *args):
         return run_script("status", self.path, *args, "--no-mark")
 

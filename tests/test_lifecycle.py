@@ -215,7 +215,7 @@ class MilestoneTests(LifecycleCase):
     def test_a_milestone_whose_subsumption_review_is_recorded_is_not_named(self):
         milestone = self.milestone("--brief", self.brief, "--piece", "Export job")
         self.repo.build_ok("skip", milestone, "prep", "--why", "nothing to reshape")
-        self.repo.build_ok("subsumption", milestone, "--kept", "0", "--removed", "0", "--simplified", "0")
+        self.repo.record_subsumption(milestone)
         self.assertEqual(self.strip(), "test · design ✓ · build ✓")
 
     def test_its_passes_are_left_out_of_the_passes_segment(self):

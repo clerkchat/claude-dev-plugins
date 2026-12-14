@@ -29,7 +29,7 @@ class MapCase(TempCase):
         return mid
 
     def subsumed(self, mid):
-        self.repo.build_ok("subsumption", mid, "--kept", "0", "--removed", "0", "--simplified", "0")
+        self.repo.record_subsumption(mid)
 
     def map(self):
         return self.repo.status_ok("--map").splitlines()[1:]

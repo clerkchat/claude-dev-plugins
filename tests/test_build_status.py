@@ -385,7 +385,7 @@ class CompleteMilestoneCase(StatusCase):
         milestone = self.repo.logged("milestone", *source, "--passes", "prep")
         started = run_ok("passes", "start", self.repo.path, "prep", "--lenses", "tech-debt", "--piece", self.brief_five)
         run_ok("passes", "end", self.repo.path, started.split()[0])
-        self.repo.build_ok("subsumption", milestone, "--kept", "0", "--removed", "0", "--simplified", "0")
+        self.repo.record_subsumption(milestone)
 
 
 class WhenACompleteMilestoneHasNoPlanTests(CompleteMilestoneCase):

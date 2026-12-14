@@ -61,7 +61,7 @@ class RangeTests(MilestoneCase):
 
 class SubsumptionTests(MilestoneCase):
     def test_records_the_verdict_counts_on_the_milestone(self):
-        self.repo.build_ok("subsumption", self.mid, "--kept", "2", "--removed", "1", "--simplified", "0")
+        self.repo.record_subsumption(self.mid, kept=2, removed=1)
         self.assertEqual(self.repo.field(self.mid, "Subsumption"), "2 kept, 1 removed, 0 simplified")
 
     def test_refuses_a_handoff(self):
@@ -69,8 +69,8 @@ class SubsumptionTests(MilestoneCase):
         self.assertIn(f"{handoff} is a handoff, not a milestone", self.repo.build("subsumption", handoff, *NO_VERDICTS)[1])
 
     def test_recording_again_replaces_the_counts(self):
-        self.repo.build_ok("subsumption", self.mid, "--kept", "2", "--removed", "1", "--simplified", "0")
-        self.repo.build_ok("subsumption", self.mid, "--kept", "3", "--removed", "0", "--simplified", "1")
+        self.repo.record_subsumption(self.mid, kept=2, removed=1)
+        self.repo.record_subsumption(self.mid, kept=3, simplified=1)
         self.assertEqual(self.repo.field(self.mid, "Subsumption"), "3 kept, 0 removed, 1 simplified")
 
 
@@ -91,11 +91,11 @@ class WhenEveryPassIsThroughTests(MilestoneCase):
         self.assertIn("): in progress", self.milestones())
 
     def test_once_recorded_the_milestone_is_complete(self):
-        self.repo.build_ok("subsumption", self.mid, *NO_VERDICTS)
+        self.repo.record_subsumption(self.mid)
         self.assertIn("): complete", self.milestones())
 
     def test_once_recorded_its_row_shows_the_counts(self):
-        self.repo.build_ok("subsumption", self.mid, *NO_VERDICTS)
+        self.repo.record_subsumption(self.mid)
         self.assertIn("subsumption review: 0 kept, 0 removed, 0 simplified", self.milestones())
 
 
