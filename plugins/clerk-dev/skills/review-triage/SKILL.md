@@ -192,7 +192,9 @@ continue. Never retry a fix in a loop.
 
 When the queue is done, render once and say: how many were fixed, how many
 partly, how many moved to discuss and why in a few words each, and the progress
-line. Then show the lifecycle strip for that run (`skills/review/tracking.md`). When that render says a posted finding's thread is still open, follow
+line. When `status.py` then suggests a subsumption review over the fix commits,
+because their tests grew far faster than their code, say so in one line with
+its two line counts. Then show the lifecycle strip for that run (`skills/review/tracking.md`). When that render says a posted finding's thread is still open, follow
 Closing posted threads in the `review` skill before going on. When Pass 2 follows, go straight on: in the same message, start Pass 2
 and present its first discussion, without waiting to be asked. When the queue
 held more than about ten fixes, put one line before that discussion: "The

@@ -223,6 +223,10 @@ Instead of step 8, print one line per finding and go to the next:
 <finding id> moved to discuss: <reason, a few words>
 ```
 
+When the queue ends and `status.py` suggests a subsumption review over the fix
+commits, because their tests grew far faster than their code, say so in one
+line with its two line counts.
+
 Each finding's commit, recheck, and record finish before the next one is
 handed over; their commits must not interleave.
 
