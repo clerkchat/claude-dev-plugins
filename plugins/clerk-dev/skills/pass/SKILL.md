@@ -71,8 +71,9 @@ commit rules below.
    path:line>"`, one per change, specific enough that someone else could do it.
    Leave out anything another pass in the catalogue owns, and an edge case the
    code already tolerates: it is raised, not listed, as the `writing-code`
-   skill's section "Edge cases the code already tolerates" says, and joins the
-   deferred Discuss list of "After each handoff" in the `building` skill. Show the items in a
+   skill's section "Edge cases the code already tolerates" says, and is
+   recorded as step 8 of "After each handoff" in the `building` skill records
+   an `edge cases raised:` entry, with `--from <the pass>`. Show the items in a
    few lines.
 3. **Write.** Follow the `writing-code` skill for the code and the `building`
    skill for the handoffs throughout.

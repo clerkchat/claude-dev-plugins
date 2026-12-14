@@ -479,10 +479,10 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    handling>"`, then `deferred.py set <worktree> <item> "Discuss" --note
    "<its consensus>"`), so no handoff waits on one. Drop an entry that a
    rule recorded since the handoff was sent now covers, or that repeats an
-   open entry. They are put to the user once, as Milestones' Complete step
+   open Discuss item. They are put to the user once, as Milestones' Complete step
    describes.
 9. Say one line: the handoff, the commit, the tests, anything accepted, the
-   rollout considerations when `rollout:` is not "none", the edge cases step 8 raised, the source items step 7 closed, and the count it moves
+   rollout considerations when `rollout:` is not "none", the edge cases step 8 recorded when there are any, the source items step 7 closed, and the count it moves
    ("BUILD-9bz3 (export dialog) done in 4c1e2ab, tests pass: BRIEF-4tn8 now 27 of 32").
    The follow-ups and cleanups step 8 filed are listed in the next summary as
    "Talking to the user" in `skills/review/tracking.md` says.

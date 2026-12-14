@@ -331,8 +331,8 @@ per finding, fields in this order:
     reason, or (b) have `start` return the reason." One fix gets no label.
     With `origin: existing`, start with "Fix in a separate pull request:".
     When the case is one the sibling code leaves unhandled (or is split on)
-    and no rule covers, start with "Discuss first:" and put the consensus in
-    `evidence`.>
+    and no rule covers, start with "Discuss first:", ahead of any other
+    prefix, and put the consensus in `evidence`.>
   fix_size: <trivial | small | medium | large; see Origin and fix scope>
   follow_up: <"none", or one line, "<repo>: changed|wanted: <contract>;
     needs: <behavior>": the repository that must change too, its contract as

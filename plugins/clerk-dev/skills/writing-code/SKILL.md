@@ -140,7 +140,9 @@ When a change meets an edge case, settle it in this order:
    acceptable is the user's ruling and not yours. A raised edge case gives the
    case, the consensus (how many siblings handle it and how many leave it,
    with one `path:line` per side), and what handling it would take. A builder
-   reports it on its `edge cases raised:` line.
+   reports it on its `edge cases raised:` line; code written in the session
+   records it as "After each handoff" in the `building` skill records that
+   line.
 4. A case with no sibling code is handled as any edge case is.
 
 ## Tests

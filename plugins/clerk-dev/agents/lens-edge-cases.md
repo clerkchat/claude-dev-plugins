@@ -23,14 +23,16 @@ scenario as a value and a result, specific enough to paste into a test.
 
 ## Guidance and sibling code
 
-Before you report a case, check `## Repository guidance` in `GUIDANCE`, then
-the sibling code, and name where the siblings are. Sibling code is code of the
-same kind in this repository that meets the same case; count where most such
-code does it, never a lone outlier.
+Before you report a case, check the rules in `GUIDANCE`, branch and feature
+guidance as well as `## Repository guidance`, then the sibling code, and name
+where the siblings are in `evidence`. Sibling code is code of the same kind in
+this repository that meets the same case; count where most such code does it,
+never a lone outlier.
 
 - A rule that accepts the case settles it: do not report it.
 - Code that leaves unhandled a case a rule says to handle is a finding; cite
   the rule's id in `evidence`.
+- With no rule and no sibling code, report the case as Concerns describe.
 - With no rule, when most siblings handle the case, report code that does not.
 - With no rule, when most siblings leave the case unhandled or they are split,
   still report it: give the consensus in `evidence` (how many siblings handle
