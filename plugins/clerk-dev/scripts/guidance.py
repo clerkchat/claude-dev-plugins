@@ -15,10 +15,9 @@ Usage:
 """
 
 import argparse, os, re, sys
-from typing import NamedTuple
 import ids
 from markdown_text import body_section, parse
-from records import SCOPES, TRACKING, area_for, branch_notes, feature_rules, gist, hub, joined, read_rules, started
+from records import SCOPES, TRACKING, area_for, branch_notes, gist, hub, joined, read_rules, started
 
 
 def active(rule_list, area=None):
@@ -34,10 +33,6 @@ def active(rule_list, area=None):
     return out
 
 
-def rules(hub_dir, area=None):
-    return active(feature_rules(hub_dir), area)
-
-
 def labeled(label, text):
     """A bold label and its text: inline for one paragraph, below it for lists
     or several paragraphs."""
@@ -48,26 +43,12 @@ def labeled(label, text):
     return [f"**{label}:** " + re.sub(r"\s*\n\s*", " ", text), ""]
 
 
-class Rule(NamedTuple):
-    """A rule as the guidance file prints it; label is what a warning about it names."""
-
-    heading: str
-    label: str
-    body: str
-    text: str
-
-
-def rule_of(record):
-    """The Rule of an active rule of any scope, as active returns it."""
+def rule_lines(record):
     area = f" ({record['area']})" if record.get("area") else ""
-    return Rule(f"{record['id']}. {record.get('title', '')}{area}", record["id"], record["body"], record["rule"])
-
-
-def rule_lines(rule):
     return (
-        [f"### {rule.heading}", "", rule.text, ""]
-        + labeled("Why", body_section(rule.body, "Why"))
-        + labeled("Applies to", body_section(rule.body, "Applies to"))
+        [f"### {record['id']}. {record.get('title', '')}{area}", "", record["rule"], ""]
+        + labeled("Why", body_section(record["body"], "Why"))
+        + labeled("Applies to", body_section(record["body"], "Applies to"))
     )
 
 
@@ -111,7 +92,7 @@ def rule_section(scope, rules):
         lines += rule_lines(rule)
         # A rule about a codebase names its code, so only narrower rules are warned about.
         if scope.home != ids.REPOSITORY:
-            warnings += lint(rule.label, rule.text)
+            warnings += lint(rule["id"], rule["rule"])
     return lines + ([] if rules else ["None.", ""]), warnings
 
 
@@ -132,7 +113,7 @@ def guidance(worktree, area=None):
     warnings = []
     for scope in listed_scopes(worktree):
         scope_rules, problems = read_rules(worktree, scope.home)
-        lines, section_warnings = rule_section(scope, [rule_of(record) for record in active(scope_rules, area)])
+        lines, section_warnings = rule_section(scope, active(scope_rules, area))
         out += lines
         warnings += [f"warning: {problem}" for problem in problems] + section_warnings
     return "\n".join(out).rstrip("\n") + "\n", warnings

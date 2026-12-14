@@ -1306,7 +1306,7 @@ def area_view(here, out, name, logs):
     ]
     if disagreements:
         out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
-    guidance_rules = [rule for rule in guidance.rules(hub_dir, area or None) if (rule.get("area") or "") == area]
+    guidance_rules = [rule for rule in guidance.active(records.feature_rules(hub_dir)) if (rule.get("area") or "") == area]
     if guidance_rules:
         out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {rule['id']}: {short(rule['rule'], 110)}" for rule in guidance_rules]
     parked = [item for item in backlog.feature_ideas(here.worktree) if (item.get("area") or "") == area]
