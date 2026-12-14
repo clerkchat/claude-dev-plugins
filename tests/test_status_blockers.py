@@ -735,10 +735,6 @@ class PreflightRoleTests(PreflightCase):
         write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: maintainer\n")
         self.assertEqual(self.role_line(), "- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer")
 
-    def test_names_the_line_as_written(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\n- ROLE: Maintainer\n")
-        self.assertEqual(self.role_line(), "- Role: the branch notes' line `- ROLE: Maintainer` names neither author nor reviewer")
-
 
 class WhenTheBranchHasAPullRequestTests(PreflightCase):
     def setUp(self):
@@ -751,6 +747,10 @@ class WhenTheBranchHasAPullRequestTests(PreflightCase):
     def test_says_you_when_the_viewer_opened_it(self):
         self.gh_replies["api"] = {"login": "alice"}
         self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by you; no commits since the merge base")
+
+    def test_names_no_opener_when_the_viewer_is_unknown(self):
+        del self.gh_replies["api"]
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: no commits since the merge base")
 
     def test_lists_commits_by_others_beside_a_pull_request_you_opened(self):
         self.gh_replies["api"] = {"login": "alice"}

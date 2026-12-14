@@ -393,11 +393,11 @@ class SeenMarkWordingTest(unittest.TestCase):
 class RoleTextTest(unittest.TestCase):
     ROLE_TABLE = "| | author | reviewer |"
 
-    def skill(self, name):
-        return text_of(PLUGIN, "skills", name, "SKILL.md")
-
     def setUp(self):
         self.tracking = text_of(PLUGIN, "skills", "review", "tracking.md")
+
+    def skill(self, name):
+        return text_of(PLUGIN, "skills", name, "SKILL.md")
 
     def test_tracking_gives_the_role_line_in_the_branch_notes_format(self):
         self.assertIn("# Branch notes Role: author ## Purpose", self.tracking)

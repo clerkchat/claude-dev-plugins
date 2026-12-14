@@ -80,10 +80,6 @@ class ReadRole(BranchNotesCase):
         self.write_notes("# Branch notes\n\n- ROLE: Maintainer\n")
         self.assertEqual(run_script("records", "role", self.tmp), (1, "the branch notes' line `- ROLE: Maintainer` names neither author nor reviewer"))
 
-    def test_refuses_a_line_naming_another_role_and_names_it(self):
-        self.write_notes("# Branch notes\n\nRole: maintainer\n")
-        self.assertEqual(run_script("records", "role", self.tmp), (1, "the branch notes' line `Role: maintainer` names neither author nor reviewer"))
-
 
 class SetRole(BranchNotesCase):
     def set_role(self, value="author"):
@@ -126,6 +122,12 @@ class SetRole(BranchNotesCase):
     def test_replaces_a_line_naming_another_role(self):
         self.write_notes("# Branch notes\n\nRole: maintainer\n")
         self.assertEqual(self.set_role(), "author")
+
+    def test_refuses_a_value_that_is_no_role_and_leaves_the_notes(self):
+        self.write_notes(NOTES)
+        code, _ = run_script("records", "role", self.tmp, "--set", "maintainer")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(self.notes(), NOTES)
 
     def test_writes_titled_notes_when_there_are_none(self):
         self.set_role()
