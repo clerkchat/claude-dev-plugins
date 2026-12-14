@@ -195,10 +195,20 @@ def created(at=None):
 
 
 CREATED = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
+CREATED_FORM = "2026-12-01T14:32:05.123Z"
 
 
 def is_created(text):
     return bool(CREATED.fullmatch(text or ""))
+
+
+def no_created_time(name, place):
+    return f"{name} has no created time in the form {CREATED_FORM}, so it has no place {place}"
+
+
+def order(created, canonical):
+    """An id's order: the time it was made, then the id for ids made in the same millisecond."""
+    return (created, canonical)
 
 
 def pattern(*kinds):

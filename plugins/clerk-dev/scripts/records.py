@@ -47,8 +47,6 @@ Usage:
   records.py overview-status WORKTREE
   records.py suggest WORKTREE           roll-up designs, plans, stale overview
   records.py names WORKTREE PLAN-k3f9 S C BRIEF-4tn8.19 BUILD-9bz3 ...   one line per id or code: its short form and its name
-  records.py guidance WORKTREE [--area A | --for BRIEF-4tn8|BRIEF-4tn8.4|BRIEF-4tn8.CHECK-1.Q-6] [--context REVIEW-CONTEXT.md] [--out FILE]
-                                        branch scope, branch guidance, the feature's active guidance, and the repository's Known noise
 
 Record frontmatter:
   ---
@@ -68,15 +66,15 @@ Record frontmatter:
 
 import argparse, datetime, hashlib, json, os, re, sys, tempfile, time
 from typing import NamedTuple
-import config, gitutil, ids, paths, run_files
+import config, gitutil, ids, markdown_text, paths, run_files, stores
+from ids import CREATED_FORM, order
 from loading import load_script, readable
-from markdown_text import LIST_RE, body_section, headings, section, table, table_cells, table_rows
+from markdown_text import LIST_RE, body_section, headings, parse, section, table, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
 RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
 STATUSES = ("active", "superseded", "discarded")
 FIELDS = ("id", "created", "type", "title", "date", "repo", "branch", "area", "status", "from", "supersedes", "superseded_by", "note")
-CREATED_FORM = "2026-12-01T14:32:05.123Z"
 
 
 class Scope(NamedTuple):
@@ -189,29 +187,13 @@ def feature_summary(hub):
         return body_section(f.read(), "Summary")
 
 
-def parse(path):
-    text = open(path, encoding="utf-8").read()
-    match = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
-    meta = {}
-    if match:
-        for line in match.group(1).splitlines():
-            key, _, value = line.partition(":")
-            if key.strip():
-                meta[key.strip()] = value.strip()
-    meta["path"] = path
-    return meta, text[match.end() :] if match else text
-
-
 def render(meta, body, fields=FIELDS):
-    head = "".join(f"{field}: {meta[field]}\n" for field in fields if meta.get(field))
-    return f"---\n{head}---\n{body}"
+    return markdown_text.render(meta, body, fields)
 
 
 def record_file_metas(hub_dir):
     records_dir = paths.records_dir(hub_dir)
-    if not os.path.isdir(records_dir):
-        return []
-    return [parse(os.path.join(records_dir, filename))[0] for filename in sorted(os.listdir(records_dir)) if filename.endswith(".md")]
+    return [parse(os.path.join(records_dir, filename))[0] for filename in stores.md_files(records_dir)]
 
 
 def record_problem(meta):
@@ -223,17 +205,12 @@ def record_problem(meta):
     if not parsed or parsed.parts or rtype not in TYPES or parsed.kind != ids.KIND_OF_TYPE[rtype]:
         return f"{filename} has the id {meta['id']} and the type {rtype or 'none'}: not the id records.py new writes for a record of a type it knows, such as :<branch>:{ids.DEC}-<number> for a decision; this record is left out of the index"
     if not ids.is_created(meta.get("created")):
-        return f"{filename} has no created time in the form {CREATED_FORM}, so it has no place among the records; this record is left out of the index"
+        return f"{ids.no_created_time(filename, 'among the records')}; this record is left out of the index"
     return None
 
 
 def records(hub_dir):
     return sorted((meta for meta in record_file_metas(hub_dir) if record_problem(meta) is None), key=order_key)
-
-
-def order(created, canonical):
-    """An id's order: the time it was made, then the id for ids made in the same millisecond."""
-    return (created, canonical)
 
 
 def order_key(record):
@@ -371,10 +348,42 @@ def find(hub_dir, text):
     return find_entry(records(hub_dir), text, *RECORD_KINDS)
 
 
+RULE_DIRS = {ids.WORKTREE: paths.guidance_dir, ids.REPOSITORY: paths.repo_guidance_dir}
+
+
+def file_store(worktree, home):
+    """The store of this worktree's branch rules or of its repository's. Its slots
+    are blank, so reading it needs no config row and no git repository."""
+    return stores.ItemFiles(ids.GUIDE, RULE_DIRS[home](worktree), f"the {SCOPE_OF_HOME[home].name} rules", home)
+
+
+def feature_rules(hub_dir):
+    return [record for record in records(hub_dir) if record.get("type") == "guidance"]
+
+
+def read_rules(worktree, home):
+    """A scope's rules of every status in the order they were made, and one line
+    for each other file of its store saying what is wrong with it."""
+    if home == ids.FEATURE:
+        return stores.Read(feature_rules(hub(worktree)), [])
+    return stores.read(file_store(worktree, home))
+
+
+def read_scopes(worktree, homes=tuple(SCOPE_OF_HOME)):
+    """The rules of several scopes as one read, in the order of homes: every scope, narrowest first, when none are given."""
+    reads = [read_rules(worktree, home) for home in homes]
+    return stores.Read([rule for scope in reads for rule in scope.items], [problem for scope in reads for problem in scope.problems])
+
+
+def branch_and_repository_rules(worktree):
+    """The rules of every status that this worktree keeps outside the feature."""
+    return read_scopes(worktree, tuple(RULE_DIRS)).items
+
+
 def find_with_rules(worktree, text):
     """The record of the feature or the branch or repository rule of this
     worktree that typed text names, with no scope searched first."""
-    return find_entry(records(hub(worktree)) + guidance_mod().branch_and_repository_rules(worktree), text, *RECORD_KINDS)
+    return find_entry(records(hub(worktree)) + branch_and_repository_rules(worktree), text, *RECORD_KINDS)
 
 
 def set_fields(record, **fields):
@@ -862,7 +871,9 @@ def gloss_rule(lookup, canonical, parsed):
     a branch or repository rule's from this worktree's own stores."""
     if parsed.home == ids.FEATURE:
         return gloss_of_record(lookup, canonical, parsed)
-    rule = None if parsed.parts else entry_with_id(guidance_mod().branch_and_repository_rules(lookup.here), canonical)
+    if parsed.parts or parsed.home not in RULE_DIRS:
+        return None
+    rule, _ = stores.found(file_store(lookup.here, parsed.home), canonical)
     return titled(f"{SCOPE_OF_HOME[parsed.home].name} rule", rule) if rule else None
 
 
@@ -998,7 +1009,7 @@ def feature_ids(worktree):
     entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
     findings = [finding for path in (here, *others) for finding in readable(run_files.finding_ids_in_runs, path)]
     backlog_script = backlog_mod()
-    rules = guidance_mod().branch_and_repository_rules(worktree)
+    rules = branch_and_repository_rules(worktree)
     return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree)) + findings + ids_of(rules)
 
 
@@ -1421,10 +1432,6 @@ def backlog_mod():
     return load_script("backlog.py")
 
 
-def guidance_mod():
-    return load_script("guidance.py")
-
-
 def area_for(worktree, text):
     record_list = records(hub(worktree))
     known = ids_of(record_list)
@@ -1504,6 +1511,24 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
     return meta, path
 
 
+def new_rule(worktree, home, title, src="", supersedes=None):
+    """Write the header of a new branch or repository rule, and return it and the
+    file's path. A repository rule outlives the worktree and the feature its
+    sources name, so each source is stored with its name."""
+    repo, branch = slots_of(worktree)
+    store = file_store(worktree, home)._replace(repo=repo, branch=branch if home == ids.WORKTREE else "")
+    old = find_with_rules(worktree, supersedes) if supersedes else None
+    sources, _ = stored_sources(worktree, src, [], with_every_name=home == ids.REPOSITORY)
+    meta = {**opening_fields("guidance", title, repo, sources, old), "branch": branch}
+    rule_id, refusal = stores.create(store, meta, "\n", FIELDS)
+    if refusal:
+        sys.exit(refusal)
+    if old:
+        supersede(old, rule_id)
+    concatenate(hub(worktree), worktree)
+    return meta, stores.item_path(store, rule_id)
+
+
 def scope_of_new(args):
     """The scope a new record is written at; exits when the flags ask for one it cannot have."""
     if args.scope and args.type != "guidance":
@@ -1526,7 +1551,7 @@ def needs_no_feature(args):
     if args.cmd == "list":
         return args.type == "guidance"
     if args.cmd in TAKES_A_RULE:
-        return bool(ids.resolve(args.rid, ids_of(guidance_mod().branch_and_repository_rules(args.wt)), ids.GUIDE))
+        return bool(ids.resolve(args.rid, ids_of(branch_and_repository_rules(args.wt)), ids.GUIDE))
     return False
 
 
@@ -1534,7 +1559,7 @@ def listed_records(args, hub_dir):
     """What list reads: the feature's records, or for guidance the rules of the three scopes, narrowest first."""
     if args.type != "guidance":
         return records(hub_dir)
-    rules, problems = guidance_mod().read_scopes(args.wt)
+    rules, problems = read_scopes(args.wt)
     for problem in problems:
         print(f"warning: {problem}", file=sys.stderr)
     return rules
@@ -1547,26 +1572,12 @@ def print_hub(args):
     print(hub(args.wt))
 
 
-def print_guidance(args):
-    if args.ref and args.area is not None:
-        sys.exit("--for and --area both choose the area; give one")
-    text, warnings = guidance_mod().guidance(args.wt, area_for(args.wt, args.ref) if args.ref else args.area, args.context)
-    for warning in warnings:
-        print(warning, file=sys.stderr)
-    if args.out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        open(args.out, "w", encoding="utf-8").write(text)
-        print(args.out)
-    else:
-        sys.stdout.write(text)
-
-
 def print_names(args):
     known = feature_ids(args.wt)
     print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))
 
 
-WITHOUT_FEATURE = {"hub": print_hub, "guidance": print_guidance, "names": print_names}
+WITHOUT_FEATURE = {"hub": print_hub, "names": print_names}
 
 
 def main():
@@ -1617,12 +1628,6 @@ def main():
     names_parser = subparsers.add_parser("names")
     names_parser.add_argument("wt")
     names_parser.add_argument("ids", nargs="+")
-    guidance_parser = subparsers.add_parser("guidance")
-    guidance_parser.add_argument("wt")
-    guidance_parser.add_argument("--area")
-    guidance_parser.add_argument("--for", dest="ref")
-    guidance_parser.add_argument("--context")
-    guidance_parser.add_argument("--out")
     args = parser.parse_args()
 
     if args.cmd in WITHOUT_FEATURE:
@@ -1643,7 +1648,7 @@ def main():
         if scope == FEATURE_SCOPE:
             meta, path = new_record(args.wt, args.type, args.title, args.src, args.area, args.repo, args.supersedes)
         else:
-            meta, path = guidance_mod().new_rule(args.wt, scope.home, args.title, args.src, args.supersedes)
+            meta, path = new_rule(args.wt, scope.home, args.title, args.src, args.supersedes)
         print(
             f"{meta['id']} {path}"
             + (f" (area {meta['area']})" if meta.get("area") else "")

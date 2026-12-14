@@ -28,11 +28,11 @@ from helpers import (
 import paths
 
 sys.path.insert(0, SCRIPTS)
-import backlog
 import config
 import gitutil
 import ids
 import records
+import stores
 
 spin_up = records.load_script("spin-up.py")
 
@@ -96,7 +96,7 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         return run_ok("backlog", "path", wt or self.api.path, iid, env=self.env)
 
     def item(self, iid, wt=None):
-        return backlog.read_item(self.item_path(iid, wt))
+        return stores.read_item(self.item_path(iid, wt))
 
     def purpose(self, wt):
         return records.branch_notes(wt)[0]

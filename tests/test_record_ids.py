@@ -260,7 +260,7 @@ class GuidanceForTests(TypedIdCase):
         write_check(self.root, check_id(self.brief, 1), CHECK.format(record=self.brief))
 
     def rules_for(self, text):
-        feature_rules = self.records("guidance", "--for", text).split("## Feature guidance")[1]
+        feature_rules = run_ok("guidance", self.root, "--for", text).split("## Feature guidance")[1]
         return re.findall(r"^### \S+ (\w+)", feature_rules, re.M)
 
     def test_takes_the_area_of_a_record(self):
@@ -273,7 +273,8 @@ class GuidanceForTests(TypedIdCase):
         self.assertEqual(self.rules_for("brief-4tn8.check1.q1"), ["Small"])
 
     def test_refuses_a_requirement_the_brief_does_not_list(self):
-        self.assertIn("BRIEF-4tn8.9 is not a record, requirement, or design question", self.refused("guidance", "--for", "BRIEF-4tn8.9"))
+        code, out = run_script("guidance", self.root, "--for", "BRIEF-4tn8.9")
+        self.assertEqual((code, "BRIEF-4tn8.9 is not a record, requirement, or design question" in out), (1, True), out)
 
 
 class FromTests(TypedIdCase):
@@ -325,7 +326,7 @@ class WithNoFeatureTests(StartsFromTemplate, TempCase):
         self.assertEqual(run_ok("records", "hub", self.root), os.path.abspath(self.root))
 
     def test_guidance_is_written(self):
-        self.assertIn("Branch scope", run_ok("records", "guidance", self.root))
+        self.assertIn("Branch scope", run_ok("guidance", self.root))
 
     def test_names_a_backlog_item(self):
         write_backlog_item(self.root, "k3f9xa2", title="Streaming export")

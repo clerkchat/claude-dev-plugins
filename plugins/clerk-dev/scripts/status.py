@@ -110,7 +110,7 @@ from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, ope
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from markdown_text import body_section, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, records
+import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, records, stores
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -327,7 +327,7 @@ def name_gaps(here):
 
 
 def store_gaps(here):
-    return backlog.read_store(backlog.store_of(here.worktree, here.own_repo)).problems if here.own_repo else []
+    return stores.read(backlog.store_of(here.worktree, here.own_repo).item_files).problems if here.own_repo else []
 
 
 def setup_gaps(here, built):

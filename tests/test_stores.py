@@ -1,4 +1,3 @@
-import functools
 import os
 import sys
 import tempfile
@@ -9,8 +8,8 @@ from helpers import SCRIPTS, write_file
 
 sys.path.insert(0, SCRIPTS)
 import ids
-import records
 import stores
+from markdown_text import parse
 
 RULE = "api::GUIDE-k3f9xa2"
 FIELDS = ("id", "created", "title")
@@ -20,7 +19,7 @@ class StoreCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.store = stores.Store(ids.GUIDE, os.path.join(tmp.name, "guidance"), functools.partial(ids.repository_id, "api", ids.GUIDE), "the rules")
+        self.store = stores.ItemFiles(ids.GUIDE, os.path.join(tmp.name, "guidance"), "the rules", ids.REPOSITORY, "api")
 
     def write(self, canonical=RULE, header_id=None, created="2026-12-01T14:32:05.123Z"):
         write_file(stores.item_path(self.store, canonical), f"---\nid: {header_id or canonical}\ncreated: {created}\n---\n")
@@ -58,10 +57,10 @@ class ReadTests(StoreCase):
         self.assertEqual(stores.read(self.store).items, [])
 
 
-class WithAHomeTests(StoreCase):
+class WhenItsSlotsAreBlankTests(StoreCase):
     def setUp(self):
         super().setUp()
-        self.store = self.store._replace(home=ids.REPOSITORY, id_of=self.fail)
+        self.store = self.store._replace(repo="")
 
     def test_reads_an_id_of_its_home_whatever_repository_it_names_without_building_one(self):
         self.write(header_id="web::GUIDE-k3f9xa2")
@@ -82,27 +81,69 @@ class WithAHomeTests(StoreCase):
         self.assertEqual(stores.read(self.store).items, [])
 
 
-class CreateTests(StoreCase):
+class FoundTests(StoreCase):
+    def test_gives_the_item_a_canonical_id_names(self):
+        self.write()
+        item, problem = stores.found(self.store, RULE)
+        self.assertEqual((item["id"], problem), (RULE, None))
+
+    def test_a_missing_file_is_not_found(self):
+        self.assertEqual(stores.found(self.store, RULE), (None, f"{RULE} not found in {self.store.dir}"))
+
+    def test_a_file_that_is_not_an_item_gives_its_problem(self):
+        self.write(created="yesterday")
+        self.assertEqual(
+            stores.found(self.store, RULE),
+            (
+                None,
+                f"GUIDE-k3f9xa2.md in {self.store.dir} has no created time in the form {ids.CREATED_FORM}, so it has no place in the rules; it is left out of the rules",
+            ),
+        )
+
+    def test_with_blank_slots_an_item_of_another_repository_is_not_found(self):
+        self.store = self.store._replace(repo="")
+        self.write(header_id="web::GUIDE-k3f9xa2")
+        self.assertEqual(stores.found(self.store, RULE), (None, f"{RULE} not found in {self.store.dir}"))
+
+
+class CreateCase(StoreCase):
     def create(self):
         with mock.patch.object(ids, "new_number", return_value="k3f9xa2"):
             return stores.create(self.store, {"title": "A rule"}, "\nThe body.\n", FIELDS)
 
-    def test_writes_the_header_and_heading_under_the_id_the_store_builds(self):
+
+class CreateTests(CreateCase):
+    def test_gives_the_id_the_store_builds(self):
+        self.assertEqual(self.create(), (RULE, None))
+
+    def test_writes_the_header_and_heading_under_the_id(self):
         self.create()
-        meta, body = records.parse(stores.item_path(self.store, RULE))
+        meta, body = parse(stores.item_path(self.store, RULE))
         self.assertEqual((meta["id"], body), (RULE, f"\n# {RULE}. A rule\n\nThe body.\n"))
 
-    def test_refuses_a_number_whose_file_exists_without_writing_over_it(self):
-        self.write(created="2020-01-01T00:00:00.000Z")
-        with self.assertRaises(FileExistsError):
-            self.create()
-        self.assertEqual(stores.read(self.store).items[0]["created"], "2020-01-01T00:00:00.000Z")
+    def test_a_worktree_store_builds_the_id_from_its_repository_and_branch(self):
+        self.store = self.store._replace(home=ids.WORKTREE, branch="feat/x")
+        self.assertEqual(self.create(), ("api:feat/x:GUIDE-k3f9xa2", None))
 
-    def test_an_id_that_cannot_be_built_leaves_no_directory_behind(self):
-        self.store = self.store._replace(id_of=sys.exit)
+    def test_slots_that_build_no_id_leave_no_directory_behind(self):
+        self.store = self.store._replace(home=ids.WORKTREE)
         with self.assertRaises(SystemExit):
             self.create()
         self.assertFalse(os.path.exists(self.store.dir))
+
+
+class WhenTheNumbersFileExistsTests(CreateCase):
+    def setUp(self):
+        super().setUp()
+        self.write(created="2020-01-01T00:00:00.000Z")
+        self.created = self.create()
+
+    def test_refuses_naming_the_file_and_the_id(self):
+        path = stores.item_path(self.store, RULE)
+        self.assertEqual(self.created, (None, f"{path} already exists, so {RULE} was not written to the rules; run the command again for a new number"))
+
+    def test_keeps_the_item_the_file_held(self):
+        self.assertEqual(stores.read(self.store).items[0]["created"], "2020-01-01T00:00:00.000Z")
 
 
 if __name__ == "__main__":

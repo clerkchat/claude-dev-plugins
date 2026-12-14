@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The user's rules and the guidance file written from them.
 
 A rule is a guidance record at one of three scopes (records.SCOPES). A feature
@@ -6,98 +7,15 @@ store of their own, named by their local id (GUIDE-k3f9xa2.md): the branch's in
 the worktree's ledger, the repository's in its git common directory, which every
 worktree of the repository shares.
 
-The guidance file: Branch scope, the branch's Purpose and rules, the feature's active guidance, and the repository's Known noise."""
+The guidance file: Branch scope, the branch's Purpose and rules, the feature's active guidance, and the repository's Known noise.
 
-import functools, os, re, sys
-from typing import Callable, NamedTuple
-import config, gitutil, ids, paths, stores
+Usage:
+  guidance.py WORKTREE [--area A | --for BRIEF-4tn8|BRIEF-4tn8.4|BRIEF-4tn8.CHECK-1.Q-6] [--context REVIEW-CONTEXT.md] [--out FILE]
+"""
+
+import argparse, os, re, sys
 from markdown_text import body_section
-from records import (
-    FIELDS,
-    SCOPE_OF_HOME,
-    TRACKING,
-    branch_notes,
-    concatenate,
-    find_with_rules,
-    gist,
-    hub,
-    opening_fields,
-    parse,
-    records,
-    slots_of,
-    started,
-    stored_sources,
-    supersede,
-)
-
-
-def branch_rule_id(worktree, number):
-    return ids.worktree_id(*slots_of(worktree), ids.GUIDE, number)
-
-
-def repository_rule_id(worktree, number):
-    return ids.repository_id(config.repo_of(worktree).name, ids.GUIDE, number)
-
-
-class RuleFiles(NamedTuple):
-    dir_of: Callable[[str], str]
-    id_of: Callable[[str, str], str]
-
-
-RULE_FILES = {
-    ids.WORKTREE: RuleFiles(paths.guidance_dir, branch_rule_id),
-    ids.REPOSITORY: RuleFiles(paths.repo_guidance_dir, repository_rule_id),
-}
-
-
-def file_store(worktree, home):
-    """The store of this worktree's branch rules or of its repository's. Reading
-    it needs no config row and no git repository; the id of a new rule exits
-    without the row, and a branch rule's without a branch."""
-    files = RULE_FILES[home]
-    return stores.Store(ids.GUIDE, files.dir_of(worktree), functools.partial(files.id_of, worktree), f"the {SCOPE_OF_HOME[home].name} rules", home)
-
-
-def feature_rules(hub_dir):
-    return [record for record in records(hub_dir) if record.get("type") == "guidance"]
-
-
-def read(worktree, home):
-    """A scope's rules of every status in the order they were made, and one line
-    for each other file of its store saying what is wrong with it."""
-    if home == ids.FEATURE:
-        return stores.Read(feature_rules(hub(worktree)), [])
-    return stores.read(file_store(worktree, home))
-
-
-def read_scopes(worktree, homes=tuple(SCOPE_OF_HOME)):
-    """The rules of several scopes as one read, in the order of homes: every scope, narrowest first, when none are given."""
-    reads = [read(worktree, home) for home in homes]
-    return stores.Read([rule for scope in reads for rule in scope.items], [problem for scope in reads for problem in scope.problems])
-
-
-def branch_and_repository_rules(worktree):
-    """The rules of every status that this worktree keeps outside the feature."""
-    return read_scopes(worktree, tuple(RULE_FILES)).items
-
-
-def new_rule(worktree, home, title, src="", supersedes=None):
-    """Write the header of a new branch or repository rule, and return it and the
-    file's path. A repository rule outlives the worktree and the feature its
-    sources name, so each source is stored with its name."""
-    store = file_store(worktree, home)
-    repo = config.repo_of(worktree).name
-    old = find_with_rules(worktree, supersedes) if supersedes else None
-    sources, _ = stored_sources(worktree, src, [], with_every_name=home == ids.REPOSITORY)
-    meta = {**opening_fields("guidance", title, repo, sources, old), "branch": gitutil.branch_of(worktree)}
-    try:
-        stores.create(store, meta, "\n", FIELDS)
-    except FileExistsError as e:
-        sys.exit(f"{e.filename} already exists, so {meta['id']} was not written; run the command again for a new number")
-    if old:
-        supersede(old, meta["id"])
-    concatenate(hub(worktree), worktree)
-    return meta, stores.item_path(store, meta["id"])
+from records import TRACKING, area_for, branch_notes, feature_rules, gist, hub, parse, started
 
 
 def active(rule_list, area=None):
@@ -199,3 +117,28 @@ def guidance(worktree, area=None, context=None):
     if known:
         out += ["## Repository noise", "", "Patterns that look wrong but are intentional in this repository; do not report them.", "", known, ""]
     return "\n".join(out).rstrip("\n") + "\n", warnings
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("wt")
+    parser.add_argument("--area")
+    parser.add_argument("--for", dest="ref")
+    parser.add_argument("--context")
+    parser.add_argument("--out")
+    args = parser.parse_args()
+    if args.ref and args.area is not None:
+        sys.exit("--for and --area both choose the area; give one")
+    text, warnings = guidance(args.wt, area_for(args.wt, args.ref) if args.ref else args.area, args.context)
+    for warning in warnings:
+        print(warning, file=sys.stderr)
+    if args.out:
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        open(args.out, "w", encoding="utf-8").write(text)
+        print(args.out)
+    else:
+        sys.stdout.write(text)
+
+
+if __name__ == "__main__":
+    main()

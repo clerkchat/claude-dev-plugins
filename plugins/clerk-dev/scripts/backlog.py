@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, datetime, functools, os, re, sys
+import argparse, datetime, os, re, sys
 from typing import NamedTuple
 import gitutil, ids, items, markdown_text, paths, records, stores
 import config
@@ -61,8 +61,8 @@ class Store(NamedTuple):
     dir: str
 
     @property
-    def files(self):
-        return stores.Store(ids.BL, self.dir, functools.partial(item_id, self), BACKLOG)
+    def item_files(self):
+        return stores.ItemFiles(ids.BL, self.dir, BACKLOG, ids.REPOSITORY, self.name)
 
 
 def backlog_dir(worktree):
@@ -100,17 +100,6 @@ def locate(worktree, name):
 
 def same_store(left, right):
     return os.path.realpath(left.dir) == os.path.realpath(right.dir)
-
-
-def item_id(store, number):
-    return ids.repository_id(store.name, ids.BL, number)
-
-
-read_item = stores.read_item
-
-
-def read_store(store):
-    return stores.read(store.files)
 
 
 def owner(item):
@@ -151,7 +140,7 @@ class Reader:
         return branch in self.branches[store.wt]
 
     def items(self, store):
-        found, problems = read_store(store)
+        found, problems = stores.read(store.item_files)
         self.problems.update(dict.fromkeys(problems))
         for item in found:
             scope = item.get("scope", "")
@@ -241,7 +230,7 @@ def feature_stores(worktree):
 
 
 def known_ids(backlogs):
-    return [canonical for store in backlogs for canonical in stores.file_ids(store.files)]
+    return [canonical for store in backlogs for canonical in stores.file_ids(store.item_files)]
 
 
 def store_named(worktree, backlogs, name):
@@ -260,11 +249,7 @@ def load(worktree, text):
     backlogs = feature_stores(worktree)
     canonical = ids.only(text, known_ids(backlogs), ids.BL)
     store = store_named(worktree, backlogs, ids.parse(canonical).repo)
-    path = stores.item_path(store.files, canonical)
-    if not os.path.exists(path):
-        sys.exit(f"{canonical} not found in {store.dir}")
-    item = read_item(path)
-    problem = stores.item_problem(store.files, item)
+    item, problem = stores.found(store.item_files, canonical)
     if problem:
         sys.exit(problem)
     return store, item
@@ -305,10 +290,10 @@ def target_store(worktree, args, own, scope):
 
 
 def create(store, meta, body):
-    try:
-        return stores.create(store.files, meta, body, FIELDS)
-    except FileExistsError as e:
-        sys.exit(f"{e.filename} already exists, so {meta['id']} was not filed; run the add again for a new number")
+    canonical, refusal = stores.create(store.item_files, meta, body, FIELDS)
+    if refusal:
+        sys.exit(refusal)
+    return canonical
 
 
 def matched_ref(store, key):
