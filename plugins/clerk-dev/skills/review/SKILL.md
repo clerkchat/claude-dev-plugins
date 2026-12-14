@@ -1029,9 +1029,9 @@ plus `BAR: final` on a final pass, and `PASS: <focus>; piece <record id or none>
 with `--pass`.
 
 Before the first wave, write the guidance file with `guidance.py
-<worktree> --out <run>/guidance.md`: the branch's Purpose (read, or drafted, at
-the start of the run; see Branch notes first) and the rules of the three scopes,
-branch, feature, and repository (see Branch notes in `tracking.md`). Pass its
+<worktree> --out <run>/guidance.md` (the guidance file, Branch notes in
+`tracking.md`; the branch's Purpose is read, or drafted, at the start of the
+run, see Branch notes first). Pass its
 path as `GUIDANCE` to every lens and verifier. Relay any warning it prints about
 guidance that names specific code in one line. When the file holds any rule,
 mention in the plan in one line that the user's guidance applies, and add a sentence about it to "About
@@ -1766,7 +1766,7 @@ skills, and repo context, and writes its run and report under that worktree's
    repeated `REPO`, `DIFF`, `BASE`, `HEAD`,
    `CONTEXT`, `GUIDANCE` blocks (`GUIDANCE` is that repository's guidance
    file, `guidance.py <its worktree> --out
-   <run>/guidance-<repo>.md`, whose branch scope says what that side meant to change, followed by its branch, feature, and repository rules), plus `MODE`,
+   <run>/guidance-<repo>.md`), plus `MODE`,
    `PR`, and `DOCS`; `DOCS` includes the follow-ups each repository's branch
    owes, `backlog.py list <its worktree> --owed --full` as printed, written to
    `<run>/followups-<repo>.md` beside its guidance file, when it has items

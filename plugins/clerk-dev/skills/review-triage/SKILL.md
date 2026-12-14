@@ -161,9 +161,8 @@ items waiting" in the `deliberate` skill describes. Show the suggestions in one
 list and record a mark only when the user agrees to it; a suggestion is never
 an instruction.
 
-- A finding whose `fix` starts "Discuss first:", such as a raised edge case,
-  is suggested Discuss in the author role. In the reviewer role it gets Post,
-  because the branch's author rules on it, not the reviewer.
+- A finding whose `fix` starts "Discuss first:" follows the Discuss first rule
+  under the role table in `skills/review/tracking.md`.
 - A credit gets Post or Ignore in either role.
 
 ## Pass 1: fixes
@@ -192,9 +191,7 @@ continue. Never retry a fix in a loop.
 
 When the queue is done, render once and say: how many were fixed, how many
 partly, how many moved to discuss and why in a few words each, and the progress
-line. When `status.py` then suggests a subsumption review over the fix commits,
-because their tests grew far faster than their code, say so in one line with
-its two line counts. Then show the lifecycle strip for that run (`skills/review/tracking.md`). When that render says a posted finding's thread is still open, follow
+line. Then show the lifecycle strip for that run (`skills/review/tracking.md`). When that render says a posted finding's thread is still open, follow
 Closing posted threads in the `review` skill before going on. When Pass 2 follows, go straight on: in the same message, start Pass 2
 and present its first discussion, without waiting to be asked. When the queue
 held more than about ten fixes, put one line before that discussion: "The

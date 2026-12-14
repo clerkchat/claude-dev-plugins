@@ -194,10 +194,12 @@ cites, a parked idea, a fix made now, or a drop.
 An edge case is settled in this order, by a builder and by the edge-cases,
 error-handling, and concurrency lenses alike:
 
-1. A guidance rule that covers it is followed.
-2. Otherwise the sibling code decides: the other handlers or importers of the
+1. A handoff, a brief requirement, or your decision that names how to handle
+   the case is followed, and nothing is raised.
+2. Otherwise a guidance rule that covers it is followed.
+3. Otherwise the sibling code decides: the other handlers or importers of the
    same kind. When most of them handle the case, so does the new code.
-3. When most siblings leave it unhandled, or they are split, the case is
+4. When most siblings leave it unhandled, or they are split, the case is
    raised and not handled. A builder reports it on its `edge cases raised:`
    line, and a lens writes a fix that starts "Discuss first:", each with how many
    siblings go which way.
@@ -216,10 +218,10 @@ plugin acts as for a reviewer.
 
 | | Author | Reviewer |
 | --- | --- | --- |
-| A milestone's passes, pass reviews, and fixes | Run to completion | Pause for you |
+| A milestone's passes, pass reviews, and fixes | Run to completion | Pause for the user |
 | An offered refactor | Made, as its own commit | Not made unasked |
 | Suggested marks on findings | Fix, Discuss, Defer, Ignore | Post, Ignore |
-| Subsumption review verdicts | Built without asking | Shown, and the ones you pick built |
+| Subsumption review verdicts | Built without asking | Inventory shown, picked verdicts built |
 
 Posting to GitHub waits for your yes in both roles.
 

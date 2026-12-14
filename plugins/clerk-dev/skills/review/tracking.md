@@ -66,15 +66,18 @@ decides how far the plugin runs on its own:
 
 | | author | reviewer |
 | --- | --- | --- |
-| A milestone's passes, pass reviews, and fixes | run to completion | pause as today |
+| A milestone's passes, pass reviews, and fixes | run to completion | pause for the user |
 | An offered refactor (a builder's `refactor:` line, or a debt finding recommending "In this pull request:") | made, as its own commit | not made unasked |
 | Marks suggested for unmarked findings | Fix, Discuss, Defer, Ignore | Post, Ignore |
 | Subsumption review verdicts | built without asking | inventory shown, picked verdicts built |
 
 While the role is `unset`, a skill acts as a reviewer and takes the reviewer
 column. Branch scope still bounds an author's refactors, and posting to GitHub
-waits for the user's yes in both roles. A skill that acts on the role cites this
-table and does not restate it.
+waits for the user's yes in both roles. A finding whose `fix` starts "Discuss
+first:", such as a raised edge case, is suggested Discuss, never Fix, in the
+author role and Post in the reviewer role, because the branch's author rules on
+it, not the reviewer. A skill that acts on the role cites this table and its
+Discuss first rule and does not restate them.
 
 Agents get Purpose and the rules of all three scopes through one file, not this
 one: `guidance.py <worktree> [--area <area> | --for <BRIEF-4tn8, BRIEF-4tn8.4, or

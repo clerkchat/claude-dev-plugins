@@ -426,11 +426,16 @@ class RoleTextTest(unittest.TestCase):
     def test_pass_cites_the_milestone_stops_instead_of_listing_them(self):
         self.assertNotIn("severity: (blocker|major)", skill_words("pass"))
 
-    def test_triage_suggests_post_for_a_discuss_finding_in_the_reviewer_role(self):
-        self.assertIn("In the reviewer role it gets Post", skill_words("review-triage"))
+    def test_the_role_table_gives_a_discuss_finding_post_in_the_reviewer_role(self):
+        self.assertIn(
+            "is suggested Discuss, never Fix, in the author role and Post in the reviewer role",
+            " ".join(open(os.path.join(PLUGIN, "skills", "review", "tracking.md"), encoding="utf-8").read().split()),
+        )
 
-    def test_deliberate_suggests_post_for_a_discuss_finding_in_the_reviewer_role(self):
-        self.assertIn("except in the reviewer role, where it is suggested Post", skill_words("deliberate"))
+    def test_triage_and_deliberate_cite_the_discuss_first_rule(self):
+        for name in ("review-triage", "deliberate"):
+            with self.subTest(skill=name):
+                self.assertIn("Discuss first rule", skill_words(name))
 
     def test_review_shows_the_role_with_the_purpose(self):
         self.assertIn("Show the Role line with it", skill_words("review"))

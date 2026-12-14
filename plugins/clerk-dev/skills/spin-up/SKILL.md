@@ -139,8 +139,8 @@ user). Otherwise it creates the worktree off the
 base, prints `worktree:`, `branch:`, and `base:` at once, seeds it, and then
 runs the after-create command there with its output shown. Seeding:
 
-- every group: `.clerk-dev/` excluded from git, and the branch notes with a
-  Purpose drafted from the headline item's title and a pointer to the items;
+- every group: `.clerk-dev/` excluded from git, and the branch notes with the
+  line `Role: author` and a Purpose drafted from the headline item's title and a pointer to the items;
   with several items, the Purpose also lists the rest
   ("Also takes up: ..."); nothing from any item's body, contract, or removes
   goes into Purpose;

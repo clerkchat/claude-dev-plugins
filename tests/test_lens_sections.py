@@ -411,7 +411,7 @@ class DiscussSuggestionTest(unittest.TestCase):
         self.assertIn("rejects a finding that an active rule in `GUIDANCE` settles", read(os.path.join(SKILLS, "review", "SKILL.md")))
 
     def test_deliberate_suggests_discuss_never_fix(self):
-        self.assertIn("is suggested Discuss, never Fix", read(os.path.join(SKILLS, "deliberate", "SKILL.md")))
+        self.assertIn("is suggested Discuss, never Fix", " ".join(read(os.path.join(SKILLS, "review", "tracking.md")).split()))
 
 
 if __name__ == "__main__":

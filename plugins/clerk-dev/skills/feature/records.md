@@ -223,9 +223,8 @@ being asked whenever an answer carries one (see "Guidance from answers" in
 `skills/review/tracking.md`). Refined by superseding, like a decision.
 Builder handoffs, lens prompts, and design checks all get the
 active guidance through the file `guidance.py` writes, and people read
-it the same way: the branch's scope, then every active rule of the branch, the
-feature, and the repository in full with its why and what it applies to. Superseded and discarded rules show
-in `records.py list`.
+it the same way (Branch notes in `skills/review/tracking.md` describes the
+file). Superseded and discarded rules show in `records.py list`.
 
 ```markdown
 # :feat/x:GUIDE-4tn8c5r. Capabilities wire in through explicit lists
