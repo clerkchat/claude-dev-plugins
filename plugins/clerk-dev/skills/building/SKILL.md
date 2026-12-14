@@ -76,13 +76,15 @@ Size the item against the code of the repository it is in, in the session
 that owns that branch, never in the repository that sent it: only that code
 shows how far the change goes. Most items size in one line, as the
 `deliberate` skill's trivial exit does.
-An item that changes a widely used type or shape is the exception: size it by
-running the repository's type check, compile, or test run on a scratch edit and
-counting what breaks, not by an estimate or a grep for the field's readers,
-because code that drops or rebuilds a value without naming the field never
-shows in a grep. Reverse the scratch edit by hand before the item is routed,
-never with a git restore or a stash, because those also drop uncommitted work
-in the same file.
+An item that changes a widely used type or shape, one that code outside the
+module declaring it reads or builds, is the exception: size it by running the
+repository's type check or compile, or its test run where it has neither, on a
+scratch edit and counting what breaks, not by an estimate or a grep for the
+field's readers, because code that drops or rebuilds a value without naming the
+field never shows in a grep. Reverse the scratch edit by hand before the item is
+routed, editing back only the lines it changed, never with a git command that
+resets a file, such as restore, checkout, or stash, because those also drop
+uncommitted work in the same file.
 
 An item that is already `in-progress` with an active brief as its reference
 (a finding's reference in `status.tsv`, a follow-up's Outcome) is being built

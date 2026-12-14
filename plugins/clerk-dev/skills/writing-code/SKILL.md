@@ -147,12 +147,15 @@ until runtime.
 - A field that only some code paths fill goes on a separate type that only those
   code paths return, built from the base type so the base type's fields are
   declared once. An optional field on the base type says "may be absent", not
-  "absent unless loaded this way", so every reader must guess which. The
-  separate type adds a type and removes a state, filled or not, that every
-  reader of the base type had to hold in mind, so it counts as a refactor that
-  removes a concept.
-- When an option changes the shape of a result, that case gets its own function
-  or method, not one signature that varies by mode. A TypeScript overload is one
+  "absent unless loaded this way", so every reader must guess which. An
+  optional field whose absence is a state of the value itself, such as a
+  nullable column, stays optional, because it already says what the value
+  holds. The separate type adds a type that only its own readers see and
+  removes a state, filled or not, that every reader of the base type had to
+  hold in mind, so it counts as a refactor that removes a concept.
+- When an argument, such as a flag or a mode, changes the shape of a result,
+  that case gets its own function or method, not one signature that varies by
+  mode. A TypeScript overload is one
   instance: its signature is checked only against the implementation's
   signature, not against what the body returns, so a wrong shape compiles.
 - A partial load returns a type that holds only what it fetched, because typing
