@@ -733,9 +733,6 @@ class PreflightRoleTests(PreflightCase):
         write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: maintainer\n")
         self.assertEqual(self.role_line(), "- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer")
 
-    def test_without_a_line_or_evidence_says_so(self):
-        self.assertEqual(self.role_line(), "- Role: unset; evidence: none")
-
 
 class WhenTheBranchHasAPullRequestTests(PreflightCase):
     def setUp(self):
@@ -743,11 +740,17 @@ class WhenTheBranchHasAPullRequestTests(PreflightCase):
         self.gh_replies = {"pr": {"number": 7, "author": {"login": "alice"}}, "api": {"login": "bob"}}
 
     def test_names_who_opened_it_against_the_viewer(self):
-        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by alice, not you (bob)")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by alice, not you (bob); no commits since the merge base")
 
     def test_says_you_when_the_viewer_opened_it(self):
         self.gh_replies["api"] = {"login": "alice"}
-        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by you")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by you; no commits since the merge base")
+
+    def test_lists_commits_by_others_beside_a_pull_request_you_opened(self):
+        self.gh_replies["api"] = {"login": "alice"}
+        self.repo.git("config", "user.email", "t@t")
+        self.repo.git("commit", "--allow-empty", "-qm", "theirs", "--author=Other <other@example.com>")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by you; 0 of 1 commit since the merge base by you (t@t)")
 
     def test_asks_gh_nothing_once_the_notes_name_a_role(self):
         write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: author\n")
@@ -758,7 +761,18 @@ class WhenTheBranchHasAPullRequestTests(PreflightCase):
 class WhenThePluginPostedThePullRequestTests(PreflightCase):
     def test_names_the_posted_pull_request(self):
         run_ok("pr-posted", "record", self.repo.path, "--number", "7", "--url", "https://example.com/pull/7")
-        self.assertEqual(self.role_line(), "- Role: unset; evidence: the plugin posted pull request #7")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: the plugin posted pull request #7; no commits since the merge base")
+
+
+class WhenTheBranchHasNoCommitsTests(PreflightCase):
+    def test_says_there_are_none_since_the_merge_base(self):
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: no commits since the merge base")
+
+
+class WhenThereIsNoMergeBaseTests(PreflightCase):
+    def test_says_no_commits_were_counted(self):
+        self.repo.git("remote", "remove", "origin")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: no merge base with the remote main, so no commits counted")
 
 
 class WhenTheBranchHasCommitsTests(PreflightCase):
@@ -769,6 +783,14 @@ class WhenTheBranchHasCommitsTests(PreflightCase):
 
     def test_counts_those_by_the_configured_email(self):
         self.assertEqual(self.role_line(), "- Role: unset; evidence: 1 of 1 commit since the merge base by you (t@t)")
+
+    def test_counts_only_yours_among_several_authors(self):
+        self.repo.git("commit", "--allow-empty", "-qm", "two", "--author=Other <other@example.com>")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: 1 of 2 commits since the merge base by you (t@t)")
+
+    def test_says_so_without_a_configured_email(self):
+        self.repo.git("config", "user.email", "")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: 1 commit since the merge base, and no git user.email to match them to")
 
     def test_counts_none_by_another_email(self):
         self.repo.git("config", "user.email", "me@example.com")

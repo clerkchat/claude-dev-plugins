@@ -23,7 +23,7 @@ Never fetches, writes nothing, and always exits 0: a missing piece is
 printed as missing rather than failing the call.
 """
 
-import argparse, json, os, re
+import argparse, os, re
 from records import ROLES, last_fetch, plural, purpose_of, read_branch_notes, role_problem, stated_role, workspace_rows
 from gitutil import branch_base, branch_or_head, common_dir, git, git_run, remote_main
 from loading import load_script
@@ -54,7 +54,7 @@ def purpose_state(notes):
 
 def pull_request_evidence(worktree):
     try:
-        pull_request = json.loads(gh_api.gh(["pr", "view", "--json", "number,author"], worktree))
+        pull_request = gh_api.pr_view(worktree, "number,author")
         viewer = gh_api.viewer_login(worktree)
     except gh_api.GhError:
         return []
@@ -68,10 +68,14 @@ def posted_evidence(worktree):
 
 
 def commit_evidence(worktree, base):
-    email = git(worktree, "config", "user.email")
-    authors = git(worktree, "log", "--format=%ae", f"{base}..HEAD").splitlines() if base and email else []
+    if not base:
+        return ["no merge base with the remote main, so no commits counted"]
+    authors = git(worktree, "log", "--format=%ae", f"{base}..HEAD").splitlines()
     if not authors:
-        return []
+        return ["no commits since the merge base"]
+    email = git(worktree, "config", "user.email")
+    if not email:
+        return [f"{plural(len(authors), 'commit')} since the merge base, and no git user.email to match them to"]
     yours = sum(author.lower() == email.lower() for author in authors)
     return [f"{yours} of {plural(len(authors), 'commit')} since the merge base by you ({email})"]
 

@@ -742,7 +742,8 @@ class BranchNotes(NamedTuple):
 
 NOTES_TITLE = "# Branch notes\n"
 FIRST_SECTION = re.compile(r"^## ", re.M)
-ROLE_LINE = re.compile(r"^Role:(.*)$", re.M)
+ROLE_LINE = re.compile(r"^role:(.*)$", re.M | re.I)
+ROLE_LINE_WITH_BREAK = re.compile(r"^role:.*\n?", re.M | re.I)
 AUTHOR, REVIEWER, UNSET = "author", "reviewer", "unset"
 ROLES = (AUTHOR, REVIEWER)
 
@@ -762,9 +763,9 @@ def read_branch_notes(worktree):
 
 
 def stated_role(notes):
-    """What the Role line above the notes' first section says; None when there are no notes or no such line."""
+    """What the first Role line above the notes' first section says, in lower case; None when there are no notes or no such line."""
     found = ROLE_LINE.search(notes.preamble) if notes else None
-    return found.group(1).strip() if found else None
+    return found.group(1).strip().lower() if found else None
 
 
 def role_problem(value):
@@ -782,11 +783,12 @@ def role(worktree):
 
 
 def with_role(text, value):
-    """The notes text with its Role line saying value: replaced where the text above the first section has one, else inserted under the title."""
+    """The notes text with exactly one Role line, saying value: the first one above the first section replaced and any others dropped, else inserted under the title."""
     line = f"Role: {value}"
     preamble = preamble_of(text)
-    if ROLE_LINE.search(preamble):
-        return ROLE_LINE.sub(line, preamble, count=1) + text[len(preamble) :]
+    first = ROLE_LINE.search(preamble)
+    if first:
+        return preamble[: first.start()] + line + ROLE_LINE_WITH_BREAK.sub("", preamble[first.end() :]) + text[len(preamble) :]
     title = re.match(r"# .*(?:\n|\Z)", preamble)
     head, tail = (f"{title.group(0).rstrip()}\n\n", text[title.end() :]) if title else ("", text)
     return f"{head}{line}\n" + ("\n" if tail and not tail.startswith("\n") else "") + tail

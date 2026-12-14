@@ -54,6 +54,18 @@ class ReadRole(BranchNotesCase):
         self.write_notes("# Branch notes\n\n## Purpose\n\nRole: reviewer\n")
         self.assertEqual(self.role(), "unset")
 
+    def test_ignores_trailing_spaces(self):
+        self.write_notes("# Branch notes\n\nRole: reviewer  \n")
+        self.assertEqual(self.role(), "reviewer")
+
+    def test_ignores_the_case_of_the_line(self):
+        self.write_notes("# Branch notes\n\nrole: Reviewer\n")
+        self.assertEqual(self.role(), "reviewer")
+
+    def test_reads_the_first_of_two_lines(self):
+        self.write_notes("# Branch notes\n\nRole: reviewer\nRole: author\n")
+        self.assertEqual(self.role(), "reviewer")
+
     def test_refuses_a_line_naming_another_role_and_names_it(self):
         self.write_notes("# Branch notes\n\nRole: maintainer\n")
         self.assertEqual(run_script("records", "role", self.tmp), (1, "the branch notes' line `Role: maintainer` names neither author nor reviewer"))
@@ -76,6 +88,21 @@ class SetRole(BranchNotesCase):
         self.write_notes("# Branch notes\n\nRole: author\nKept.\n\n## Purpose\n\nBuild it.\n")
         self.set_role("reviewer")
         self.assertEqual(self.notes(), "# Branch notes\n\nRole: reviewer\nKept.\n\n## Purpose\n\nBuild it.\n")
+
+    def test_leaves_one_line_when_there_were_two(self):
+        self.write_notes("# Branch notes\n\nRole: author\nKept.\nrole: Reviewer \n\n## Purpose\n\nBuild it.\n")
+        self.set_role("reviewer")
+        self.assertEqual(self.notes(), "# Branch notes\n\nRole: reviewer\nKept.\n\n## Purpose\n\nBuild it.\n")
+
+    def test_replaces_a_line_in_another_case_with_trailing_spaces(self):
+        self.write_notes("# Branch notes\n\nROLE: Author  \n\n## Purpose\n\nBuild it.\n")
+        self.set_role("reviewer")
+        self.assertEqual(self.notes(), "# Branch notes\n\nRole: reviewer\n\n## Purpose\n\nBuild it.\n")
+
+    def test_leaves_a_line_below_purpose_alone_and_inserts_one_above(self):
+        self.write_notes("# Branch notes\n\n## Purpose\n\nRole: reviewer\n")
+        self.set_role()
+        self.assertEqual(self.notes(), "# Branch notes\n\nRole: author\n\n## Purpose\n\nRole: reviewer\n")
 
     def test_replaces_a_line_naming_another_role(self):
         self.write_notes("# Branch notes\n\nRole: maintainer\n")
