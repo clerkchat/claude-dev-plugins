@@ -51,10 +51,9 @@ reason each, in a few lines. Do not start one.
 Inside a milestone (the `building` skill's Milestones), the happy-path pass
 is the draft: start it, then build it in handoffs as that skill describes
 (logged in the build log) instead of listing items, and end it when
-the draft is whole. The other passes run as below, one after another, with the
-milestone's stopping rules: stop for a builder's question, for a check
-with findings rated major or blocker (`grep -cE "severity: (blocker|major)"
-<run>/merged.md`), and for any finding in a required pass.
+the draft is whole. The other passes run as below, one after another, and stop
+where the last paragraph of Milestones in the `building` skill says a
+milestone stops.
 
 The request to run a pass is the go-ahead to edit and commit for it, under the
 commit rules below.
@@ -127,8 +126,8 @@ commit rules below.
    milestone then puts its open Discuss deferred items to the user as one list,
    as Milestones' Complete step in the `building` skill describes. The pass ends here.
    Findings are fixed through `review-fix` with the run label ("fix F-k3f9
-   <label>") or `review-triage`; never start fixing them, or a second pass, on
-   your own. A pass outside a milestone names its next step as "The next step
+   <label>") or `review-triage`, as the stops in Milestones of the `building`
+   skill say. A pass outside a milestone names its next step as "The next step
    after committed work" in `skills/review/tracking.md` says; its own pass
    review counts only as far as status reports it. After the report, run a closing checkpoint, as "Closing checkpoint" in the `checkpoint` skill describes.
 
