@@ -424,7 +424,9 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    refactor goes to Intake as a request once this handoff is committed (step
    7), after the rest of a queue, and is made as its own commit; Branch scope
    applies to it as to any request, so one in deployed code Purpose does not
-   cover is proposed, not made. In the reviewer role it is said in one line and
+   cover is proposed, not made. The `refactor:` line of a handoff that was
+   itself an offered refactor is said in one line and not made, so a chain of
+   refactors ends after one step. In the reviewer role it is said in one line and
    not made.
 2. **Questions.** `questions:`, and a `status: stopped` that steps 3 and 4 do
    not cover, go back to the user (or are settled from the records and
@@ -505,10 +507,10 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    Record each `edge cases raised:` entry without asking, as a deferred item
    (`deferred.py add <worktree> "<the case>" --from <handoff, else the source
    item> --path "left unhandled, as its siblings leave it" --open "<its
-   handling>"`, then `deferred.py set <worktree> <item> "Discuss" --note
-   "<its consensus>"`), so no handoff waits on one. Drop an entry that a
+   handling>" --instruction Discuss --note "<its consensus>"`), so no handoff
+   waits on one. Drop an entry that a
    rule recorded since the handoff was sent now covers, or that repeats an
-   open Discuss item. They are put to the user once, as Milestones' Complete step
+   open Discuss item. They are put to the user once, as The Discuss list
    describes.
 9. Say one line: the handoff, the commit, the tests, anything accepted, the
    rollout considerations when `rollout:` is not "none", the edge cases step 8 recorded when there are any, the source items step 7 closed, and the count it moves
@@ -588,60 +590,13 @@ skill:
 4. **The other passes**, in order, each as the `pass` skill runs one: its own
    builder with its one lens's Pass mode text, then its pass review.
 5. **Subsumption review**, after the last pass's review and, in the author
-   role, its fixes: list the defenses the milestone added and remove the ones
-   a later change made redundant, because no pass looks back at a defense once its own pass review
-   is done. Defense, rerun, and convergence test mean what the `writing-code`
-   skill says.
-   - `build.py range <worktree> MILE-2c8v` prints the milestone's commits as
-     `<start>..HEAD`; write `git diff <range>` to
-     `<scratchpad>/defenses-MILE-2c8v.patch` without printing it. When `range`
-     refuses, a milestone with no recorded start was planned before this step
-     existed and gets no review; when HEAD no longer reaches the start, ask the
-     user for the range.
-   - Launch one `clerk-dev:lens-tech-debt` agent, as the `review-fix` skill
-     launches a recheck: `DIFF` that patch, `SCOPE: all`, `SLICES: none`, the
-     usual `CONTEXT`, the guidance file handoffs get as `GUIDANCE`, and
-     `FOCUS: defenses`. Save its reply with `agent-reply.py <output_file>
-     --out <scratchpad>/defenses-MILE-2c8v.md`. Nothing of it goes into the
-     ledger, because the review is itself safe to run again: after a cleared
-     conversation, a second run lists only the defenses still there.
-   - Who picks the verdicts follows the role table in Branch notes
-     (`skills/review/tracking.md`), and a verdict the user does not pick
-     counts as kept. Each remove or simplify verdict goes to Intake as a
-     request, the verdicts together as a queue (Queues), one commit each. Its handoff makes the
-     verdict's `change`, removes the tests the inventory names for that
-     defense, and adds a convergence test when the step has none. A handoff
-     that stops, or whose convergence test does not pass, leaves the defense
-     in place, and its verdict counts as kept, with that reason.
-   - Record the result once the verdicts are built, with zeros for an empty
-     inventory: `build.py subsumption <worktree> MILE-2c8v --kept <k>
-     --removed <r> --simplified <s>`. Until it is recorded, status shows the milestone as waiting on this review.
-
-   Run the review also when the user asks ("run the subsumption review"): over
-   the milestone under way, or, when none is, over the range the user names.
-   Neither is recorded, because a run before the milestone ends would let its
-   own review skip the commits that come after it.
+   role, its fixes, as Subsumption review below describes.
 6. **Complete** when every planned pass has run or was skipped with a reason
    (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one),
    the required passes' findings are triaged, and, for a milestone with a
    recorded start, the subsumption review is recorded.
-   Walk the Discuss list after the subsumption review's verdicts are built,
-   because a removed defense can take a raised edge case's code with it: put
-   the open Discuss deferred items the milestone raised, and in the author role the findings its
-   pass reviews left at Discuss, to the user as one list,
-   weighed as "Several items waiting" in the `deliberate` skill, each with
-   its consensus. Record each ruling without asking, as "Guidance from
-   answers" in `skills/review/tracking.md` describes, as a repository rule
-   with the consensus in its Why (`records.py new <worktree> guidance
-   "<rule>" --scope repo --from <the item>`), confirm it in one line, and
-   write the guidance file again; when the user narrows the ruling to the
-   feature or the branch, the rule goes to that scope. Close the item
-   `wont-fix` naming the rule when the case is left. When the ruling is to
-   handle the case, send the handling in this branch's code through Intake as
-   a request, its own commit, and close the item `fixed` with the commit.
-   An entry the user puts off stays a deferred item, and no rule is written.
-   Work outside a milestone (a queue, one request, a follow-up list) puts its
-   list once, when it ends.
+   Walk the Discuss list after the subsumption review's verdicts are built, as
+   The Discuss list below describes.
    `build.py milestones` and
    status say where each milestone stands and what runs next; a complete
    milestone leads to the next one, and the message that starts it shows the
@@ -671,6 +626,63 @@ user's ask in either role; the milestone's planned passes run without pausing.
 
 In the reviewer role, and while it is `unset`, run the sequence without pausing
 between passes, and stop and bring to the user: a question a builder stopped on, a check that found anything rated
-major or blocker (count them with the same `grep` and `-c`), any finding in a required pass's check, or the subsumption review's inventory.
+major or blocker (count them with `grep -cE "severity: (blocker|major)" <run>/merged.md`), any finding in a required pass's check, or the subsumption review's inventory.
 Minor findings collect in their pass's run for triage at the end. Never start
 fixing a pass's findings, or rerun a pass, unasked; the user triages them.
+
+### Subsumption review
+
+After the last pass's review and, in the author
+role, its fixes: list the defenses the milestone added and remove the ones
+a later change made redundant, because no pass looks back at a defense once its own pass review
+is done. Defense, rerun, and convergence test mean what the `writing-code`
+skill says.
+- `build.py range <worktree> MILE-2c8v` prints the milestone's commits as
+  `<start>..HEAD`; write `git diff <range>` to
+  `<scratchpad>/defenses-MILE-2c8v.patch` without printing it. When `range`
+  refuses, a milestone with no recorded start was planned before this step
+  existed and gets no review; when HEAD no longer reaches the start, ask the
+  user for the range.
+- Launch one `clerk-dev:lens-tech-debt` agent, as the `review-fix` skill
+  launches a recheck: `DIFF` that patch, `SCOPE: all`, `SLICES: none`, the
+  usual `CONTEXT`, the guidance file handoffs get as `GUIDANCE`, and
+  `FOCUS: defenses`. Save its reply with `agent-reply.py <output_file>
+  --out <scratchpad>/defenses-MILE-2c8v.md`. Nothing of it goes into the
+  ledger, because the review is itself safe to run again: after a cleared
+  conversation, a second run lists only the defenses still there.
+- Who picks the verdicts follows the role table in Branch notes
+  (`skills/review/tracking.md`), and a verdict the user does not pick
+  counts as kept. Each remove or simplify verdict goes to Intake as a
+  request, the verdicts together as a queue (Queues), one commit each. Its handoff makes the
+  verdict's `change`, removes the tests the inventory names for that
+  defense, and adds a convergence test when the step has none. A handoff
+  that stops, or whose convergence test does not pass, leaves the defense
+  in place, and its verdict counts as kept, with that reason.
+- Record the result once the verdicts are built, with zeros for an empty
+  inventory: `build.py subsumption <worktree> MILE-2c8v --kept <k>
+  --removed <r> --simplified <s>`. Until it is recorded, status shows the milestone as waiting on this review.
+
+Run the review also when the user asks ("run the subsumption review"): over
+the milestone under way, or, when none is, over the range the user names.
+Neither is recorded, because a run before the milestone ends would let its
+own review skip the commits that come after it.
+
+### The Discuss list
+
+Walk the Discuss list after the subsumption review's verdicts are built in a milestone,
+because a removed defense can take a raised edge case's code with it: put
+the open Discuss deferred items the milestone raised, and in the author role the findings its
+pass reviews left at Discuss, to the user as one list,
+weighed as "Several items waiting" in the `deliberate` skill, each with
+its consensus. Record each ruling without asking, as "Guidance from
+answers" in `skills/review/tracking.md` describes, as a repository rule
+with the consensus in its Why (`records.py new <worktree> guidance
+"<rule>" --scope repo --from <the item>`), confirm it in one line, and
+write the guidance file again; when the user narrows the ruling to the
+feature or the branch, the rule goes to that scope. Close the item
+`wont-fix` naming the rule when the case is left. When the ruling is to
+handle the case, send the handling in this branch's code through Intake as
+a request, its own commit, and close the item `fixed` with the commit.
+An entry the user puts off stays a deferred item, and no rule is written.
+Work outside a milestone (a queue, one request, a follow-up list) puts its
+list once, when it ends.

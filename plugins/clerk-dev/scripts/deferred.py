@@ -6,7 +6,7 @@ question, follow-up, or pass item Defer adds one, and the source's outcome names
 it. The file is a Markdown checkbox list in the items format.
 
 Usage:
-  deferred.py add WORKTREE "what" --from SRC --path "what was done for now" --open "what is left" [--revisit "when to look again"]
+  deferred.py add WORKTREE "what" --from SRC --path "what was done for now" --open "what is left" [--revisit "when to look again"] [--instruction "Discuss" [--note "..."]]
   deferred.py list WORKTREE [--open]
   deferred.py close WORKTREE DEFER-5s2p [--ref <sha or reason>] [--status fixed|wont-fix]
   deferred.py reopen WORKTREE DEFER-5s2p
@@ -60,16 +60,18 @@ def write(path, deferred_items):
     items.write(path, deferred_items, HEADER, order=FIELDS)
 
 
-def add(deferred_items, iid, text, source, instruction_value=None, **extra):
+def add(deferred_items, iid, text, source, instruction_value=None, note=None, **extra):
     fields = {
         "From": source,
         **{k: extra.get(k) or "" for k in EXTRAS},
         "Created": ids.created(),
         "Added": datetime.date.today().isoformat(),
-        "Instruction": items.instruction(instruction_value) if instruction_value else "",
         "Status": "open",
     }
-    deferred_items.append({"done": False, "id": iid, "text": text.rstrip(".") + ".", "fields": {k: v for k, v in fields.items() if v}, "order": []})
+    item = {"done": False, "id": iid, "text": text.rstrip(".") + ".", "fields": {k: v for k, v in fields.items() if v}, "order": []}
+    if instruction_value:
+        items.set_instruction(item, instruction_value, note)
+    deferred_items.append(item)
 
 
 def main():
@@ -82,6 +84,7 @@ def main():
     for field in EXTRAS:
         add_parser.add_argument(f"--{field.lower()}", dest=field, required=field in REQUIRED)
     add_parser.add_argument("--instruction")
+    add_parser.add_argument("--note")
     list_parser = subparsers.add_parser("list")
     list_parser.add_argument("wt")
     list_parser.add_argument("--open", action="store_true")
@@ -108,7 +111,9 @@ def main():
     path = paths.deferred(args.wt)
     deferred_items = read(path)
     if args.cmd == "add":
-        add(deferred_items, iid, args.text, stored_ids(args.wt, [args.src])[0], args.instruction, **{field: getattr(args, field) for field in EXTRAS})
+        add(
+            deferred_items, iid, args.text, stored_ids(args.wt, [args.src])[0], args.instruction, args.note, **{field: getattr(args, field) for field in EXTRAS}
+        )
         write(path, deferred_items)
         print(f"{iid} added to {path}")
     elif args.cmd == "list":

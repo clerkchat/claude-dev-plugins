@@ -127,7 +127,7 @@ commit rules below.
 6. **Report** in a few lines: the commits, items done and not applicable, and
    the pass review's findings by lens with the run label. A pass outside a
    milestone then puts its open Discuss deferred items to the user as one list,
-   as Milestones' Complete step in the `building` skill describes. The pass ends here.
+   as The Discuss list in the `building` skill describes. The pass ends here.
    Inside a milestone in the author role, mark and fix the findings as
    Milestones in the `building` skill says, without waiting. Otherwise findings
    are fixed through `review-fix` with the run label ("fix F-k3f9 <label>") or

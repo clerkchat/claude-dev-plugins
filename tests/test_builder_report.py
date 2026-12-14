@@ -77,9 +77,9 @@ class EdgeCasesRaisedReaderTest(unittest.TestCase):
     def test_building_reads_the_line_and_records_each_entry_as_a_discuss_item(self):
         text = " ".join(read("skills", "building", "SKILL.md").split())
         self.assertIn("`edge cases raised:`", text)
-        self.assertIn('"Discuss"', text)
+        self.assertIn("--instruction Discuss --note", text)
 
-    def test_building_walks_the_list_in_the_complete_step_with_a_repository_rule(self):
+    def test_building_walks_the_discuss_list_with_a_repository_rule(self):
         self.assertIn("--scope repo --from <the item>", " ".join(read("skills", "building", "SKILL.md").split()))
 
     def test_pass_keeps_a_raised_edge_case_out_of_its_items(self):
