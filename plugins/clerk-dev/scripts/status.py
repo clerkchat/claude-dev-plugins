@@ -110,7 +110,7 @@ from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, ope
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from markdown_text import body_section, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, config, ids, items, lifecycle, passes, paths, records
+import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, records
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -1201,7 +1201,7 @@ def design_view(here, out, logs):
                 out += [f"  - {short(text, 110)}" for text in texts[:6]] + ([f"  - and {len(texts) - 6} more"] if len(texts) > 6 else [])
     else:
         out += ["", "- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir))]
-    guidance_rules = records.rules(hub_dir)
+    guidance_rules = guidance.rules(hub_dir)
     if guidance_rules:
         out += ["", f'**Guidance:** {plural(guidance_rules, "active rule")}; say "what guidance have I given" to list them.']
     parked = backlog.feature_ideas(here.worktree)
@@ -1284,7 +1284,7 @@ def area_view(here, out, name, logs):
     ]
     if disagreements:
         out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
-    guidance_rules = [(record, rule) for record, rule in records.rules(hub_dir, area or None) if (record.get("area") or "") == area]
+    guidance_rules = [(record, rule) for record, rule in guidance.rules(hub_dir, area or None) if (record.get("area") or "") == area]
     if guidance_rules:
         out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {record['id']}: {short(rule, 110)}" for record, rule in guidance_rules]
     parked = [item for item in backlog.feature_ideas(here.worktree) if (item.get("area") or "") == area]
