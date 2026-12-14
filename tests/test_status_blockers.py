@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import unittest
 from unittest import mock
 
@@ -32,6 +33,7 @@ from helpers import (
 )
 import config
 import gh_api
+import gitutil
 import markdown_text
 import paths
 import run_files
@@ -733,6 +735,10 @@ class PreflightRoleTests(PreflightCase):
         write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: maintainer\n")
         self.assertEqual(self.role_line(), "- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer")
 
+    def test_names_the_line_as_written(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\n- ROLE: Maintainer\n")
+        self.assertEqual(self.role_line(), "- Role: the branch notes' line `- ROLE: Maintainer` names neither author nor reviewer")
+
 
 class WhenTheBranchHasAPullRequestTests(PreflightCase):
     def setUp(self):
@@ -767,6 +773,17 @@ class WhenThePluginPostedThePullRequestTests(PreflightCase):
 class WhenTheBranchHasNoCommitsTests(PreflightCase):
     def test_says_there_are_none_since_the_merge_base(self):
         self.assertEqual(self.role_line(), "- Role: unset; evidence: no commits since the merge base")
+
+
+class WhenTheCommitsCannotBeListedTests(PreflightCase):
+    def test_says_so_instead_of_that_there_are_none(self):
+        run = gitutil.git_run
+
+        def fail_the_log(worktree, *args, **kwargs):
+            return subprocess.CompletedProcess(args, 128, "", "fatal") if args[0] == "log" else run(worktree, *args, **kwargs)
+
+        with mock.patch.object(gitutil, "git_run", fail_the_log):
+            self.assertEqual(self.role_line(), "- Role: unset; evidence: could not list the commits since the merge base")
 
 
 class WhenThereIsNoMergeBaseTests(PreflightCase):

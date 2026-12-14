@@ -70,7 +70,10 @@ def posted_evidence(worktree):
 def commit_evidence(worktree, base):
     if not base:
         return ["no merge base with the remote main, so no commits counted"]
-    authors = git(worktree, "log", "--format=%ae", f"{base}..HEAD").splitlines()
+    log = git_run(worktree, "log", "--format=%ae", f"{base}..HEAD")
+    if log.returncode != 0:
+        return ["could not list the commits since the merge base"]
+    authors = log.stdout.split()
     if not authors:
         return ["no commits since the merge base"]
     email = git(worktree, "config", "user.email")
@@ -81,11 +84,11 @@ def commit_evidence(worktree, base):
 
 
 def role_state(worktree, notes, base):
-    value = stated_role(notes)
-    if value in ROLES:
-        return value
-    if value is not None:
-        return role_problem(value)
+    stated = stated_role(notes)
+    if stated and stated.value in ROLES:
+        return stated.value
+    if stated:
+        return role_problem(stated)
     evidence = pull_request_evidence(worktree) + posted_evidence(worktree) + commit_evidence(worktree, base)
     return "unset; evidence: " + ("; ".join(evidence) or "none")
 

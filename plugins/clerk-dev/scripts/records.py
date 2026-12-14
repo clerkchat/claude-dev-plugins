@@ -735,6 +735,11 @@ def concatenate(hub_dir, worktree):
     write_atomic(out_path, "\n".join(rows).rstrip("\n") + "\n")
 
 
+class StatedRole(NamedTuple):
+    line: str
+    value: str
+
+
 class BranchNotes(NamedTuple):
     preamble: str
     sections: dict
@@ -742,8 +747,9 @@ class BranchNotes(NamedTuple):
 
 NOTES_TITLE = "# Branch notes\n"
 FIRST_SECTION = re.compile(r"^## ", re.M)
-ROLE_LINE = re.compile(r"^role:(.*)$", re.M | re.I)
-ROLE_LINE_WITH_BREAK = re.compile(r"^role:.*\n?", re.M | re.I)
+ROLE_KEY = r"^[ \t]*(?:[-*][ \t]+)?\**role\**:\**"
+ROLE_LINE = re.compile(ROLE_KEY + r"(.*)$", re.M | re.I)
+ROLE_LINE_WITH_BREAK = re.compile(ROLE_KEY + r".*\n?", re.M | re.I)
 AUTHOR, REVIEWER, UNSET = "author", "reviewer", "unset"
 ROLES = (AUTHOR, REVIEWER)
 
@@ -763,23 +769,23 @@ def read_branch_notes(worktree):
 
 
 def stated_role(notes):
-    """What the first Role line above the notes' first section says, in lower case; None when there are no notes or no such line."""
+    """The first Role line above the notes' first section, as written, with its value in lower case; None when there are no notes or no such line."""
     found = ROLE_LINE.search(notes.preamble) if notes else None
-    return found.group(1).strip().lower() if found else None
+    return StatedRole(found.group(0).strip(), found.group(1).strip().lower()) if found else None
 
 
-def role_problem(value):
-    return f"the branch notes' line `Role: {value}` names neither {AUTHOR} nor {REVIEWER}"
+def role_problem(stated):
+    return f"the branch notes' line `{stated.line}` names neither {AUTHOR} nor {REVIEWER}"
 
 
 def role(worktree):
     """The branch's role: AUTHOR or REVIEWER as its Role line says, UNSET without one; exits naming the line when it says anything else."""
-    value = stated_role(read_branch_notes(worktree))
-    if value is None:
+    stated = stated_role(read_branch_notes(worktree))
+    if stated is None:
         return UNSET
-    if value not in ROLES:
-        sys.exit(role_problem(value))
-    return value
+    if stated.value not in ROLES:
+        sys.exit(role_problem(stated))
+    return stated.value
 
 
 def with_role(text, value):

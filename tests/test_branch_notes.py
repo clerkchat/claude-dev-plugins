@@ -66,6 +66,20 @@ class ReadRole(BranchNotesCase):
         self.write_notes("# Branch notes\n\nRole: reviewer\nRole: author\n")
         self.assertEqual(self.role(), "reviewer")
 
+    def test_reads_a_line_in_markdown_form(self):
+        for line in ("- Role: reviewer", "  Role: reviewer", "* **Role:** reviewer", "**Role**: reviewer"):
+            with self.subTest(line=line):
+                self.write_notes(f"# Branch notes\n\n{line}\n")
+                self.assertEqual(self.role(), "reviewer")
+
+    def test_ignores_a_word_starting_with_role(self):
+        self.write_notes("# Branch notes\n\nRoles are open.\n")
+        self.assertEqual(self.role(), "unset")
+
+    def test_names_the_line_as_written_when_it_names_another_role(self):
+        self.write_notes("# Branch notes\n\n- ROLE: Maintainer\n")
+        self.assertEqual(run_script("records", "role", self.tmp), (1, "the branch notes' line `- ROLE: Maintainer` names neither author nor reviewer"))
+
     def test_refuses_a_line_naming_another_role_and_names_it(self):
         self.write_notes("# Branch notes\n\nRole: maintainer\n")
         self.assertEqual(run_script("records", "role", self.tmp), (1, "the branch notes' line `Role: maintainer` names neither author nor reviewer"))
@@ -98,6 +112,11 @@ class SetRole(BranchNotesCase):
         self.write_notes("# Branch notes\n\nROLE: Author  \n\n## Purpose\n\nBuild it.\n")
         self.set_role("reviewer")
         self.assertEqual(self.notes(), "# Branch notes\n\nRole: reviewer\n\n## Purpose\n\nBuild it.\n")
+
+    def test_replaces_a_line_in_markdown_form_instead_of_adding_one(self):
+        self.write_notes("# Branch notes\n\n- **Role:** reviewer\n\n## Purpose\n\nBuild it.\n")
+        self.set_role()
+        self.assertEqual(self.notes(), "# Branch notes\n\nRole: author\n\n## Purpose\n\nBuild it.\n")
 
     def test_leaves_a_line_below_purpose_alone_and_inserts_one_above(self):
         self.write_notes("# Branch notes\n\n## Purpose\n\nRole: reviewer\n")

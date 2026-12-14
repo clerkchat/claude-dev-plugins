@@ -255,10 +255,10 @@ def purpose_gaps(here, notes):
 def role_gaps(here, notes):
     if notes is None or here.on_main:
         return []
-    value = records.stated_role(notes)
-    if value in records.ROLES:
+    stated = records.stated_role(notes)
+    if stated and stated.value in records.ROLES:
         return []
-    problem = "the branch notes have no Role line" if value is None else records.role_problem(value)
+    problem = "the branch notes have no Role line" if stated is None else records.role_problem(stated)
     return [f"Role: {problem}; infer it as tracking.md's Branch notes describes and set it with records.py role <worktree> --set {'|'.join(records.ROLES)}"]
 
 
