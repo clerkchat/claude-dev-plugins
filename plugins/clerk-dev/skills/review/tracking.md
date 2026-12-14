@@ -19,7 +19,7 @@ repository and kept by `scripts/backlog.py` (Follow-ups below).
 | a review run's directory | one review run                                                                                                                                            | the review orchestrator                                                                                                                                                                                                                       | everything below; see "Run directory contents" in `SKILL.md`                                                                                                          |
 | the `latest` link | link to this branch's newest review run; never a feature run                                                                                              | the review orchestrator, except feature mode's coordinating session and `--standalone` narrow runs                                                                                                                                            | fix skill, incremental review                                                                                                                                         |
 | the `latest-feature` link | link to the newest feature run (`<label>-feature`), in the worktree feature mode was started from                                                         | feature mode's coordinating session                                                                                                                                                                                                           | the user, `status.py`                                                                                                                                          |
-| `.clerk-dev/branch-notes.md` | what this worktree's branch is for (Purpose only, plus the quoted source text the `spin-up` skill seeds); may be written before the first review | the review orchestrator, the `building` skill's setup check (drafts Purpose when missing), the user | `guidance.py`, whose file every lens, verifier, and builder handoff gets; the `building` skill's intake and the builder (Branch scope below) |
+| `.clerk-dev/branch-notes.md` | what this worktree's branch is for and the user's role in it (the Role line and Purpose, plus the quoted source text the `spin-up` skill seeds); may be written before the first review | the review orchestrator, the `building` skill's setup check (drafts Purpose when missing), the user | `guidance.py`, whose file every lens, verifier, and builder handoff gets; the `building` skill's intake and the builder (Branch scope below) |
 | the branch rules and the repository rules | the rules the user set for this branch only (in the worktree's ledger) and for every branch of this repository (beside the backlog, in the git common directory); one `guidance` record each, with no feature needed | `records.py new <worktree> guidance --scope branch` or `--scope repo`, from any skill recording an answer's guidance ("Guidance from answers" below); the user | `guidance.py`, whose file every lens, verifier, and builder handoff gets; `status.py` |
 | `.clerk-dev/review.md` | the current review's report: a link to the newest review run's `report.md`, there once the report exists | `render-report.py`, for the run `latest` points at | the user |
 | `.clerk-dev/review-feature.md` | the same for the newest feature run's report | `render-report.py`, for the run `latest-feature` points at | the user |
@@ -36,13 +36,15 @@ repository and kept by `scripts/backlog.py` (Follow-ups below).
 
 ## Branch notes
 
-`<worktree>/.clerk-dev/branch-notes.md` says what the branch is for. It holds
-Purpose and, when the `spin-up` skill seeded it, the quoted text of the item the
-branch was started from; it holds no rules, which are guidance records ("Guidance
-from answers" below). Format:
+`<worktree>/.clerk-dev/branch-notes.md` says what the branch is for and whether
+the user wrote it or reviews it. It holds the Role line, Purpose and, when the
+`spin-up` skill seeded it, the quoted text of the item the branch was started
+from; it holds no rules, which are guidance records ("Guidance from answers"
+below). Format:
 
 ```
 # Branch notes
+Role: author
 
 ## Purpose
 Drafted 2026-10-08 from the branch's changes and the first request. Edit freely.
@@ -55,6 +57,23 @@ Deployed code it changes on purpose (change with care, state rollout):
 Out of scope: <what the branch is not for>.
 - 2026-10-09. Also handles X (added when the user widened the scope).
 ```
+
+The Role line sits above Purpose, so Purpose and the guidance file never carry
+it. Read it with `records.py role <worktree>`, which prints `author`,
+`reviewer`, or `unset`, and change it only with `records.py role <worktree>
+--set author|reviewer`. The role is the user's relation to the branch, and it
+decides how far the plugin runs on its own:
+
+| | author | reviewer |
+| --- | --- | --- |
+| A milestone's passes, pass reviews, and fixes | run to completion | pause as today |
+| An offered refactor (a builder's `refactor:` line, or a debt finding recommending "In this pull request:") | made, as its own commit | not made unasked |
+| Marks suggested for unmarked findings | Fix, Discuss, Defer, Ignore | Post, Ignore |
+
+Branch scope still bounds an author's refactors, and posting to GitHub waits
+for the user's yes in both roles. A skill that acts on the role cites this
+table and does not restate it. A skill that reads `unset` infers the role
+first; when it cannot, it acts as a reviewer.
 
 Agents get Purpose and the rules of all three scopes through one file, not this
 one: `guidance.py <worktree> [--area <area> | --for <BRIEF-4tn8, BRIEF-4tn8.4, or
@@ -89,6 +108,25 @@ Drafting Purpose when the file or section is missing:
    approval; the user edits it when it is wrong. The one exception is an
    interactive review: it shows the draft and asks the user to check it before
    any reviewer runs (Branch notes first in the review skill).
+
+Inferring the role, once, when the notes are drafted or first read without a
+Role line (a file `spin-up` seeded has one already, and while the line exists
+nothing infers it again):
+
+1. Take the evidence `preflight.py` prints: who opened the branch's pull
+   request against the signed-in user, whether the plugin posted that pull
+   request, who wrote the branch's commits, and whether the review was asked for
+   by pull request number. A pull request someone else opened, or commits
+   someone else wrote, point to `reviewer`; the user's own, or a posted pull
+   request, point to `author`; no evidence at all (a fresh branch) is `author`.
+2. Write the line with `records.py role <worktree> --set <role>` and say it in
+   one line with the evidence it rests on ("Role: reviewer, since the pull
+   request was opened by someone else; say so if you wrote this branch").
+   Ask only when the evidence conflicts. An interactive review shows the role
+   with the Purpose it already asks the user to check. A headless session
+   never waits.
+3. The user changes the role by editing the line or by saying so; the session
+   then sets it with `--set` and says so in one sentence.
 
 Keep Purpose to about fifteen lines. When the user widens the scope in
 conversation ("also handle X"), add a dated line rather than rewriting it, and

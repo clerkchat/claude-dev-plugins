@@ -151,6 +151,20 @@ Otherwise judge the candidates, which you do not do yourself:
    says a posted finding's thread is still open, follow Closing posted threads
    in the `review` skill.
 
+## Suggesting marks
+
+Before Pass 1, suggest a mark for every finding the user has not marked, by the
+role (Branch notes in `skills/review/tracking.md`, read with `records.py role
+<worktree>`), judged together as "Several items waiting" in the `deliberate`
+skill describes. Show the suggestions in one list and record a mark only when
+the user agrees to it; a suggestion is never an instruction.
+
+- Author: Fix as recommended, Discuss, Defer, or Ignore. A finding whose `fix`
+  starts "Discuss first:", such as a raised edge case, is suggested Discuss.
+- Reviewer, or `unset`: Post or Ignore, never Fix. A finding that suggests
+  Discuss gets Post, because the branch's author rules on it, not the reviewer.
+- A credit gets Post or Ignore in either role.
+
 ## Pass 1: fixes
 
 The queue is every finding whose instruction is `fix` or `noted` and whose
@@ -518,6 +532,8 @@ correct it.
 
 ## What never happens here
 
+- In the reviewer role, no Fix is suggested, and Pass 1's queue holds only
+  findings the user marked Fix themselves.
 - No edits to code in this session; fixes go through the fix skill.
 - No commits except through the fix skill, which follows the user's commit
   rules.

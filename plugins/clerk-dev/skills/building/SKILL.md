@@ -40,10 +40,17 @@ Before handing off or writing the first code on a branch, run
 `${CLAUDE_PLUGIN_ROOT}/scripts/status.py <worktree> --setup` and settle each
 gap it prints with the user before building. When a session resumes building,
 show the map of where the work sits (`skills/review/tracking.md`) before the
-first handoff. Two of its gaps are this skill's own:
+first handoff. Three of its gaps are this skill's own:
 
 - No Purpose in `.clerk-dev/branch-notes.md`: draft it as
   `skills/review/tracking.md` describes and say in one line where.
+- No Role line there: infer it as Branch notes in `skills/review/tracking.md`
+  describes, and say it in one line. When the role is `reviewer`, whether just
+  inferred or already marked, say in one line that the branch is marked
+  reviewer and ask once whether the role is now author, since a request to
+  build on a reviewed branch most often means the inference was wrong; on yes,
+  run `records.py role <worktree> --set author`. A headless session does not
+  ask.
 - The work is not cut into milestones: the feature's active plan names, for
   each step, its pieces, its brief, and what is done when it ends. If there is
   no plan, or its steps have no done line, propose the milestones to the user
@@ -392,11 +399,17 @@ When the report of a brief's first handoff (none logged for it before) is read, 
 
 1. **Read the report.** Read it by its `status`, `size`, `scope`, `files:`,
    `requirements:`, `questions:`, `deviations:`, `edge cases raised:`,
-   `rollout:`, `cleanups:`, `follow-ups:`, and `contract:` lines. A report that is empty, misses a line of the
+   `refactor:`, `rollout:`, `cleanups:`, `follow-ups:`, and `contract:` lines. A report that is empty, misses a line of the
    builder's report, or has them out of order is sent back once, to the same
    builder with SendMessage, asking for the report alone; a second such report
    is handled as `status: stopped` with that as its reason, and its `files:`
-   are taken from `git status --short`.
+   are taken from `git status --short`. In the author role (Branch notes in
+   `skills/review/tracking.md`), a `refactor:` entry that is an offered
+   refactor goes to Intake as a request once this handoff is committed (step
+   7), after the rest of a queue, and is made as its own commit; Branch scope
+   applies to it as to any request, so one in deployed code Purpose does not
+   cover is proposed, not made. In the reviewer role it is said in one line and
+   not made.
 2. **Questions.** `questions:`, and a `status: stopped` that steps 3 and 4 do
    not cover, go back to the user (or are settled from the records and
    guidance) before anything else. Before asking,
@@ -561,8 +574,9 @@ skill:
 5. **Complete** when every planned pass has run or was skipped with a reason
    (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one)
    and the required passes' findings are triaged.
-   Walk the raised edge cases after the last pass review: put the open Discuss
-   deferred items the milestone raised to the user as one list,
+   Walk the Discuss list after the last pass review: put the open Discuss
+   deferred items the milestone raised, and in the author role the findings its
+   pass reviews left at Discuss, to the user as one list,
    weighed as "Several items waiting" in the `deliberate` skill, each with
    its consensus. Record each ruling without asking, as "Guidance from
    answers" in `skills/review/tracking.md` describes, as a repository rule
@@ -581,10 +595,29 @@ skill:
    milestone leads to the next one, and the message that starts it shows the
    map of where the work sits (`skills/review/tracking.md`). When the last milestone completes, show the lifecycle strip (`skills/review/tracking.md`). Then run a closing checkpoint, as "Closing checkpoint" in the `checkpoint` skill describes.
 
-Run the sequence without pausing between passes. Stop and bring to the user:
-a question a builder stopped on, a check that found anything rated major
-or blocker (triage it before the next pass, since later passes build on the
-code; count them with `grep -cE "severity: (blocker|major)" <run>/merged.md`),
-or any finding in a required pass's check. Minor findings collect in their
-pass's run for triage at the end. Never start fixing a pass's findings, or a
-second pass, unasked; the user triages them.
+The role (Branch notes in `skills/review/tracking.md`) sets where the sequence
+stops.
+
+In the author role, run it to completion with no pause between steps: the
+passes, their pass reviews, the fixes of their findings, and the next
+milestone. After each pass review, mark each finding Fix as recommended when it
+has one recommendation, is in Branch scope, is sized up to medium, and its fix
+does not start "Discuss first:"; mark every other finding Discuss
+(`render-report.py --instruct <finding>=fix|discuss`). Run the fixes at once
+through the `review-fix` skill's Queue mode, one commit each. The discussions
+wait for the Discuss list in step 5. Stop and bring to the user: a question a
+builder stopped on or the records do not settle, a Branch scope answer that
+needs the user's yes, tests that still fail after the fix attempts, a guidance
+rule that cannot hold, a stop the user asked for, any finding rated major or
+blocker left at Discuss (triage it before the next pass, since later passes
+build on the code; count them with `grep -cE "severity: (blocker|major)"
+<run>/merged.md`), any finding of a required pass's check left at Discuss, and
+the Discuss list at the milestone's end. A whole-branch review's report stays
+the user's to mark; `review-triage` suggests marks for it. Rerunning a pass needs the
+user's ask in either role; the milestone's planned passes run without pausing.
+
+In the reviewer role, and while it is `unset`, run the sequence without pausing
+between passes, and stop and bring to the user: a question a builder stopped on, a check that found anything rated
+major or blocker (the same count), or any finding in a required pass's check.
+Minor findings collect in their pass's run for triage at the end. Never start
+fixing a pass's findings, or rerun a pass, unasked; the user triages them.

@@ -148,6 +148,9 @@ the user to check it before any reviewer runs:
   should focus on or leave alone, which you record as a branch rule (`records.py
   new <worktree> guidance "<rule>" --scope branch`, as "Guidance from answers" in
   `tracking.md` says).
+- Show the Role line with it, in one line with the evidence it rests on, as
+  Branch notes in `tracking.md` describes, and say it can be changed by
+  editing the line; ask about it only when the evidence conflicts.
 - Say what to answer: "go" when it is right, after any edits.
 
 When the run would stop for the plan anyway (a whole-branch review started from
@@ -157,7 +160,8 @@ scoping. Either way, read the file again before launching reviewers, since the
 user may have changed it. A headless session never waits: it drafts, says so
 in one line, and continues.
 
-When the file already has a Purpose, use it without asking.
+When the file has no Role line, infer it as Branch notes in `tracking.md`
+describes. When the file already has a Purpose, use it without asking.
 
 ## First runs in a repository
 

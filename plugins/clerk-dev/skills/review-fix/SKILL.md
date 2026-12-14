@@ -108,7 +108,9 @@ for nothing wider.
    the user says so explicitly ("fix it on this branch", or Fix as noted). The same holds for a
    finding in the `debt` section (the report's "Cleanup and refactoring")
    whose recommendation starts "In a separate pull request:"; one that starts
-   "In this pull request:" is fixed as usual.
+   "In this pull request:" is fixed as usual. Both hold in either role (Branch
+   notes in `tracking.md`): the author role's fixes inside a milestone
+   (Milestones in the `building` skill) still defer them.
 2. **Build the handoff.** Build it from the run files, never from the
    rendered report alone, as "The handoff" in the `building` skill describes:
    its first line is

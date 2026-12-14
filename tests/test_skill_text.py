@@ -388,3 +388,55 @@ class SeenMarkWordingTest(unittest.TestCase):
 
     def test_describes_the_mark_in_the_status_skill(self):
         self.assertIn(self.MARK, text_of(PLUGIN, "skills", "status", "SKILL.md"))
+
+
+class RoleTextTest(unittest.TestCase):
+    ROLE_TABLE = "| | author | reviewer |"
+
+    def skill(self, name):
+        return text_of(PLUGIN, "skills", name, "SKILL.md")
+
+    def setUp(self):
+        self.tracking = text_of(PLUGIN, "skills", "review", "tracking.md")
+
+    def test_tracking_gives_the_role_line_in_the_branch_notes_format(self):
+        self.assertIn("# Branch notes Role: author ## Purpose", self.tracking)
+
+    def test_tracking_states_what_each_role_changes_once(self):
+        self.assertEqual(self.tracking.count(self.ROLE_TABLE), 1)
+
+    def test_tracking_reads_and_sets_the_role_only_through_the_records_script(self):
+        self.assertIn("records.py role <worktree> --set author|reviewer", self.tracking)
+
+    def test_tracking_infers_the_role_without_waiting(self):
+        self.assertIn("Ask only when the evidence conflicts", self.tracking)
+
+    def test_skills_cite_the_role_text_instead_of_restating_the_table(self):
+        for name in ("building", "pass", "review-triage", "review", "review-fix", "deliberate"):
+            self.assertNotIn(self.ROLE_TABLE, self.skill(name), name)
+
+    def test_building_stops_a_milestone_by_role(self):
+        text = self.skill("building")
+        self.assertIn("In the author role, run it to completion with no pause between steps", text)
+        self.assertIn("In the reviewer role, and while it is `unset`", text)
+
+    def test_building_asks_once_whether_a_reviewer_is_now_the_author(self):
+        self.assertIn("ask once whether the role is now author", self.skill("building"))
+
+    def test_building_makes_an_offered_refactor_only_in_the_author_role(self):
+        self.assertIn("`refactor:` entry that is an offered refactor goes to Intake as a request", self.skill("building"))
+
+    def test_pass_cites_the_milestone_stops_instead_of_listing_them(self):
+        self.assertNotIn("severity: (blocker|major)", self.skill("pass"))
+
+    def test_triage_suggests_post_for_a_discuss_finding_in_the_reviewer_role(self):
+        self.assertIn("A finding that suggests Discuss gets Post", self.skill("review-triage"))
+
+    def test_deliberate_suggests_post_for_a_discuss_finding_in_the_reviewer_role(self):
+        self.assertIn("except in the reviewer role, where it is suggested Post", self.skill("deliberate"))
+
+    def test_review_shows_the_role_with_the_purpose(self):
+        self.assertIn("Show the Role line with it", self.skill("review"))
+
+    def test_review_fix_defers_a_separate_pull_request_finding_in_either_role(self):
+        self.assertIn("Both hold in either role", self.skill("review-fix"))
