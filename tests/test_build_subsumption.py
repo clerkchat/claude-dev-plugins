@@ -68,6 +68,11 @@ class SubsumptionTests(MilestoneCase):
         handoff = self.repo.logged("add", "Wire it", "--brief", self.brief, "--reqs", "1")
         self.assertIn(f"{handoff} is a handoff, not a milestone", self.repo.build("subsumption", handoff, *NO_VERDICTS)[1])
 
+    def test_recording_again_replaces_the_counts(self):
+        self.repo.build_ok("subsumption", self.mid, "--kept", "2", "--removed", "1", "--simplified", "0")
+        self.repo.build_ok("subsumption", self.mid, "--kept", "3", "--removed", "0", "--simplified", "1")
+        self.assertEqual(self.repo.field(self.mid, "Subsumption"), "3 kept, 0 removed, 1 simplified")
+
 
 class WhileAPassIsNotThroughTests(MilestoneCase):
     def test_asks_for_the_pass_not_the_subsumption_review(self):
@@ -137,6 +142,27 @@ class GrowthTests(RepoCase):
         commit_lines(self.repo, {"src/job.py": 4})
         self.assertEqual(build.growth(self.repo.path, self.start).code, 4)
 
+    def test_a_range_of_only_deleted_lines_counts_negative(self):
+        commit_lines(self.repo, {"src/job.py": 10})
+        start = self.repo.head()
+        self.repo.git("rm", "-q", "src/job.py")
+        self.repo.git("commit", "-qm", "refactor: drop the job")
+        self.assertEqual(build.growth(self.repo.path, start), build.Growth(0, -10))
+
+    def test_a_binary_file_counts_no_lines(self):
+        with open(os.path.join(self.repo.path, "logo.png"), "wb") as f:
+            f.write(b"\x89PNG\x00\x01\x02\n\x00")
+        self.repo.git("add", "logo.png")
+        self.repo.git("commit", "-qm", "feat: add a logo")
+        self.assertEqual(build.growth(self.repo.path, self.start), build.Growth(0, 0))
+
+    def test_a_pure_rename_counts_no_lines(self):
+        commit_lines(self.repo, {"src/job.py": 10})
+        start = self.repo.head()
+        self.repo.git("mv", "src/job.py", "src/task.py")
+        self.repo.git("commit", "-qm", "refactor: rename the job")
+        self.assertEqual(build.growth(self.repo.path, start), build.Growth(0, 0))
+
     def test_leaves_out_a_file_the_default_exclusions_drop(self):
         commit_lines(self.repo, {"src/job.py": 10, "yarn.lock": 50})
         self.assertEqual(build.growth(self.repo.path, self.start).code, 10)
@@ -198,6 +224,14 @@ class ReviewFixGrowthTests(RepoCase):
     def test_status_suggests_a_subsumption_review_over_the_fix_commits(self):
         commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job")
         self.assertIn(self.step(), self.repo.status_ok("--focus", "review"))
+
+    def test_status_suggests_nothing_when_the_reviewed_head_is_not_an_ancestor(self):
+        commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job")
+        abandoned = self.repo.head()
+        self.repo.git("reset", "-q", "--hard", "HEAD~1")
+        commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job again")
+        write_file(os.path.join(paths.latest(self.repo.path), "target.txt"), f"branch\n{self.repo.git('rev-parse', 'main')}\n{abandoned}\n")
+        self.assertNotIn("subsumption review", self.repo.status_ok("--focus", "review"))
 
     def test_status_suggests_nothing_below_the_numbers(self):
         commit_lines(self.repo, {"tests/test_job.py": 150, "src/job.py": 50}, "fix: harden the job")
