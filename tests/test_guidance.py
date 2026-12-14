@@ -62,8 +62,8 @@ class RuleCase(StartsFromTemplate, TempCase):
     def header(self, rule):
         return records.parse(self.file(rule))[0]
 
-    def listed(self, wt=None):
-        return [line.split()[0] for line in self.records("list", "--type", "guidance", wt=wt).splitlines()]
+    def listed(self, *args, wt=None):
+        return [line.split()[0] for line in self.records("list", "--type", "guidance", *args, wt=wt).splitlines()]
 
 
 class NewBranchRuleTests(RuleCase):
@@ -408,8 +408,7 @@ class ListingEveryScopeTests(RuleCase):
 
     def test_the_active_filter_drops_a_superseded_rule_of_any_scope(self):
         newer = self.new("repo", "--supersedes", typed(self.branch_rule))
-        active = [line.split()[0] for line in self.records("list", "--type", "guidance", "--active").splitlines()]
-        self.assertEqual(active, [self.feature_rule, self.repository_rule, newer])
+        self.assertEqual(self.listed("--active"), [self.feature_rule, self.repository_rule, newer])
 
     def test_a_listing_of_every_type_holds_the_features_records_only(self):
         self.assertEqual([line.split()[0] for line in self.records("list").splitlines()], [self.feature_rule])
