@@ -339,12 +339,15 @@ per finding, fields in this order:
     lens: a `fix` that adds a defense (a guard, a refusal, a sweep, a
     pre-check, or a compensating step) against a failure of a step (a job, a
     handler, a migration, a restore) gives the reason a rerun of the step
-    would not converge to the state an unbroken run leaves, or names the
-    effect a rerun would repeat (sending a message, placing a call, charging
+    cannot be made to converge to the state an unbroken run leaves, or names
+    the effect a rerun would repeat (sending a message, placing a call, charging
     money, notifying a person, or writing to a customer's system); otherwise
     the `fix` is to make the rerun converge, because that handles every
     failure of the step at once while a defense handles one. A step is
-    rerun-safe when a rerun repeats no effect.>
+    rerun-safe when a rerun repeats no effect: it reaches none, or every
+    effect it reaches sits behind something that keeps a repeat from reaching
+    people (an idempotency key at the provider, a sent marker checked before
+    the send).>
   fix_size: <trivial | small | medium | large; see Origin and fix scope>
   follow_up: <"none", or one line, "<repo>: changed|wanted: <contract>;
     needs: <behavior>": the repository that must change too, its contract as

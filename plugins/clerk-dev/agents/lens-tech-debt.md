@@ -289,10 +289,10 @@ would no longer need to change together.
 
 Set `saves` to the net lines the proposal removes, as `~<n>`: count the lines
 it deletes from the ranges you name in `evidence`, estimate the lines the
-replacement adds, and give the difference. Leave it out when the proposal removes a concept without
-moving the line count much, and name that concept in `impact` instead; a
-proposal that does neither, such as a split for readability alone, is not
-reported. Never inflate it: the verifier reads the same ranges.
+replacement adds, and give the difference. Leave it out when the proposal
+removes a concept without moving the line count much, and name that concept in
+`impact` instead; a proposal that does neither, such as a split for
+readability alone, is not reported. Never inflate it: the verifier reads the same ranges.
 
 ## Scoring
 

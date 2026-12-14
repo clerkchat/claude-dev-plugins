@@ -35,10 +35,10 @@ own commits should read as small additions. Within one handoff, which a
 builder does not commit, the refactor and the change share one test run at the
 end. If not, say in one line that the baseline is clean.
 
-A refactor counts only when it cuts net lines or removes a concept: something
-a reader must hold in mind to follow the code, such as a state, a flag, a
-mode, a type, a layer of indirection, or a special case. Anything else only
-moves code around and still costs a review. So never extract a helper that
+A refactor counts only when it cuts net lines, the change it prepares
+included, or removes a concept: something a reader must hold in mind to follow
+the code, such as a state, a flag, a mode, a type, a layer of indirection, or a
+special case. Anything else only moves code around and still costs a review. So never extract a helper that
 would have one caller, because it adds a name and a jump and removes nothing,
 and do not split a function for readability alone. The same holds for a
 refactor you propose rather than make: a builder's `refactor:` line, and the
@@ -174,9 +174,10 @@ checked before the send).
 
 For a failure of a rerun-safe step, make the rerun converge and add no
 defense, because a converging rerun handles every failure of the step at once
-while a defense handles one. Add a defense only with the reason a rerun would
-not converge, and give that reason where the defense is proposed or reported.
-A rule in the guidance file that names a defense is followed as written.
+while a defense handles one. Add a defense only with the reason the rerun
+cannot be made to converge, and give that reason where the defense is
+proposed or reported. A rule in the guidance file that names a defense is
+followed as written.
 
 A step that is not rerun-safe is never rerun to recover, because the rerun
 repeats the effect, so its defense stays, with the effect as its reason. When

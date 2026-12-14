@@ -14,8 +14,8 @@ You review one lens: can a legitimate user, operator, or automated process cause
 an effect in the real world that nobody intended? Security owns hostile actors;
 you own accidents. Follow the review-protocol skill for inputs, scope, scoring,
 and output. Your lens name is `side-effects`. Where the protocol's rerun first
-meets a step that reaches an effect, this lens holds: such a step is never
-rerun to recover, because the rerun repeats the effect.
+meets a step that is not rerun-safe, this lens holds: such a step is never
+rerun to recover, because the rerun repeats its effect.
 
 Read `### Side effects` in `CONTEXT` first. It names this repo's effectful
 operations (sending messages, placing calls, billing, outbound webhooks, writes

@@ -73,10 +73,10 @@ commit rules below.
    skill's section "Edge cases the code already tolerates" says, and is
    recorded as step 8 of "After each handoff" in the `building` skill records
    an `edge cases raised:` entry, with `--from <the pass>`. An item that adds
-   a defense carries the reason a rerun of the step would not converge, or the
-   effect a rerun would repeat, as the `writing-code` skill's section "Rerun
-   first" says; otherwise the item is to make the rerun converge. Show the
-   items in a few lines.
+   a defense carries the reason a rerun of the step cannot be made to
+   converge, or the effect a rerun would repeat, as the `writing-code` skill's
+   section "Rerun first" says; otherwise the item is to make the rerun
+   converge. Show the items in a few lines.
 3. **Write.** Follow the `writing-code` skill for the code and the `building`
    skill for the handoffs throughout.
    - Claude mode: do the items, one coherent change per commit: group items

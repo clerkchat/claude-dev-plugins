@@ -575,9 +575,9 @@ skill:
    draft is whole, run the whole test suite once, and run its pass review.
 4. **The other passes**, in order, each as the `pass` skill runs one: its own
    builder with its one lens's Pass mode text, then its pass review.
-5. **Subsumption review**, after the last pass's review and its fixes: list
-   the defenses the milestone added and remove the ones a later change made
-   redundant, because no pass looks back at a defense once its own pass review
+5. **Subsumption review**, after the last pass's review and, in the author
+   role, its fixes: list the defenses the milestone added and remove the ones
+   a later change made redundant, because no pass looks back at a defense once its own pass review
    is done. Defense, rerun, and convergence test mean what the `writing-code`
    skill says.
    - `build.py range <worktree> MILE-2c8v` prints the milestone's commits as
@@ -594,28 +594,28 @@ skill:
      ledger, because the review is itself safe to run again: after a cleared
      conversation, a second run lists only the defenses still there.
    - Who picks the verdicts follows the role table in Branch notes
-     (`skills/review/tracking.md`); in the reviewer role, and while it is
-     `unset`, show the inventory and build only the verdicts the user picks.
-     Each remove or simplify verdict goes to Intake as a request, the verdicts
-     together as a queue (Queues), one commit each. Its handoff makes the
+     (`skills/review/tracking.md`), and a verdict the user does not pick
+     counts as kept. Each remove or simplify verdict goes to Intake as a
+     request, the verdicts together as a queue (Queues), one commit each. Its handoff makes the
      verdict's `change`, removes the tests the inventory names for that
      defense, and adds a convergence test when the step has none. A handoff
      that stops, or whose convergence test does not pass, leaves the defense
      in place, and its verdict counts as kept, with that reason.
-   - Record the result once the verdicts are built: `build.py subsumption
-     <worktree> MILE-2c8v --kept <k> --removed <r> --simplified <s>`. Until it
-     is recorded, status shows the milestone as waiting on this review.
+   - Record the result once the verdicts are built, with zeros for an empty
+     inventory: `build.py subsumption <worktree> MILE-2c8v --kept <k>
+     --removed <r> --simplified <s>`. Until it is recorded, status shows the milestone as waiting on this review.
 
    Run the review also when the user asks ("run the subsumption review"): over
-   the milestone under way, or, when none is, over the range the user names,
-   with nothing recorded.
+   the milestone under way, or, when none is, over the range the user names.
+   Neither is recorded, because a run before the milestone ends would let its
+   own review skip the commits that come after it.
 6. **Complete** when every planned pass has run or was skipped with a reason
    (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one),
-   the required passes' findings are triaged, and the subsumption review is
-   recorded.
+   the required passes' findings are triaged, and, for a milestone with a
+   recorded start, the subsumption review is recorded.
    Walk the Discuss list after the subsumption review's verdicts are built,
-   because a removed defense can take a raised edge case's code with it: put the open Discuss
-   deferred items the milestone raised, and in the author role the findings its
+   because a removed defense can take a raised edge case's code with it: put
+   the open Discuss deferred items the milestone raised, and in the author role the findings its
    pass reviews left at Discuss, to the user as one list,
    weighed as "Several items waiting" in the `deliberate` skill, each with
    its consensus. Record each ruling without asking, as "Guidance from

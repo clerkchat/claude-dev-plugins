@@ -470,7 +470,7 @@ class RerunFirstTextTest(unittest.TestCase):
         self.assertIn('section "Rerun first" holds over a handoff that asks for a defense', text_of(PLUGIN, "agents", "builder.md"))
 
     def test_side_effects_lens_holds_over_rerun_first(self):
-        self.assertIn("rerun first meets a step that reaches an effect, this lens holds", text_of(PLUGIN, "agents", "lens-side-effects.md"))
+        self.assertIn("rerun first meets a step that is not rerun-safe, this lens holds", text_of(PLUGIN, "agents", "lens-side-effects.md"))
 
 
 class SubsumptionReviewTextTest(unittest.TestCase):

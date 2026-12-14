@@ -129,8 +129,8 @@ never a lone outlier.
      or else retry, surface to the user, compensate, or give up? Which errors
      are retried, with what backoff and cap?
    - Pass: For each call that can fail, decide: rerun the step when it is
-     rerun-safe and its rerun converges, or else retry, surface, compensate, or
-     stop, and write that path. Retry only transient errors, with backoff and a
+     rerun-safe, making its rerun converge, or else retry, surface, compensate,
+     or stop, and write that path. Retry only transient errors, with backoff and a
      cap, and not around non-idempotent work.
 9. **Validation placement.**
    - Review: errors detected deep in the stack that should have been rejected
