@@ -856,7 +856,7 @@ class RescopeOntoABranchTests(BacklogCase):
         self.notes = paths.notes(self.other)
 
     def write_notes(self, purpose):
-        write_file(self.notes, f"# Branch notes\n\n## Purpose\n{purpose}\n\n## Guidance\n\n### A rule\nWhy: a reason.\n")
+        write_file(self.notes, f"# Branch notes\n\n## Purpose\n{purpose}\n\n## From the item\n\nA quoted line.\n")
 
     def read_notes(self):
         with open(self.notes, encoding="utf-8") as f:
@@ -886,7 +886,7 @@ class RescopeOntoABranchTests(BacklogCase):
             self.read_notes(),
             "# Branch notes\n\n## Purpose\nWhat this branch builds: something else.\n"
             f"- {today}. Also takes up {self.item}: Handle exportId (rescoped onto this branch).\n\n"
-            "## Guidance\n\n### A rule\nWhy: a reason.\n",
+            "## From the item\n\nA quoted line.\n",
         )
 
     def test_leaves_a_purpose_that_names_the_item_by_a_short_id(self):

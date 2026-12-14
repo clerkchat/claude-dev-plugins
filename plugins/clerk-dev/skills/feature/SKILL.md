@@ -211,9 +211,9 @@ Whenever the user answers a question or steers the work, in this skill or any
 other, and the answer carries a rule beyond this case, or the user writes
 `guidance: ...`, record it as "Guidance from answers" in
 `skills/review/tracking.md` describes: its routing says whether it is
-guidance at all, and its scope where it goes (a `###` rule in the branch notes
-for this branch only, a `guidance` record for the feature or one of its areas,
-and a proposal first for anything wider). Say in one line what was recorded.
+guidance at all, and its scope where it goes (a `guidance` record for this
+branch, for the feature or one of its areas, or for this repository, and a
+proposal first for anything wider). Say in one line what was recorded.
 "What guidance have I given", "the rules for the harness": `records.py
 guidance <worktree> [--area <area>]`.
 

@@ -143,8 +143,10 @@ the user to check it before any reviewer runs:
 - Show the drafted Purpose in a few lines: what the branch builds, what is new,
   and what deployed code it changes on purpose.
 - Give the file's path and ask the user to edit it: correct what is wrong, move
-  anything misfiled between "new" and "deployed", and add under Guidance, as a
-  `###` rule, anything reviewers should focus on or leave alone.
+  anything misfiled between "new" and "deployed", and say what reviewers
+  should focus on or leave alone, which you record as a branch rule (`records.py
+  new <worktree> guidance "<rule>" --scope branch`, as "Guidance from answers" in
+  `tracking.md` says).
 - Say what to answer: "go" when it is right, after any edits.
 
 When the run would stop for the plan anyway (a whole-branch review started from
@@ -1023,14 +1025,12 @@ plus `BAR: final` on a final pass, and `PASS: <focus>; piece <record id or none>
 with `--pass`.
 
 Before the first wave, write the guidance file with `records.py guidance
-<worktree> --context <the CONTEXT path, when there is one> --out
-<run>/guidance.md`: the branch's Purpose (read, or drafted, at the start of the
-run; see Branch notes first), its guidance rules, the feature's active guidance
-(see Branch notes in `tracking.md`), and the repo context's Known noise. Pass its path as
-`GUIDANCE` to every lens and verifier. Relay any warning it prints about
-guidance that names specific code in one line. When the branch notes have
-Guidance rules or the feature has active guidance, mention in the plan in one
-line that the user's guidance applies, and add a sentence about it to "About
+<worktree> --out <run>/guidance.md`: the branch's Purpose (read, or drafted, at
+the start of the run; see Branch notes first) and the rules of the three scopes,
+branch, feature, and repository (see Branch notes in `tracking.md`). Pass its
+path as `GUIDANCE` to every lens and verifier. Relay any warning it prints about
+guidance that names specific code in one line. When the file holds any rule,
+mention in the plan in one line that the user's guidance applies, and add a sentence about it to "About
 this review" through `not-reviewed.md`.
 
 In quick mode, pass `model: sonnet` on the invocation to override the agent's
@@ -1758,8 +1758,8 @@ skills, and repo context, and writes its run and report under that worktree's
    `clerk-dev:lens-cross-repo` with `model: fable` (see Model fallback) and
    repeated `REPO`, `DIFF`, `BASE`, `HEAD`,
    `CONTEXT`, `GUIDANCE` blocks (`GUIDANCE` is that repository's guidance
-   file, `records.py guidance <its worktree> --context <its CONTEXT> --out
-   <run>/guidance-<repo>.md`, whose branch scope says what that side meant to change), plus `MODE`,
+   file, `records.py guidance <its worktree> --out
+   <run>/guidance-<repo>.md`, whose branch scope says what that side meant to change, followed by its branch, feature, and repository rules), plus `MODE`,
    `PR`, and `DOCS`; `DOCS` includes the follow-ups each repository's branch
    owes, `backlog.py list <its worktree> --owed --full` as printed, written to
    `<run>/followups-<repo>.md` beside its guidance file, when it has items

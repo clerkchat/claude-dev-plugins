@@ -16,7 +16,7 @@ lens name is `tests`.
 
 Read `## Existing review material` in `CONTEXT` for the repo's testing
 conventions (what is mocked, what is real, which helpers exist), and
-`## Repository noise` in `GUIDANCE` for what not to re-report.
+`## Repository guidance` in `GUIDANCE` for what not to re-report.
 Without context, read two or three neighboring test files to learn the
 conventions before judging.
 

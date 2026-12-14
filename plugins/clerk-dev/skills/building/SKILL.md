@@ -269,11 +269,10 @@ Give paths, not contents, for code and records. Every handoff gives:
    line, and `Reference: <path or git ref>` when porting.
 2. The goal in a sentence or two.
 3. The decisions to follow, by id and path, and the guidance file's path:
-   `records.py guidance <worktree> --for <the piece's brief> [--context
-   <git common dir>/clerk-dev/repo-context.md] --out <scratchpad>/guidance-<area>.md`
-   writes the Branch scope rule, the branch's Purpose, its guidance, the
-   feature's active guidance for the brief's area, and the repository's Known
-   noise (`--area <area>` names the area directly).
+   `records.py guidance <worktree> --for <the piece's brief> --out
+   <scratchpad>/guidance-<area>.md` writes the Branch scope rule, the branch's
+   Purpose, and the branch, feature (for the brief's area), and repository
+   guidance (`--area <area>` names the area directly).
 4. The files expected to change, and any it must not touch.
 5. The tests to write or port, and the exact command to run them.
 6. The user's rules that bear on code, restated: the user's instructions

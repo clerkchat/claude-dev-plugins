@@ -76,8 +76,7 @@ report is the only thing an item should add here.
    the `building` skill as one queue, in id order.
 2. Draft this worktree's Purpose if it is missing (Branch notes in
    `skills/review/tracking.md`), then write the guidance file to the
-   scratchpad: `records.py guidance <worktree> --context
-   <git common dir>/clerk-dev/repo-context.md --out
+   scratchpad: `records.py guidance <worktree> --out
    <scratchpad>/guidance.md`.
    Write it again whenever a rule is recorded during the run.
 3. Check that the tree is clean, as Queues in the `building` skill describes.

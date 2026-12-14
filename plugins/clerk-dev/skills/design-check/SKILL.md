@@ -53,10 +53,9 @@ on; the run's own files go in `<checks>/<run>/`.
 
 1. **Guidance.** Before launching, write the guidance file of each repository
    the prompt names, with `records.py guidance <that repository's worktree>
-   [--area <the kind's area>] [--context <its CONTEXT>]
-   --out <checks>/<run>/guidance-<repo>.md`: its branch
-   scope, its branch guidance, the feature's active guidance, and its review
-   context's Known noise.
+   [--area <the kind's area>] --out <checks>/<run>/guidance-<repo>.md`: its
+   branch scope, its branch guidance, the feature's active guidance, and its
+   repository guidance.
 2. **Launch.** Launch one `clerk-dev:lens-<lens>` agent per lens, all in one
    message so they run in parallel, each with the kind's prompt and the
    agent's own model.

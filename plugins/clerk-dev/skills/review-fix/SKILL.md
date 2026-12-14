@@ -73,19 +73,18 @@ one finding belongs in that finding's Notes, recorded as the `review-triage`
 skill describes under Recording a decision, never in a finding's instruction
 note.
 
-`<worktree>/.clerk-dev/branch-notes.md` says what the branch is for (Purpose)
-and holds the user's rules for this branch (Guidance). It belongs to the
+`<worktree>/.clerk-dev/branch-notes.md` says what the branch is for (Purpose).
+It belongs to the
 worktree, not to a review run: it may exist before the first review, and it
 applies to every run until changed. Its format, and how to draft Purpose when
 it is missing, are in Branch notes in `skills/review/tracking.md`. At the start
 of every fix request, draft Purpose if it is missing, then write the guidance
-file, `records.py guidance <worktree> --context
-<git common dir>/clerk-dev/repo-context.md --out <run>/guidance.md`, so it
-holds the rules recorded since the review and the repository's Known noise;
+file, `records.py guidance <worktree> --out <run>/guidance.md`, so it holds the
+rules recorded since the review, at the branch, feature, and repository scopes;
 every handoff points at it. Its branch scope
 decides what is in scope for a fix and how to make it (Branch scope in
-`tracking.md`; the builder applies it), and its branch and feature guidance steer
-fixes and discussions.
+`tracking.md`; the builder applies it), and its rules steer fixes and
+discussions.
 
 ## Fixing a finding
 

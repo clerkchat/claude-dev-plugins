@@ -140,8 +140,8 @@ base, prints `worktree:`, `branch:`, and `base:` at once, seeds it, and then
 runs the after-create command there with its output shown. Seeding:
 
 - every group: `.clerk-dev/` excluded from git, and the branch notes with a
-  Purpose drafted from the headline item's title and a pointer to the items,
-  and an empty Guidance; with several items, the Purpose also lists the rest
+  Purpose drafted from the headline item's title and a pointer to the items;
+  with several items, the Purpose also lists the rest
   ("Also takes up: ..."); nothing from any item's body, contract, or removes
   goes into Purpose;
 - an idea: the feature, named for the first idea given, with that idea's why
@@ -150,8 +150,7 @@ runs the after-create command there with its output shown. Seeding:
   and the owed items) by id and title; each idea is marked adopted by its own
   brainstorm;
 - a follow-up or cleanup: no feature and no record; the item's text is quoted
-  in a "From the item" section of the branch notes, which is neither Purpose
-  nor Guidance, under a `### <item>. <title>` heading per item when there are
+  in a "From the item" section of the branch notes, which is not Purpose, under a `### <item>. <title>` heading per item when there are
   several; the item is rescoped to the new branch and stays owed (an item in
   progress on a gone branch is set back to owed). An owed item taken off a
   branch that still exists is reported: `moved from feat/x, which still

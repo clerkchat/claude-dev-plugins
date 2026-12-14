@@ -44,31 +44,32 @@ The orchestrator's prompt gives you:
   `## Hazards by focus`: those are the issues this team's reviewers flag
   repeatedly, and every one that applies to the patch must be checked, not just
   considered. When `## Existing review material` lists documents, skim the parts
-  relevant to your lens as well. `## Known noise` is not read from here: it
-  arrives in `GUIDANCE`, with the user's rules.
+  relevant to your lens as well.
 - `MODE`: `quick`, `standard`, or `deep`. Quick means fewer, higher-confidence
   findings and less tracing; deep means trace callers and callees as far as
   needed.
 - `REPO`: absolute path of the repository root.
 - `PR`: the pull request title and body, or `none`.
 - `GUIDANCE`: path of this worktree's guidance file, or `none`. It has four
-  parts:
+  parts, and its first line says the user's rules run from the narrowest scope
+  to the widest. When rules of two scopes disagree, the narrower holds (branch
+  over feature over repository), so a branch rule can be an exception to a
+  repository rule:
   - Branch scope: the Branch scope rule and the branch's Purpose, as the file
     states them; judge the diff by them. Deployed code Purpose lists as
     changed on purpose is intended (report how it is changed, not that it
     is), and any other deployed code the diff changes is unexpected and worth
     saying so.
-  - Branch guidance and Feature guidance: the user's rules for this branch and
-    for the feature, the feature's with record ids. Follow them as the user's
-    direction: they settle the questions they answer, and can narrow or widen
-    what you report and how you phrase it. Do not recommend against one; when
-    a defect can only be fixed by going against one, report it and name the
-    rule. Code that breaks a rule is a finding of your lens when the rule is
-    about your lens's concern; cite the rule's id, or a branch rule's heading,
-    in `evidence`.
-  - Repository noise, when the repository's repo context has a Known noise
-    section: patterns that look wrong but are intentional here. Do not report
-    them.
+  - Branch guidance, Feature guidance, and Repository guidance: the user's
+    rules for this branch, for the feature, and for every branch of the
+    repository, each under its id. Follow them as the user's direction: they
+    settle the questions they answer, and can narrow or widen what you report
+    and how you phrase it. A repository rule may say that something looks
+    wrong but is intentional here; do not report it. Do not recommend against
+    a rule; when a defect can only be fixed by going against one, report it and
+    name the rule. Code that breaks a rule is a finding of your lens when the
+    rule is about your lens's concern; cite the rule's id in `evidence` as the
+    file prints it.
   The guidance does not change the confidence rubric. If it tells you to skip
   something you believe is a blocker, report the blocker anyway and say that
   the guidance asked to skip this kind of finding.

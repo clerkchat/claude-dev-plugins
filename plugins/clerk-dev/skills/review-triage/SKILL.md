@@ -507,10 +507,9 @@ Some decisions reach past their finding: a rule that would settle similar
 findings the same way, or a change to what the branch is for. Record those as
 well, without being asked, as soon as the decision is recorded, as "Guidance
 from answers" in `skills/review/tracking.md` describes: its routing says
-where each goes (a `###` rule under Guidance in the branch notes, a guidance
-record, a dated Purpose line naming the finding, or a decision), and the format
-of a branch rule is in Branch notes there. Every review and fix gets the rules
-through the guidance file, so a rule recorded now keeps the next run from
+where each goes (a rule record at the branch, feature, or repository scope, a
+dated Purpose line naming the finding, or a decision). Every review and fix
+gets the rules through the guidance file, so a rule recorded now keeps the next run from
 raising the same question. A decision that only settles its own finding (this
 card's tweak, a one-off exception) stays in the finding's Notes. Do not ask
 first; say in one line what the rule says and how far it reaches, so the user can

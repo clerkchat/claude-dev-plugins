@@ -19,7 +19,8 @@ repository and kept by `scripts/backlog.py` (Follow-ups below).
 | a review run's directory | one review run                                                                                                                                            | the review orchestrator                                                                                                                                                                                                                       | everything below; see "Run directory contents" in `SKILL.md`                                                                                                          |
 | the `latest` link | link to this branch's newest review run; never a feature run                                                                                              | the review orchestrator, except feature mode's coordinating session and `--standalone` narrow runs                                                                                                                                            | fix skill, incremental review                                                                                                                                         |
 | the `latest-feature` link | link to the newest feature run (`<label>-feature`), in the worktree feature mode was started from                                                         | feature mode's coordinating session                                                                                                                                                                                                           | the user, `status.py`                                                                                                                                          |
-| `.clerk-dev/branch-notes.md` | what this worktree's branch is for (Purpose) and the rules the user set for this branch only (Guidance); may be written before the first review | the review orchestrator, the `building` skill's setup check (drafts Purpose when missing), any skill recording an answer's guidance for this branch ("Guidance from answers" below), the user | `records.py guidance`, whose file every lens, verifier, and builder handoff gets; the `building` skill's intake and the builder (Branch scope below) |
+| `.clerk-dev/branch-notes.md` | what this worktree's branch is for (Purpose only, plus the quoted source text the `spin-up` skill seeds); may be written before the first review | the review orchestrator, the `building` skill's setup check (drafts Purpose when missing), the user | `records.py guidance`, whose file every lens, verifier, and builder handoff gets; the `building` skill's intake and the builder (Branch scope below) |
+| the branch rules and the repository rules | the rules the user set for this branch only (in the worktree's ledger) and for every branch of this repository (beside the backlog, in the git common directory); one `guidance` record each, with no feature needed | `records.py new <worktree> guidance --scope branch` or `--scope repo`, from any skill recording an answer's guidance ("Guidance from answers" below); the user | `records.py guidance`, whose file every lens, verifier, and builder handoff gets; `status.py` |
 | `.clerk-dev/review.md` | the current review's report: a link to the newest review run's `report.md`, there once the report exists | `render-report.py`, for the run `latest` points at | the user |
 | `.clerk-dev/review-feature.md` | the same for the newest feature run's report | `render-report.py`, for the run `latest-feature` points at | the user |
 | `.clerk-dev/pr-description.md` | the pull request description draft, for the user to read and edit | the `pr-draft` skill, the user | the `pr-draft` skill, the user |
@@ -35,8 +36,10 @@ repository and kept by `scripts/backlog.py` (Follow-ups below).
 
 ## Branch notes
 
-`<worktree>/.clerk-dev/branch-notes.md` says what the branch is for and holds the
-rules the user set for this branch only. Format:
+`<worktree>/.clerk-dev/branch-notes.md` says what the branch is for. It holds
+Purpose and, when the `spin-up` skill seeded it, the quoted text of the item the
+branch was started from; it holds no rules, which are guidance records ("Guidance
+from answers" below). Format:
 
 ```
 # Branch notes
@@ -51,35 +54,14 @@ Deployed code it changes on purpose (change with care, state rollout):
 - <existing areas the branch is meant to modify>
 Out of scope: <what the branch is not for>.
 - 2026-10-09. Also handles X (added when the user widened the scope).
-
-## Guidance
-
-### Do not report naming findings in generated files
-Why: they are regenerated from the schema; a naming fix belongs there.
-From: discussion of F-k3f9, 2026-10-08
-
-### Prefer one test per scenario over table-driven tests
-Why: the user reads failures by test name.
-From: the user, 2026-10-09
 ```
 
-Each rule under Guidance is a `###` heading that states it in one line, then
-body lines (usually a `Why:` line), and ends with `From: <source>, <date>`.
-State it so it stands without the question that prompted it, and in the terms
-of the work, not of one file or symbol. Skills add rules here through
-"Guidance from answers" below; the user edits them freely. When a rule refines or contradicts one already
-here, edit that rule rather than adding a second; never leave two that
-disagree. When the user retracts one, delete it. When a rule is several weeks
-old, or names code that no longer exists, ask whether it still applies before
-relying on it. Never record anything the user did not say.
-
-Agents get these rules through one file, not this one:
-`records.py guidance <worktree> [--area <area> | --for <BRIEF-4tn8, BRIEF-4tn8.4, or
-BRIEF-4tn8.CHECK-1.Q-6>] [--context <repo-context.md>] --out <file>` writes Purpose,
-these rules, the feature's active guidance, and the repo context's Known noise
-into it, and that file is what lenses, verifiers, and the builder's handoffs
-get as `GUIDANCE`. `--for` takes the area of the record it names; `--context`
-adds the noise.
+Agents get Purpose and the rules of all three scopes through one file, not this
+one: `records.py guidance <worktree> [--area <area> | --for <BRIEF-4tn8, BRIEF-4tn8.4, or
+BRIEF-4tn8.CHECK-1.Q-6>] --out <file>` writes the Branch scope rule and Purpose,
+then the branch, feature, and repository rules, and that file is what lenses,
+verifiers, and the builder's handoffs get as `GUIDANCE`. `--for` takes the area
+of the record it names; only feature rules have an area.
 
 Drafting Purpose when the file or section is missing:
 
@@ -102,8 +84,7 @@ Drafting Purpose when the file or section is missing:
    changes are "Deployed code it changes on purpose".
 5. For a fresh branch with no changes yet, draft from the request alone, and
    keep it short.
-6. Write the file with both headings (an empty Guidance when there is nothing
-   for it), run `paths.py ensure <worktree>` (it creates `.clerk-dev/` and its
+6. Write the file with the one heading, run `paths.py ensure <worktree>` (it creates `.clerk-dev/` and its
    `.git/info/exclude` entry), and say in one line that it was drafted and where. Do not wait for
    approval; the user edits it when it is wrong. The one exception is an
    interactive review: it shows the draft and asks the user to check it before
@@ -284,7 +265,8 @@ the user" describes, so the user can correct the scope or the wording.
 Recognize it two ways:
 
 - **Explicit:** a line or message starting `guidance:` (any case), optionally
-  with a scope, `guidance (branch): ...` or `guidance (harness): ...`. Always
+  with a scope, `guidance (branch): ...`, `guidance (repo): ...`, or
+  `guidance (harness): ...`. Always
   record it, in the user's words: at the scope given when the routing below
   finds it is guidance, and where the routing sends it otherwise, saying so.
 - **Implicit:** the answer states a rule rather than a one-off: "always",
@@ -297,16 +279,30 @@ Route it before picking a scope. Ask these in order, and take the first that
 fits:
 
 1. Would the sentence still be true for a different feature? It is guidance.
-   Pick its scope, narrowest first:
-   - this branch: a `###` rule under Guidance in the branch notes (Branch notes
-     above);
-   - this feature, or one of its areas: a `guidance` record in the hub
-     (`records.py new <worktree> guidance "<rule>" --area <area> --from <the
-     question>`), body as in `skills/feature/records.md`;
+   Pick its scope, narrowest first. The first three are rules, each a
+   `guidance` record written without asking with `records.py new <worktree>
+   guidance "<rule>" --scope <scope> --from <the question>` (the body as in
+   `skills/feature/records.md`):
+   - this branch (`--scope branch`): kept in this worktree's ledger;
+   - this feature, or one of its areas (`--scope feature`, the default, with
+     `--area <area>`): kept in the hub;
+   - this repository (`--scope repo`): a rule about this codebase that would
+     hold on any branch of it, which includes "looks wrong but is intentional
+     here, do not report"; kept beside the backlog, so every worktree of the
+     repository reads it;
    - all the user's work: the user's own CLAUDE.md; propose the line and ask
      first;
    - the team: the plugin itself, such as the `writing-code` skill; propose it
      and ask first.
+
+   When rules of two scopes disagree, the narrower scope holds (branch over
+   feature over repository), so a branch rule can be an exception to a
+   repository rule.
+
+   State a rule so it stands without the question that prompted it, and in the
+   terms of the work, not of one file or symbol. When a rule is several weeks
+   old, or names code that no longer exists, ask whether it still applies
+   before relying on it. Never record anything the user did not say.
 2. Does it describe what the product does or must do? A requirement in the
    brief, or a decision when it was chosen among alternatives.
 3. Does it fix the shape of something between components (a type, a route, an
@@ -325,16 +321,18 @@ When the user redirects where something was recorded ("that is a branch rule,
 not a decision"), fix it the usual way: supersede, discard, or move it to the
 place the routing gives, with a note starting `rerouted:` that says where it
 went (`rerouted: to branch guidance`). The note is the discard's `--note`, or
-a line in the body of the superseding record or the moved branch rule. Status
-counts these notes, so how often the routing sends answers to the wrong place
-can be judged.
+a line in the body of the superseding record. Status counts these notes, so how
+often the routing sends answers to the wrong place can be judged.
 
 Promoting a rule to a wider scope (a branch rule the user wants for the whole
-feature, a feature rule for all their work) supersedes the narrower copy,
-saying "promoted to <where>". A guidance record is superseded by the new
-record when the wider place is one, and otherwise discarded with that note
-(`records.py discard <worktree> GUIDE-4tn8 --note "promoted to <where>"`). A promoted
-branch rule is deleted from the branch notes.
+feature or the repository, a rule for all their work) retires the narrower
+copy, saying "promoted to <where>". When the wider scope is a rule store, the
+new rule supersedes it (`records.py new <worktree> guidance "<rule>" --scope
+repo --supersedes GUIDE-4tn8`); a new rule at a wider scope than the one it
+supersedes is what makes it a promotion. When the wider place is the user's
+CLAUDE.md or the plugin, the rule is discarded with that note (`records.py
+discard <worktree> GUIDE-4tn8 --note "promoted to <where>"`). Refining a rule is
+a supersede and retracting one is a discard, at every scope.
 
 Nothing the plugin records goes to Claude's memory. Memory is for preferences
 about how sessions behave, not for rules, decisions, or scope.
@@ -343,10 +341,11 @@ When new guidance refines or contradicts an active one, supersede it rather
 than add a second, restated in full as "When a record changes another" in
 `skills/feature/SKILL.md` describes. When it contradicts an active decision, record the guidance
 and say which decision it bears on; the user decides whether that decision
-changes. The line to the user: "Recorded as guidance GUIDE-4tn8 (harness):
-capabilities wire in through explicit lists. Say if it is narrower than
-that." For a branch rule: "Added to this branch's guidance: do not report
-naming findings in generated files. Say if it reaches the whole feature."
+changes. The line to the user gives the rule's id and its scope: "Recorded as
+feature guidance GUIDE-4tn8 (harness): capabilities wire in through explicit
+lists. Say if it is narrower than that." For a branch rule: "Recorded as branch
+guidance GUIDE-5s2p: do not report naming findings in generated files. Say if
+it reaches the whole feature."
 
 ### Lessons from a discussion
 
@@ -562,11 +561,14 @@ An id has one canonical form, `<repository>:<branch>:<KIND>-<number>`, with the
 number a random seven characters, and it has three homes. The home is where the
 thing is kept, and the part of the form that names it is left empty:
 
-- A backlog item belongs to a repository: `web-app::BL-k3f9xa2`.
+- A backlog item belongs to a repository: `web-app::BL-k3f9xa2`. So does a
+  repository rule: `web-app::GUIDE-k3f9xa2`.
 - A record, a design check, or a survey belongs to the feature, whose slot holds
-  the hub's branch: `:feat/x:DEC-x7qa4tn`.
+  the hub's branch: `:feat/x:DEC-x7qa4tn`. So does a feature rule:
+  `:feat/x:GUIDE-4tn8c5r`.
 - A handoff, milestone, pass, or deferred item belongs to one worktree:
-  `web-app:feat/x:BUILD-2c8v5kd`.
+  `web-app:feat/x:BUILD-2c8v5kd`. So does a branch rule:
+  `web-app:feat/x:GUIDE-5s2pd9y`.
 - A finding belongs to the worktree its run reviewed, `api:feat/x:F-k3f9xa2`,
   except that a feature-mode run's findings belong to the feature,
   `:feat/x:F-k3f9xa2`.
@@ -599,7 +601,8 @@ rather than opening files. It takes an id in any form and prints one line per
 token, `<short form>: <name>` ("DEC-x7qa: decision: Poll export status"). A
 token that names several ids prints `<token>: more than one id: <id> or <id>`,
 and one that names nothing of the feature prints `<token>: unknown`. A gloss
-says what the thing is, not all it says.
+says what the thing is, not all it says; a rule's gloss says its scope ("branch rule: ...",
+"repository rule: ..."), because the short form drops the home that tells it.
 
 The user may type an id in any case, without the dash, or with only a prefix of
 its number ("dec-x7qa", "DECx7qa", "BUILD-9bz3"). A prefix of the number needs

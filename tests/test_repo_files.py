@@ -44,16 +44,16 @@ class MigrateTests(RepoFilesCase):
 
     def test_differing_copies_stop_until_a_merged_file_is_given(self):
         self.old_context(self.repo.path, "## Slices\n")
-        self.old_context(self.second, "## Known noise\n")
+        self.old_context(self.second, "## Hazards by focus\n")
         code, out = self.migrate()
         self.assertNotEqual(code, 0)
         self.assertIn("--context", out)
         self.assertFalse(os.path.exists(os.path.join(self.common, "clerk-dev", "repo-context.md")))
         merged = self.path("merged.md")
-        write(merged, "## Slices\n\n## Known noise\n")
+        write(merged, "## Slices\n\n## Hazards by focus\n")
         code, out = self.migrate("--context", merged)
         self.assertEqual(code, 0, out)
-        self.assertEqual(read(os.path.join(self.common, "clerk-dev", "repo-context.md")), "## Slices\n\n## Known noise\n")
+        self.assertEqual(read(os.path.join(self.common, "clerk-dev", "repo-context.md")), "## Slices\n\n## Hazards by focus\n")
 
     def test_setup_and_workspace_files_move_to_their_new_names(self):
         write(os.path.join(self.common, "review-setup"), "context: never 2026-10-01\n")

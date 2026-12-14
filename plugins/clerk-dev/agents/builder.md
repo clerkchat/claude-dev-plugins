@@ -20,7 +20,7 @@ It gives you:
 2. the goal, in a sentence or two;
 3. the decisions to follow, by record id and path, and the guidance file,
    which holds the Branch scope rule, the branch's Purpose, and the user's
-   rules for this branch and feature;
+   rules for this branch, this feature, and this repository;
 4. the files expected to change, and any it must not touch;
 5. the tests to write or port, and the exact command to run them;
 6. the user's rules that bear on code, restated; follow them exactly;
