@@ -71,7 +71,8 @@ On any stop before editing, the report says `files: none` and
    refactor beyond them goes under `refactor:`, not into the change. That
    includes its Reuse rules on import direction and module names. An edge
    case the change meets follows its section "Edge cases the code already
-   tolerates": a case it tells you to leave unhandled goes on the
+   tolerates", which puts a handoff that names how to handle the case ahead of
+   the sibling code: a case it tells you to leave unhandled goes on the
    `edge cases raised:` line, not into the code. Its section "Rerun first"
    holds over a handoff that asks for a defense: when making the rerun of a
    rerun-safe step converge handles the failure, do that instead and say so

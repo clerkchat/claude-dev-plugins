@@ -34,7 +34,9 @@ where the siblings are in `evidence`. Sibling code is code of the same kind in
 this repository that meets the same case; count where most such code does it,
 never a lone outlier.
 
-- A rule that accepts the case settles it: do not report it.
+- A rule that accepts the case settles it: do not report it, unless you
+  believe it is a blocker, which the protocol's `GUIDANCE` input says to
+  report anyway.
 - Code that leaves unhandled a case a rule says to handle is a finding; cite
   the rule's id in `evidence`.
 - With no rule and no sibling code, report the case as Concerns describe.
@@ -83,19 +85,20 @@ never a lone outlier.
      bounded, the caller can tell, and the primary's failure reaches the error
      tracker where the repository uses one.
 4. **Partial state.**
-   - Review: a failure after some writes or side effects that a rerun of the
-     step does not converge from, where the step is rerun-safe; where it is
-     not, a failure with no rollback, compensation, or marker that the
-     operation is incomplete. Retries that assume nothing happened.
+   - Review: where the step is rerun-safe, a failure after some writes or
+     side effects that its rerun does not converge from, or after which
+     nothing starts the rerun; where it is not, a failure with no rollback,
+     compensation, or marker that the operation is incomplete. Retries that
+     assume nothing happened.
    - Design: What state is left when a step fails after earlier writes or side
      effects: does a rerun of the step converge from it, or, for a step that is
      not rerun-safe, is there a rollback, compensation, or marker that the
      operation is incomplete? Is a failed job or request recoverable, and by
      whom?
    - Pass: Leave no partial state on failure, or make it recoverable and
-     visible: for a rerun-safe step, make its rerun converge; otherwise roll
-     back, compensate, or mark the operation incomplete. Write retries that do
-     not assume nothing happened.
+     visible: for a rerun-safe step, make its rerun converge and see that
+     something starts it; otherwise roll back, compensate, or mark the
+     operation incomplete. Write retries that do not assume nothing happened.
 5. **Error translation.**
    - Review: internal errors returned to callers verbatim, or rich errors
      flattened to a generic message so the caller cannot act; status codes that

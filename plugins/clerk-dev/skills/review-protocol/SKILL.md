@@ -346,8 +346,12 @@ per finding, fields in this order:
     failure of the step at once while a defense handles one. A step is
     rerun-safe when a rerun repeats no effect: it reaches none, or every
     effect it reaches sits behind something that keeps a repeat from reaching
-    people (an idempotency key at the provider, a sent marker checked before
-    the send).>
+    people (an idempotency key the provider enforces, or a sent marker
+    committed before the send). A marker written after the send does not
+    count, because a failure between the send and the write repeats the send.
+    A rerun handles a failure only when something starts it, such as a
+    retrying queue, a client's retry, or a sweep that restarts stuck steps, so
+    the code that starts it belongs to the rerun and is not a defense.>
   fix_size: <trivial | small | medium | large; see Origin and fix scope>
   follow_up: <"none", or one line, "<repo>: changed|wanted: <contract>;
     needs: <behavior>": the repository that must change too, its contract as

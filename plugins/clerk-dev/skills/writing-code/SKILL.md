@@ -175,13 +175,16 @@ interface ContactStore {
 
 When a change meets an edge case, settle it in this order:
 
-1. A rule in the guidance file that covers it is followed, and nothing is
-   raised.
-2. Otherwise read the sibling code, the code of the same kind in this
+1. A handoff, a brief requirement, or a user's decision that names how to
+   handle the case is followed, and nothing is raised, because the user has
+   already ruled on it.
+2. Otherwise a rule in the guidance file that covers it is followed, and
+   nothing is raised.
+3. Otherwise read the sibling code, the code of the same kind in this
    repository that meets the same case (the other webhook handlers, the other
    importers), and count where most of it goes, never a lone outlier. When most
    siblings handle the case, handle it their way.
-3. When most siblings leave it unhandled, or they are split, leave it
+4. When most siblings leave it unhandled, or they are split, leave it
    unhandled in your change and raise it, because whether the gap is
    acceptable is the user's ruling and not yours. A raised edge case gives the
    case, the consensus (how many siblings handle it and how many leave it,
@@ -189,7 +192,7 @@ When a change meets an edge case, settle it in this order:
    reports it on its `edge cases raised:` line; code written in the session
    records it as "After each handoff" in the `building` skill records that
    line.
-4. A case with no sibling code is handled as any edge case is.
+5. A case with no sibling code is handled as any edge case is.
 
 ## Rerun first
 
@@ -202,15 +205,19 @@ left, however far the failed run got. An effect is sending a message, placing
 a call, charging money, notifying a person, or writing to a customer's
 system, and a step is rerun-safe when a rerun repeats no effect: it reaches
 none, or every effect it reaches already sits behind something that keeps a
-repeat from reaching people (an idempotency key at the provider, a sent marker
-checked before the send).
+repeat from reaching people (an idempotency key the provider enforces, or a
+sent marker committed before the send). A marker written after the send does
+not count, because a failure between the send and the write repeats the send.
+A rerun handles a failure only when something starts it, such as a retrying
+queue, a client's retry, or a sweep that restarts stuck steps, so the code that
+starts it belongs to the rerun and is not a defense.
 
-For a failure of a rerun-safe step, make the rerun converge and add no
-defense, because a converging rerun handles every failure of the step at once
-while a defense handles one. Add a defense only with the reason the rerun
-cannot be made to converge, and give that reason where the defense is
-proposed or reported. A rule in the guidance file that names a defense is
-followed as written.
+For a failure of a rerun-safe step, make the rerun converge, see that
+something starts it, and add no defense, because a converging rerun handles
+every failure of the step at once while a defense handles one. Add a defense
+only with the reason the rerun cannot be made to converge, and give that
+reason where the defense is proposed or reported. A rule in the guidance file
+that names a defense is followed as written.
 
 A step that is not rerun-safe is never rerun to recover, because the rerun
 repeats the effect, so its defense stays, with the effect as its reason. When

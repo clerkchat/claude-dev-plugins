@@ -451,11 +451,24 @@ class RerunFirstTextTest(unittest.TestCase):
     def skill(self, name):
         return text_of(PLUGIN, "skills", name, "SKILL.md")
 
+    def words(self, name):
+        return " ".join(self.skill(name).split())
+
     def test_writing_code_lists_the_five_effects(self):
         self.assertIn(self.EFFECTS, self.skill("writing-code"))
 
     def test_protocol_lists_the_five_effects(self):
         self.assertIn(self.EFFECTS, self.skill("review-protocol"))
+
+    def test_both_copies_count_only_a_marker_committed_before_the_send(self):
+        for name in ("writing-code", "review-protocol"):
+            with self.subTest(skill=name):
+                self.assertIn("A marker written after the send does not count", self.words(name))
+
+    def test_both_copies_count_a_rerun_only_when_something_starts_it(self):
+        for name in ("writing-code", "review-protocol"):
+            with self.subTest(skill=name):
+                self.assertIn("A rerun handles a failure only when something starts it", self.words(name))
 
     def test_protocol_states_rerun_first_for_every_lens(self):
         self.assertIn("Rerun first holds for every lens", self.skill("review-protocol"))
@@ -471,6 +484,16 @@ class RerunFirstTextTest(unittest.TestCase):
 
     def test_side_effects_lens_holds_over_rerun_first(self):
         self.assertIn("rerun first meets a step that is not rerun-safe, this lens holds", text_of(PLUGIN, "agents", "lens-side-effects.md"))
+
+
+class HandoffNamingAnEdgeCaseTextTest(unittest.TestCase):
+    def test_writing_code_follows_it_ahead_of_guidance_and_siblings(self):
+        words = " ".join(text_of(PLUGIN, "skills", "writing-code", "SKILL.md").split())
+        self.assertIn("1. A handoff, a brief requirement, or a user's decision that names how to handle the case is followed, and nothing is raised", words)
+
+    def test_builder_puts_it_ahead_of_the_sibling_code(self):
+        words = " ".join(text_of(PLUGIN, "agents", "builder.md").split())
+        self.assertIn("puts a handoff that names how to handle the case ahead of the sibling code", words)
 
 
 class SubsumptionReviewTextTest(unittest.TestCase):

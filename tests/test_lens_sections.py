@@ -393,9 +393,14 @@ class GuidanceAndSiblingCodeTest(unittest.TestCase):
         for term in ("## Repository guidance", "sibling", "evidence", "path:line", '`fix` with "Discuss first:"'):
             self.assertIn(term, self.words("edge-cases"))
 
+    def test_reports_a_blocker_a_rule_accepts(self):
+        self.assertIn("do not report it, unless you believe it is a blocker", self.words("edge-cases"))
+
     def test_sits_outside_concerns(self):
         for lens in self.LENSES:
-            self.assertNotIn("Discuss first:", "".join(text for _, text in lens_mode.concerns(lens)[0].lines))
+            for concern in lens_mode.concerns(lens):
+                with self.subTest(lens=lens, concern=concern.number):
+                    self.assertNotIn("Discuss first:", "".join(text for _, text in concern.lines))
 
 
 class DiscussSuggestionTest(unittest.TestCase):

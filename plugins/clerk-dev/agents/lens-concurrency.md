@@ -33,7 +33,9 @@ where the siblings are in `evidence`. Sibling code is code of the same kind in
 this repository that meets the same case; count where most such code does it,
 never a lone outlier.
 
-- A rule that accepts the case settles it: do not report it.
+- A rule that accepts the case settles it: do not report it, unless you
+  believe it is a blocker, which the protocol's `GUIDANCE` input says to
+  report anyway.
 - Code that leaves unhandled a case a rule says to handle is a finding; cite
   the rule's id in `evidence`.
 - With no rule and no sibling code, report the case as Concerns describe.

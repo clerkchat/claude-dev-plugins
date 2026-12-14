@@ -321,18 +321,19 @@ because the defenses the diff added are the subject; a defense already there
 before the range is not listed.
 
 Read the commits in `DIFF`, then the code at HEAD around each defense: the
-step it sits in, and what a rerun of that step does. Give each defense one
-verdict:
+step it sits in, what a rerun of that step does, and what starts the rerun.
+Give each defense one verdict:
 
 - `remove`: a rerun now covers the failure, shown by the `path:line` that
-  makes the rerun converge, because the defense then handles a failure the
-  rerun already handles.
+  makes the rerun converge and the `path:line` that starts it, because the
+  defense then handles a failure the rerun already handles.
 - `simplify`: part of the defense still handles something a rerun does not;
   `change` says what it reduces to, because only that part earns its place.
 - `keep`: everything else. A defense in a step that is not rerun-safe is
-  always kept, because a rerun would repeat its effect, and so is a defense a rule in
-  `GUIDANCE` asks for, with the rule's id in `failure`, because the user
-  settled it.
+  always kept, because a rerun would repeat its effect. So is a sweep or retry
+  that is the only thing starting a rerun, because it belongs to the rerun,
+  and a defense a rule in `GUIDANCE` asks for, with the rule's id in
+  `failure`, because the user settled it.
 
 Answer with this block, then the protocol's `Coverage` section, and nothing
 else. Leave the block empty when the range added no defense.
@@ -344,7 +345,8 @@ else. Leave the block empty when the range added no defense.
   line: <first line at HEAD>
   end_line: <last line>
   failure: <the step, and the one failure of it this handles>
-  rerun: <"covers it: <path:line that makes the rerun converge>" |
+  rerun: <"covers it: <path:line that makes the rerun converge>; started by:
+    <path:line that starts the rerun>" |
     "does not: <why a rerun would not converge>" |
     "repeats an effect: <the effect>">
   verdict: keep | remove | simplify
