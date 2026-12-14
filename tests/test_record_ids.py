@@ -274,7 +274,13 @@ class GuidanceForTests(TypedIdCase):
 
     def test_refuses_a_requirement_the_brief_does_not_list(self):
         code, out = run_script("guidance", self.root, "--for", "BRIEF-4tn8.9")
-        self.assertEqual((code, "BRIEF-4tn8.9 is not a record, requirement, or design question" in out), (1, True), out)
+        self.assertEqual(code, 1, out)
+        self.assertIn("BRIEF-4tn8.9 is not a record, requirement, or design question", out)
+
+    def test_refuses_both_a_record_and_an_area(self):
+        code, out = run_script("guidance", self.root, "--for", "BRIEF-4tn8", "--area", "billing")
+        self.assertEqual(code, 1, out)
+        self.assertIn("both choose the area", out)
 
 
 class FromTests(TypedIdCase):

@@ -10,6 +10,7 @@ from helpers import (
     RunCase,
     StartsFromTemplate,
     add_backlog_item,
+    branch_notes,
     check_file,
     check_id,
     created,
@@ -728,11 +729,11 @@ class PreflightTests(PreflightCase):
 
 class PreflightRoleTests(PreflightCase):
     def test_prints_the_role_the_notes_name(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: reviewer\n")
+        write_file(paths.notes(self.repo.path), branch_notes(role="reviewer", purpose=None))
         self.assertEqual(self.role_line(), "- Role: reviewer")
 
     def test_names_a_line_naming_another_role(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: maintainer\n")
+        write_file(paths.notes(self.repo.path), branch_notes(role="maintainer", purpose=None))
         self.assertEqual(self.role_line(), "- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer")
 
 
@@ -759,7 +760,7 @@ class WhenTheBranchHasAPullRequestTests(PreflightCase):
         self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by you; 0 of 1 commit since the merge base by you (t@t)")
 
     def test_asks_gh_nothing_once_the_notes_name_a_role(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: author\n")
+        write_file(paths.notes(self.repo.path), branch_notes(role="author", purpose=None))
         self.role_line()
         self.gh.assert_not_called()
 
@@ -1075,15 +1076,15 @@ class PurposeGapTests(BacklogStatusCase):
 
 class RoleGapTests(BacklogStatusCase):
     def test_notes_without_a_role_line_ask_for_one(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n")
+        write_file(paths.notes(self.repo.path), branch_notes())
         self.assertIn("- Role: the branch notes have no Role line; infer it", self.setup_gaps())
 
     def test_notes_with_a_role_say_nothing(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: reviewer\n\n## Purpose\nBuilds X.\n")
+        write_file(paths.notes(self.repo.path), branch_notes(role="reviewer"))
         self.assertNotIn("Role", self.setup_gaps())
 
     def test_a_role_line_naming_another_role_is_named(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: maintainer\n\n## Purpose\nBuilds X.\n")
+        write_file(paths.notes(self.repo.path), branch_notes(role="maintainer"))
         self.assertIn("- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer;", self.setup_gaps())
 
     def test_missing_notes_leave_it_to_the_purpose_gap(self):
@@ -1102,7 +1103,7 @@ class LeftoverGuidanceSectionTests(BacklogStatusCase):
         self.assertIn('records.py new <worktree> guidance "<rule>" --scope branch', self.setup_gaps())
 
     def test_notes_with_no_guidance_section_say_nothing(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n")
+        write_file(paths.notes(self.repo.path), branch_notes())
         self.assertNotIn("Guidance section", self.setup_gaps())
 
 
@@ -1122,11 +1123,11 @@ class OnMainTests(OnMainCase):
         self.assertNotIn("Purpose", self.setup_gaps())
 
     def test_setup_asks_for_no_role(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n")
+        write_file(paths.notes(self.repo.path), branch_notes())
         self.assertNotIn("Role", self.setup_gaps())
 
     def test_prints_no_purpose_line(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nWhat this branch builds: the widget.\n")
+        write_file(paths.notes(self.repo.path), branch_notes(purpose="What this branch builds: the widget."))
         self.assertNotIn("**Purpose:**", self.repo.status_ok())
 
     def test_next_says_to_spin_up_a_worktree_for_new_work(self):

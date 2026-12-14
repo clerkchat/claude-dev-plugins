@@ -47,6 +47,12 @@ class RuleCase(StartsFromTemplate, TempCase):
         self.assertNotEqual(code, 0, out)
         return out
 
+    def refused_new(self, *args, title=TITLE):
+        return self.refused("new", "guidance", title, *args)
+
+    def listed_with_warnings(self):
+        return run_in_process("records", "list", self.feat, "--type", "guidance")
+
     def start_feature(self):
         self.records("start", "Export")
 
@@ -61,6 +67,9 @@ class RuleCase(StartsFromTemplate, TempCase):
 
     def header(self, rule):
         return records.parse(self.file(rule))[0]
+
+    def undo_supersede(self, rule):
+        records.set_fields({"path": self.file(rule)}, status="active", superseded_by=None)
 
     def listed(self, *args, wt=None):
         return [line.split()[0] for line in self.records("list", "--type", "guidance", *args, wt=wt).splitlines()]
@@ -145,19 +154,19 @@ class RefusedNewRuleTests(RuleCase):
     def test_an_area_is_refused_outside_the_feature_scope(self):
         for scope, name in (("branch", "branch"), ("repo", "repository")):
             with self.subTest(scope):
-                self.assertIn(f"a {name} rule has no area", self.refused("new", "guidance", TITLE, "--scope", scope, "--area", "delivery"))
+                self.assertIn(f"a {name} rule has no area", self.refused_new("--scope", scope, "--area", "delivery"))
 
     def test_a_repository_name_is_refused_outside_the_feature_scope(self):
-        self.assertIn("--repo is for a feature rule", self.refused("new", "guidance", TITLE, "--scope", "repo", "--repo", "web"))
+        self.assertIn("--repo is for a feature rule", self.refused_new("--scope", "repo", "--repo", "web"))
 
     def test_the_feature_scope_needs_a_feature(self):
-        self.assertIn("no feature in", self.refused("new", "guidance", TITLE))
+        self.assertIn("no feature in", self.refused_new())
 
     def test_a_worktree_with_no_config_row_is_refused_before_anything_is_written(self):
         self.unconfigure()
         for scope in ("branch", "repo"):
             with self.subTest(scope):
-                self.refused("new", "guidance", TITLE, "--scope", scope)
+                self.refused_new("--scope", scope)
                 self.assert_nothing_written()
 
 
@@ -167,7 +176,7 @@ class WhenHeadIsDetachedTests(RuleCase):
         git(self.feat, "checkout", "-q", "--detach")
 
     def test_a_branch_rule_is_refused_before_anything_is_written(self):
-        self.assertIn("HEAD is detached", self.refused("new", "guidance", TITLE, "--scope", "branch"))
+        self.assertIn("HEAD is detached", self.refused_new("--scope", "branch"))
         self.assertFalse(os.path.exists(paths.guidance_dir(self.feat)))
 
     def test_a_repository_rule_is_written_with_no_branch(self):
@@ -179,7 +188,7 @@ class WhenTheNewRulesFileExistsTests(RuleCase):
         super().setUp()
         self.new("repo", canonical=REPOSITORY_RULE)
         with mock.patch.object(ids, "new_number", return_value=ids.parse(REPOSITORY_RULE).number):
-            self.out = self.refused("new", "guidance", "Another rule", "--scope", "repo")
+            self.out = self.refused_new("--scope", "repo", title="Another rule")
 
     def test_the_new_rule_is_refused(self):
         self.assertIn(f"already exists, so {REPOSITORY_RULE} was not written", self.out)
@@ -231,7 +240,7 @@ class SupersedeTests(SupersedeCase):
         self.assertEqual(self.header(old)["branch"], "feat/x")
 
     def test_an_id_that_names_no_rule_is_reported_and_nothing_is_written(self):
-        self.assertIn("names no id", self.refused("new", "guidance", TITLE, "--scope", "branch", "--supersedes", "GUIDE-zzzz"))
+        self.assertIn("names no id", self.refused_new("--scope", "branch", "--supersedes", "GUIDE-zzzz"))
         self.assertEqual(self.listed(), [])
 
 
@@ -241,7 +250,7 @@ class WhenTheNewRuleIsNarrowerTests(SupersedeCase):
         self.old = self.new("repo")
 
     def refused_supersede(self, scope):
-        return self.refused("new", "guidance", TITLE, "--scope", scope, "--supersedes", typed(self.old))
+        return self.refused_new("--scope", scope, "--supersedes", typed(self.old))
 
     def test_a_branch_rule_is_refused_with_the_way_to_record_an_exception(self):
         self.assertIn("record the new one without --supersedes", self.refused_supersede("branch"))
@@ -271,18 +280,18 @@ class WhenTheRuleIsNotActiveTests(SupersedeCase):
         self.replacement = self.supersede("branch", self.old)
 
     def test_a_superseded_rule_is_not_superseded_again(self):
-        out = self.refused("new", "guidance", TITLE, "--scope", "branch", "--supersedes", typed(self.old))
+        out = self.refused_new("--scope", "branch", "--supersedes", typed(self.old))
         self.assertIn(f"{self.old} is superseded", out)
         self.assertEqual(self.listed(), [self.old, self.replacement])
 
     def test_a_superseded_rule_refusal_names_its_replacement(self):
-        out = self.refused("new", "guidance", TITLE, "--scope", "branch", "--supersedes", typed(self.old))
+        out = self.refused_new("--scope", "branch", "--supersedes", typed(self.old))
         self.assertIn(f"{self.old} is superseded by {self.replacement}", out)
         self.assertNotIn("reactivate", out)
 
     def test_a_discarded_rule_is_not_superseded(self):
         self.records("discard", typed(self.replacement))
-        out = self.refused("new", "guidance", TITLE, "--scope", "repo", "--supersedes", typed(self.replacement))
+        out = self.refused_new("--scope", "repo", "--supersedes", typed(self.replacement))
         self.assertIn(f"{self.replacement} is discarded", out)
         self.assertEqual(self.listed(), [self.old, self.replacement])
 
@@ -307,7 +316,7 @@ class WhenASupersedeWasLeftHalfDoneTests(SupersedeCase):
         super().setUp()
         self.old = self.new("branch")
         self.replacement = self.supersede("branch", self.old)
-        records.set_fields({"path": self.file(self.old)}, status="active", superseded_by=None)
+        self.undo_supersede(self.old)
 
     def test_a_rerun_finishes_it_without_a_second_rule(self):
         rerun = self.supersede("branch", self.old)
@@ -328,7 +337,7 @@ class SupersedeAcrossTheFeatureTests(SupersedeCase):
     def test_a_rerun_after_a_half_done_supersede_writes_no_second_rule(self):
         old = self.new("branch")
         replacement = self.supersede("feature", old)
-        records.set_fields({"path": self.file(old)}, status="active", superseded_by=None)
+        self.undo_supersede(old)
         self.assertEqual(self.supersede("feature", old), replacement)
         self.assert_superseded(old, replacement)
         self.assertEqual(sorted(self.listed()), sorted([old, replacement]))
@@ -438,7 +447,7 @@ class AbbreviatedIdOfTwoScopesTests(RuleCase):
                 self.assertIn(self.both, self.refused(cmd, "GUIDE-k3f9"))
 
     def test_supersedes_refuses_it_with_both_canonical_ids(self):
-        self.assertIn(self.both, self.refused("new", "guidance", TITLE, "--scope", "branch", "--supersedes", "GUIDE-k3f9"))
+        self.assertIn(self.both, self.refused_new("--scope", "branch", "--supersedes", "GUIDE-k3f9"))
 
     def test_names_lists_both_canonical_ids(self):
         self.assertEqual(self.records("names", "GUIDE-k3f9"), f"GUIDE-k3f9: more than one id: {self.both}")
@@ -482,7 +491,7 @@ class AFileThatIsNoRuleTests(RuleCase):
         super().setUp()
         self.stray = os.path.join(paths.guidance_dir(self.feat), f"{ids.local(REPOSITORY_RULE)}.md")
         write_file(self.stray, f"---\nid: {REPOSITORY_RULE}\ncreated: 2026-12-01T14:32:05.123Z\ntype: guidance\ntitle: {TITLE}\nstatus: active\n---\n")
-        _, self.out, self.warnings = run_in_process("records", "list", self.feat, "--type", "guidance")
+        _, self.out, self.warnings = self.listed_with_warnings()
 
     def test_a_file_whose_id_is_of_another_home_is_not_listed(self):
         self.assertEqual(self.out, "")
@@ -492,6 +501,7 @@ class AFileThatIsNoRuleTests(RuleCase):
         self.assertIn("it is left out of the branch rules", self.warnings)
 
 
+@unittest.skipIf(os.geteuid() == 0, "root reads a directory whose mode is 0")
 class WhenTheRuleStoreCannotBeListedTests(RuleCase):
     def setUp(self):
         super().setUp()
@@ -501,7 +511,7 @@ class WhenTheRuleStoreCannotBeListedTests(RuleCase):
         self.addCleanup(os.chmod, self.store, 0o755)
 
     def test_list_warns_and_lists_nothing(self):
-        _, out, warnings = run_in_process("records", "list", self.feat, "--type", "guidance")
+        _, out, warnings = self.listed_with_warnings()
         self.assertEqual(out, "")
         self.assertIn(f"{self.store} cannot be read (PermissionError); nothing from it is in the repository rules", warnings)
 
@@ -518,7 +528,7 @@ class WhenTheRuleStoreCannotBeListedTests(RuleCase):
 
 class WhenTheRuleStoreIsMissingTests(RuleCase):
     def test_list_has_no_rules_and_no_warning(self):
-        _, out, warnings = run_in_process("records", "list", self.feat, "--type", "guidance")
+        _, out, warnings = self.listed_with_warnings()
         self.assertEqual((out, warnings), ("", ""))
 
 
@@ -530,7 +540,7 @@ class WhenARuleFileIsNotTextTests(RuleCase):
             f.write(b"\xff\xfe\x00")
 
     def test_list_warns_that_it_is_left_out(self):
-        _, out, warnings = run_in_process("records", "list", self.feat, "--type", "guidance")
+        _, out, warnings = self.listed_with_warnings()
         self.assertEqual(out, "")
         self.assertIn("cannot be read (UnicodeDecodeError)", warnings)
 

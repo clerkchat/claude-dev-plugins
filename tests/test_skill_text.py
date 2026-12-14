@@ -3,7 +3,7 @@ import os
 import re
 import unittest
 
-from helpers import PLUGIN, ROOT, ids, referring_files
+from helpers import PLUGIN, ROOT, ids, referring_files, skill_text, skill_words
 
 
 def text_of(*parts):
@@ -13,7 +13,7 @@ def text_of(*parts):
 
 class ReviewTriageStepFourTest(unittest.TestCase):
     def setUp(self):
-        self.text = text_of(PLUGIN, "skills", "review-triage", "SKILL.md")
+        self.text = skill_words("review-triage")
 
     def test_runs_render_body_after_writing_the_sentence(self):
         self.assertIn("post-review.py <run> --repo <worktree> --render-body", self.text)
@@ -24,7 +24,7 @@ class ReviewTriageStepFourTest(unittest.TestCase):
 
 class ReviewSkillTest(unittest.TestCase):
     def setUp(self):
-        self.text = text_of(PLUGIN, "skills", "review", "SKILL.md")
+        self.text = skill_words("review")
 
     def test_ends_the_plan_with_a_not_run_table(self):
         self.assertIn("## Not run | lens | cause |", self.text)
@@ -112,7 +112,7 @@ class PostDrafterFindingIdsTest(FindingIdWording, unittest.TestCase):
 
 class ReviewSkillTypedFindingTest(unittest.TestCase):
     def setUp(self):
-        self.text = text_of(PLUGIN, "skills", "review", "SKILL.md")
+        self.text = skill_words("review")
 
     def test_takes_a_prefix_of_at_least_four_characters(self):
         self.assertIn("a prefix of its number of at least four characters", self.text)
@@ -123,7 +123,7 @@ class ReviewSkillTypedFindingTest(unittest.TestCase):
 
 class ReviewFixSkillTypedFindingTest(unittest.TestCase):
     def setUp(self):
-        self.text = text_of(PLUGIN, "skills", "review-fix", "SKILL.md")
+        self.text = skill_words("review-fix")
 
     def test_resolves_the_typed_text_with_the_names_script(self):
         self.assertIn("with `records.py names <worktree> <text>`", self.text)
@@ -139,7 +139,7 @@ class RunFilesNamedByMergedIdTest(unittest.TestCase):
 
 class DesignCheckFilesTest(unittest.TestCase):
     def setUp(self):
-        self.text = text_of(PLUGIN, "skills", "design-check", "SKILL.md")
+        self.text = skill_words("design-check")
 
     def test_names_a_check_after_its_record_and_the_checks_number(self):
         self.assertIn("the first check is `<checks>/BRIEF-4tn8v2c.CHECK-1.md`, with its own files in `<checks>/BRIEF-4tn8v2c.CHECK-1/`", self.text)
@@ -176,7 +176,7 @@ class DesignCheckFilesTest(unittest.TestCase):
 
 class BuildingCommitStepTest(unittest.TestCase):
     def setUp(self):
-        self.text = text_of(PLUGIN, "skills", "building", "SKILL.md")
+        self.text = skill_words("building")
 
     def test_commits_with_the_commit_script(self):
         self.assertIn("scripts/commit.py <worktree> <files>", self.text)
@@ -215,7 +215,7 @@ class ReadmeTest(unittest.TestCase):
 
 class PrDraftSkillTest(unittest.TestCase):
     def setUp(self):
-        self.text = text_of(PLUGIN, "skills", "pr-draft", "SKILL.md")
+        self.text = skill_words("pr-draft")
 
     def test_files_a_picked_follow_up_with_its_origin(self):
         command = re.search(r"backlog\.py add [^`]*", self.text).group(0)
@@ -387,7 +387,7 @@ class SeenMarkWordingTest(unittest.TestCase):
         self.assertIn(self.MARK, text_of(PLUGIN, "skills", "review", "tracking.md"))
 
     def test_describes_the_mark_in_the_status_skill(self):
-        self.assertIn(self.MARK, text_of(PLUGIN, "skills", "status", "SKILL.md"))
+        self.assertIn(self.MARK, skill_words("status"))
 
 
 class RoleTextTest(unittest.TestCase):
@@ -395,9 +395,6 @@ class RoleTextTest(unittest.TestCase):
 
     def setUp(self):
         self.tracking = text_of(PLUGIN, "skills", "review", "tracking.md")
-
-    def skill(self, name):
-        return text_of(PLUGIN, "skills", name, "SKILL.md")
 
     def test_tracking_gives_the_role_line_in_the_branch_notes_format(self):
         self.assertIn("# Branch notes Role: author ## Purpose", self.tracking)
@@ -413,33 +410,33 @@ class RoleTextTest(unittest.TestCase):
 
     def test_skills_cite_the_role_text_instead_of_restating_the_table(self):
         for name in ("building", "pass", "review-triage", "review", "review-fix", "deliberate"):
-            self.assertNotIn(self.ROLE_TABLE, self.skill(name), name)
+            self.assertNotIn(self.ROLE_TABLE, skill_words(name), name)
 
     def test_building_stops_a_milestone_by_role(self):
-        text = self.skill("building")
+        text = skill_words("building")
         self.assertIn("In the author role, run it to completion with no pause between steps", text)
         self.assertIn("In the reviewer role, and while it is `unset`", text)
 
     def test_building_asks_once_whether_a_reviewer_is_now_the_author(self):
-        self.assertIn("ask once whether the role is now author", self.skill("building"))
+        self.assertIn("ask once whether the role is now author", skill_words("building"))
 
     def test_building_makes_an_offered_refactor_only_in_the_author_role(self):
-        self.assertIn("`refactor:` entry that is an offered refactor goes to Intake as a request", self.skill("building"))
+        self.assertIn("`refactor:` entry that is an offered refactor goes to Intake as a request", skill_words("building"))
 
     def test_pass_cites_the_milestone_stops_instead_of_listing_them(self):
-        self.assertNotIn("severity: (blocker|major)", self.skill("pass"))
+        self.assertNotIn("severity: (blocker|major)", skill_words("pass"))
 
     def test_triage_suggests_post_for_a_discuss_finding_in_the_reviewer_role(self):
-        self.assertIn("In the reviewer role it gets Post", self.skill("review-triage"))
+        self.assertIn("In the reviewer role it gets Post", skill_words("review-triage"))
 
     def test_deliberate_suggests_post_for_a_discuss_finding_in_the_reviewer_role(self):
-        self.assertIn("except in the reviewer role, where it is suggested Post", self.skill("deliberate"))
+        self.assertIn("except in the reviewer role, where it is suggested Post", skill_words("deliberate"))
 
     def test_review_shows_the_role_with_the_purpose(self):
-        self.assertIn("Show the Role line with it", self.skill("review"))
+        self.assertIn("Show the Role line with it", skill_words("review"))
 
     def test_review_fix_defers_a_separate_pull_request_finding_in_either_role(self):
-        self.assertIn("Both hold in either role", self.skill("review-fix"))
+        self.assertIn("Both hold in either role", skill_words("review-fix"))
 
     def test_tracking_gives_the_subsumption_verdicts_a_row(self):
         self.assertIn("| Subsumption review verdicts | built without asking | inventory shown, picked verdicts built |", self.tracking)
@@ -448,36 +445,30 @@ class RoleTextTest(unittest.TestCase):
 class RerunFirstTextTest(unittest.TestCase):
     EFFECTS = "sending a message, placing a call, charging money, notifying a person, or writing to a customer's system"
 
-    def skill(self, name):
-        return text_of(PLUGIN, "skills", name, "SKILL.md")
-
-    def words(self, name):
-        return " ".join(self.skill(name).split())
-
     def test_writing_code_lists_the_five_effects(self):
-        self.assertIn(self.EFFECTS, self.skill("writing-code"))
+        self.assertIn(self.EFFECTS, skill_words("writing-code"))
 
     def test_protocol_lists_the_five_effects(self):
-        self.assertIn(self.EFFECTS, self.skill("review-protocol"))
+        self.assertIn(self.EFFECTS, skill_words("review-protocol"))
 
     def test_both_copies_count_only_a_marker_committed_before_the_send(self):
         for name in ("writing-code", "review-protocol"):
             with self.subTest(skill=name):
-                self.assertIn("A marker written after the send does not count", self.words(name))
+                self.assertIn("A marker written after the send does not count", skill_words(name))
 
     def test_both_copies_count_a_rerun_only_when_something_starts_it(self):
         for name in ("writing-code", "review-protocol"):
             with self.subTest(skill=name):
-                self.assertIn("A rerun handles a failure only when something starts it", self.words(name))
+                self.assertIn("A rerun handles a failure only when something starts it", skill_words(name))
 
     def test_protocol_states_rerun_first_for_every_lens(self):
-        self.assertIn("Rerun first holds for every lens", self.skill("review-protocol"))
+        self.assertIn("Rerun first holds for every lens", skill_words("review-protocol"))
 
     def test_pass_items_follow_rerun_first(self):
-        self.assertIn('section "Rerun first" says; otherwise the item is to make the rerun converge', self.skill("pass"))
+        self.assertIn('section "Rerun first" says; otherwise the item is to make the rerun converge', skill_words("pass"))
 
     def test_building_finding_entry_names_rerun_first(self):
-        self.assertIn("follow rerun first in the `writing-code` skill", self.skill("building"))
+        self.assertIn("follow rerun first in the `writing-code` skill", skill_words("building"))
 
     def test_builder_reports_a_rerun_in_place_of_a_defense_as_a_deviation(self):
         self.assertIn('section "Rerun first" holds over a handoff that asks for a defense', text_of(PLUGIN, "agents", "builder.md"))
@@ -488,7 +479,7 @@ class RerunFirstTextTest(unittest.TestCase):
 
 class HandoffNamingAnEdgeCaseTextTest(unittest.TestCase):
     def test_writing_code_follows_it_ahead_of_guidance_and_siblings(self):
-        words = " ".join(text_of(PLUGIN, "skills", "writing-code", "SKILL.md").split())
+        words = " ".join(skill_words("writing-code").split())
         self.assertIn("1. A handoff, a brief requirement, or a user's decision that names how to handle the case is followed, and nothing is raised", words)
 
     def test_builder_puts_it_ahead_of_the_sibling_code(self):
@@ -498,10 +489,10 @@ class HandoffNamingAnEdgeCaseTextTest(unittest.TestCase):
 
 class SubsumptionReviewTextTest(unittest.TestCase):
     def setUp(self):
-        self.building = text_of(PLUGIN, "skills", "building", "SKILL.md")
+        self.building = skill_words("building")
 
     def test_protocol_lists_focus_under_its_inputs(self):
-        self.assertIn("- `FOCUS`: present when the prompt asks for one inventory", text_of(PLUGIN, "skills", "review-protocol", "SKILL.md"))
+        self.assertIn("- `FOCUS`: present when the prompt asks for one inventory", skill_words("review-protocol"))
 
     def test_building_launches_the_lens_with_focus_defenses(self):
         self.assertIn("`FOCUS: defenses`", self.building)
@@ -518,8 +509,7 @@ class SubsumptionReviewTextTest(unittest.TestCase):
 
 class TypesThatMatchTheValueTest(unittest.TestCase):
     def setUp(self):
-        raw = open(os.path.join(PLUGIN, "skills", "writing-code", "SKILL.md"), encoding="utf-8").read()
-        self.body = raw.split("## Types that match the value")[1].split("\n## ")[0]
+        self.body = skill_text("writing-code").split("## Types that match the value")[1].split("\n## ")[0]
         self.section = " ".join(self.body.split())
 
     def test_names_the_three_cases(self):
@@ -536,7 +526,7 @@ class TypesThatMatchTheValueTest(unittest.TestCase):
 
 class ScratchEditSizingTest(unittest.TestCase):
     def setUp(self):
-        self.text = text_of(PLUGIN, "skills", "building", "SKILL.md")
+        self.text = skill_words("building")
         self.sizing = next(p for p in self.text.split("\n\n") if "scratch edit" in p)
         self.sizing = " ".join(self.sizing.split())
 

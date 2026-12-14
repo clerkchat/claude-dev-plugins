@@ -2,14 +2,7 @@ import os
 import re
 import unittest
 
-from helpers import ROOT, SCRIPTS
-
-SKILLS = os.path.join(ROOT, "plugins", "clerk-dev", "skills")
-
-
-def skill(name):
-    with open(os.path.join(SKILLS, name, "SKILL.md"), encoding="utf-8") as f:
-        return f.read()
+from helpers import SCRIPTS, skill_text
 
 
 def headings(text):
@@ -20,7 +13,7 @@ def headings(text):
 class SkillSplitTests(unittest.TestCase):
     def test_writing_code_holds_only_how_to_shape_code(self):
         self.assertEqual(
-            headings(skill("writing-code")),
+            headings(skill_text("writing-code")),
             [
                 "Refactor first",
                 "Changing live code",
@@ -34,21 +27,21 @@ class SkillSplitTests(unittest.TestCase):
         )
 
     def test_building_opens_with_the_setup_check_then_intake(self):
-        self.assertEqual(headings(skill("building"))[:2], ["Before the first handoff", "Intake"])
+        self.assertEqual(headings(skill_text("building"))[:2], ["Before the first handoff", "Intake"])
 
     def test_design_check_shares_the_lens_run_between_a_check_and_a_survey(self):
         self.assertEqual(
-            headings(skill("design-check")),
+            headings(skill_text("design-check")),
             ["Running the lenses", "Running a check", "Running a survey", "Check file", "Survey file", "Walking the questions"],
         )
 
     def test_neither_skill_names_the_old_agents_or_delegating(self):
         for name in ("writing-code", "building"):
-            self.assertIsNone(re.search(r"implementer|fixer|delegat", skill(name), re.I), name)
+            self.assertIsNone(re.search(r"implementer|fixer|delegat", skill_text(name), re.I), name)
 
 
 def frontmatter_and_body(name):
-    return skill(name).split("---", 2)[1:]
+    return skill_text(name).split("---", 2)[1:]
 
 
 def allowed_tools(name):
@@ -65,7 +58,7 @@ def bash_rules(tools):
 
 
 def headless_review_rules(name):
-    launch = re.search(r"--allowedTools (.*?) Read Grep", skill(name), re.S).group(1)
+    launch = re.search(r"--allowedTools (.*?) Read Grep", skill_text(name), re.S).group(1)
     return re.findall(r'"(Bash\([^"]*\))"', launch)
 
 
