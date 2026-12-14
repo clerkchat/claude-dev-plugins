@@ -73,8 +73,9 @@ Prints a short Markdown summary:
     count, and each item's id, text, and Revisit;
   - the Note of each open pass and open handoff, the next-step note a
     checkpoint left, under Next-step notes.
-  - Rerouted, when a record's note or the branch notes has a note starting
-    `rerouted:` (an answer recorded in the wrong place): the count, and which.
+  - Rerouted, when a record of the feature or a branch or repository rule has
+    a note starting `rerouted:` (an answer recorded in the wrong place): the
+    count, and which.
 
 --setup prints only what a feature work session is missing, one line each with
 what to do, or "Setup: complete.": a clerk-dev config with a row for this
@@ -239,7 +240,7 @@ def milestone_drift(worktree, hub_dir, entries):
 
 
 def purpose_gaps(here):
-    purpose, _ = records.branch_notes(here.worktree)
+    purpose = records.branch_notes(here.worktree)
     return (
         []
         if purpose or here.on_main
@@ -366,13 +367,12 @@ REROUTED_RE = re.compile(r"^\s*(?:[-*]\s+)?(?:\d{4}-\d{2}-\d{2}\.?\s+)?rerouted:
 def rerouted_lines(here):
     rerouted = [
         record["id"]
-        for record in here.recs
+        for record in here.recs + records.branch_and_repository_rules(here.worktree)
         if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in parse(record["path"])[1].splitlines())
     ]
-    in_notes = sum(1 for line in rf.read_text(paths.notes(here.worktree)).splitlines() if REROUTED_RE.match(line))
-    if not rerouted and not in_notes:
+    if not rerouted:
         return []
-    return ["", f"**Rerouted:** {len(rerouted) + in_notes}:", *id_lines(rerouted, ""), *([f"- {in_notes} in the branch notes"] if in_notes else [])]
+    return ["", f"**Rerouted:** {len(rerouted)}:", *id_lines(rerouted, "")]
 
 
 def pass_word(entry):
@@ -1201,9 +1201,9 @@ def design_view(here, out, logs):
                 out += [f"  - {short(text, 110)}" for text in texts[:6]] + ([f"  - and {len(texts) - 6} more"] if len(texts) > 6 else [])
     else:
         out += ["", "- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir))]
-    guidance_rules = guidance.rules(hub_dir)
-    if guidance_rules:
-        out += ["", f'**Guidance:** {plural(guidance_rules, "active rule")}; say "what guidance have I given" to list them.']
+    active_rules = [rule for rule in records.read_scopes(here.worktree).items if rule.get("status") == "active"]
+    if active_rules:
+        out += ["", f'**Guidance:** {plural(active_rules, "active rule")}; say "what guidance have I given" to list them.']
     parked = backlog.feature_ideas(here.worktree)
     if parked:
         ideas_by_area = {}
@@ -1665,7 +1665,7 @@ def findings_section(worktree, run, review, followups, head, out):
 def purpose_lead(here):
     if here.on_main:
         return []
-    purpose, _ = records.branch_notes(here.worktree)
+    purpose = records.branch_notes(here.worktree)
     lines = [line.strip() for line in (purpose or "").splitlines() if line.strip()]
     builds = [line.split(":", 1)[1].strip() for line in lines if line.startswith("What this branch builds:")]
     lead = builds[0] if builds else next((line for line in lines if not line.startswith("Drafted ")), "")

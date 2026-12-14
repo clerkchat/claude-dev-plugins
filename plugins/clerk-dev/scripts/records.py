@@ -727,11 +727,11 @@ def concatenate(hub_dir, worktree):
 
 
 def branch_notes(worktree):
+    """The branch's Purpose: "" when the notes have none, None when there are no notes."""
     path = paths.notes(worktree)
     if not os.path.exists(path):
-        return None, []
-    sections = dict(headings(open(path, encoding="utf-8").read(), "##"))
-    return sections.get("Purpose", ""), headings(sections.get("Guidance", ""), "###")
+        return None
+    return dict(headings(open(path, encoding="utf-8").read(), "##")).get("Purpose", "")
 
 
 REVIEW_SKILL = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "skills", "review")

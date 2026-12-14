@@ -534,6 +534,15 @@ class ReroutedTests(BacklogStatusCase):
         decision = write_record(self.repo.path, 7, "decision", "Moved", body="## Decision\n\nrerouted: to web.")
         self.assertIn(f"**Rerouted:** 1:\n- {self.short(decision)}", self.repo.status_ok())
 
+    def test_lists_a_rerouted_branch_rule_by_its_id(self):
+        rule = run_ok("records", "new", self.repo.path, "guidance", "Moved", "--scope", "branch").split()[0]
+        run_ok("records", "discard", self.repo.path, rule, "--note", "rerouted: to web.")
+        self.assertIn(f"**Rerouted:** 1:\n- {self.short(rule)}", self.repo.status_ok())
+
+    def test_leaves_a_rerouted_line_in_the_branch_notes_uncounted(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n\n- rerouted: to web.\n")
+        self.assertNotIn("**Rerouted:**", self.repo.status_ok())
+
 
 class WorkspaceRowNameTests(BacklogStatusCase):
     def test_a_row_named_as_in_the_config_is_no_gap(self):
@@ -723,6 +732,17 @@ class ParkedIdeasTests(BacklogStatusCase):
     def test_an_adopted_idea_is_no_longer_parked(self):
         self.backlog("set", self.phone_digits, "adopted", "--ref", self.decision)
         self.assertIn("**Parked ideas:** 1 (feature-wide: 1)", self.view("--focus", "design"))
+
+
+class GuidanceCountTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.repo.path, 8, "guidance", "Small", body="## Rule\n\nKeep it small.")
+        for scope in ("branch", "repo"):
+            run_ok("records", "new", self.repo.path, "guidance", "Small", "--scope", scope)
+
+    def test_the_feature_view_counts_the_active_rules_of_every_scope(self):
+        self.assertIn("**Guidance:** 3 active rules;", self.repo.status_ok("--focus", "design"))
 
 
 class WhenAreaTextIsBlankTests(BacklogStatusCase):

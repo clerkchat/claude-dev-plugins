@@ -1,5 +1,6 @@
 import contextlib
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -388,6 +389,121 @@ class RulesOutsideAGitRepositoryTests(TempCase):
     def test_a_directory_that_is_no_repository_lists_no_rules(self):
         os.makedirs(self.path("plain"))
         self.assertEqual(run_ok("records", "list", self.path("plain"), "--type", "guidance"), "")
+
+
+RULE_TEXT = "Keep each handler under a screen."
+
+
+class GuidanceFileCase(RuleCase):
+    def rule(self, scope, *args, text=RULE_TEXT):
+        """The id of a rule written at scope with text as its Rule section."""
+        rule = self.new(scope, *args)
+        with open(self.file(rule), "a", encoding="utf-8") as f:
+            f.write(f"## Rule\n\n{text}\n")
+        return rule
+
+    def guidance(self, wt=None):
+        return run_ok("guidance", wt or self.feat)
+
+    def warnings(self):
+        _, _, err = run_in_process("guidance", self.feat)
+        return err
+
+    def sections(self):
+        return re.findall(r"^## (.+)$", self.guidance(), re.M)
+
+    def section(self, title, wt=None):
+        return self.guidance(wt).split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0].strip()
+
+
+class GuidanceFileWithNoFeatureTests(GuidanceFileCase):
+    def test_lists_branch_scope_then_the_branch_and_repository_guidance(self):
+        self.assertEqual(self.sections(), ["Branch scope", "Branch guidance", "Repository guidance"])
+
+    def test_an_empty_scope_says_none(self):
+        for title in ("Branch guidance", "Repository guidance"):
+            with self.subTest(title):
+                self.assertEqual(self.section(title), "None.")
+
+    def test_the_first_line_names_the_three_scopes_and_that_the_narrower_holds(self):
+        self.assertIn(
+            "narrowest scope first: the branch, the feature, and the repository. Where rules of two scopes disagree, the narrower scope holds.",
+            self.guidance().splitlines()[2],
+        )
+
+    def test_the_context_flag_is_refused(self):
+        code, _ = run_script("guidance", self.feat, "--context", self.path("REVIEW-CONTEXT.md"))
+        self.assertNotEqual(code, 0)
+
+
+class GuidanceFileWithAFeatureTests(GuidanceFileCase):
+    def setUp(self):
+        super().setUp()
+        self.start_feature()
+
+    def test_lists_the_feature_guidance_between_the_branch_and_the_repository(self):
+        self.assertEqual(self.sections(), ["Branch scope", "Branch guidance", "Feature guidance", "Repository guidance"])
+
+    def test_an_empty_feature_scope_says_none(self):
+        self.assertEqual(self.section("Feature guidance"), "None.")
+
+
+class GuidanceFileRulesTests(GuidanceFileCase):
+    def setUp(self):
+        super().setUp()
+        self.start_feature()
+        self.rules = {
+            title: self.rule(scope) for scope, title in (("branch", "Branch guidance"), ("feature", "Feature guidance"), ("repo", "Repository guidance"))
+        }
+
+    def test_each_rule_is_printed_in_its_scopes_section_under_its_canonical_id(self):
+        for title, rule in self.rules.items():
+            with self.subTest(title):
+                self.assertEqual(self.section(title), f"### {rule}. {TITLE}\n\n{RULE_TEXT}")
+
+    def test_a_superseded_rule_leaves_the_file(self):
+        old = self.rules["Branch guidance"]
+        self.new("repo", "--supersedes", typed(old))
+        self.assertNotIn(old, self.guidance())
+
+    def test_a_discarded_rule_leaves_the_file(self):
+        self.records("discard", typed(self.rules["Repository guidance"]))
+        self.assertNotIn(self.rules["Repository guidance"], self.guidance())
+
+
+class RepositoryRuleInAnotherWorktreeTests(GuidanceFileCase):
+    def setUp(self):
+        super().setUp()
+        self.repository_rule = self.rule("repo")
+        self.branch_rule = self.rule("branch")
+
+    def test_its_guidance_file_carries_the_repository_rule(self):
+        self.assertIn(f"### {self.repository_rule}. ", self.section("Repository guidance", wt=self.other))
+
+    def test_its_guidance_file_leaves_out_the_branch_rule(self):
+        self.assertEqual(self.section("Branch guidance", wt=self.other), "None.")
+
+
+class GuidanceFileWithNoConfigRowTests(GuidanceFileCase):
+    def setUp(self):
+        super().setUp()
+        self.repository_rule = self.rule("repo")
+        self.unconfigure()
+
+    def test_still_lists_the_repository_rules(self):
+        self.assertIn(f"### {self.repository_rule}. ", self.section("Repository guidance"))
+
+
+class CodeNamingWarningTests(GuidanceFileCase):
+    CODE_NAMING_RULE = "Keep `export_handler.py` small."
+
+    def test_warns_about_a_branch_rule_that_names_code(self):
+        rule = self.rule("branch", text=self.CODE_NAMING_RULE)
+        self.assertIn(f"warning: {rule}: ", self.warnings())
+
+    def test_never_warns_about_a_repository_rule_that_names_code(self):
+        self.rule("repo", text=self.CODE_NAMING_RULE)
+        self.assertEqual(self.warnings(), "")
 
 
 if __name__ == "__main__":

@@ -7,15 +7,18 @@ store of their own, named by their local id (GUIDE-k3f9xa2.md): the branch's in
 the worktree's ledger, the repository's in its git common directory, which every
 worktree of the repository shares.
 
-The guidance file: Branch scope, the branch's Purpose and rules, the feature's active guidance, and the repository's Known noise.
+The guidance file: Branch scope with the branch's Purpose, then the active rules
+of each scope, narrowest first; the feature's only when a feature is started.
 
 Usage:
-  guidance.py WORKTREE [--area A | --for BRIEF-4tn8|BRIEF-4tn8.4|BRIEF-4tn8.CHECK-1.Q-6] [--context REVIEW-CONTEXT.md] [--out FILE]
+  guidance.py WORKTREE [--area A | --for BRIEF-4tn8|BRIEF-4tn8.4|BRIEF-4tn8.CHECK-1.Q-6] [--out FILE]
 """
 
 import argparse, os, re, sys
+from typing import NamedTuple
+import ids
 from markdown_text import body_section, parse
-from records import TRACKING, area_for, branch_notes, feature_rules, gist, hub, started
+from records import SCOPES, TRACKING, area_for, branch_notes, feature_rules, gist, hub, joined, read_rules, started
 
 
 def with_text(record):
@@ -47,11 +50,26 @@ def labeled(label, text):
     return [f"**{label}:** " + re.sub(r"\s*\n\s*", " ", text), ""]
 
 
+class Rule(NamedTuple):
+    """A rule as the guidance file prints it; label is what a warning about it names."""
+
+    heading: str
+    label: str
+    body: str
+    text: str
+
+
+def rule_of(record):
+    """The Rule of an active rule of any scope, as active returns it."""
+    area = f" ({record['area']})" if record.get("area") else ""
+    return Rule(f"{record['id']}. {record.get('title', '')}{area}", record["id"], record["body"], record["rule"])
+
+
 def rule_lines(rule):
     return (
-        [f"### {rule['heading']}", "", rule["rule"], ""]
-        + labeled("Why", body_section(rule["body"], "Why"))
-        + labeled("Applies to", body_section(rule["body"], "Applies to"))
+        [f"### {rule.heading}", "", rule.text, ""]
+        + labeled("Why", body_section(rule.body, "Why"))
+        + labeled("Applies to", body_section(rule.body, "Applies to"))
     )
 
 
@@ -75,12 +93,6 @@ def lint(label, text):
     return [f'warning: {label}: "{start}" names {tok}; guidance is for principles, consider a decision, requirement, or Purpose']
 
 
-def noise(context):
-    if not context or not os.path.exists(context):
-        return ""
-    return body_section(open(context, encoding="utf-8").read(), "Known noise")
-
-
 def branch_scope_rule():
     return body_section(open(TRACKING, encoding="utf-8").read(), "Branch scope")
 
@@ -98,46 +110,37 @@ def branch_scope_lines(purpose):
     ]
 
 
-def rule_section(title, rules):
-    """A section of rules, each a dict of heading, label (what a warning names),
-    body, and rule: its lines and the warnings about its rules."""
-    lines, warnings = [f"## {title}", ""], []
+def rule_section(scope, rules):
+    """A scope's section of rules: its lines and the warnings about its rules."""
+    lines, warnings = [f"## {scope.name.capitalize()} guidance", ""], []
     for rule in rules:
         lines += rule_lines(rule)
-        warnings += lint(rule["label"], rule["rule"])
+        # A rule about a codebase names its code, so only narrower rules are warned about.
+        if scope.home != ids.REPOSITORY:
+            warnings += lint(rule.label, rule.text)
     return lines + ([] if rules else ["None.", ""]), warnings
 
 
-def branch_rule(heading, body):
-    return {"heading": heading, "label": "branch", "body": body, "rule": body}
+def listed_scopes(worktree):
+    """The scopes the guidance file has a section for: every one but the feature's when no feature is started."""
+    return [scope for scope in SCOPES if scope.home != ids.FEATURE or started(hub(worktree))]
 
 
-def feature_rule(record):
-    area = f" ({record['area']})" if record.get("area") else ""
-    return {**record, "heading": f"{record['id']}. {record.get('title', '')}{area}", "label": record["id"]}
-
-
-def guidance(worktree, area=None, context=None):
-    purpose, branch_rules = branch_notes(worktree)
-    hub_dir = hub(worktree)
+def guidance(worktree, area=None):
     out = [
         "# Guidance",
         "",
-        "These are the user's standing rules for this worktree, narrowest scope first: the branch, then the feature. A rule that cannot hold is raised, not silently broken.",
+        f"These are the user's standing rules for this worktree, narrowest scope first: {joined([f'the {scope.name}' for scope in SCOPES])}."
+        " Where rules of two scopes disagree, the narrower scope holds. A rule that cannot hold is raised, not silently broken.",
         "",
-        *branch_scope_lines(purpose),
+        *branch_scope_lines(branch_notes(worktree)),
     ]
-    sections = [("Branch guidance", [branch_rule(*rule) for rule in branch_rules])]
-    if started(hub_dir):
-        sections.append(("Feature guidance", [feature_rule(record) for record in rules(hub_dir, area)]))
     warnings = []
-    for title, section_rules in sections:
-        lines, section_warnings = rule_section(title, section_rules)
+    for scope in listed_scopes(worktree):
+        scope_rules, problems = read_rules(worktree, scope.home)
+        lines, section_warnings = rule_section(scope, [rule_of(record) for record in active(scope_rules, area)])
         out += lines
-        warnings += section_warnings
-    known = noise(context)
-    if known:
-        out += ["## Repository noise", "", "Patterns that look wrong but are intentional in this repository; do not report them.", "", known, ""]
+        warnings += [f"warning: {problem}" for problem in problems] + section_warnings
     return "\n".join(out).rstrip("\n") + "\n", warnings
 
 
@@ -146,12 +149,11 @@ def main():
     parser.add_argument("wt")
     parser.add_argument("--area")
     parser.add_argument("--for", dest="ref")
-    parser.add_argument("--context")
     parser.add_argument("--out")
     args = parser.parse_args()
     if args.ref and args.area is not None:
         sys.exit("--for and --area both choose the area; give one")
-    text, warnings = guidance(args.wt, area_for(args.wt, args.ref) if args.ref else args.area, args.context)
+    text, warnings = guidance(args.wt, area_for(args.wt, args.ref) if args.ref else args.area)
     for warning in warnings:
         print(warning, file=sys.stderr)
     if args.out:
