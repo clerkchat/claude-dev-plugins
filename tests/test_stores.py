@@ -58,6 +58,30 @@ class ReadTests(StoreCase):
         self.assertEqual(stores.read(self.store).items, [])
 
 
+class WithAHomeTests(StoreCase):
+    def setUp(self):
+        super().setUp()
+        self.store = self.store._replace(home=ids.REPOSITORY, id_of=self.fail)
+
+    def test_reads_an_id_of_its_home_whatever_repository_it_names_without_building_one(self):
+        self.write(header_id="web::GUIDE-k3f9xa2")
+        self.assertEqual([item["id"] for item in stores.read(self.store).items], ["web::GUIDE-k3f9xa2"])
+
+    def test_an_id_of_another_home_is_a_problem_in_its_words(self):
+        self.write(header_id="api:feat/x:GUIDE-k3f9xa2")
+        self.assertEqual(
+            stores.read(self.store).problems,
+            [
+                f"GUIDE-k3f9xa2.md in {self.store.dir} has the id api:feat/x:GUIDE-k3f9xa2, not a repository id that ends in GUIDE-k3f9xa2,"
+                " the id its name gives; it is left out of the rules"
+            ],
+        )
+
+    def test_an_id_with_another_number_than_its_files_is_left_out(self):
+        self.write(header_id="api::GUIDE-0000002")
+        self.assertEqual(stores.read(self.store).items, [])
+
+
 class CreateTests(StoreCase):
     def create(self):
         with mock.patch.object(ids, "new_number", return_value="k3f9xa2"):
@@ -73,6 +97,12 @@ class CreateTests(StoreCase):
         with self.assertRaises(FileExistsError):
             self.create()
         self.assertEqual(stores.read(self.store).items[0]["created"], "2020-01-01T00:00:00.000Z")
+
+    def test_an_id_that_cannot_be_built_leaves_no_directory_behind(self):
+        self.store = self.store._replace(id_of=sys.exit)
+        with self.assertRaises(SystemExit):
+            self.create()
+        self.assertFalse(os.path.exists(self.store.dir))
 
 
 if __name__ == "__main__":

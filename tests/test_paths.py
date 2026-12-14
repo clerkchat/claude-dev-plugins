@@ -24,6 +24,7 @@ WORKTREE_PATHS = {
     "deferred": ".clerk-dev/.ledger/deferred.md",
     "workspace": ".clerk-dev/.ledger/workspace.md",
     "seen-backlog": ".clerk-dev/.ledger/status-seen-backlog",
+    "guidance-dir": ".clerk-dev/.ledger/guidance",
 }
 
 FEATURE_PATHS = {
@@ -80,6 +81,16 @@ class NamedPathsTest(PathsCase):
 
     def test_a_directory_outside_a_runs_directory_has_no_worktree(self):
         self.assertIsNone(paths.run_worktree(self.at(".clerk-dev/20261110-0900-branch")))
+
+
+class RepositoryGuidanceDirTest(PathsCase):
+    def test_is_beside_the_backlog_in_the_git_common_directory(self):
+        init_repo(self.wt, with_origin=False)
+        self.assertEqual(paths.repo_guidance_dir(self.wt), self.at(".git/clerk-dev/guidance"))
+
+    def test_is_empty_outside_a_git_repository(self):
+        os.makedirs(self.wt)
+        self.assertEqual(paths.repo_guidance_dir(self.wt), "")
 
 
 class RunNameCase(PathsCase):

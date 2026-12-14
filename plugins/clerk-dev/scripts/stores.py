@@ -6,10 +6,16 @@ import ids, records
 
 
 class Store(NamedTuple):
+    """id_of builds an item's id from its number. A store with a home holds every
+    id of that home and its kind, whatever repository and branch the id names: read
+    takes its ids from the files' headers and only create calls id_of, so file_ids,
+    which reads no header, is not for it."""
+
     kind: str
     dir: str
     id_of: Callable[[str], str]
     label: str
+    home: str = ""
 
     @property
     def file_pattern(self):
@@ -42,6 +48,17 @@ def read_item(path):
     return {**meta, "body": body}
 
 
+def is_id_of_file(store, number, header_id):
+    if not store.home:
+        return header_id == store.id_of(number)
+    parsed = ids.parse(header_id)
+    return bool(parsed) and (parsed.home, parsed.kind, parsed.number, parsed.parts) == (store.home, store.kind, number, ())
+
+
+def id_a_name_gives(store, number):
+    return f"a {store.home} id that ends in {store.kind}-{number}" if store.home else store.id_of(number)
+
+
 def item_problem(store, item):
     """Why a file of a store is not read as an item, or None when it is."""
     filename = os.path.basename(item["path"])
@@ -51,9 +68,10 @@ def item_problem(store, item):
         return f"{filename} in {store.dir} cannot be read ({item['unreadable']}); {left_out}"
     if not match:
         return f"{filename} in {store.dir} is not named {store.kind}-<number>.md, so it is not an item; {left_out}"
-    named = store.id_of(match["number"])
-    if item.get("id") != named:
-        return f"{filename} in {store.dir} has the id {item.get('id') or 'none'}, not {named}, the id its name gives; {left_out}"
+    if not is_id_of_file(store, match["number"], item.get("id")):
+        return (
+            f"{filename} in {store.dir} has the id {item.get('id') or 'none'}, not {id_a_name_gives(store, match['number'])}, the id its name gives; {left_out}"
+        )
     if not ids.is_created(item.get("created")):
         return f"{filename} in {store.dir} has no created time in the form {records.CREATED_FORM}, so it has no place in {store.label}; {left_out}"
     return None
@@ -74,9 +92,10 @@ def read(store):
 
 
 def create(store, meta, body, fields):
-    """Write a new item under a new random number and return its id; raises FileExistsError, writing nothing, when that number's file exists."""
-    os.makedirs(store.dir, exist_ok=True)
+    """Write a new item under a new random number and return its id; raises FileExistsError, writing nothing, when that number's file exists.
+    The id is built before the directory is made, so an id_of that exits leaves nothing behind."""
     meta.update(id=store.id_of(ids.new_number()), created=ids.created())
+    os.makedirs(store.dir, exist_ok=True)
     file_descriptor = os.open(item_path(store, meta["id"]), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
         f.write(records.render(meta, f"\n# {meta['id']}. {meta['title']}\n{body}", fields))

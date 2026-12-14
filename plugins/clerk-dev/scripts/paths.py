@@ -100,12 +100,21 @@ def seen_backlog(worktree):
     return os.path.join(ledger(worktree), "status-seen-backlog")
 
 
+def guidance_dir(worktree):
+    return os.path.join(ledger(worktree), "guidance")
+
+
 def repo_dir(worktree):
     return os.path.join(common_dir(worktree), "clerk-dev")
 
 
 def repo_context_path(worktree):
     return os.path.join(repo_dir(worktree), "repo-context.md")
+
+
+def repo_guidance_dir(worktree):
+    """The directory of the repository's rules, or "" outside a git repository."""
+    return os.path.join(repo_dir(worktree), "guidance") if common_dir(worktree) else ""
 
 
 def setup_path(worktree):
@@ -179,6 +188,7 @@ PRINTABLE = {
         deferred,
         workspace,
         seen_backlog,
+        guidance_dir,
         feature_dir,
         feature_meta,
         records_dir,
