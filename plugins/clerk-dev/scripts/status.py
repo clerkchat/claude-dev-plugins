@@ -265,16 +265,8 @@ def role_gaps(here, notes):
 
 
 def leftover_guidance_gaps(here, notes):
-    path = paths.notes(here.worktree)
-    leftover = re.findall(r"^### .+$", notes.sections.get("Guidance", ""), re.M) if notes else []
-    return (
-        [
-            f"{os.path.relpath(path, here.worktree)} has a Guidance section with {plural(len(leftover), 'rule')}. Agents no longer read it;"
-            " record each as a branch rule (records.py new <worktree> guidance --scope branch) and delete the section"
-        ]
-        if leftover
-        else []
-    )
+    problem = records.leftover_guidance(here.worktree, notes)
+    return [problem] if problem else []
 
 
 def notes_gaps(here):

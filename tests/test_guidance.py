@@ -188,6 +188,21 @@ class WhenTheNewRulesFileExistsTests(RuleCase):
         self.assertEqual(self.header(REPOSITORY_RULE)["title"], TITLE)
 
 
+class WhenTheBranchNotesKeepOldRulesTests(RuleCase):
+    def setUp(self):
+        super().setUp()
+        write_file(paths.notes(self.feat), "# Branch notes\n\n## Purpose\nBuilds X.\n\n## Guidance\n\n### Keep it small\n\nText.\n")
+
+    def test_the_guidance_file_warns_that_agents_no_longer_read_them(self):
+        _, _, warnings = run_in_process("guidance", self.feat)
+        self.assertIn("warning: .clerk-dev/branch-notes.md has a Guidance section with 1 rule. Agents no longer read it;", warnings)
+
+    def test_notes_without_a_guidance_section_give_no_warning(self):
+        write_file(paths.notes(self.feat), "# Branch notes\n\n## Purpose\nBuilds X.\n")
+        _, _, warnings = run_in_process("guidance", self.feat)
+        self.assertEqual(warnings, "")
+
+
 class SupersedeCase(RuleCase):
     def supersede(self, scope, old, *args):
         return self.new(scope, "--supersedes", typed(old), *args, title="Keep handlers smaller")

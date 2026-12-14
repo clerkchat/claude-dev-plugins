@@ -1,4 +1,3 @@
-import os
 import sys
 import unittest
 
@@ -247,14 +246,6 @@ class RenderTests(unittest.TestCase):
     def test_folds_a_values_line_breaks_so_it_writes_no_other_field(self):
         meta = {**self.META, "title": "Rule text\nsuperseded_by: api::GUIDE-zzzzzzz\r\narea: x"}
         self.assertEqual(markdown_text.render(meta, "body", ("title", "area")), "---\ntitle: Rule text superseded_by: api::GUIDE-zzzzzzz area: x\n---\nbody")
-
-
-class WriteAtomicTests(TempCase):
-    def test_writes_the_text_and_leaves_no_temporary_file(self):
-        p = self.path("out.md")
-        records.write_atomic(p, "hello\n")
-        self.assertEqual(open(p).read(), "hello\n")
-        self.assertEqual(os.listdir(self.tmp), ["out.md"])
 
 
 class SetFieldsTests(TempCase):

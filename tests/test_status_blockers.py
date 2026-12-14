@@ -1097,6 +1097,10 @@ class LeftoverGuidanceSectionTests(BacklogStatusCase):
         write_file(paths.notes(self.repo.path), self.NOTES)
         self.assertEqual(self.setup_gaps().count(".clerk-dev/branch-notes.md has a Guidance section with 2 rules. Agents no longer read it;"), 1)
 
+    def test_setup_prints_a_rule_command_that_gives_the_title(self):
+        write_file(paths.notes(self.repo.path), self.NOTES)
+        self.assertIn('records.py new <worktree> guidance "<rule>" --scope branch', self.setup_gaps())
+
     def test_notes_with_no_guidance_section_say_nothing(self):
         write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n")
         self.assertNotIn("Guidance section", self.setup_gaps())

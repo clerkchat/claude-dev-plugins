@@ -1,8 +1,9 @@
 """Item files: a directory of one Markdown file per item, named by the item's local id (BL-k3f9xa2.md)."""
 
-import os, re, tempfile
+import os, re
 from typing import NamedTuple
 import ids
+from atomic_files import write_atomic
 from markdown_text import parse, render
 
 
@@ -131,13 +132,8 @@ def create(files, meta, body, fields):
     meta.update(id=id_of(files, ids.new_number()), created=ids.created())
     os.makedirs(files.dir, exist_ok=True)
     path = item_path(files, meta["id"])
-    file_descriptor, partial = tempfile.mkstemp(dir=files.dir, prefix=f".{os.path.basename(path)}.")
     try:
-        with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
-            f.write(render(meta, f"\n# {meta['id']}. {meta['title']}\n{body}", fields))
-        os.link(partial, path)
+        write_atomic(path, render(meta, f"\n# {meta['id']}. {meta['title']}\n{body}", fields), exclusive=True)
     except FileExistsError:
         return None, f"{path} already exists, so {meta['id']} was not written to {files.label}; run the command again for a new number"
-    finally:
-        os.remove(partial)
     return meta["id"], None

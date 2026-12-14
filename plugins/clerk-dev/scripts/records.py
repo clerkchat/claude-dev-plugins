@@ -65,8 +65,9 @@ Record frontmatter:
   ---
 """
 
-import argparse, datetime, hashlib, json, os, re, sys, tempfile, time
+import argparse, datetime, hashlib, json, os, re, sys, time
 from typing import NamedTuple
+from atomic_files import write_atomic
 import config, gitutil, ids, markdown_text, paths, run_files, stores
 from ids import CREATED_FORM, order
 from loading import load_script, readable
@@ -156,14 +157,6 @@ def plugin_version():
             return json.load(f)["version"]
     except Exception:
         return None
-
-
-def write_atomic(path, text):
-    path = os.path.abspath(path)
-    file_descriptor, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=f".{os.path.basename(path)}.")
-    with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
 
 
 def hub(worktree):
@@ -811,6 +804,17 @@ def purpose_of(notes):
 def branch_purpose(worktree):
     """The branch's Purpose: "" when the notes have none, None when there are no notes."""
     return purpose_of(read_branch_notes(worktree))
+
+
+def leftover_guidance(worktree, notes):
+    """The problem with branch notes that still hold `###` rules under `## Guidance`, which agents no longer read; None when they hold none."""
+    leftover = re.findall(r"^### .+$", notes.sections.get("Guidance", ""), re.M) if notes else []
+    if not leftover:
+        return None
+    return (
+        f"{os.path.relpath(paths.notes(worktree), worktree)} has a Guidance section with {plural(len(leftover), 'rule')}. Agents no longer read it;"
+        f' record each as a branch rule (records.py new <worktree> guidance "<rule>" --scope branch) and delete the section'
+    )
 
 
 REVIEW_SKILL = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "skills", "review")
@@ -1635,7 +1639,10 @@ def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=
         "area": slug(area) if area else "",
     }
     path = os.path.join(paths.records_dir(hub_dir), ids.record_file(ids.local(record_id), rtype, slug(title)))
-    open(path, "w", encoding="utf-8").write(markdown_text.render(meta, f"\n# {meta['id']}. {meta['title']}\n\n", FIELDS))
+    try:
+        write_atomic(path, markdown_text.render(meta, f"\n# {meta['id']}. {meta['title']}\n\n", FIELDS), exclusive=True)
+    except FileExistsError:
+        sys.exit(f"{path} already exists, so {meta['id']} was not written; run the command again for a new number")
     if old:
         supersede(old, meta["id"])
     concatenate(hub_dir, worktree)
