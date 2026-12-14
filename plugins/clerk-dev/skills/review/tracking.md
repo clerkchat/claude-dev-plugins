@@ -71,8 +71,9 @@ decides how far the plugin runs on its own:
 | Marks suggested for unmarked findings | Fix, Discuss, Defer, Ignore | Post, Ignore |
 | Subsumption review verdicts | built without asking | inventory shown, picked verdicts built |
 
-Branch scope still bounds an author's refactors, and posting to GitHub waits
-for the user's yes in both roles. A skill that acts on the role cites this
+While the role is `unset`, a skill acts as a reviewer and takes the reviewer
+column. Branch scope still bounds an author's refactors, and posting to GitHub
+waits for the user's yes in both roles. A skill that acts on the role cites this
 table and does not restate it.
 
 Agents get Purpose and the rules of all three scopes through one file, not this
@@ -103,7 +104,9 @@ Drafting Purpose when the file or section is missing:
    changes are "Deployed code it changes on purpose".
 5. For a fresh branch with no changes yet, draft from the request alone, and
    keep it short.
-6. Write the file with the one heading, run `paths.py ensure <worktree>` (it creates `.clerk-dev/` and its
+6. Write the file with the one heading and no Role line (the Role line is
+   written only with `records.py role <worktree> --set`, after the file is
+   drafted, because a rewrite of the file would lose an inferred role), run `paths.py ensure <worktree>` (it creates `.clerk-dev/` and its
    `.git/info/exclude` entry), and say in one line that it was drafted and where. Do not wait for
    approval; the user edits it when it is wrong. The one exception is an
    interactive review: it shows the draft and asks the user to check it before
@@ -117,9 +120,12 @@ exists nothing infers it again):
    of these that exists decide: who opened the branch's pull request (the user
    points to `author`, someone else to `reviewer`); a pull request the plugin
    posted (`author`); who wrote most of the branch's commits since the merge
-   base (the user, `author`; someone else, `reviewer`). No evidence at all (a
-   fresh branch) is `author`. The evidence conflicts when a later item points
-   the other way from the one that decides.
+   base (the user, `author`; someone else, `reviewer`). Commit evidence that is
+   a tie, cannot be matched to the user, or could not be listed decides
+   nothing. No evidence at all (no commits since the merge base) is `author`.
+   The evidence conflicts when a later item points the other way from the one
+   that decides, and also when the only evidence is commit evidence that
+   decides nothing.
 2. Write the line with `records.py role <worktree> --set <role>` and say it in
    one line with the evidence it rests on ("Role: reviewer, since the pull
    request was opened by someone else; say so if you wrote this branch").

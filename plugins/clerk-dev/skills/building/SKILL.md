@@ -651,7 +651,8 @@ needs the user's yes, tests that still fail after the fix attempts, a guidance
 rule that cannot hold, a stop the user asked for, any finding rated major or
 blocker that you marked Discuss (triage it before the next pass, since later
 passes build on the code; list the run's major and blocker findings with
-`grep -E "severity: (blocker|major)" <run>/merged.md`), any finding of a required pass's check that you marked Discuss,
+`grep -E "^- id:|severity: (blocker|major)" <run>/merged.md`, which prints each
+severity under its finding's id), any finding of a required pass's check that you marked Discuss,
 and the Discuss list at the milestone's end. A whole-branch review's report stays
 the user's to mark; `review-triage` suggests marks for it. Rerunning a pass needs the
 user's ask in either role; the milestone's planned passes run without pausing.

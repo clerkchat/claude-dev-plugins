@@ -155,7 +155,8 @@ Otherwise judge the candidates, which you do not do yourself:
 
 Before Pass 1, suggest a mark for every finding the user has not marked, from
 the marks the role table in Branch notes in `skills/review/tracking.md` gives
-the role (read with `records.py role <worktree>`), judged together as "Several
+the role (read with `records.py role <worktree>`; the reviewer column while the
+role is `unset`), judged together as "Several
 items waiting" in the `deliberate` skill describes. Show the suggestions in one
 list and record a mark only when the user agrees to it; a suggestion is never
 an instruction.
