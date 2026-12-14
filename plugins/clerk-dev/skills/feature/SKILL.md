@@ -214,8 +214,8 @@ other, and the answer carries a rule beyond this case, or the user writes
 guidance at all, and its scope where it goes (a `guidance` record for this
 branch, for the feature or one of its areas, or for this repository, and a
 proposal first for anything wider). Say in one line what was recorded.
-"What guidance have I given", "the rules for the harness": `records.py
-guidance <worktree> [--area <area>]`.
+"What guidance have I given", "the rules for the harness": `guidance.py
+<worktree> [--area <area>]`.
 
 When the last open question of a set put to the user is settled (a brief's or
 plan's open questions, or any other skill's discussion), look back over the
