@@ -491,3 +491,33 @@ class SubsumptionReviewTextTest(unittest.TestCase):
 
     def test_building_runs_it_when_asked(self):
         self.assertIn('"run the subsumption review"', self.building)
+
+
+class TypesThatMatchTheValueTest(unittest.TestCase):
+    def setUp(self):
+        raw = open(os.path.join(PLUGIN, "skills", "writing-code", "SKILL.md"), encoding="utf-8").read()
+        self.raw = raw
+        self.section = " ".join(raw.split("## Types that match the value")[1].split("\n## ")[0].split())
+
+    def test_names_the_three_cases(self):
+        for phrase in ("only some code paths fill", "not one signature that varies by mode", "A partial load returns a type"):
+            self.assertIn(phrase, self.section)
+
+    def test_holds_one_code_block(self):
+        body = self.raw.split("## Types that match the value")[1].split("\n## ")[0]
+        self.assertEqual(body.count("```"), 2)
+
+    def test_names_no_library_utility_type_or_setting(self):
+        for word in ("TypeORM", "Pick", "strictNullChecks"):
+            self.assertNotIn(word, self.section)
+
+
+class ScratchEditSizingTest(unittest.TestCase):
+    def setUp(self):
+        self.text = text_of(PLUGIN, "skills", "building", "SKILL.md")
+
+    def test_sizes_a_widely_used_type_by_a_scratch_edit_not_a_grep(self):
+        self.assertIn("counting what breaks, not by an estimate or a grep for the field's readers", self.text)
+
+    def test_reverses_the_scratch_edit_by_hand(self):
+        self.assertIn("Reverse the scratch edit by hand before the item is routed", self.text)

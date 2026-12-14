@@ -138,6 +138,36 @@ riskier than it is.
 - Before adding a fallback, find where the value is written. When one source
   already holds the resolved value, read only that source.
 
+## Types that match the value
+
+A type says what the value holds where it is used. A type that claims more than
+its value holds lets code read a field that was never filled, and nothing fails
+until runtime.
+
+- A field that only some code paths fill goes on a separate type that only those
+  code paths return, built from the base type so the base type's fields are
+  declared once. An optional field on the base type says "may be absent", not
+  "absent unless loaded this way", so every reader must guess which. The
+  separate type adds a type and removes a state, filled or not, that every
+  reader of the base type had to hold in mind, so it counts as a refactor that
+  removes a concept.
+- When an option changes the shape of a result, that case gets its own function
+  or method, not one signature that varies by mode. A TypeScript overload is one
+  instance: its signature is checked only against the implementation's
+  signature, not against what the body returns, so a wrong shape compiles.
+- A partial load returns a type that holds only what it fetched, because typing
+  it as the full type promises fields it never read.
+
+```ts
+type Contact = { id: string; name: string };
+type ContactWithNotes = Contact & { notes: Note[] };
+
+interface ContactStore {
+  find(id: string): Promise<Contact>;
+  findWithNotes(id: string): Promise<ContactWithNotes>;
+}
+```
+
 ## Edge cases the code already tolerates
 
 When a change meets an edge case, settle it in this order:

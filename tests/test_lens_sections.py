@@ -130,6 +130,18 @@ class RolloutCleanupsOwedTest(unittest.TestCase):
         self.assertEqual([c.number for c in lens_mode.concerns("rollout")], list(range(1, 9)))
 
 
+class DesignTypesThatMatchTheValueTest(unittest.TestCase):
+    def test_is_the_twelfth_concern_and_the_lens_count_is_unchanged(self):
+        concerns = lens_mode.concerns("design")
+        self.assertEqual(len(concerns), 12)
+        self.assertEqual(concerns[11].title, "Types that match the value.")
+        self.assertEqual(len(lens_mode.lenses()), 25)
+
+    def test_severity_rates_it_by_whether_the_change_adds_the_type(self):
+        text = lens_text("design")
+        self.assertIn("(concern 12) is `major` when the change adds", " ".join(text.split()))
+
+
 class TechDebtDefensesFocusTest(unittest.TestCase):
     FIELDS = ("defense", "kind", "file", "line", "end_line", "failure", "rerun", "verdict", "change", "tests", "saves")
 

@@ -76,6 +76,13 @@ Size the item against the code of the repository it is in, in the session
 that owns that branch, never in the repository that sent it: only that code
 shows how far the change goes. Most items size in one line, as the
 `deliberate` skill's trivial exit does.
+An item that changes a widely used type or shape is the exception: size it by
+running the repository's type check, compile, or test run on a scratch edit and
+counting what breaks, not by an estimate or a grep for the field's readers,
+because code that drops or rebuilds a value without naming the field never
+shows in a grep. Reverse the scratch edit by hand before the item is routed,
+never with a git restore or a stash, because those also drop uncommitted work
+in the same file.
 
 An item that is already `in-progress` with an active brief as its reference
 (a finding's reference in `status.tsv`, a follow-up's Outcome) is being built
@@ -88,7 +95,8 @@ a queue to the next item.
 - Large, many files, a shape others build on, or a new state to handle:
   grow it into a piece, a brief plus a one-step milestone, as "Growing an
   item" describes, without asking: the intake line, with a sentence on what
-  the change reaches, tells the user. Never cut the item into handoffs
+  the change reaches (the count of files that break, for a scratch edit),
+  tells the user. Never cut the item into handoffs
   without a brief. When the user says not to grow it, the item stays open at
   its source with the route they chose as its note.
 - Unclear: weigh it with the `deliberate` skill, the local code as its
