@@ -1,6 +1,6 @@
 import datetime, json, os, re, subprocess, sys
 from collections import namedtuple
-import ids, paths
+import ids, paths, stores
 from loading import load_script, readable
 from markdown_text import section, table_rows
 
@@ -175,8 +175,7 @@ RAW_STEM_SUFFIX = re.compile(r"(-part\d+|-\d+)$")
 
 def raw_paths(run):
     directory = raw_dir(run)
-    names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
-    return [os.path.join(directory, name) for name in names if name.endswith(".md")]
+    return [os.path.join(directory, name) for name in stores.md_files(directory)]
 
 
 def raw_head(path):

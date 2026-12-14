@@ -108,7 +108,7 @@ import argparse, os, re, sys
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
-from markdown_text import body_section, section, table, table_rows
+from markdown_text import body_section, parse, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
 import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, records, stores
 import run_files as rf
@@ -367,7 +367,7 @@ def rerouted_lines(here):
     rerouted = [
         record["id"]
         for record in here.recs
-        if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in records.parse(record["path"])[1].splitlines())
+        if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in parse(record["path"])[1].splitlines())
     ]
     in_notes = sum(1 for line in rf.read_text(paths.notes(here.worktree)).splitlines() if REROUTED_RE.match(line))
     if not rerouted and not in_notes:
@@ -1284,9 +1284,9 @@ def area_view(here, out, name, logs):
     ]
     if disagreements:
         out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
-    guidance_rules = [(record, rule) for record, rule in guidance.rules(hub_dir, area or None) if (record.get("area") or "") == area]
+    guidance_rules = [rule for rule in guidance.rules(hub_dir, area or None) if (rule.get("area") or "") == area]
     if guidance_rules:
-        out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {record['id']}: {short(rule, 110)}" for record, rule in guidance_rules]
+        out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {rule['id']}: {short(rule['rule'], 110)}" for rule in guidance_rules]
     parked = [item for item in backlog.feature_ideas(here.worktree) if (item.get("area") or "") == area]
     if parked:
         out += ["", f"**Parked ideas:** {len(parked)}"] + [

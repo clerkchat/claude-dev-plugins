@@ -14,17 +14,23 @@ Usage:
 """
 
 import argparse, os, re, sys
-from markdown_text import body_section
-from records import TRACKING, area_for, branch_notes, feature_rules, gist, hub, parse, started
+from markdown_text import body_section, parse
+from records import TRACKING, area_for, branch_notes, feature_rules, gist, hub, started
+
+
+def with_text(record):
+    """The record with its body and its rule: the Rule section, else the start of the body."""
+    _, body = parse(record["path"])
+    return {**record, "body": body, "rule": body_section(body, "Rule") or gist(record, limit=400)}
 
 
 def active(rule_list, area=None):
-    """The active rules of rule_list as (record, rule) pairs, feature-wide first,
-    filtered to an area plus the feature-wide ones when one is given."""
+    """The active rules of rule_list with their body and rule text, feature-wide
+    first, filtered to an area plus the feature-wide ones when one is given."""
     record_list = [record for record in rule_list if record.get("status") == "active"]
     if area is not None:
         record_list = [record for record in record_list if not record.get("area") or record.get("area") == area]
-    return [(record, gist(record, limit=400)) for record in sorted(record_list, key=lambda record: record.get("area", ""))]
+    return [with_text(record) for record in sorted(record_list, key=lambda record: record.get("area", ""))]
 
 
 def rules(hub_dir, area=None):
@@ -41,11 +47,11 @@ def labeled(label, text):
     return [f"**{label}:** " + re.sub(r"\s*\n\s*", " ", text), ""]
 
 
-def rule_lines(heading, body, rule):
+def rule_lines(rule):
     return (
-        [f"### {heading}", "", body_section(body, "Rule") or rule, ""]
-        + labeled("Why", body_section(body, "Why"))
-        + labeled("Applies to", body_section(body, "Applies to"))
+        [f"### {rule['heading']}", "", rule["rule"], ""]
+        + labeled("Why", body_section(rule["body"], "Why"))
+        + labeled("Applies to", body_section(rule["body"], "Applies to"))
     )
 
 
@@ -79,13 +85,8 @@ def branch_scope_rule():
     return body_section(open(TRACKING, encoding="utf-8").read(), "Branch scope")
 
 
-def guidance(worktree, area=None, context=None):
-    purpose, branch_rules = branch_notes(worktree)
-    out = [
-        "# Guidance",
-        "",
-        "These are the user's standing rules for this worktree, narrowest scope first: the branch, then the feature. A rule that cannot hold is raised, not silently broken.",
-        "",
+def branch_scope_lines(purpose):
+    return [
         "## Branch scope",
         "",
         branch_scope_rule(),
@@ -94,25 +95,46 @@ def guidance(worktree, area=None, context=None):
         "",
         purpose or ("No branch notes in this worktree." if purpose is None else "The branch notes have no Purpose."),
         "",
-        "## Branch guidance",
-        "",
     ]
-    warnings = []
-    for rule, body in branch_rules:
-        out += [f"### {rule}", "", body, ""]
-        warnings += lint("branch", rule)
-    if not branch_rules:
-        out += ["None.", ""]
+
+
+def rule_section(title, rules):
+    """A section of rules, each a dict of heading, label (what a warning names),
+    body, and rule: its lines and the warnings about its rules."""
+    lines, warnings = [f"## {title}", ""], []
+    for rule in rules:
+        lines += rule_lines(rule)
+        warnings += lint(rule["label"], rule["rule"])
+    return lines + ([] if rules else ["None.", ""]), warnings
+
+
+def branch_rule(heading, body):
+    return {"heading": heading, "label": "branch", "body": body, "rule": body}
+
+
+def feature_rule(record):
+    area = f" ({record['area']})" if record.get("area") else ""
+    return {**record, "heading": f"{record['id']}. {record.get('title', '')}{area}", "label": record["id"]}
+
+
+def guidance(worktree, area=None, context=None):
+    purpose, branch_rules = branch_notes(worktree)
     hub_dir = hub(worktree)
+    out = [
+        "# Guidance",
+        "",
+        "These are the user's standing rules for this worktree, narrowest scope first: the branch, then the feature. A rule that cannot hold is raised, not silently broken.",
+        "",
+        *branch_scope_lines(purpose),
+    ]
+    sections = [("Branch guidance", [branch_rule(*rule) for rule in branch_rules])]
     if started(hub_dir):
-        out += ["## Feature guidance", ""]
-        feature_rules = rules(hub_dir, area)
-        for record, rule in feature_rules:
-            _, body = parse(record["path"])
-            out += rule_lines(f"{record['id']}. {record.get('title', '')}" + (f" ({record['area']})" if record.get("area") else ""), body, rule)
-            warnings += lint(record["id"], body_section(body, "Rule") or rule)
-        if not feature_rules:
-            out += ["None.", ""]
+        sections.append(("Feature guidance", [feature_rule(record) for record in rules(hub_dir, area)]))
+    warnings = []
+    for title, section_rules in sections:
+        lines, section_warnings = rule_section(title, section_rules)
+        out += lines
+        warnings += section_warnings
     known = noise(context)
     if known:
         out += ["## Repository noise", "", "Patterns that look wrong but are intentional in this repository; do not report them.", "", known, ""]

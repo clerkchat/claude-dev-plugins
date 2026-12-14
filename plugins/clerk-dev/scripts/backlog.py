@@ -115,7 +115,7 @@ def kind_name(item):
 
 
 def write_item(item):
-    records.write_atomic(item["path"], records.render(item, item["body"], FIELDS))
+    records.write_atomic(item["path"], markdown_text.render(item, item["body"], FIELDS))
 
 
 def branches(worktree):

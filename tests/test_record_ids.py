@@ -665,7 +665,7 @@ class RecordOrderTests(TempCase):
         write_record(self.tmp, "1111111", "guidance", "Wide second", at=3)
         write_record(self.tmp, "zzzzzzz", "guidance", "Wide first", at=2)
         write_record(self.tmp, "2222222", "guidance", "Auth", extra="area: auth\n", at=4)
-        self.assertEqual(self.titles(record for record, _ in guidance.rules(self.tmp)), ["Wide first", "Wide second", "Auth", "Billing"])
+        self.assertEqual(self.titles(record for record in guidance.rules(self.tmp)), ["Wide first", "Wide second", "Auth", "Billing"])
 
 
 class DigestOrderTests(HubCase):

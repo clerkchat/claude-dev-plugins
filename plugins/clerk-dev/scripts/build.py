@@ -71,7 +71,7 @@ Entry format:
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
 from records import entry_with_id, find_entry, ids_of, next_id, plural, read_ledger, write_atomic
-from markdown_text import section
+from markdown_text import parse, section
 from gitutil import branch_base, git, is_ancestor
 import ids, passes, paths, records
 
@@ -280,7 +280,7 @@ def spec_requirements(hub, spec_id):
     record = entry_with_id(records.records(hub), spec_id)
     if not record:
         return None, None
-    _, body = records.parse(record["path"])
+    _, body = parse(record["path"])
     items, cur = {}, None
     for line in section(body, "Requirements").splitlines():
         match = re.match(r"^(\d+)\.\s+(.*)", line)

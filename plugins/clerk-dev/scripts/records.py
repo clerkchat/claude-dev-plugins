@@ -351,10 +351,10 @@ def find(hub_dir, text):
 RULE_DIRS = {ids.WORKTREE: paths.guidance_dir, ids.REPOSITORY: paths.repo_guidance_dir}
 
 
-def file_store(worktree, home):
-    """The store of this worktree's branch rules or of its repository's. Its slots
-    are blank, so reading it needs no config row and no git repository."""
-    return stores.ItemFiles(ids.GUIDE, RULE_DIRS[home](worktree), f"the {SCOPE_OF_HOME[home].name} rules", home)
+def rule_item_files(worktree, home, repo="", branch=""):
+    """The item files of this worktree's branch rules or of its repository's. With
+    no slots given, reading them needs no config row and no git repository."""
+    return stores.item_files(ids.GUIDE, RULE_DIRS[home](worktree), f"the {SCOPE_OF_HOME[home].name} rules", home, repo, branch)
 
 
 def feature_rules(hub_dir):
@@ -366,7 +366,7 @@ def read_rules(worktree, home):
     for each other file of its store saying what is wrong with it."""
     if home == ids.FEATURE:
         return stores.Read(feature_rules(hub(worktree)), [])
-    return stores.read(file_store(worktree, home))
+    return stores.read(rule_item_files(worktree, home))
 
 
 def read_scopes(worktree, homes=tuple(SCOPE_OF_HOME)):
@@ -491,13 +491,9 @@ def check_files(hub_dir, record_list):
     ref_order and the surveys after them in their own order, and the names of
     the .md files that are neither."""
     checks_dir = paths.checks_dir(hub_dir)
-    if not os.path.isdir(checks_dir):
-        return CheckFiles([], [])
     known = ids_of(record_list)
     of_records, surveys, strays = [], [], []
-    for filename in sorted(os.listdir(checks_dir)):
-        if not filename.endswith(".md"):
-            continue
+    for filename in stores.md_files(checks_dir):
         check_id = check_of_file(filename, known)
         meta = parse(os.path.join(checks_dir, filename))[0]
         if check_id:
@@ -873,7 +869,7 @@ def gloss_rule(lookup, canonical, parsed):
         return gloss_of_record(lookup, canonical, parsed)
     if parsed.parts or parsed.home not in RULE_DIRS:
         return None
-    rule, _ = stores.found(file_store(lookup.here, parsed.home), canonical)
+    rule, _ = stores.found(rule_item_files(lookup.here, parsed.home), canonical)
     return titled(f"{SCOPE_OF_HOME[parsed.home].name} rule", rule) if rule else None
 
 
@@ -1516,17 +1512,17 @@ def new_rule(worktree, home, title, src="", supersedes=None):
     file's path. A repository rule outlives the worktree and the feature its
     sources name, so each source is stored with its name."""
     repo, branch = slots_of(worktree)
-    store = file_store(worktree, home)._replace(repo=repo, branch=branch if home == ids.WORKTREE else "")
+    files = rule_item_files(worktree, home, repo, branch)
     old = find_with_rules(worktree, supersedes) if supersedes else None
     sources, _ = stored_sources(worktree, src, [], with_every_name=home == ids.REPOSITORY)
     meta = {**opening_fields("guidance", title, repo, sources, old), "branch": branch}
-    rule_id, refusal = stores.create(store, meta, "\n", FIELDS)
+    rule_id, refusal = stores.create(files, meta, "\n", FIELDS)
     if refusal:
         sys.exit(refusal)
     if old:
         supersede(old, rule_id)
     concatenate(hub(worktree), worktree)
-    return meta, stores.item_path(store, rule_id)
+    return meta, stores.item_path(files, rule_id)
 
 
 def scope_of_new(args):
