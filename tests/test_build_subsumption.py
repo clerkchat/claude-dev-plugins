@@ -1,0 +1,208 @@
+import os
+import unittest
+
+from helpers import TempCase, ledger_entry, milestone_id, write_feature_md, write_file, write_log, write_record
+import build
+import paths
+
+BRIEF_BODY = "## Requirements\n\n1. One.\n2. Two.\n"
+NO_VERDICTS = ("--kept", "0", "--removed", "0", "--simplified", "0")
+
+
+def commit_lines(repo, lines_by_file, subject="feat: grow"):
+    """Commit each file holding the given number of lines."""
+    for name, count in lines_by_file.items():
+        write_file(os.path.join(repo.path, name), "".join(f"line {number}\n" for number in range(count)))
+        repo.git("add", name)
+    repo.git("commit", "-qm", subject)
+
+
+class RepoCase(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = self.registered_repo("work", "api")
+        self.repo.git("checkout", "-q", "-b", "feat")
+        write_feature_md(self.repo.path)
+        self.brief = write_record(self.repo.path, 5, "brief", "The brief", body=BRIEF_BODY)
+        self.repo.commit("feat: before the milestone")
+
+
+class MilestoneCase(RepoCase):
+    def setUp(self):
+        super().setUp()
+        self.start = self.repo.head()
+        self.mid = self.repo.logged("milestone", "--brief", self.brief, "--piece", "Export job", "--passes", "prep")
+
+    def passes_through(self):
+        self.repo.build_ok("skip", self.mid, "prep", "--why", "nothing to reshape")
+
+    def milestones(self):
+        return self.repo.build_ok("milestones")
+
+
+class MilestoneStartTests(MilestoneCase):
+    def test_records_the_commit_it_was_planned_at(self):
+        self.assertEqual(self.repo.field(self.mid, "Start"), self.start)
+
+
+class RangeTests(MilestoneCase):
+    def test_prints_the_start_to_head(self):
+        self.repo.commit("feat: inside the milestone")
+        self.assertEqual(self.repo.build_ok("range", self.mid), f"{self.start}..HEAD")
+
+    def test_refuses_once_head_no_longer_reaches_the_start(self):
+        self.repo.git("reset", "-q", "--hard", "HEAD~1")
+        self.assertIn(f"{self.start} of {self.mid} is not an ancestor of HEAD", self.repo.build("range", self.mid)[1])
+
+    def test_refuses_a_handoff(self):
+        handoff = self.repo.logged("add", "Wire it", "--brief", self.brief, "--reqs", "1")
+        self.assertIn(f"{handoff} is a handoff, not a milestone", self.repo.build("range", handoff)[1])
+
+
+class SubsumptionTests(MilestoneCase):
+    def test_records_the_verdict_counts_on_the_milestone(self):
+        self.repo.build_ok("subsumption", self.mid, "--kept", "2", "--removed", "1", "--simplified", "0")
+        self.assertEqual(self.repo.field(self.mid, "Subsumption"), "2 kept, 1 removed, 0 simplified")
+
+    def test_refuses_a_handoff(self):
+        handoff = self.repo.logged("add", "Wire it", "--brief", self.brief, "--reqs", "1")
+        self.assertIn(f"{handoff} is a handoff, not a milestone", self.repo.build("subsumption", handoff, *NO_VERDICTS)[1])
+
+
+class WhileAPassIsNotThroughTests(MilestoneCase):
+    def test_asks_for_the_pass_not_the_subsumption_review(self):
+        self.assertNotIn("subsumption review.", self.milestones())
+
+
+class WhenEveryPassIsThroughTests(MilestoneCase):
+    def setUp(self):
+        super().setUp()
+        self.passes_through()
+
+    def test_the_milestone_waits_on_the_subsumption_review(self):
+        self.assertIn(f"{self.mid} Export job: run the subsumption review.", self.milestones())
+
+    def test_the_milestone_is_in_progress(self):
+        self.assertIn("): in progress", self.milestones())
+
+    def test_once_recorded_the_milestone_is_complete(self):
+        self.repo.build_ok("subsumption", self.mid, *NO_VERDICTS)
+        self.assertIn("): complete", self.milestones())
+
+    def test_once_recorded_its_row_shows_the_counts(self):
+        self.repo.build_ok("subsumption", self.mid, *NO_VERDICTS)
+        self.assertIn("subsumption review: 0 kept, 0 removed, 0 simplified", self.milestones())
+
+
+class WhenAMilestoneHasNoStartTests(RepoCase):
+    def setUp(self):
+        super().setUp()
+        self.mid = milestone_id("0000001")
+        write_log(self.repo.path, ledger_entry(self.mid, "Old job", 1, Brief=self.brief, Passes="prep", Skipped="prep: nothing to reshape"))
+
+    def test_range_refuses_it(self):
+        self.assertIn(f"{self.mid} has no Start", self.repo.build("range", self.mid)[1])
+
+    def test_it_is_complete_once_its_passes_are_through(self):
+        self.assertIn(f"({self.brief}): complete", self.repo.build_ok("milestones"))
+
+    def test_it_is_not_asked_for_a_subsumption_review(self):
+        self.assertNotIn("subsumption", self.repo.build_ok("milestones"))
+
+
+class MilestoneGrowthTests(MilestoneCase):
+    def test_its_line_shows_the_two_line_counts_and_their_ratio(self):
+        commit_lines(self.repo, {"tests/test_job.py": 30, "src/job.py": 10})
+        self.assertIn("; tests +30, code +10, 3.0x): in progress", self.milestones())
+
+    def test_gives_no_next_step(self):
+        commit_lines(self.repo, {"tests/test_job.py": 900, "src/job.py": 10})
+        self.assertNotIn("tests grew", self.milestones())
+
+    def test_a_milestone_with_no_commits_shows_no_counts(self):
+        self.assertNotIn("tests +", self.milestones())
+
+
+class GrowthTests(RepoCase):
+    def setUp(self):
+        super().setUp()
+        self.start = self.repo.head()
+
+    def test_counts_net_test_and_code_lines(self):
+        commit_lines(self.repo, {"tests/test_job.py": 30, "src/job.py": 10})
+        self.assertEqual(build.growth(self.repo.path, self.start), build.Growth(30, 10))
+
+    def test_removed_lines_count_against_the_added(self):
+        commit_lines(self.repo, {"src/job.py": 10})
+        commit_lines(self.repo, {"src/job.py": 4})
+        self.assertEqual(build.growth(self.repo.path, self.start).code, 4)
+
+    def test_leaves_out_a_file_the_default_exclusions_drop(self):
+        commit_lines(self.repo, {"src/job.py": 10, "yarn.lock": 50})
+        self.assertEqual(build.growth(self.repo.path, self.start).code, 10)
+
+
+class GrowthThresholdTests(unittest.TestCase):
+    def test_calls_for_a_review_at_both_numbers(self):
+        self.assertTrue(build.Growth(500, 200).calls_for_review)
+
+    def test_not_below_the_ratio(self):
+        self.assertFalse(build.Growth(499, 200).calls_for_review)
+
+    def test_not_below_the_test_lines(self):
+        self.assertFalse(build.Growth(199, 10).calls_for_review)
+
+    def test_calls_for_a_review_with_no_net_code_lines(self):
+        self.assertTrue(build.Growth(200, 0).calls_for_review)
+
+    def test_reads_as_the_two_counts_and_their_ratio(self):
+        self.assertEqual(str(build.Growth(640, 210)), "tests +640, code +210, 3.0x")
+
+    def test_reads_without_a_ratio_when_there_are_no_net_code_lines(self):
+        self.assertEqual(str(build.Growth(640, 0)), "tests +640, code +0")
+
+
+class TestFileTests(unittest.TestCase):
+    def setUp(self):
+        self.terms = build.test_file_terms()
+
+    def test_matches_test_files_by_the_routing_row(self):
+        for path in (
+            "tests/test_build.py",
+            "plugins/x/tests/test_a.py",
+            "pkg/server_test.go",
+            "src/test/java/AppTest.java",
+            "web/a.test.ts",
+            "web/__tests__/a.js",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(build.is_test_file(path, self.terms))
+
+    def test_does_not_match_code(self):
+        for path in ("src/job.py", "plugins/clerk-dev/scripts/build.py", "pkg/server.go"):
+            with self.subTest(path=path):
+                self.assertFalse(build.is_test_file(path, self.terms))
+
+
+class ReviewFixGrowthTests(RepoCase):
+    def setUp(self):
+        super().setUp()
+        self.reviewed = self.repo.head()
+        run = paths.latest(self.repo.path)
+        write_file(os.path.join(run, "merged.md"), "")
+        write_file(os.path.join(run, "target.txt"), f"branch\n{self.repo.git('rev-parse', 'main')}\n{self.repo.git('rev-parse', 'HEAD')}\n")
+
+    def step(self):
+        return f"Review fixes since {self.reviewed}: tests grew by 250 lines and code by 50; run a subsumption review over {self.reviewed}..HEAD."
+
+    def test_status_suggests_a_subsumption_review_over_the_fix_commits(self):
+        commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job")
+        self.assertIn(self.step(), self.repo.status_ok("--focus", "review"))
+
+    def test_status_suggests_nothing_below_the_numbers(self):
+        commit_lines(self.repo, {"tests/test_job.py": 150, "src/job.py": 50}, "fix: harden the job")
+        self.assertNotIn("subsumption review", self.repo.status_ok("--focus", "review"))
+
+
+if __name__ == "__main__":
+    unittest.main()

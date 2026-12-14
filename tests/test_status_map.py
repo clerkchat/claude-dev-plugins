@@ -26,6 +26,10 @@ class MapCase(TempCase):
     def milestone(self, *where, passes="prep"):
         mid = self.repo.build_ok("milestone", *where, "--passes", passes).split()[0]
         self.repo.build_ok("skip", mid, "prep", "--why", "nothing to reshape")
+        return mid
+
+    def subsumed(self, mid):
+        self.repo.build_ok("subsumption", mid, "--kept", "0", "--removed", "0", "--simplified", "0")
 
     def map(self):
         return self.repo.status_ok("--map").splitlines()[1:]
@@ -38,7 +42,7 @@ class WhenThePlanHasStepsTests(MapCase):
     def setUp(self):
         super().setUp()
         self.plan()
-        self.milestone("--step", ref_id(self.plan_record, 1))
+        self.subsumed(self.milestone("--step", ref_id(self.plan_record, 1)))
         self.milestone("--step", ref_id(self.plan_record, 2), passes="prep,happy-path")
 
     def test_the_header_names_the_feature_repository_and_branch(self):
@@ -50,6 +54,10 @@ class WhenThePlanHasStepsTests(MapCase):
     def test_an_open_handoff_on_the_current_steps_brief_says_what_is_happening(self):
         self.repo.build_ok("add", "Wire the reader", "--brief", self.brief, "--reqs", "1")
         self.assertIn("  [>] Step two  <- the draft: Wire the reader", self.map())
+
+    def test_a_step_whose_passes_are_through_waits_on_its_subsumption_review(self):
+        self.milestone("--step", ref_id(self.plan_record, 3), "--brief", self.brief)
+        self.assertIn("  [>] Step three  <- the subsumption review", self.map())
 
     def test_a_step_built_by_a_record_entry_is_done(self):
         self.repo.build_ok("built", ref_id(self.plan_record, 3), "--commit", self.repo.commit("feat: step three"))
@@ -127,7 +135,7 @@ class WhenThereIsNoPlanTests(MapCase):
     def setUp(self):
         super().setUp()
         write_record(self.repo.path, 6, "pieces", "The pieces", body=PIECES_BODY)
-        self.milestone("--brief", self.brief, "--piece", "Export job")
+        self.subsumed(self.milestone("--brief", self.brief, "--piece", "Export job"))
 
     def test_lists_the_pieces_marked_by_their_milestones(self):
         self.assertEqual(self.map()[1:], ["  [x] Export job", "  [ ] Status endpoint"])

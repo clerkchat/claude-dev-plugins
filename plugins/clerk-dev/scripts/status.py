@@ -33,7 +33,9 @@ Prints a short Markdown summary:
   - commits since the review that no review has read: not a follow-up's
     commit, not the fix of a finding (status.tsv, commits.tsv, or a
     resolution note names it), not covered by a narrow review, not
-    formatting only, not a merge; plus staged and unstaged changes;
+    formatting only, not a merge; plus staged and unstaged changes; and a
+    step suggesting a subsumption review once the commits since the reviewed
+    head grow tests far faster than code (build.py fix_growth_step);
   - this worktree's open follow-ups, marking the ones created since the last
     status (the ledger's status-seen-backlog holds one line per backlog,
     `api 2026-12-02T09:15:00.000Z`, the time that status began reading it);
@@ -897,10 +899,13 @@ def work_items(recs, repos, home):
     ]
 
 
+STAGE_WORDS = {"happy-path": "the draft", build.SUBSUMPTION: f"the {build.SUBSUMPTION}"}
+
+
 def doing(entries, milestone, stage):
     brief = milestone["f"].get("Brief")
     busy = [entry["title"] for entry in build.handoffs(entries) if entry["f"].get("Status") in build.OPEN and brief and entry["f"].get("Brief") == brief]
-    return ("the draft" if stage == "happy-path" else f"the {stage} pass") + (f": {', '.join(busy)}" if busy else "")
+    return STAGE_WORDS.get(stage, f"the {stage} pass") + (f": {', '.join(busy)}" if busy else "")
 
 
 def item_mark(log, item, built):
@@ -1555,6 +1560,9 @@ def review_section(worktree, reader, run, head, out, not_started):
     if os.path.exists(rf.report_path(feature)):
         out.append(f"**Feature review:** `{paths.run_name(worktree, feature, feature=True)}` (the cross-repository check).")
     unreviewed, counts_fix = since_review(worktree, run, reviewed, head, out, steps)
+    fix_growth = build.fix_growth_step(worktree, reviewed) if reviewed and is_ancestor(worktree, reviewed, head) else None
+    if fix_growth:
+        steps.append(fix_growth)
     staged = git(worktree, "diff", "--cached", "--name-only").splitlines()
     unstaged = git(worktree, "diff", "--name-only").splitlines()
     if staged or unstaged:

@@ -17,7 +17,7 @@ one of its categories, or when it is listed under "always".
 | `ui`        | `.tsx`, `.jsx`, `.vue`, `.svelte`, `components`, `pages`, `app/`                                                 | Rendered interface                   |
 | `config`    | `Dockerfile`, `docker-compose`, `.github/`, `tasks/`, `deploy`, `*.config.*`, `.env*`, `package.json`, lockfiles | Build, deploy, dependencies          |
 | `auth`      | `guard`, `guards`, `auth`, `permission`, `policy`, `middleware`                                                  | Access control                       |
-| `tests`     | `.test.`, `.spec.`, `__tests__`, `e2e`, `fixtures`, `seed`                                                       | Tests and factories                  |
+| `tests`     | `.test.`, `.spec.`, `__tests__`, `e2e`, `fixtures`, `seed`, `tests/test_*.py`, `_test.go`, `src/test/`           | Tests and factories                  |
 | `text`      | any file whose diff adds user-visible strings, i18n files, templates, email or message bodies                    | User-facing copy                     |
 
 A file can hit several categories. `.github/workflows` is `config`; a migration

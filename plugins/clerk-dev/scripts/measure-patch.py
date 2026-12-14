@@ -60,6 +60,10 @@ def measure(path):
         return measure_lines(f)
 
 
+def measure_diff(text):
+    return measure_lines(text.splitlines(keepends=True))
+
+
 def reason(file, globs):
     path = file["file"]
     for glob in globs:
@@ -77,6 +81,14 @@ def estimate_tokens(nbytes):
     return nbytes // 4
 
 
+def classify(files, globs):
+    """Give each file its token estimate and exclusion reason; returns (included, excluded)."""
+    for file in files:
+        file["tokens"] = estimate_tokens(file["bytes"])
+        file["excluded"] = reason(file, globs)
+    return [file for file in files if not file["excluded"]], [file for file in files if file["excluded"]]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("patch")
@@ -86,11 +98,7 @@ def main():
     args = parser.parse_args()
     globs = DEFAULT_GLOBS + args.exclude
     files = measure(args.patch)
-    for file in files:
-        file["tokens"] = estimate_tokens(file["bytes"])
-        file["excluded"] = reason(file, globs)
-    included = [file for file in files if not file["excluded"]]
-    excluded = [file for file in files if file["excluded"]]
+    included, excluded = classify(files, globs)
     rows = ["file\tbytes\tadded\tremoved\ttokens\texcluded"] + [
         f"{file['file']}\t{file['bytes']}\t{file['added']}\t{file['removed']}\t{file['tokens']}\t{file['excluded']}"
         for file in sorted(files, key=lambda file: -file["tokens"])

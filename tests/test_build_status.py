@@ -382,9 +382,10 @@ class OtherRepositoryBriefTests(StatusCase):
 
 class CompleteMilestoneCase(StatusCase):
     def complete_milestone(self, *source):
-        self.repo.build_ok("milestone", *source, "--passes", "prep")
+        milestone = self.repo.logged("milestone", *source, "--passes", "prep")
         started = run_ok("passes", "start", self.repo.path, "prep", "--lenses", "tech-debt", "--piece", self.brief_five)
         run_ok("passes", "end", self.repo.path, started.split()[0])
+        self.repo.build_ok("subsumption", milestone, "--kept", "0", "--removed", "0", "--simplified", "0")
 
 
 class WhenACompleteMilestoneHasNoPlanTests(CompleteMilestoneCase):
