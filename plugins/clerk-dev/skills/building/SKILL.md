@@ -1,6 +1,6 @@
 ---
 name: building
-description: The one intake for every item that becomes code: a coding request, a brief's requirements, a pass item, a review finding, or a follow-up. Sizes each against this repository's code in the session that owns the branch, hands the work to clerk-dev:builder at a model and effort, reviews the result, commits, keeps the build log, and works milestones. Use when the user says "build the plan", "build the next step", "build BRIEF-4tn8", "build F-k3f9", "start building", "send the next handoff", or similar; and, in a worktree with a .clerk-dev/ directory, before any edit for a request to change code however it is phrased: "do a to d", "make that change", "fix it", "go ahead", "implement that", or a yes to changes the session itself proposed. The builder agent does not load this skill; it preloads writing-code.
+description: The one intake for every item that becomes code: a coding request, a brief's requirements, a pass item, a review finding, or a follow-up. Sizes each against this repository's code in the session that owns the branch, hands the work to clerk-dev:builder at a model and effort, reviews the result, commits, keeps the build log, and works milestones. Use when the user says "build the plan", "build the next step", "build BRIEF-4tn8", "build F-k3f9", "start building", "send the next handoff", "run the subsumption review", or similar; and, in a worktree with a .clerk-dev/ directory, before any edit for a request to change code however it is phrased: "do a to d", "make that change", "fix it", "go ahead", "implement that", or a yes to changes the session itself proposed. The builder agent does not load this skill; it preloads writing-code.
 allowed-tools:
   - Bash(git add *)
   - Bash(git diff *)
@@ -312,7 +312,9 @@ What each handoff adds, pasted word for word:
    which override the recommendation; read the code the evidence names at
    its current state, since line numbers may be off and function names are
    reliable; make the smallest change that makes the scenario impossible,
-   covering the sibling paths the evidence names; add or update a test that
+   covering the sibling paths the evidence names, and when the scenario is a
+   failure of a rerun-safe step, follow rerun first in the `writing-code`
+   skill: make the rerun converge rather than add a defense; add or update a test that
    reproduces the scenario and passes with the fix.
 4. Follow-up: the item's text is the need and its `Contract:` the contract,
    changed (old to new) or wanted (the shape another repository needs, and how
@@ -573,10 +575,46 @@ skill:
    draft is whole, run the whole test suite once, and run its pass review.
 4. **The other passes**, in order, each as the `pass` skill runs one: its own
    builder with its one lens's Pass mode text, then its pass review.
-5. **Complete** when every planned pass has run or was skipped with a reason
-   (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one)
-   and the required passes' findings are triaged.
-   Walk the Discuss list after the last pass review: put the open Discuss
+5. **Subsumption review**, after the last pass's review and its fixes: list
+   the defenses the milestone added and remove the ones a later change made
+   redundant, because no pass looks back at a defense once its own pass review
+   is done. Defense, rerun, and convergence test mean what the `writing-code`
+   skill says.
+   - `build.py range <worktree> MILE-2c8v` prints the milestone's commits as
+     `<start>..HEAD`; write `git diff <range>` to
+     `<scratchpad>/defenses-MILE-2c8v.patch` without printing it. When `range`
+     refuses, a milestone with no recorded start was planned before this step
+     existed and gets no review; when HEAD no longer reaches the start, ask the
+     user for the range.
+   - Launch one `clerk-dev:lens-tech-debt` agent, as the `review-fix` skill
+     launches a recheck: `DIFF` that patch, `SCOPE: all`, `SLICES: none`, the
+     usual `CONTEXT`, the guidance file handoffs get as `GUIDANCE`, and
+     `FOCUS: defenses`. Save its reply with `agent-reply.py <output_file>
+     --out <scratchpad>/defenses-MILE-2c8v.md`. Nothing of it goes into the
+     ledger, because the review is itself safe to run again: after a cleared
+     conversation, a second run lists only the defenses still there.
+   - Who picks the verdicts follows the role table in Branch notes
+     (`skills/review/tracking.md`); in the reviewer role, and while it is
+     `unset`, show the inventory and build only the verdicts the user picks.
+     Each remove or simplify verdict goes to Intake as a request, the verdicts
+     together as a queue (Queues), one commit each. Its handoff makes the
+     verdict's `change`, removes the tests the inventory names for that
+     defense, and adds a convergence test when the step has none. A handoff
+     that stops, or whose convergence test does not pass, leaves the defense
+     in place, and its verdict counts as kept, with that reason.
+   - Record the result once the verdicts are built: `build.py subsumption
+     <worktree> MILE-2c8v --kept <k> --removed <r> --simplified <s>`. Until it
+     is recorded, status shows the milestone as waiting on this review.
+
+   Run the review also when the user asks ("run the subsumption review"): over
+   the milestone under way, or, when none is, over the range the user names,
+   with nothing recorded.
+6. **Complete** when every planned pass has run or was skipped with a reason
+   (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one),
+   the required passes' findings are triaged, and the subsumption review is
+   recorded.
+   Walk the Discuss list after the subsumption review's verdicts are built,
+   because a removed defense can take a raised edge case's code with it: put the open Discuss
    deferred items the milestone raised, and in the author role the findings its
    pass reviews left at Discuss, to the user as one list,
    weighed as "Several items waiting" in the `deliberate` skill, each with
@@ -601,13 +639,13 @@ The role (Branch notes in `skills/review/tracking.md`) sets where the sequence
 stops.
 
 In the author role, run it to completion with no pause between steps: the
-passes, their pass reviews, the fixes of their findings, and the next
-milestone. After each pass review, mark each finding Fix as recommended when it
+passes, their pass reviews, the fixes of their findings, the subsumption
+review and its verdicts, and the next milestone. After each pass review, mark each finding Fix as recommended when it
 has one recommendation, is in Branch scope, is sized up to medium, and its fix
 does not start "Discuss first:"; mark every other finding but a credit Discuss
 (`render-report.py --instruct <finding>=fix|discuss`). Run the fixes at once
 through the `review-fix` skill's Queue mode, one commit each. The discussions
-wait for the Discuss list in step 5. Stop and bring to the user: a question a
+wait for the Discuss list in step 6. Stop and bring to the user: a question a
 builder stopped on or the records do not settle, a Branch scope answer that
 needs the user's yes, tests that still fail after the fix attempts, a guidance
 rule that cannot hold, a stop the user asked for, any finding rated major or
@@ -620,6 +658,6 @@ user's ask in either role; the milestone's planned passes run without pausing.
 
 In the reviewer role, and while it is `unset`, run the sequence without pausing
 between passes, and stop and bring to the user: a question a builder stopped on, a check that found anything rated
-major or blocker (count them with the same `grep` and `-c`), or any finding in a required pass's check.
+major or blocker (count them with the same `grep` and `-c`), any finding in a required pass's check, or the subsumption review's inventory.
 Minor findings collect in their pass's run for triage at the end. Never start
 fixing a pass's findings, or rerun a pass, unasked; the user triages them.

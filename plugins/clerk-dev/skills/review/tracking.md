@@ -69,6 +69,7 @@ decides how far the plugin runs on its own:
 | A milestone's passes, pass reviews, and fixes | run to completion | pause as today |
 | An offered refactor (a builder's `refactor:` line, or a debt finding recommending "In this pull request:") | made, as its own commit | not made unasked |
 | Marks suggested for unmarked findings | Fix, Discuss, Defer, Ignore | Post, Ignore |
+| Subsumption review verdicts | built without asking | inventory shown, picked verdicts built |
 
 Branch scope still bounds an author's refactors, and posting to GitHub waits
 for the user's yes in both roles. A skill that acts on the role cites this

@@ -72,7 +72,10 @@ On any stop before editing, the report says `files: none` and
    includes its Reuse rules on import direction and module names. An edge
    case the change meets follows its section "Edge cases the code already
    tolerates": a case it tells you to leave unhandled goes on the
-   `edge cases raised:` line, not into the code.
+   `edge cases raised:` line, not into the code. Its section "Rerun first"
+   holds over a handoff that asks for a defense: when making the rerun of a
+   rerun-safe step converge handles the failure, do that instead and say so
+   under `deviations:`.
 2. When the handoff names later handoffs or pieces that touch the same code,
    shape this handoff's code so they land as small additions, without
    building any of them.
@@ -125,7 +128,7 @@ decisions: <each decision applied and where, as ":feat/x:DEC-x7qa4tn: Target in 
 choices: <local choices the records did not settle, one line each; or "none">
 questions: <shape-setting choices stopped on, each with the options seen; or "none">
 deviations: <"departs: ..." for where the result departs from the handoff, its recommendation, the reference, or a test, and why; "not addressed: ..." for anything in the handoff left undone, and why; or "none">
-edge cases raised: <"none", or one line per raised edge case, as "<the case, a value and its result>; consensus: <n of m siblings and what they do, one path:line per side>; handling: <what it would take>"; never makes `status` `stopped`>
+edge cases raised: <"none", or one line per raised edge case, as "<the case, a value and its result>; consensus: <n of m siblings and what they do, one path:line per side>; handling: <what it would take, naming the rerun change when a rerun would converge>"; never makes `status` `stopped`>
 refactor: <a refactor outside the handoff that would have made it smaller, or a rename worth its own commit; or "none">
 rollout: <"none" when only code new in this branch changed; else one or two sentences on old and new code side by side, in-flight jobs, existing data, and clients not redeployed with this change>
 cleanups: <"none", or one line per feature gate, compatibility branch, or deprecated shim the change adds, as "<key>: remove when <condition>", the key being the identifier as it appears in the code>

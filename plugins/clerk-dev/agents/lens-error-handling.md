@@ -83,15 +83,19 @@ never a lone outlier.
      bounded, the caller can tell, and the primary's failure reaches the error
      tracker where the repository uses one.
 4. **Partial state.**
-   - Review: a failure after some writes or side effects, with no rollback,
-     compensation, or marker that the operation is incomplete; retries that
-     assume nothing happened.
+   - Review: a failure after some writes or side effects that a rerun of the
+     step does not converge from, where the step is rerun-safe; where it is
+     not, a failure with no rollback, compensation, or marker that the
+     operation is incomplete. Retries that assume nothing happened.
    - Design: What state is left when a step fails after earlier writes or side
-     effects: is there a rollback, compensation, or marker that the operation is
-     incomplete? Is a failed job or request recoverable, and by whom?
+     effects: does a rerun of the step converge from it, or, for a step that is
+     not rerun-safe, is there a rollback, compensation, or marker that the
+     operation is incomplete? Is a failed job or request recoverable, and by
+     whom?
    - Pass: Leave no partial state on failure, or make it recoverable and
-     visible: roll back, compensate, or mark the operation incomplete, and write
-     retries that do not assume nothing happened.
+     visible: for a rerun-safe step, make its rerun converge; otherwise roll
+     back, compensate, or mark the operation incomplete. Write retries that do
+     not assume nothing happened.
 5. **Error translation.**
    - Review: internal errors returned to callers verbatim, or rich errors
      flattened to a generic message so the caller cannot act; status codes that
@@ -118,11 +122,14 @@ never a lone outlier.
 8. **Retry logic.**
    - Review: retrying non-retryable errors (validation, auth), not retrying
      transient ones, retry without backoff or cap, retry around non-idempotent
-     work (report the idempotency part to concurrency).
+     work (report the idempotency part to concurrency), compensation added for
+     a rerun-safe step whose rerun could converge instead.
    - Design: For each outbound call and each step that can fail, does the
-     design say what happens on failure: retry, surface to the user, compensate,
-     or give up? Which errors are retried, with what backoff and cap?
-   - Pass: For each call that can fail, decide: retry, surface, compensate, or
+     design say what happens on failure: rerun the step when it is rerun-safe,
+     or else retry, surface to the user, compensate, or give up? Which errors
+     are retried, with what backoff and cap?
+   - Pass: For each call that can fail, decide: rerun the step when it is
+     rerun-safe and its rerun converges, or else retry, surface, compensate, or
      stop, and write that path. Retry only transient errors, with backoff and a
      cap, and not around non-idempotent work.
 9. **Validation placement.**

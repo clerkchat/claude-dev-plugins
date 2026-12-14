@@ -130,6 +130,44 @@ class RolloutCleanupsOwedTest(unittest.TestCase):
         self.assertEqual([c.number for c in lens_mode.concerns("rollout")], list(range(1, 9)))
 
 
+class TechDebtDefensesFocusTest(unittest.TestCase):
+    FIELDS = ("defense", "kind", "file", "line", "end_line", "failure", "rerun", "verdict", "change", "tests", "saves")
+
+    def setUp(self):
+        self.text = lens_text("tech-debt")
+
+    def test_is_a_section_of_the_lens(self):
+        self.assertTrue(markdown_text.has_section(self.text, "Defenses focus"))
+
+    def test_follows_the_concerns(self):
+        found = heading_names(self.text)
+        self.assertLess(found.index("Concerns"), found.index("Defenses focus"))
+
+    def test_is_not_read_as_a_concern(self):
+        self.assertEqual([c.number for c in lens_mode.concerns("tech-debt")], list(range(1, 15)))
+
+    def test_answers_focus_defenses(self):
+        self.assertIn("`FOCUS: defenses`", markdown_text.section(self.text, "Defenses focus"))
+
+    def test_names_each_field_of_the_inventory(self):
+        block = re.search(r"```defenses\n(.*?)```", self.text, re.S).group(1)
+        self.assertEqual(re.findall(r"^(?:- |  )(\w+):", block, re.M), list(self.FIELDS))
+
+
+class TechDebtRefactorsThatCountTest(unittest.TestCase):
+    def setUp(self):
+        self.words = " ".join(lens_text("tech-debt").split())
+
+    def test_never_extracts_a_helper_with_one_caller(self):
+        self.assertIn("Never propose extracting a helper that would have one caller", self.words)
+
+    def test_holds_long_functions_to_the_rule(self):
+        self.assertIn("Long functions (concern 2) is held to the same rule", self.words)
+
+    def test_drops_a_split_for_readability_alone(self):
+        self.assertIn("a split for readability alone is not reported", self.words)
+
+
 class PassModeTextTest(unittest.TestCase):
     def test_catalogue_names_no_lens_without_pass_lines(self):
         self.assertIn("tech-debt", catalogue_lenses())

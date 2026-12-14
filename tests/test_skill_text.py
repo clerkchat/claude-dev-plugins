@@ -440,3 +440,54 @@ class RoleTextTest(unittest.TestCase):
 
     def test_review_fix_defers_a_separate_pull_request_finding_in_either_role(self):
         self.assertIn("Both hold in either role", self.skill("review-fix"))
+
+    def test_tracking_gives_the_subsumption_verdicts_a_row(self):
+        self.assertIn("| Subsumption review verdicts | built without asking | inventory shown, picked verdicts built |", self.tracking)
+
+
+class RerunFirstTextTest(unittest.TestCase):
+    EFFECTS = "sending a message, placing a call, charging money, notifying a person, or writing to a customer's system"
+
+    def skill(self, name):
+        return text_of(PLUGIN, "skills", name, "SKILL.md")
+
+    def test_writing_code_lists_the_five_effects(self):
+        self.assertIn(self.EFFECTS, self.skill("writing-code"))
+
+    def test_protocol_lists_the_five_effects(self):
+        self.assertIn(self.EFFECTS, self.skill("review-protocol"))
+
+    def test_protocol_states_rerun_first_for_every_lens(self):
+        self.assertIn("Rerun first holds for every lens", self.skill("review-protocol"))
+
+    def test_pass_items_follow_rerun_first(self):
+        self.assertIn('section "Rerun first" says; otherwise the item is to make the rerun converge', self.skill("pass"))
+
+    def test_building_finding_entry_names_rerun_first(self):
+        self.assertIn("follow rerun first in the `writing-code` skill", self.skill("building"))
+
+    def test_builder_reports_a_rerun_in_place_of_a_defense_as_a_deviation(self):
+        self.assertIn('section "Rerun first" holds over a handoff that asks for a defense', text_of(PLUGIN, "agents", "builder.md"))
+
+    def test_side_effects_lens_holds_over_rerun_first(self):
+        self.assertIn("rerun first meets a step that reaches an effect, this lens holds", text_of(PLUGIN, "agents", "lens-side-effects.md"))
+
+
+class SubsumptionReviewTextTest(unittest.TestCase):
+    def setUp(self):
+        self.building = text_of(PLUGIN, "skills", "building", "SKILL.md")
+
+    def test_protocol_lists_focus_under_its_inputs(self):
+        self.assertIn("- `FOCUS`: present when the prompt asks for one inventory", text_of(PLUGIN, "skills", "review-protocol", "SKILL.md"))
+
+    def test_building_launches_the_lens_with_focus_defenses(self):
+        self.assertIn("`FOCUS: defenses`", self.building)
+
+    def test_building_runs_it_before_complete(self):
+        self.assertLess(self.building.index("5. **Subsumption review**"), self.building.index("6. **Complete**"))
+
+    def test_building_records_the_result(self):
+        self.assertIn("build.py subsumption <worktree> MILE-2c8v --kept <k> --removed <r> --simplified <s>", self.building)
+
+    def test_building_runs_it_when_asked(self):
+        self.assertIn('"run the subsumption review"', self.building)

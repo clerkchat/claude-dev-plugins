@@ -87,6 +87,9 @@ The orchestrator's prompt gives you:
   passes and the full review cover those. The `Pass` lines of your agent's
   concerns are for the author, not for you: report defects, never "the
   checklist was not followed".
+- `FOCUS`: present when the prompt asks for one inventory instead of a review,
+  as `FOCUS: defenses` does of the tech-debt lens. Answer as your agent's
+  section for that focus says, in place of the finding format.
 
 ## Final pass bar
 
@@ -332,7 +335,16 @@ per finding, fields in this order:
     With `origin: existing`, start with "Fix in a separate pull request:".
     When the case is one the sibling code leaves unhandled (or is split on)
     and no rule covers, start with "Discuss first:", ahead of any other
-    prefix, and put the consensus in `evidence`.>
+    prefix, and put the consensus in `evidence`. Rerun first holds for every
+    lens: a `fix` that adds a defense (a guard, a refusal, a sweep, a
+    pre-check, or a compensating step) against a failure of a step (a job, a
+    handler, a migration, a restore) gives the reason a rerun of the step
+    would not converge to the state an unbroken run leaves, or names the
+    effect a rerun would repeat (sending a message, placing a call, charging
+    money, notifying a person, or writing to a customer's system); otherwise
+    the `fix` is to make the rerun converge, because that handles every
+    failure of the step at once while a defense handles one. A step is
+    rerun-safe when a rerun repeats no effect.>
   fix_size: <trivial | small | medium | large; see Origin and fix scope>
   follow_up: <"none", or one line, "<repo>: changed|wanted: <contract>;
     needs: <behavior>": the repository that must change too, its contract as

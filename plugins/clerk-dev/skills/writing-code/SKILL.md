@@ -21,9 +21,11 @@ This is deliberately strong; the team tunes it down if it goes too far.
 Before writing any change, large or small, read the code it touches and ask
 whether reshaping that code first would make the change smaller or plainer:
 
-- a helper to extract, so the change reuses it instead of adding a copy;
+- a helper to extract, so the change and the code already there call it
+  instead of each holding a copy;
 - a function to split, so the change edits one step instead of threading
-  through all of them;
+  through all of them, when the change on top of it is smaller by more than
+  the split adds;
 - a data shape to fix, so the change needs no conversions;
 - dead code or a leftover option to drop, so the change has fewer cases.
 
@@ -32,6 +34,15 @@ and the tests passing at each commit, and build the change on it; the change's
 own commits should read as small additions. Within one handoff, which a
 builder does not commit, the refactor and the change share one test run at the
 end. If not, say in one line that the baseline is clean.
+
+A refactor counts only when it cuts net lines or removes a concept: something
+a reader must hold in mind to follow the code, such as a state, a flag, a
+mode, a type, a layer of indirection, or a special case. Anything else only
+moves code around and still costs a review. So never extract a helper that
+would have one caller, because it adds a name and a jump and removes nothing,
+and do not split a function for readability alone. The same holds for a
+refactor you propose rather than make: a builder's `refactor:` line, and the
+items of a prep or dry pass.
 
 When the change is one part of several (a plan's milestones, a feature's
 pieces, a brief's handoffs), look ahead too: read what the later parts will
@@ -115,8 +126,10 @@ riskier than it is.
 
 ## One source of truth
 
-- When a change would repeat logic, extract the shared abstraction instead,
-  including logic repeated across files and across the code you are adding.
+- When a change would repeat logic, including logic repeated across files and
+  across the code you are adding, remove the repeat in this order: delete the
+  copy nothing needs, since one source may already hold the answer; inline a
+  copy that has one caller; and only then extract the shared abstraction.
 - No hand-kept lists, enums, schemas, or constants that must stay in sync with
   another; derive one from the other.
 - Abstractions at the right level: no framework for one caller, no wrapper
@@ -144,6 +157,31 @@ When a change meets an edge case, settle it in this order:
    records it as "After each handoff" in the `building` skill records that
    line.
 4. A case with no sibling code is handled as any edge case is.
+
+## Rerun first
+
+The section above decides whether a failure is handled; this one decides how.
+A step is a unit of work that runs as a whole and can be started again: a
+job, a handler, a migration, a restore. A defense is code that handles one
+failure of a step: a guard, a refusal, a sweep, a pre-check, or a compensating
+step. A rerun converges when it leaves the state an unbroken run would have
+left, however far the failed run got. An effect is sending a message, placing
+a call, charging money, notifying a person, or writing to a customer's
+system, and a step is rerun-safe when a rerun repeats no effect: it reaches
+none, or every effect it reaches already sits behind something that keeps a
+repeat from reaching people (an idempotency key at the provider, a sent marker
+checked before the send).
+
+For a failure of a rerun-safe step, make the rerun converge and add no
+defense, because a converging rerun handles every failure of the step at once
+while a defense handles one. Add a defense only with the reason a rerun would
+not converge, and give that reason where the defense is proposed or reported.
+A rule in the guidance file that names a defense is followed as written.
+
+A step that is not rerun-safe is never rerun to recover, because the rerun
+repeats the effect, so its defense stays, with the effect as its reason. When
+only one part of a longer step reaches the effect, split the step so that
+only that part keeps a defense and the rest is rerun.
 
 ## Tests
 
@@ -177,6 +215,14 @@ thing.
   scenario's deciding input three hooks up.
 - When the test file you extend is itself written as long methods, restructure
   the tests your change touches first, as in Refactor first.
+- Tests follow their defense. A change that removes a defense removes, in the
+  same commit, the tests that exercise only that defense, because they would
+  pin a behavior the code no longer has; a kept defense keeps a test that
+  reaches it.
+- The failures of a rerun-safe step (Rerun first) get one convergence test
+  instead of one test per failure: fail the step part way, rerun it, and
+  assert the state an unbroken run leaves, because the rerun handles every
+  failure the same way.
 
 The same shape in any framework; in Jest, instead of one test that creates a
 contact, updates it, archives it, and updates it again:
