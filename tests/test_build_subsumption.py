@@ -17,6 +17,16 @@ def commit_lines(repo, lines_by_file, subject="feat: grow"):
     repo.git("commit", "-qm", subject)
 
 
+def merge_main(repo, start):
+    """Merge a commit made on a branch off start into the current branch."""
+    branch = repo.git("rev-parse", "--abbrev-ref", "HEAD")
+    repo.git("checkout", "-q", "-b", "other", start)
+    commit_lines(repo, {"src/other.py": 300}, "feat: someone else's work")
+    repo.git("checkout", "-q", branch)
+    repo.commit("feat: inside the milestone")
+    repo.git("merge", "-q", "--no-ff", "-m", "merge other", "other")
+
+
 class RepoCase(TempCase):
     def setUp(self):
         super().setUp()
@@ -57,6 +67,16 @@ class RangeTests(MilestoneCase):
     def test_refuses_a_handoff(self):
         handoff = self.repo.logged("add", "Wire it", "--brief", self.brief, "--reqs", "1")
         self.assertIn(f"{handoff} is a handoff, not a milestone", self.repo.build("range", handoff)[1])
+
+    def test_refuses_once_main_is_merged_into_the_branch(self):
+        merge_main(self.repo, self.start)
+        self.assertIn("is followed by a merge of other commits", self.repo.build("range", self.mid)[1])
+
+    def test_names_the_range_after_a_merge_of_commits_the_start_reaches(self):
+        self.repo.git("branch", "side")
+        self.repo.commit("feat: inside the milestone")
+        self.repo.git("merge", "-q", "--no-ff", "-m", "merge side", "side")
+        self.assertEqual(self.repo.build_ok("range", self.mid), f"{self.start}..HEAD")
 
 
 class SubsumptionTests(MilestoneCase):
@@ -163,6 +183,15 @@ class GrowthTests(RepoCase):
         self.repo.git("commit", "-qm", "refactor: rename the job")
         self.assertEqual(build.growth(self.repo.path, start), build.Growth(0, 0))
 
+    def test_counts_lines_when_git_is_configured_to_print_no_diff_prefixes(self):
+        self.repo.git("config", "diff.noprefix", "true")
+        commit_lines(self.repo, {"tests/test_job.py": 30, "src/job.py": 10})
+        self.assertEqual(build.growth(self.repo.path, self.start), build.Growth(30, 10))
+
+    def test_counts_a_shared_test_helper_as_a_test(self):
+        commit_lines(self.repo, {"tests/helpers.py": 30})
+        self.assertEqual(build.growth(self.repo.path, self.start), build.Growth(30, 0))
+
     def test_leaves_out_a_file_the_default_exclusions_drop(self):
         commit_lines(self.repo, {"src/job.py": 10, "yarn.lock": 50})
         self.assertEqual(build.growth(self.repo.path, self.start).code, 10)
@@ -195,6 +224,10 @@ class TestFileTests(unittest.TestCase):
     def test_matches_test_files_by_the_routing_row(self):
         for path in (
             "tests/test_build.py",
+            "tests/helpers.py",
+            "tests/unit/test_a.py",
+            "conftest.py",
+            "pkg/server_test.py",
             "plugins/x/tests/test_a.py",
             "pkg/server_test.go",
             "src/test/java/AppTest.java",
@@ -231,6 +264,11 @@ class ReviewFixGrowthTests(RepoCase):
         self.repo.git("reset", "-q", "--hard", "HEAD~1")
         commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job again")
         write_file(os.path.join(paths.latest(self.repo.path), "target.txt"), f"branch\n{self.repo.git('rev-parse', 'main')}\n{abandoned}\n")
+        self.assertNotIn("subsumption review", self.repo.status_ok("--focus", "review"))
+
+    def test_status_suggests_nothing_after_main_is_merged_in(self):
+        merge_main(self.repo, self.reviewed)
+        commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job")
         self.assertNotIn("subsumption review", self.repo.status_ok("--focus", "review"))
 
     def test_status_suggests_nothing_below_the_numbers(self):

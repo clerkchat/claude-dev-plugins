@@ -679,7 +679,15 @@ def range_refusal(worktree, milestone):
         return f"{milestone['id']} has no Start: it was planned before milestones recorded the commit they start at; name its range by hand"
     if not is_ancestor(worktree, start):
         return f"{start} of {milestone['id']} is not an ancestor of HEAD; the milestone was rebased, squashed, or amended. Re-anchor it by hand"
+    if merged_in_commits(worktree, start):
+        return f"{start} of {milestone['id']} is followed by a merge of other commits into the branch, so its range would hold them; name its range by hand"
     return None
+
+
+def merged_in_commits(worktree, start):
+    """Whether a merge after start brought in commits start does not reach."""
+    merges = (line.split() for line in git(worktree, "rev-list", "--merges", "--parents", f"{start}..HEAD").splitlines())
+    return any(not is_ancestor(worktree, parent, start) for _, _, *others in merges for parent in others)
 
 
 def test_file_terms():
@@ -709,7 +717,7 @@ class Growth(NamedTuple):
 
 def growth(worktree, start):
     """Net test and code lines from start to HEAD."""
-    files = measure_patch.measure_diff(git(worktree, "diff", "--no-color", "--no-ext-diff", f"{start}..HEAD"))
+    files = measure_patch.measure_diff(git(worktree, "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{start}..HEAD"))
     included, _ = measure_patch.classify(files, measure_patch.DEFAULT_GLOBS)
     terms = test_file_terms()
 
@@ -728,6 +736,8 @@ def growth_note(worktree, milestone):
 
 def fix_growth_step(worktree, reviewed):
     """The step that suggests a subsumption review over the commits after a review's reviewed head, or None below either number."""
+    if merged_in_commits(worktree, reviewed):
+        return None
     grown = growth(worktree, reviewed)
     if not grown.calls_for_review:
         return None
