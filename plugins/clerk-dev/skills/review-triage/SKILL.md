@@ -19,6 +19,7 @@ allowed-tools:
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/post-review.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/reconcile.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py *)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/render-report.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/stale-findings.py *)
@@ -200,7 +201,7 @@ skipped without deciding counts as left and stays marked.
    resolution text if any, the instruction's note (which may say why it moved
    here from the fix queue), and the user's free-text notes in
    `notes/<merged id>.md`, which often hold the question they want answered, and
-   the guidance file (`records.py guidance <worktree> --out <run>/guidance.md`,
+   the guidance file (`guidance.py <worktree> --out <run>/guidance.md`,
    written when the pass starts and again after a rule is recorded), whose
    branch scope and rules may already settle it.
 2. Present it, weighed with the `deliberate` skill, whose first step sizes
@@ -322,7 +323,7 @@ branch's pull request.
    the anchor from the preview with the lines around it at the reviewed
    commit (`git show <reviewed commit>:<path>`; `patch/all.patch` holds only
    the latest review's commits), the previous text when redrafting, and once per
-   prompt the guidance file (`records.py guidance <worktree> --out
+   prompt the guidance file (`guidance.py <worktree> --out
    <run>/guidance.md`, written again after a rule is recorded). A group is one
    finding under the lead's id: the lead's fields, anchor, and lines, then
    each member's card fields, section, verifier's note, Post note, and free

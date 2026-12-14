@@ -31,6 +31,7 @@ allowed-tools:
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/progress.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/reconcile.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py *)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/render-report.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/lifecycle.py *)
@@ -1024,7 +1025,7 @@ WORKSPACE: <path of the workspace file, or none>
 plus `BAR: final` on a final pass, and `PASS: <focus>; piece <record id or none>`
 with `--pass`.
 
-Before the first wave, write the guidance file with `records.py guidance
+Before the first wave, write the guidance file with `guidance.py
 <worktree> --out <run>/guidance.md`: the branch's Purpose (read, or drafted, at
 the start of the run; see Branch notes first) and the rules of the three scopes,
 branch, feature, and repository (see Branch notes in `tracking.md`). Pass its
@@ -1758,7 +1759,7 @@ skills, and repo context, and writes its run and report under that worktree's
    `clerk-dev:lens-cross-repo` with `model: fable` (see Model fallback) and
    repeated `REPO`, `DIFF`, `BASE`, `HEAD`,
    `CONTEXT`, `GUIDANCE` blocks (`GUIDANCE` is that repository's guidance
-   file, `records.py guidance <its worktree> --out
+   file, `guidance.py <its worktree> --out
    <run>/guidance-<repo>.md`, whose branch scope says what that side meant to change, followed by its branch, feature, and repository rules), plus `MODE`,
    `PR`, and `DOCS`; `DOCS` includes the follow-ups each repository's branch
    owes, `backlog.py list <its worktree> --owed --full` as printed, written to

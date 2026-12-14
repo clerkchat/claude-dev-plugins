@@ -50,7 +50,7 @@ Fix as recommended never runs it: the user has already chosen.
 - The item: a finding card (its entry in `merged.md`, the verifier's note, the
   user's notes), a design question in a check file, a stopped handoff's question
   with the handoff, a follow-up with its source change, or a pass item.
-- The guidance file: `records.py guidance <worktree> [--area <area>] --out
+- The guidance file: `guidance.py <worktree> [--area <area>] --out
   <file>`. Use the one the calling skill wrote when there is one.
 
 ## Steps

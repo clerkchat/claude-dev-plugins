@@ -222,7 +222,7 @@ records what it rejected; guidance decides the next ones. Written without
 being asked whenever an answer carries one (see "Guidance from answers" in
 `skills/review/tracking.md`). Refined by superseding, like a decision.
 Builder handoffs, lens prompts, and design checks all get the
-active guidance through the file `records.py guidance` writes, and people read
+active guidance through the file `guidance.py` writes, and people read
 it the same way: the branch's scope, then every active rule of the branch, the
 feature, and the repository in full with its why and what it applies to. Superseded and discarded rules show
 in `records.py list`.

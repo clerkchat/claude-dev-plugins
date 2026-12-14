@@ -156,7 +156,7 @@ with `build.py add` and `done`, and its source items close when it is built
 ### Scope
 
 Apply one scope test to every item: the Branch scope rule in the guidance
-file that `records.py guidance` writes (The handoff, item 3), read there
+file that `guidance.py` writes (The handoff, item 3), read there
 rather than restated here. The item's source says what the branch owes:
 
 | Source | What the branch owes | Reaching deployed code Purpose does not cover |
@@ -269,7 +269,7 @@ Give paths, not contents, for code and records. Every handoff gives:
    line, and `Reference: <path or git ref>` when porting.
 2. The goal in a sentence or two.
 3. The decisions to follow, by id and path, and the guidance file's path:
-   `records.py guidance <worktree> --for <the piece's brief> --out
+   `guidance.py <worktree> --for <the piece's brief> --out
    <scratchpad>/guidance-<area>.md` writes the Branch scope rule, the branch's
    Purpose, and the branch, feature (for the brief's area), and repository
    guidance (`--area <area>` names the area directly).

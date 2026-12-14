@@ -131,7 +131,7 @@ Areas are not declared up front.
   `general-purpose` subagent on `model: fable`, effort `high` (falling back to Opus at the same effort as Model fallback in the `review` skill describes):
   give it the brief template in `records.md`, the records the piece builds on
   (its pieces or plan row, the design, the decisions of its area, the
-  survey items it takes in, and the guidance file `records.py guidance <worktree> --area <area> --out
+  survey items it takes in, and the guidance file `guidance.py <worktree> --area <area> --out
   <scratchpad>/guidance-<area>.md` writes), the reference code to
   port by path, and the output path `records.py new` gave; ask it to write the
   body and list anything it could not settle from the records as open items.

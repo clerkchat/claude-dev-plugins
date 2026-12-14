@@ -19,8 +19,8 @@ repository and kept by `scripts/backlog.py` (Follow-ups below).
 | a review run's directory | one review run                                                                                                                                            | the review orchestrator                                                                                                                                                                                                                       | everything below; see "Run directory contents" in `SKILL.md`                                                                                                          |
 | the `latest` link | link to this branch's newest review run; never a feature run                                                                                              | the review orchestrator, except feature mode's coordinating session and `--standalone` narrow runs                                                                                                                                            | fix skill, incremental review                                                                                                                                         |
 | the `latest-feature` link | link to the newest feature run (`<label>-feature`), in the worktree feature mode was started from                                                         | feature mode's coordinating session                                                                                                                                                                                                           | the user, `status.py`                                                                                                                                          |
-| `.clerk-dev/branch-notes.md` | what this worktree's branch is for (Purpose only, plus the quoted source text the `spin-up` skill seeds); may be written before the first review | the review orchestrator, the `building` skill's setup check (drafts Purpose when missing), the user | `records.py guidance`, whose file every lens, verifier, and builder handoff gets; the `building` skill's intake and the builder (Branch scope below) |
-| the branch rules and the repository rules | the rules the user set for this branch only (in the worktree's ledger) and for every branch of this repository (beside the backlog, in the git common directory); one `guidance` record each, with no feature needed | `records.py new <worktree> guidance --scope branch` or `--scope repo`, from any skill recording an answer's guidance ("Guidance from answers" below); the user | `records.py guidance`, whose file every lens, verifier, and builder handoff gets; `status.py` |
+| `.clerk-dev/branch-notes.md` | what this worktree's branch is for (Purpose only, plus the quoted source text the `spin-up` skill seeds); may be written before the first review | the review orchestrator, the `building` skill's setup check (drafts Purpose when missing), the user | `guidance.py`, whose file every lens, verifier, and builder handoff gets; the `building` skill's intake and the builder (Branch scope below) |
+| the branch rules and the repository rules | the rules the user set for this branch only (in the worktree's ledger) and for every branch of this repository (beside the backlog, in the git common directory); one `guidance` record each, with no feature needed | `records.py new <worktree> guidance --scope branch` or `--scope repo`, from any skill recording an answer's guidance ("Guidance from answers" below); the user | `guidance.py`, whose file every lens, verifier, and builder handoff gets; `status.py` |
 | `.clerk-dev/review.md` | the current review's report: a link to the newest review run's `report.md`, there once the report exists | `render-report.py`, for the run `latest` points at | the user |
 | `.clerk-dev/review-feature.md` | the same for the newest feature run's report | `render-report.py`, for the run `latest-feature` points at | the user |
 | `.clerk-dev/pr-description.md` | the pull request description draft, for the user to read and edit | the `pr-draft` skill, the user | the `pr-draft` skill, the user |
@@ -57,7 +57,7 @@ Out of scope: <what the branch is not for>.
 ```
 
 Agents get Purpose and the rules of all three scopes through one file, not this
-one: `records.py guidance <worktree> [--area <area> | --for <BRIEF-4tn8, BRIEF-4tn8.4, or
+one: `guidance.py <worktree> [--area <area> | --for <BRIEF-4tn8, BRIEF-4tn8.4, or
 BRIEF-4tn8.CHECK-1.Q-6>] --out <file>` writes the Branch scope rule and Purpose,
 then the branch, feature, and repository rules, and that file is what lenses,
 verifiers, and the builder's handoffs get as `GUIDANCE`. `--for` takes the area
@@ -367,7 +367,7 @@ still record what an answer states as it comes.
      user chose);
    - gaps in the records the discussion exposed: a decision the built code no
      longer matches, a term no record defines.
-2. Check each against the active guidance and decisions (`records.py guidance
+2. Check each against the active guidance and decisions (`guidance.py
    <worktree>`, and the decisions the discussion touched). Say which it is:
    - **new:** nothing active says it;
    - **extends:** an active rule says part of it; widen that rule;
