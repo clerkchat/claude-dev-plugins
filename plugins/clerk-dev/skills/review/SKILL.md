@@ -134,8 +134,9 @@ nothing to settle.
 
 ## Branch notes first
 
-Read `.clerk-dev/branch-notes.md` before scoping. When it or its Purpose is
-missing, draft Purpose as `tracking.md` describes, from the pull request's
+Read `.clerk-dev/branch-notes.md` before scoping. When it has no Role line,
+infer the role as Branch notes in `tracking.md` describes. When it or its
+Purpose is missing, draft Purpose as `tracking.md` describes, from the pull request's
 description when there is one, the branch's commit messages, and its new
 files. It decides what the reviewers
 treat as new and what as deployed code, so a wrong guess skews every lens; ask
@@ -148,9 +149,8 @@ the user to check it before any reviewer runs:
   should focus on or leave alone, which you record as a branch rule (`records.py
   new <worktree> guidance "<rule>" --scope branch`, as "Guidance from answers" in
   `tracking.md` says).
-- Show the Role line with it, in one line with the evidence it rests on, as
-  Branch notes in `tracking.md` describes, and say it can be changed by
-  editing the line; ask about it only when the evidence conflicts.
+- Show the Role line with it, in one line with the evidence it rests on, and
+  say it can be changed by editing the line.
 - Say what to answer: "go" when it is right, after any edits.
 
 When the run would stop for the plan anyway (a whole-branch review started from
@@ -160,8 +160,7 @@ scoping. Either way, read the file again before launching reviewers, since the
 user may have changed it. A headless session never waits: it drafts, says so
 in one line, and continues.
 
-When the file has no Role line, infer it as Branch notes in `tracking.md`
-describes. When the file already has a Purpose, use it without asking.
+When the file already has a Purpose, use it without asking.
 
 ## First runs in a repository
 

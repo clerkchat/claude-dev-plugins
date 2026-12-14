@@ -45,12 +45,7 @@ first handoff. Three of its gaps are this skill's own:
 - No Purpose in `.clerk-dev/branch-notes.md`: draft it as
   `skills/review/tracking.md` describes and say in one line where.
 - No Role line there: infer it as Branch notes in `skills/review/tracking.md`
-  describes, and say it in one line. When the role is `reviewer`, whether just
-  inferred or already marked, say in one line that the branch is marked
-  reviewer and ask once whether the role is now author, since a request to
-  build on a reviewed branch most often means the inference was wrong; on yes,
-  run `records.py role <worktree> --set author`. A headless session does not
-  ask.
+  describes, and say it in one line.
 - The work is not cut into milestones: the feature's active plan names, for
   each step, its pieces, its brief, and what is done when it ends. If there is
   no plan, or its steps have no done line, propose the milestones to the user
@@ -60,6 +55,13 @@ first handoff. Three of its gaps are this skill's own:
 
 The others (a hub and feature, a review workspace, workspace rows whose
 worktree is missing) are settled as the output says.
+
+The setup check prints no gap for a Role line that says `reviewer`, so read the
+role with `records.py role <worktree>` as well. When it is `reviewer`, whether
+just inferred or already marked, say in one line that the branch is marked
+reviewer and ask once whether the role is now author, since a request to build
+on a reviewed branch most often means the inference was wrong; on yes, run
+`records.py role <worktree> --set author`. A headless session does not ask.
 
 ## Intake
 
@@ -602,22 +604,22 @@ In the author role, run it to completion with no pause between steps: the
 passes, their pass reviews, the fixes of their findings, and the next
 milestone. After each pass review, mark each finding Fix as recommended when it
 has one recommendation, is in Branch scope, is sized up to medium, and its fix
-does not start "Discuss first:"; mark every other finding Discuss
+does not start "Discuss first:"; mark every other finding but a credit Discuss
 (`render-report.py --instruct <finding>=fix|discuss`). Run the fixes at once
 through the `review-fix` skill's Queue mode, one commit each. The discussions
 wait for the Discuss list in step 5. Stop and bring to the user: a question a
 builder stopped on or the records do not settle, a Branch scope answer that
 needs the user's yes, tests that still fail after the fix attempts, a guidance
 rule that cannot hold, a stop the user asked for, any finding rated major or
-blocker left at Discuss (triage it before the next pass, since later passes
-build on the code; count them with `grep -cE "severity: (blocker|major)"
-<run>/merged.md`), any finding of a required pass's check left at Discuss, and
-the Discuss list at the milestone's end. A whole-branch review's report stays
+blocker that you marked Discuss (triage it before the next pass, since later
+passes build on the code; list the run's major and blocker findings with
+`grep -E "severity: (blocker|major)" <run>/merged.md`), any finding of a required pass's check that you marked Discuss,
+and the Discuss list at the milestone's end. A whole-branch review's report stays
 the user's to mark; `review-triage` suggests marks for it. Rerunning a pass needs the
 user's ask in either role; the milestone's planned passes run without pausing.
 
 In the reviewer role, and while it is `unset`, run the sequence without pausing
 between passes, and stop and bring to the user: a question a builder stopped on, a check that found anything rated
-major or blocker (the same count), or any finding in a required pass's check.
+major or blocker (count them with the same `grep` and `-c`), or any finding in a required pass's check.
 Minor findings collect in their pass's run for triage at the end. Never start
 fixing a pass's findings, or rerun a pass, unasked; the user triages them.

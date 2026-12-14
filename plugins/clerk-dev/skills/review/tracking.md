@@ -72,8 +72,7 @@ decides how far the plugin runs on its own:
 
 Branch scope still bounds an author's refactors, and posting to GitHub waits
 for the user's yes in both roles. A skill that acts on the role cites this
-table and does not restate it. A skill that reads `unset` infers the role
-first; when it cannot, it acts as a reviewer.
+table and does not restate it.
 
 Agents get Purpose and the rules of all three scopes through one file, not this
 one: `guidance.py <worktree> [--area <area> | --for <BRIEF-4tn8, BRIEF-4tn8.4, or
@@ -109,22 +108,25 @@ Drafting Purpose when the file or section is missing:
    interactive review: it shows the draft and asks the user to check it before
    any reviewer runs (Branch notes first in the review skill).
 
-Inferring the role, once, when the notes are drafted or first read without a
-Role line (a file `spin-up` seeded has one already, and while the line exists
-nothing infers it again):
+Inferring the role, when the notes are drafted or a skill reads the role as
+`unset` (a file `spin-up` seeded has the line already, and while the line
+exists nothing infers it again):
 
-1. Take the evidence `preflight.py` prints: who opened the branch's pull
-   request against the signed-in user, whether the plugin posted that pull
-   request, and who wrote the branch's commits. A pull request someone else
-   opened, or commits
-   someone else wrote, point to `reviewer`; the user's own, or a posted pull
-   request, point to `author`; no evidence at all (a fresh branch) is `author`.
+1. Take the evidence `preflight.py` prints on its Role line, and let the first
+   of these that exists decide: who opened the branch's pull request (the user
+   points to `author`, someone else to `reviewer`); a pull request the plugin
+   posted (`author`); who wrote most of the branch's commits since the merge
+   base (the user, `author`; someone else, `reviewer`). No evidence at all (a
+   fresh branch) is `author`. The evidence conflicts when a later item points
+   the other way from the one that decides.
 2. Write the line with `records.py role <worktree> --set <role>` and say it in
    one line with the evidence it rests on ("Role: reviewer, since the pull
    request was opened by someone else; say so if you wrote this branch").
-   Ask only when the evidence conflicts. An interactive review shows the role
-   with the Purpose it already asks the user to check. A headless session
-   never waits.
+   Ask only when the evidence conflicts, and leave the line unset until the
+   user answers; a headless session never waits, so it leaves the line unset
+   and goes on. While the role reads `unset`, a skill acts as a reviewer. An
+   interactive review shows the role with the Purpose it already asks the user
+   to check.
 3. The user changes the role by editing the line or by saying so; the session
    then sets it with `--set` and says so in one sentence.
 

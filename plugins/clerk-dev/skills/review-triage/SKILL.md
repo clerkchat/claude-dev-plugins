@@ -153,16 +153,16 @@ Otherwise judge the candidates, which you do not do yourself:
 
 ## Suggesting marks
 
-Before Pass 1, suggest a mark for every finding the user has not marked, by the
-role (Branch notes in `skills/review/tracking.md`, read with `records.py role
-<worktree>`), judged together as "Several items waiting" in the `deliberate`
-skill describes. Show the suggestions in one list and record a mark only when
-the user agrees to it; a suggestion is never an instruction.
+Before Pass 1, suggest a mark for every finding the user has not marked, from
+the marks the role table in Branch notes in `skills/review/tracking.md` gives
+the role (read with `records.py role <worktree>`), judged together as "Several
+items waiting" in the `deliberate` skill describes. Show the suggestions in one
+list and record a mark only when the user agrees to it; a suggestion is never
+an instruction.
 
-- Author: Fix as recommended, Discuss, Defer, or Ignore. A finding whose `fix`
-  starts "Discuss first:", such as a raised edge case, is suggested Discuss.
-- Reviewer, or `unset`: Post or Ignore, never Fix. A finding that suggests
-  Discuss gets Post, because the branch's author rules on it, not the reviewer.
+- A finding whose `fix` starts "Discuss first:", such as a raised edge case,
+  is suggested Discuss in the author role. In the reviewer role it gets Post,
+  because the branch's author rules on it, not the reviewer.
 - A credit gets Post or Ignore in either role.
 
 ## Pass 1: fixes

@@ -430,7 +430,7 @@ class RoleTextTest(unittest.TestCase):
         self.assertNotIn("severity: (blocker|major)", self.skill("pass"))
 
     def test_triage_suggests_post_for_a_discuss_finding_in_the_reviewer_role(self):
-        self.assertIn("A finding that suggests Discuss gets Post", self.skill("review-triage"))
+        self.assertIn("In the reviewer role it gets Post", self.skill("review-triage"))
 
     def test_deliberate_suggests_post_for_a_discuss_finding_in_the_reviewer_role(self):
         self.assertIn("except in the reviewer role, where it is suggested Post", self.skill("deliberate"))
