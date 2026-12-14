@@ -203,21 +203,24 @@ guidance.
 12. **Types that match the value.**
    - Review: in the types and signatures the diff adds or changes, an optional
      field that only some code paths fill, one signature whose result shape
-     varies with an argument, or a partial load typed as the full type. The fix
-     names the separate type, built from the base type, for a field or a
-     partial load, or the function to split out for a result shape. An optional
-     field whose absence is a state of the value itself, such as a nullable
-     column, is not reported, because it already says what the value holds.
+     varies with a flag or mode argument, or a partial load typed as the full
+     type. The fix names the separate type, built from the base type, for a
+     field or a partial load, or the function to split out for a result shape.
+     An optional field whose absence is a state of the value itself, such as a
+     nullable column, is not reported, because it already says what the value
+     holds; nor is a generic signature whose result type follows from an
+     argument's type, because one signature already states every shape it
+     returns.
    - Design: Does the design add an optional field that only some code paths
-     fill, one signature whose result shape varies with an argument, or a
-     partial load typed as the full type?
-   - Survey: Which types and signatures in these files have an optional field
-     that only some code paths fill, a result shape that varies with an
+     fill, one signature whose result shape varies with a flag or mode
      argument, or a partial load typed as the full type?
+   - Survey: Which types and signatures in these files have an optional field
+     that only some code paths fill, a result shape that varies with a flag or
+     mode argument, or a partial load typed as the full type?
    - Pass: Put a field that only some code paths fill on a separate type built
      from the base type and returned only by those paths, split a signature
-     whose result shape varies with an argument into one function per shape,
-     and type a partial load as only what it fetched.
+     whose result shape varies with a flag or mode argument into one function
+     per shape, and type a partial load as only what it fetched.
 
 ## Severity
 

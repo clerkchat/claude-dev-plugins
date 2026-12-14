@@ -81,7 +81,9 @@ module declaring it reads or builds, is the exception: size it by running the
 repository's type check or compile, or its test run where it has neither, on a
 scratch edit and counting what breaks, not by an estimate or a grep for the
 field's readers, because code that drops or rebuilds a value without naming the
-field never shows in a grep. Reverse the scratch edit by hand before the item is
+field never shows in a grep. Count the distinct source files the errors name
+(for a test run, the failing test modules) with a command, and keep only the
+count and a short sample in context. Reverse the scratch edit by hand before the item is
 routed, editing back only the lines it changed, never with a git command that
 resets a file, such as restore, checkout, or stash, because those also drop
 uncommitted work in the same file.
