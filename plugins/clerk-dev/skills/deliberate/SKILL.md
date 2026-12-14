@@ -149,8 +149,9 @@ first, then prepare only the borderline ones:
 
 1. Sort in one pass. Gather the facts the items share (the files the next
    handoff touches, the branch's scope, the guidance file) once, and judge each
-   item against them as step 0 does. Settle the obvious ones as step 0 settles
-   a trivial item, and take them through step 7 with
+   item against them as step 0 does. A finding whose `fix` starts "Discuss
+   first:" is suggested Discuss, never Fix. Settle the obvious ones as step 0
+   settles a trivial item, and take them through step 7 with
    the user together. The rest are borderline.
 2. For the borderline items, launch one `general-purpose` subagent per item, all in one message, with
    `model: opus` and effort `high`. Give each the item by path,

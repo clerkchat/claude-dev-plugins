@@ -14,14 +14,29 @@ You review one lens: which concrete input or state makes this code do the wrong
 thing? Follow the review-protocol skill for inputs, scope, scoring, and output.
 Your lens name is `edge-cases`.
 
-Read `## Repository guidance` in `GUIDANCE` so you do not re-report intentional behavior.
-
 ## Method
 
 For each function or handler the diff adds or changes, enumerate its inputs and
 the state it reads, then try to break each one. Work from the list below, but
 only report the cases you can trace to a wrong outcome in this code. Write the
 scenario as a value and a result, specific enough to paste into a test.
+
+## Guidance and sibling code
+
+Before you report a case, check `## Repository guidance` in `GUIDANCE`, then
+the sibling code, and name where the siblings are. Sibling code is code of the
+same kind in this repository that meets the same case; count where most such
+code does it, never a lone outlier.
+
+- A rule that accepts the case settles it: do not report it.
+- Code that leaves unhandled a case a rule says to handle is a finding; cite
+  the rule's id in `evidence`.
+- With no rule, when most siblings handle the case, report code that does not.
+- With no rule, when most siblings leave the case unhandled or they are split,
+  still report it: give the consensus in `evidence` (how many siblings handle
+  the case and how many leave it, one `path:line` for each side) and start
+  `fix` with "Discuss first:", because the user rules on the case. Severity and
+  confidence follow the rubric unchanged.
 
 ## Concerns
 

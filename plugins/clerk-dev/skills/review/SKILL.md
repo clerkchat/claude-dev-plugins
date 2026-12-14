@@ -1167,7 +1167,10 @@ whether a proposal keeps the behavior and is worth doing (see Model fallback). T
 the code at HEAD, and returns the finding with an adjusted confidence and a
 one-line verdict: confirmed, adjusted (with the new number and why), or rejected
 (with why). Tell it the false-positive list from the protocol and that its job
-is to be the skeptic. Pass `GUIDANCE` and `BASE` as for the lenses. The
+is to be the skeptic. Pass `GUIDANCE` and `BASE` as for the lenses. It
+rejects a finding that an active rule in `GUIDANCE` settles and names the
+rule's id in the verdict; the protocol's exception for a blocker the guidance
+asked to skip still holds. The
 verifier also checks the finding's `origin` against the code at `BASE` and its
 `fix_size` against the recommendation (Origin and fix scope in the protocol),
 and when it disagrees adds `origin: <value>` or `fix_size: <value>` to its

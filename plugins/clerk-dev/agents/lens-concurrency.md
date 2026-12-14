@@ -25,6 +25,23 @@ concurrently: two requests from the same user, a request and a job, two retries
 of the same job, two consumers of the same partition, two instances of a
 scheduled task. Then look for the patterns below.
 
+## Guidance and sibling code
+
+Before you report a case, check `## Repository guidance` in `GUIDANCE`, then
+the sibling code, and name where the siblings are. Sibling code is code of the
+same kind in this repository that meets the same case; count where most such
+code does it, never a lone outlier.
+
+- A rule that accepts the case settles it: do not report it.
+- Code that leaves unhandled a case a rule says to handle is a finding; cite
+  the rule's id in `evidence`.
+- With no rule, when most siblings handle the case, report code that does not.
+- With no rule, when most siblings leave the case unhandled or they are split,
+  still report it: give the consensus in `evidence` (how many siblings handle
+  the case and how many leave it, one `path:line` for each side) and start
+  `fix` with "Discuss first:", because the user rules on the case. Severity and
+  confidence follow the rubric unchanged.
+
 ## Concerns
 
 1. **Check-then-act.**

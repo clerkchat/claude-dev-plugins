@@ -329,3 +329,32 @@ class EveryLensHasAPlainNameTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuidanceAndSiblingCodeTest(unittest.TestCase):
+    LENSES = ["edge-cases", "error-handling", "concurrency"]
+
+    def section(self, lens):
+        return markdown_text.section(lens_text(lens), "Guidance and sibling code")
+
+    def test_the_three_lenses_state_it_the_same_way(self):
+        self.assertEqual(len({self.section(lens) for lens in self.LENSES}), 1)
+
+    def test_names_the_guidance_check_the_consensus_and_the_discuss_prefix(self):
+        for term in ("## Repository guidance", "sibling", "evidence", "path:line", 'start\n  `fix` with "Discuss first:"'):
+            self.assertIn(term, self.section("edge-cases"))
+
+    def test_sits_outside_concerns(self):
+        for lens in self.LENSES:
+            self.assertNotIn("Discuss first:", "".join(text for _, text in lens_mode.concerns(lens)[0].lines))
+
+
+class DiscussSuggestionTest(unittest.TestCase):
+    def test_protocol_documents_the_fix_prefix(self):
+        self.assertIn('start with "Discuss first:"', read(PROTOCOL))
+
+    def test_verifier_names_the_rule_it_rejects_by(self):
+        self.assertIn("rejects a finding that an active rule in `GUIDANCE` settles", read(os.path.join(SKILLS, "review", "SKILL.md")))
+
+    def test_deliberate_suggests_discuss_never_fix(self):
+        self.assertIn("is suggested Discuss, never Fix", read(os.path.join(SKILLS, "deliberate", "SKILL.md")))

@@ -329,7 +329,10 @@ per finding, fields in this order:
     reasonable fix, label each alternative inline with (a), (b), and so on,
     so the user can pick one: "(a) Log at warn with `importId` and the
     reason, or (b) have `start` return the reason." One fix gets no label.
-    With `origin: existing`, start with "Fix in a separate pull request:".>
+    With `origin: existing`, start with "Fix in a separate pull request:".
+    When the case is one the sibling code leaves unhandled (or is split on)
+    and no rule covers, start with "Discuss first:" and put the consensus in
+    `evidence`.>
   fix_size: <trivial | small | medium | large; see Origin and fix scope>
   follow_up: <"none", or one line, "<repo>: changed|wanted: <contract>;
     needs: <behavior>": the repository that must change too, its contract as
