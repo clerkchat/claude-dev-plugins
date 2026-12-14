@@ -102,7 +102,11 @@ a queue to the next item.
   the change reaches (the count of files that break, for a scratch edit),
   tells the user. Never cut the item into handoffs
   without a brief. When the user says not to grow it, the item stays open at
-  its source with the route they chose as its note.
+  its source with the route they chose as its note. An item the run offered
+  itself (a builder's offered refactor, or a finding the session marked Fix
+  after a pass review) is proposed to the user instead of grown, because a
+  milestone the run grows for itself can offer the next one, and nothing
+  else would stop the chain.
 - Unclear: weigh it with the `deliberate` skill, the local code as its
   facts; its answer routes the item as small or large.
 
