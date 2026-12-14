@@ -115,8 +115,8 @@ nothing infers it again):
 
 1. Take the evidence `preflight.py` prints: who opened the branch's pull
    request against the signed-in user, whether the plugin posted that pull
-   request, who wrote the branch's commits, and whether the review was asked for
-   by pull request number. A pull request someone else opened, or commits
+   request, and who wrote the branch's commits. A pull request someone else
+   opened, or commits
    someone else wrote, point to `reviewer`; the user's own, or a posted pull
    request, point to `author`; no evidence at all (a fresh branch) is `author`.
 2. Write the line with `records.py role <worktree> --set <role>` and say it in
