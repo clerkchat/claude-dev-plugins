@@ -21,19 +21,17 @@ from markdown_text import body_section, parse
 from records import SCOPES, TRACKING, area_for, branch_notes, feature_rules, gist, hub, joined, read_rules, started
 
 
-def with_text(record):
-    """The record with its body and its rule: the Rule section, else the start of the body."""
-    _, body = parse(record["path"])
-    return {**record, "body": body, "rule": body_section(body, "Rule") or gist(record, limit=400)}
-
-
 def active(rule_list, area=None):
     """The active rules of rule_list with their body and rule text, feature-wide
     first, filtered to an area plus the feature-wide ones when one is given."""
     record_list = [record for record in rule_list if record.get("status") == "active"]
     if area is not None:
         record_list = [record for record in record_list if not record.get("area") or record.get("area") == area]
-    return [with_text(record) for record in sorted(record_list, key=lambda record: record.get("area", ""))]
+    out = []
+    for record in sorted(record_list, key=lambda record: record.get("area", "")):
+        _, body = parse(record["path"])
+        out.append({**record, "body": body, "rule": body_section(body, "Rule") or gist(record, limit=400)})
+    return out
 
 
 def rules(hub_dir, area=None):
@@ -93,15 +91,11 @@ def lint(label, text):
     return [f'warning: {label}: "{start}" names {tok}; guidance is for principles, consider a decision, requirement, or Purpose']
 
 
-def branch_scope_rule():
-    return body_section(open(TRACKING, encoding="utf-8").read(), "Branch scope")
-
-
 def branch_scope_lines(purpose):
     return [
         "## Branch scope",
         "",
-        branch_scope_rule(),
+        body_section(open(TRACKING, encoding="utf-8").read(), "Branch scope"),
         "",
         "### Purpose",
         "",
