@@ -226,7 +226,7 @@ class ReviewFixGrowthTests(RepoCase):
         self.assertIn(self.step(), self.repo.status_ok("--focus", "review"))
 
     def test_status_suggests_nothing_when_the_reviewed_head_is_not_an_ancestor(self):
-        commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job")
+        commit_lines(self.repo, {"src/job.py": 1}, "fix: a first try")
         abandoned = self.repo.head()
         self.repo.git("reset", "-q", "--hard", "HEAD~1")
         commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job again")
