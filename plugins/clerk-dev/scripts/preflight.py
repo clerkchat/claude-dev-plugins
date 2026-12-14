@@ -20,9 +20,8 @@ printed as missing rather than failing the call.
 """
 
 import argparse, os, re
-from records import last_fetch, plural, workspace_rows
+from records import last_fetch, plural, read_branch_notes, workspace_rows
 from gitutil import branch_base, branch_or_head, common_dir, git, git_run, remote_main
-from markdown_text import body_section, has_section
 import backlog, config, paths
 import run_files as rf
 
@@ -37,13 +36,13 @@ def fence(text):
     return ["```", text.rstrip() or "(none)", "```"]
 
 
-def purpose_state(path):
-    text = rf.read_text(path, missing=None)
-    if text is None:
+def purpose_state(worktree):
+    notes = read_branch_notes(worktree)
+    if notes is None:
         return "missing"
-    if not has_section(text, "Purpose"):
+    if "Purpose" not in notes.sections:
         return "present, no Purpose section"
-    return "present, Purpose filled in" if body_section(text, "Purpose") else "present, Purpose empty"
+    return "present, Purpose filled in" if notes.sections["Purpose"] else "present, Purpose empty"
 
 
 def latest_run(worktree, head):
@@ -92,7 +91,7 @@ def branch_lines(worktree, head, common, main, base):
         out.append(f"- Merge base: `{base[:9]}` ({plural(int(count), 'commit')} on the branch)")
     else:
         out.append("- Merge base: unknown")
-    out.append(f"- Branch notes: {purpose_state(paths.notes(worktree))}")
+    out.append(f"- Branch notes: {purpose_state(worktree)}")
     rows = workspace_rows(worktree)
     if rows:
         out.append(

@@ -254,7 +254,8 @@ def purpose_gaps(here):
 
 def leftover_guidance_gaps(here):
     path = paths.notes(here.worktree)
-    leftover = re.findall(r"^### .+$", section(open(path, encoding="utf-8").read(), "Guidance"), re.M) if os.path.exists(path) else []
+    notes = records.read_branch_notes(here.worktree)
+    leftover = re.findall(r"^### .+$", notes.sections.get("Guidance", ""), re.M) if notes else []
     return (
         [
             f"{os.path.relpath(path, here.worktree)} has a Guidance section with {plural(len(leftover), 'rule')}. Agents no longer read it;"

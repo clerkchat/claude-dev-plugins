@@ -734,12 +734,24 @@ def concatenate(hub_dir, worktree):
     write_atomic(out_path, "\n".join(rows).rstrip("\n") + "\n")
 
 
-def branch_notes(worktree):
-    """The branch's Purpose: "" when the notes have none, None when there are no notes."""
+class NotesParts(NamedTuple):
+    preamble: str
+    sections: dict
+
+
+def read_branch_notes(worktree):
+    """The branch notes split into the text above the first `##` and the `##` sections by heading; None when there are no notes."""
     path = paths.notes(worktree)
     if not os.path.exists(path):
         return None
-    return dict(headings(open(path, encoding="utf-8").read(), "##")).get("Purpose", "")
+    text = open(path, encoding="utf-8").read()
+    return NotesParts(re.split(r"^## ", text, maxsplit=1, flags=re.M)[0].strip(), dict(headings(text, "##")))
+
+
+def branch_notes(worktree):
+    """The branch's Purpose: "" when the notes have none, None when there are no notes."""
+    notes = read_branch_notes(worktree)
+    return None if notes is None else notes.sections.get("Purpose", "")
 
 
 REVIEW_SKILL = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "skills", "review")
