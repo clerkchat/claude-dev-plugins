@@ -1495,10 +1495,10 @@ def supersede(old, new_id):
     set_fields(old, status="superseded", superseded_by=new_id)
 
 
-def refuse_if_retired(record, action):
+def refuse_if_retired(record, action, when_replaced="so use that one instead"):
     """Exit when record is superseded or discarded, so nothing is written for it."""
-    if record.get("status") == "superseded":
-        sys.exit(f"{record['id']} is superseded by {record['superseded_by']}; {action} needs an active record, so use that one instead")
+    if record.get("status") == "superseded" and record.get("superseded_by"):
+        sys.exit(f"{record['id']} is superseded by {record['superseded_by']}; {action} needs an active record, {when_replaced}")
     if record.get("status") in PAST:
         sys.exit(f"{record['id']} is {record['status']}; {action} needs an active record, so reactivate it first")
 
@@ -1720,7 +1720,7 @@ def main():
         record = find_with_rules(args.wt, args.rid)
         if record.get("type") == "brainstorm":
             sys.exit("brainstorms have no status; they stay as history")
-        refuse_if_retired(record, "discarding it")
+        refuse_if_retired(record, "discarding it", "and it is already retired, so there is nothing to discard")
         set_fields(record, status="discarded", note=args.note)
         concatenate(hub_dir, args.wt)
         print(f"{record['id']} discarded")

@@ -243,7 +243,10 @@ class WhenTheRuleIsNotActiveTests(SupersedeCase):
         self.assertEqual(self.listed(), [self.old, self.replacement])
 
     def test_a_superseded_rule_is_not_discarded(self):
-        self.assertIn(f"{self.old} is superseded", self.refused("discard", typed(self.old)))
+        out = self.refused("discard", typed(self.old))
+        self.assertIn(f"{self.old} is superseded", out)
+        self.assertIn("nothing to discard", out)
+        self.assertNotIn("use that one instead", out)
         self.assertEqual(self.header(self.old)["status"], "superseded")
 
     def test_a_discarded_rule_is_not_discarded_again(self):
