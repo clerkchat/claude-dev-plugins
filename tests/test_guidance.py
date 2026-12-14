@@ -220,6 +220,54 @@ class SupersedeTests(SupersedeCase):
         self.assertEqual(self.listed(), [])
 
 
+class WhenTheRuleIsNotActiveTests(SupersedeCase):
+    def setUp(self):
+        super().setUp()
+        self.old = self.new("branch")
+        self.replacement = self.supersede("branch", self.old)
+
+    def test_a_superseded_rule_is_not_superseded_again(self):
+        out = self.refused("new", "guidance", TITLE, "--scope", "branch", "--supersedes", typed(self.old))
+        self.assertIn(f"{self.old} is superseded", out)
+        self.assertEqual(self.listed(), [self.old, self.replacement])
+
+    def test_a_discarded_rule_is_not_superseded(self):
+        self.records("discard", typed(self.replacement))
+        out = self.refused("new", "guidance", TITLE, "--scope", "repo", "--supersedes", typed(self.replacement))
+        self.assertIn(f"{self.replacement} is discarded", out)
+        self.assertEqual(self.listed(), [self.old, self.replacement])
+
+    def test_a_superseded_rule_is_not_discarded(self):
+        self.assertIn(f"{self.old} is superseded", self.refused("discard", typed(self.old)))
+        self.assertEqual(self.header(self.old)["status"], "superseded")
+
+    def test_a_discarded_rule_is_not_discarded_again(self):
+        self.records("discard", typed(self.replacement), "--note", "first")
+        self.assertIn("is discarded", self.refused("discard", typed(self.replacement), "--note", "second"))
+        self.assertEqual(self.header(self.replacement)["note"], "first")
+
+    def test_an_active_rule_is_not_reactivated(self):
+        self.assertIn("only a superseded or discarded record is reactivated", self.refused("reactivate", typed(self.replacement)))
+
+
+class WhenASupersedeWasLeftHalfDoneTests(SupersedeCase):
+    def setUp(self):
+        super().setUp()
+        self.old = self.new("branch")
+        self.replacement = self.supersede("branch", self.old)
+        records.set_fields({"path": self.file(self.old)}, status="active", superseded_by=None)
+
+    def test_a_rerun_finishes_it_without_a_second_rule(self):
+        rerun = self.supersede("branch", self.old)
+        self.assertEqual(rerun, self.replacement)
+        self.assert_superseded(self.old, self.replacement)
+        self.assertEqual(self.listed(), [self.old, self.replacement])
+
+    def test_a_rerun_with_another_title_writes_its_own_rule(self):
+        rerun = self.new("branch", "--supersedes", typed(self.old), title="Another rule")
+        self.assertNotEqual(rerun, self.replacement)
+
+
 class SupersedeAcrossTheFeatureTests(SupersedeCase):
     def setUp(self):
         super().setUp()
@@ -383,6 +431,44 @@ class AFileThatIsNoRuleTests(RuleCase):
     def test_list_warns_that_it_is_left_out(self):
         self.assertIn(f"has the id {REPOSITORY_RULE}, not a worktree id that ends in GUIDE-k3f9zz0", self.warnings)
         self.assertIn("it is left out of the branch rules", self.warnings)
+
+
+class WhenTheRuleStoreCannotBeListedTests(RuleCase):
+    def setUp(self):
+        super().setUp()
+        self.rule = self.new("repo")
+        self.store = os.path.dirname(self.file(self.rule))
+        os.chmod(self.store, 0)
+        self.addCleanup(os.chmod, self.store, 0o755)
+
+    def test_list_warns_and_lists_nothing(self):
+        _, out, warnings = run_in_process("records", "list", self.feat, "--type", "guidance")
+        self.assertEqual(out, "")
+        self.assertIn(f"{self.store} cannot be read (PermissionError); nothing from it is in the repository rules", warnings)
+
+    def test_the_guidance_file_still_prints_and_warns(self):
+        _, out, warnings = run_in_process("guidance", self.feat)
+        self.assertIn("## Repository guidance", out)
+        self.assertIn(f"warning: {self.store} cannot be read", warnings)
+
+
+class WhenTheRuleStoreIsMissingTests(RuleCase):
+    def test_list_has_no_rules_and_no_warning(self):
+        _, out, warnings = run_in_process("records", "list", self.feat, "--type", "guidance")
+        self.assertEqual((out, warnings), ("", ""))
+
+
+class WhenARuleFileIsNotTextTests(RuleCase):
+    def setUp(self):
+        super().setUp()
+        self.rule = self.new("branch")
+        with open(self.file(self.rule), "wb") as f:
+            f.write(b"\xff\xfe\x00")
+
+    def test_list_warns_that_it_is_left_out(self):
+        _, out, warnings = run_in_process("records", "list", self.feat, "--type", "guidance")
+        self.assertEqual(out, "")
+        self.assertIn("cannot be read (UnicodeDecodeError)", warnings)
 
 
 class RulesOutsideAGitRepositoryTests(TempCase):

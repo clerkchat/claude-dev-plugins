@@ -964,6 +964,18 @@ class PurposeGapTests(BacklogStatusCase):
         self.assertIn("- Purpose: no .clerk-dev/branch-notes.md", self.setup_gaps())
 
 
+class LeftoverGuidanceSectionTests(BacklogStatusCase):
+    NOTES = "# Branch notes\n\n## Purpose\nBuilds X.\n\n## Guidance\n\n### Keep it small\n\nText.\n\n### Name things\n\nText.\n"
+
+    def test_setup_says_once_that_agents_no_longer_read_the_rules(self):
+        write_file(paths.notes(self.repo.path), self.NOTES)
+        self.assertEqual(self.setup_gaps().count(".clerk-dev/branch-notes.md has a Guidance section with 2 rules. Agents no longer read it;"), 1)
+
+    def test_notes_with_no_guidance_section_say_nothing(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n")
+        self.assertNotIn("Guidance section", self.setup_gaps())
+
+
 class OnMainCase(BacklogStatusCase):
     def setUp(self):
         super().setUp()

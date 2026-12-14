@@ -107,7 +107,11 @@ def found(files, canonical):
 def read(files):
     """The items of item files in order, and one line for each other .md file there saying what is wrong with it."""
     items, problems = [], []
-    for filename in md_files(files.dir):
+    try:
+        filenames = md_files(files.dir)
+    except OSError as e:
+        return Read([], [f"{files.dir} cannot be read ({type(e).__name__}); nothing from it is in {files.label}"])
+    for filename in filenames:
         path = os.path.join(files.dir, filename)
         item = read_item(path) if files.file_pattern.fullmatch(filename) else {"path": path}
         problem = item_problem(files, item)

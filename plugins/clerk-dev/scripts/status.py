@@ -252,6 +252,19 @@ def purpose_gaps(here):
     )
 
 
+def leftover_guidance_gaps(here):
+    path = paths.notes(here.worktree)
+    leftover = re.findall(r"^### .+$", section(open(path, encoding="utf-8").read(), "Guidance"), re.M) if os.path.exists(path) else []
+    return (
+        [
+            f"{os.path.relpath(path, here.worktree)} has a Guidance section with {plural(len(leftover), 'rule')}. Agents no longer read it;"
+            " record each as a branch rule (records.py new <worktree> guidance --scope branch) and delete the section"
+        ]
+        if leftover
+        else []
+    )
+
+
 def manifest_name(worktree):
     return f"the workspace manifest ({os.path.relpath(paths.workspace(worktree), worktree)})"
 
@@ -335,7 +348,16 @@ def setup_gaps(here, built):
     """What a feature work session in this worktree is missing, one line each
     with what to do. Reads only; never writes."""
     named = coverage_gaps(here) if here.own_repo else []
-    return name_gaps(here) + purpose_gaps(here) + workspace_gaps(here) + feature_gaps(here, built) + named + plan_progress_gaps(here, built) + store_gaps(here)
+    return (
+        name_gaps(here)
+        + purpose_gaps(here)
+        + leftover_guidance_gaps(here)
+        + workspace_gaps(here)
+        + feature_gaps(here, built)
+        + named
+        + plan_progress_gaps(here, built)
+        + store_gaps(here)
+    )
 
 
 def setup_lines(gaps):

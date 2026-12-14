@@ -1487,10 +1487,34 @@ def supersede(old, new_id):
     set_fields(old, status="superseded", superseded_by=new_id)
 
 
+def refuse_if_retired(record, action):
+    """Exit when record is superseded or discarded, so nothing is written for it."""
+    if record.get("status") in PAST:
+        sys.exit(f"{record['id']} is {record['status']}; {action} needs an active record, so reactivate it first")
+
+
+def unfinished_supersede(rules, old, title):
+    """The active rule of an earlier run that wrote a rule of this title for old
+    and stopped before marking old superseded, else None."""
+    return next(
+        (
+            rule
+            for rule in rules
+            if rule.get("supersedes") == old["id"]
+            and rule.get("status") == "active"
+            and rule.get("title") == title.rstrip(".")
+            and not old.get("superseded_by")
+        ),
+        None,
+    )
+
+
 def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=None):
     hub_dir = hub(worktree)
     record_id = next_feature_id(hub_dir, ids.KIND_OF_TYPE[rtype])
     old = find_with_rules(worktree, supersedes) if supersedes else None
+    if old:
+        refuse_if_retired(old, "superseding it")
     parts, cited = stored_sources(worktree, src, records(hub_dir))
     area = area if area is not None else inherited_area(old, cited)
     meta = {
@@ -1514,6 +1538,13 @@ def new_rule(worktree, home, title, src="", supersedes=None):
     repo, branch = slots_of(worktree)
     files = rule_item_files(worktree, home, repo, branch)
     old = find_with_rules(worktree, supersedes) if supersedes else None
+    if old:
+        refuse_if_retired(old, "superseding it")
+        unfinished = unfinished_supersede(read_rules(worktree, home).items, old, title)
+        if unfinished:
+            supersede(old, unfinished["id"])
+            concatenate(hub(worktree), worktree)
+            return unfinished, unfinished["path"]
     sources, _ = stored_sources(worktree, src, [], with_every_name=home == ids.REPOSITORY)
     meta = {**opening_fields("guidance", title, repo, sources, old), "branch": branch}
     rule_id, refusal = stores.create(files, meta, "\n", FIELDS)
@@ -1670,11 +1701,14 @@ def main():
         record = find_with_rules(args.wt, args.rid)
         if record.get("type") == "brainstorm":
             sys.exit("brainstorms have no status; they stay as history")
+        refuse_if_retired(record, "discarding it")
         set_fields(record, status="discarded", note=args.note)
         concatenate(hub_dir, args.wt)
         print(f"{record['id']} discarded")
     elif args.cmd == "reactivate":
         record = find_with_rules(args.wt, args.rid)
+        if record.get("status") not in PAST:
+            sys.exit(f"{record['id']} is {record.get('status') or 'a brainstorm, which has no status'}; only a superseded or discarded record is reactivated")
         set_fields(record, status="active", superseded_by=None, note=None)
         concatenate(hub_dir, args.wt)
         print(f"{record['id']} active")
