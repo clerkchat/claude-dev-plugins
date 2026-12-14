@@ -47,6 +47,7 @@ Usage:
   records.py overview-status WORKTREE
   records.py suggest WORKTREE           roll-up designs, plans, stale overview
   records.py names WORKTREE PLAN-k3f9 S C BRIEF-4tn8.19 BUILD-9bz3 ...   one line per id or code: its short form and its name
+  records.py role WORKTREE [--set author|reviewer]   the Role line of the branch notes: author, reviewer, or unset
 
 Record frontmatter:
   ---
@@ -734,9 +735,21 @@ def concatenate(hub_dir, worktree):
     write_atomic(out_path, "\n".join(rows).rstrip("\n") + "\n")
 
 
-class NotesParts(NamedTuple):
+class BranchNotes(NamedTuple):
     preamble: str
     sections: dict
+
+
+NOTES_TITLE = "# Branch notes\n"
+FIRST_SECTION = re.compile(r"^## ", re.M)
+ROLE_LINE = re.compile(r"^Role:(.*)$", re.M)
+AUTHOR, REVIEWER, UNSET = "author", "reviewer", "unset"
+ROLES = (AUTHOR, REVIEWER)
+
+
+def preamble_of(text):
+    found = FIRST_SECTION.search(text)
+    return text[: found.start()] if found else text
 
 
 def read_branch_notes(worktree):
@@ -745,13 +758,55 @@ def read_branch_notes(worktree):
     if not os.path.exists(path):
         return None
     text = open(path, encoding="utf-8").read()
-    return NotesParts(re.split(r"^## ", text, maxsplit=1, flags=re.M)[0].strip(), dict(headings(text, "##")))
+    return BranchNotes(preamble_of(text).strip(), dict(headings(text, "##")))
+
+
+def stated_role(notes):
+    """What the Role line above the notes' first section says; None when there are no notes or no such line."""
+    found = ROLE_LINE.search(notes.preamble) if notes else None
+    return found.group(1).strip() if found else None
+
+
+def role_problem(value):
+    return f"the branch notes' line `Role: {value}` names neither {AUTHOR} nor {REVIEWER}"
+
+
+def role(worktree):
+    """The branch's role: AUTHOR or REVIEWER as its Role line says, UNSET without one; exits naming the line when it says anything else."""
+    value = stated_role(read_branch_notes(worktree))
+    if value is None:
+        return UNSET
+    if value not in ROLES:
+        sys.exit(role_problem(value))
+    return value
+
+
+def with_role(text, value):
+    """The notes text with its Role line saying value: replaced where the text above the first section has one, else inserted under the title."""
+    line = f"Role: {value}"
+    preamble = preamble_of(text)
+    if ROLE_LINE.search(preamble):
+        return ROLE_LINE.sub(line, preamble, count=1) + text[len(preamble) :]
+    title = re.match(r"# .*(?:\n|\Z)", preamble)
+    head, tail = (f"{title.group(0).rstrip()}\n\n", text[title.end() :]) if title else ("", text)
+    return f"{head}{line}\n" + ("\n" if tail and not tail.startswith("\n") else "") + tail
+
+
+def set_role(worktree, value):
+    path = paths.notes(worktree)
+    if not os.path.exists(path):
+        paths.ensure(worktree)
+    write_atomic(path, with_role(run_files.read_text(path, NOTES_TITLE, strip=False), value))
+
+
+def purpose_of(notes):
+    """The Purpose of read branch notes: "" when they have none, None when there are no notes."""
+    return None if notes is None else notes.sections.get("Purpose", "")
 
 
 def branch_notes(worktree):
     """The branch's Purpose: "" when the notes have none, None when there are no notes."""
-    notes = read_branch_notes(worktree)
-    return None if notes is None else notes.sections.get("Purpose", "")
+    return purpose_of(read_branch_notes(worktree))
 
 
 REVIEW_SKILL = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "skills", "review")
@@ -1635,7 +1690,13 @@ def print_names(args):
     print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))
 
 
-WITHOUT_FEATURE = {"hub": print_hub, "names": print_names}
+def print_role(args):
+    if args.set:
+        set_role(args.wt, args.set)
+    print(role(args.wt))
+
+
+WITHOUT_FEATURE = {"hub": print_hub, "names": print_names, "role": print_role}
 
 
 def main():
@@ -1686,6 +1747,9 @@ def main():
     names_parser = subparsers.add_parser("names")
     names_parser.add_argument("wt")
     names_parser.add_argument("ids", nargs="+")
+    role_parser = subparsers.add_parser("role")
+    role_parser.add_argument("wt")
+    role_parser.add_argument("--set", choices=ROLES)
     args = parser.parse_args()
 
     if args.cmd in WITHOUT_FEATURE:

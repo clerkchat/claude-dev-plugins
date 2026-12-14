@@ -181,6 +181,9 @@ class WhenAnIdeaIsSpunUp(SpinUpCase):
     def test_seeds_the_notes_with_the_purpose_alone(self):
         self.assertEqual(self.headings(self.wt), ["Purpose"])
 
+    def test_seeds_the_author_role_under_the_title(self):
+        self.assertTrue(self.notes(self.wt).startswith("# Branch notes\n\nRole: author\n\n## Purpose\n"))
+
     def test_excludes_the_clerk_dev_directory(self):
         self.assertEqual(git(self.wt, "check-ignore", paths.CLERK_DEV), paths.CLERK_DEV)
 

@@ -12,18 +12,25 @@ For each worktree (default: the current directory) prints a Markdown block:
   - the branch's commit messages (newest N, default 50), `diff --stat`
     against the merge base, and `status --short`;
   - the plugin's files under .clerk-dev/: branch notes and whether they have a
-    Purpose, the review workspace and its rows, open follow-ups, and the
+    Purpose; the role their Role line names, or without the line the evidence
+    for inferring it (who opened the branch's pull request, asked of gh and
+    skipped when gh is missing or signed out; the pull request the plugin
+    posted; how many of the branch's commits are by `git config user.email`);
+    the review workspace and its rows, open follow-ups, and the
     latest run with whether it is unfinished and still at HEAD.
 
 Never fetches, writes nothing, and always exits 0: a missing piece is
 printed as missing rather than failing the call.
 """
 
-import argparse, os, re
-from records import last_fetch, plural, read_branch_notes, workspace_rows
+import argparse, json, os, re
+from records import ROLES, last_fetch, plural, purpose_of, read_branch_notes, role_problem, stated_role, workspace_rows
 from gitutil import branch_base, branch_or_head, common_dir, git, git_run, remote_main
-import backlog, config, paths
+from loading import load_script
+import backlog, config, gh_api, paths
 import run_files as rf
+
+pr_posted = load_script("pr-posted.py")
 
 
 def git_raw(repo, *args):
@@ -36,13 +43,47 @@ def fence(text):
     return ["```", text.rstrip() or "(none)", "```"]
 
 
-def purpose_state(worktree):
-    notes = read_branch_notes(worktree)
-    if notes is None:
+def purpose_state(notes):
+    purpose = purpose_of(notes)
+    if purpose is None:
         return "missing"
     if "Purpose" not in notes.sections:
         return "present, no Purpose section"
-    return "present, Purpose filled in" if notes.sections["Purpose"] else "present, Purpose empty"
+    return "present, Purpose filled in" if purpose else "present, Purpose empty"
+
+
+def pull_request_evidence(worktree):
+    try:
+        pull_request = json.loads(gh_api.gh(["pr", "view", "--json", "number,author"], worktree))
+        viewer = gh_api.viewer_login(worktree)
+    except gh_api.GhError:
+        return []
+    opener = pull_request["author"]["login"]
+    return [f"pull request #{pull_request['number']} opened by " + ("you" if opener == viewer else f"{opener}, not you ({viewer})")]
+
+
+def posted_evidence(worktree):
+    posted = pr_posted.read(worktree)
+    return [f"the plugin posted pull request #{posted[0]}"] if posted else []
+
+
+def commit_evidence(worktree, base):
+    email = git(worktree, "config", "user.email")
+    authors = git(worktree, "log", "--format=%ae", f"{base}..HEAD").splitlines() if base and email else []
+    if not authors:
+        return []
+    yours = sum(author.lower() == email.lower() for author in authors)
+    return [f"{yours} of {plural(len(authors), 'commit')} since the merge base by you ({email})"]
+
+
+def role_state(worktree, notes, base):
+    value = stated_role(notes)
+    if value in ROLES:
+        return value
+    if value is not None:
+        return role_problem(value)
+    evidence = pull_request_evidence(worktree) + posted_evidence(worktree) + commit_evidence(worktree, base)
+    return "unset; evidence: " + ("; ".join(evidence) or "none")
 
 
 def latest_run(worktree, head):
@@ -91,7 +132,9 @@ def branch_lines(worktree, head, common, main, base):
         out.append(f"- Merge base: `{base[:9]}` ({plural(int(count), 'commit')} on the branch)")
     else:
         out.append("- Merge base: unknown")
-    out.append(f"- Branch notes: {purpose_state(worktree)}")
+    notes = read_branch_notes(worktree)
+    out.append(f"- Branch notes: {purpose_state(notes)}")
+    out.append(f"- Role: {role_state(worktree, notes, base)}")
     rows = workspace_rows(worktree)
     if rows:
         out.append(

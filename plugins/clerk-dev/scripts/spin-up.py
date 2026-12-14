@@ -200,7 +200,7 @@ def from_the_item(group):
 def write_notes(worktree, group):
     notes_path = paths.notes(worktree)
     extra = f"\n{from_the_item(group)}" if group.owed() else ""
-    records.write_atomic(notes_path, f"# Branch notes\n\n## Purpose\n{purpose(group)}\n{extra}")
+    records.write_atomic(notes_path, records.with_role(f"{records.NOTES_TITLE}\n## Purpose\n{purpose(group)}\n{extra}", records.AUTHOR))
     return f"seeded: {notes_path}"
 
 

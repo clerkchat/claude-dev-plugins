@@ -80,8 +80,8 @@ Prints a short Markdown summary:
 --setup prints only what a feature work session is missing, one line each with
 what to do, or "Setup: complete.": a clerk-dev config with a row for this
 worktree's repository (without one, the checks that need its name are left
-out, and every other view exits with that line); a Purpose in the branch
-notes, except on the main branch, which has none; a hub and feature when the worktree has a build log or passes, or another
+out, and every other view exits with that line); a Purpose and a Role line in
+the branch notes, except on the main branch, which has none; a hub and feature when the worktree has a build log or passes, or another
 worktree names it in its workspace and holds feature records; a review
 workspace when records, briefs, or follow-ups name other repositories (or it
 lacks a row for one); workspace rows whose worktree is missing, or whose Repo
@@ -239,8 +239,8 @@ def milestone_drift(worktree, hub_dir, entries):
     return out
 
 
-def purpose_gaps(here):
-    purpose = records.branch_notes(here.worktree)
+def purpose_gaps(here, notes):
+    purpose = records.purpose_of(notes)
     return (
         []
         if purpose or here.on_main
@@ -252,9 +252,18 @@ def purpose_gaps(here):
     )
 
 
-def leftover_guidance_gaps(here):
+def role_gaps(here, notes):
+    if notes is None or here.on_main:
+        return []
+    value = records.stated_role(notes)
+    if value in records.ROLES:
+        return []
+    problem = "the branch notes have no Role line" if value is None else records.role_problem(value)
+    return [f"Role: {problem}; infer it as tracking.md's Branch notes describes and set it with records.py role <worktree> --set {'|'.join(records.ROLES)}"]
+
+
+def leftover_guidance_gaps(here, notes):
     path = paths.notes(here.worktree)
-    notes = records.read_branch_notes(here.worktree)
     leftover = re.findall(r"^### .+$", notes.sections.get("Guidance", ""), re.M) if notes else []
     return (
         [
@@ -264,6 +273,11 @@ def leftover_guidance_gaps(here):
         if leftover
         else []
     )
+
+
+def notes_gaps(here):
+    notes = records.read_branch_notes(here.worktree)
+    return purpose_gaps(here, notes) + role_gaps(here, notes) + leftover_guidance_gaps(here, notes)
 
 
 def manifest_name(worktree):
@@ -349,16 +363,7 @@ def setup_gaps(here, built):
     """What a feature work session in this worktree is missing, one line each
     with what to do. Reads only; never writes."""
     named = coverage_gaps(here) if here.own_repo else []
-    return (
-        name_gaps(here)
-        + purpose_gaps(here)
-        + leftover_guidance_gaps(here)
-        + workspace_gaps(here)
-        + feature_gaps(here, built)
-        + named
-        + plan_progress_gaps(here, built)
-        + store_gaps(here)
-    )
+    return name_gaps(here) + notes_gaps(here) + workspace_gaps(here) + feature_gaps(here, built) + named + plan_progress_gaps(here, built) + store_gaps(here)
 
 
 def setup_lines(gaps):

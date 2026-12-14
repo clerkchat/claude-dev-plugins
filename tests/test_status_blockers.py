@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -30,6 +31,7 @@ from helpers import (
     write_workspace,
 )
 import config
+import gh_api
 import markdown_text
 import paths
 import run_files
@@ -684,7 +686,24 @@ class WhenThereIsNoConfigWithWorkspaceRowsTests(BacklogStatusCase):
         self.assertEqual(self.setup_gaps().count("No clerk-dev config"), 1)
 
 
-class PreflightTests(BlockersCase):
+class PreflightCase(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.gh_replies = {}
+        patcher = mock.patch.object(gh_api, "gh", side_effect=self.reply_gh)
+        self.gh = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def reply_gh(self, args, cwd, stdin=None):
+        if args[0] not in self.gh_replies:
+            raise gh_api.GhError("gh is not installed")
+        return json.dumps(self.gh_replies[args[0]])
+
+    def role_line(self):
+        return next(line for line in run_ok("preflight", self.repo.path).splitlines() if line.startswith("- Role: "))
+
+
+class PreflightTests(PreflightCase):
     def test_counts_the_follow_ups_owed_on_this_branch(self):
         add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
         add_backlog_item(self.repo.path, "followup", "Later", "--origin", "web abc1234", "--scope", "new")
@@ -703,6 +722,57 @@ class PreflightTests(BlockersCase):
         tip = self.repo.git("rev-parse", "HEAD")
         os.remove(os.path.join(self.repo.path, ".git", "objects", tip[:2], tip[2:]))
         self.assertIn("preflight failed: git merge-base HEAD origin/main failed", run_ok("preflight", self.repo.path))
+
+
+class PreflightRoleTests(PreflightCase):
+    def test_prints_the_role_the_notes_name(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: reviewer\n")
+        self.assertEqual(self.role_line(), "- Role: reviewer")
+
+    def test_names_a_line_naming_another_role(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: maintainer\n")
+        self.assertEqual(self.role_line(), "- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer")
+
+    def test_without_a_line_or_evidence_says_so(self):
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: none")
+
+
+class WhenTheBranchHasAPullRequestTests(PreflightCase):
+    def setUp(self):
+        super().setUp()
+        self.gh_replies = {"pr": {"number": 7, "author": {"login": "alice"}}, "api": {"login": "bob"}}
+
+    def test_names_who_opened_it_against_the_viewer(self):
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by alice, not you (bob)")
+
+    def test_says_you_when_the_viewer_opened_it(self):
+        self.gh_replies["api"] = {"login": "alice"}
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by you")
+
+    def test_asks_gh_nothing_once_the_notes_name_a_role(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: author\n")
+        self.role_line()
+        self.gh.assert_not_called()
+
+
+class WhenThePluginPostedThePullRequestTests(PreflightCase):
+    def test_names_the_posted_pull_request(self):
+        run_ok("pr-posted", "record", self.repo.path, "--number", "7", "--url", "https://example.com/pull/7")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: the plugin posted pull request #7")
+
+
+class WhenTheBranchHasCommitsTests(PreflightCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git("config", "user.email", "t@t")
+        self.repo.commit("one")
+
+    def test_counts_those_by_the_configured_email(self):
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: 1 of 1 commit since the merge base by you (t@t)")
+
+    def test_counts_none_by_another_email(self):
+        self.repo.git("config", "user.email", "me@example.com")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: 0 of 1 commit since the merge base by you (me@example.com)")
 
 
 class ParkedIdeasTests(BacklogStatusCase):
@@ -964,6 +1034,23 @@ class PurposeGapTests(BacklogStatusCase):
         self.assertIn("- Purpose: no .clerk-dev/branch-notes.md", self.setup_gaps())
 
 
+class RoleGapTests(BacklogStatusCase):
+    def test_notes_without_a_role_line_ask_for_one(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n")
+        self.assertIn("- Role: the branch notes have no Role line; infer it", self.setup_gaps())
+
+    def test_notes_with_a_role_say_nothing(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: reviewer\n\n## Purpose\nBuilds X.\n")
+        self.assertNotIn("Role", self.setup_gaps())
+
+    def test_a_role_line_naming_another_role_is_named(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: maintainer\n\n## Purpose\nBuilds X.\n")
+        self.assertIn("- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer;", self.setup_gaps())
+
+    def test_missing_notes_leave_it_to_the_purpose_gap(self):
+        self.assertNotIn("- Role:", self.setup_gaps())
+
+
 class LeftoverGuidanceSectionTests(BacklogStatusCase):
     NOTES = "# Branch notes\n\n## Purpose\nBuilds X.\n\n## Guidance\n\n### Keep it small\n\nText.\n\n### Name things\n\nText.\n"
 
@@ -990,6 +1077,10 @@ class OnMainCase(BacklogStatusCase):
 class OnMainTests(OnMainCase):
     def test_setup_asks_for_no_purpose(self):
         self.assertNotIn("Purpose", self.setup_gaps())
+
+    def test_setup_asks_for_no_role(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n")
+        self.assertNotIn("Role", self.setup_gaps())
 
     def test_prints_no_purpose_line(self):
         write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nWhat this branch builds: the widget.\n")
