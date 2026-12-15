@@ -109,7 +109,7 @@ here and no other worktrees. The default view shows the same map first.
 """
 
 import argparse, os, re, sys
-from atomic_files import read_text, write_text
+from atomic_files import read_text, write_atomic
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
@@ -431,11 +431,8 @@ def read_seen(worktree):
 
 def write_seen(worktree, store_name, seen_at):
     kept = [line for line in seen_lines(worktree) if line.split()[0] != store_name]
-    path = paths.seen_backlog(worktree)
-    if not os.path.isdir(os.path.dirname(path)):
-        return
     try:
-        write_text(path, "".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]))
+        write_atomic(paths.seen_backlog(worktree), "".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]), mode=0o666)
     except OSError:
         pass
 

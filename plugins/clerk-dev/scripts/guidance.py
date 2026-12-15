@@ -14,7 +14,7 @@ Usage:
   guidance.py WORKTREE [--area A | --for BRIEF-4tn8|BRIEF-4tn8.4|BRIEF-4tn8.CHECK-1.Q-6] [--out FILE]
 """
 
-import argparse, os, re, sys
+import argparse, re, sys
 from atomic_files import read_text, write_text
 import ids
 from markdown_text import body_section, parse
@@ -135,7 +135,6 @@ def main():
     for warning in warnings:
         print(warning, file=sys.stderr)
     if args.out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         write_text(args.out, text)
         print(args.out)
     else:

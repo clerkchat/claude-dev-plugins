@@ -15,7 +15,7 @@ created) under the header lines, and the path and size are printed instead.
 Exits 1 when the file has no reply yet.
 """
 
-import argparse, json, os, sys
+import argparse, json, sys
 from atomic_files import read_text, write_text
 
 
@@ -48,7 +48,6 @@ def main():
     if not args.out:
         print(text)
         return
-    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     body = ("\n".join(args.header) + "\n\n" if args.header else "") + text.rstrip("\n") + "\n"
     write_text(args.out, body)
     print(f"{args.out} ({len(body):,} bytes)")
