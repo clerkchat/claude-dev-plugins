@@ -10,8 +10,9 @@ verification decides the section: blocker or major at or above the threshold
 go to "Fix before merging"; minor at or above the threshold, and anything from
 60 up to the threshold, go to "Worth a look" with a caveat; a blocker below 60
 that was not rejected goes to "Needs confirmation"; a minor finding that two
-or more lenses raised, at 40 or above and below the bar, goes to "Below the
-bar" with the majors from 40 to 59. A finding whose origin
+or more lenses raised, not counting a set drawn only from naming-concepts and
+user-facing-text, at 40 or above and below the bar (60, or 80 in quick mode),
+goes to "Below the bar" with the majors from 40 to 59. A finding whose origin
 (the verifier's, else the reviewers') is `existing`, a defect already on the
 remote main that the branch did not introduce or worsen, goes to "Already on
 main" instead of any of those three, with a separate pull request as the
@@ -19,7 +20,8 @@ action. A tech-debt finding (one with a `debt` label: cleanup, simplify, or
 refactor) goes to "Cleanup and refactoring" instead, whatever its origin, with
 its label as the action. Each card carries a scope line (fix size, origin, follow-up in another
 repository) and the glance table a Size column. Findings with no verdict
-are not reported and are counted in "About this review". Findings are laid
+are not verified: blockers and majors, and several-lens minors, at 40 or above
+show in "Below the bar", and the rest are counted in "About this review". Findings are laid
 out in document order (section, then area ranked by its top finding, then
 severity and confidence). A finding gets its id, <repo>:<branch>:F-<number>
 (:<hub branch>:F-<number> in a -feature run), at the first render that shows
@@ -1294,8 +1296,12 @@ def credit_section(entry, verdict):
     return "credit"
 
 
+WORDING_LENSES = {"naming-concepts", "user-facing-text"}
+
+
 def raised_by_several_lenses(entry):
-    return len(entry["lenses"] - {"credit"}) > 1
+    lenses = entry["lenses"] - {"credit"}
+    return len(lenses) > 1 and not lenses <= WORDING_LENSES
 
 
 def below_or_hidden(entry, sev, conf):

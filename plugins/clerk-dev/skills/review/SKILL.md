@@ -1170,7 +1170,9 @@ than either alone, and every finding step 6b matched to an earlier
 declined or deferred one. Minors raised only by `naming-concepts` or
 `user-facing-text` need 75 (60 in deep mode): they are the most numerous
 minors, they never hold the merge, and below 75 they are mostly rejected or
-adjusted anyway. Below their bar they are counted, not reported. Do not skip any selected finding to save cost; a
+adjusted anyway. The two raising the same minor together still need 75,
+because both read wording, so their agreement adds little evidence. Below
+their bar they are counted, not reported. Do not skip any selected finding to save cost; a
 verifier call is cheap next to a missed major. Run one verifier subagent per
 selected finding, a per-finding verifier, in parallel, effort `high`, except
 where Verifying in batches below groups findings: model `fable` for findings of
@@ -1226,8 +1228,8 @@ Drop rejected findings and credits. Everything else stays in `merged.md`; the
 renderer decides the section from severity and final confidence: blockers and majors at
 80 or above to "Fix before merging", minors at 60 or above and majors from 60 to
 79 to "Worth a look" (quick mode raises the minor bar to 80, never the major
-one), blockers below 60 to "Needs confirmation", majors from 40 to 59 and minors from 40 to 59 that several lenses raised to the
-"Below the bar" section, and the other minors below 60 to a count and a list of
+one), blockers below 60 to "Needs confirmation", majors from 40 to 59 and minors that several lenses raised, from 40 up to the
+minor bar (60, or 80 in quick mode), to the "Below the bar" section, and the other minors below 60 to a count and a list of
 titles in "About this review". Credits go to
 "Credits".
 
@@ -1427,7 +1429,7 @@ What the document contains, so you can check it:
   the merge), "Previously declined", and "Credits" (what the change does well,
   worth telling its author; the intro counts them and those marked Post), each
   grouped by area (the part labels), with page breaks; then "Below the bar", full cards for the
-  majors the bar left out, each saying why, with unticked checklists that
+  majors and the minors several lenses raised that the bar left out, each saying why, with unticked checklists that
   nothing acts on until the user ticks one. Empty sections are omitted. A
   credit whose lines overlap a finding in Reopened, Fix before merging, Worth a
   look, Needs confirmation, or Already on main is dropped, with no id, and

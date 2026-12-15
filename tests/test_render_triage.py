@@ -128,6 +128,17 @@ class WhenSeveralLensesRaisedAMinorTest(MinorBelowTheBarCase):
         self.assertIn("Hidden: Finding 6 breaks", self.report().split("## About this review")[1])
 
 
+class WhenOnlyWordingLensesRaisedAMinorTest(RenderRunCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(minor(5, "naming-concepts, user-facing-text", confidence=55))
+        self.write("verify/5.md", "verdict: confirmed | confidence: 55")
+        self.render()
+
+    def test_hides_it(self):
+        self.assertNotEqual(run_files.read_sections(self.run_dir).get(5), "below")
+
+
 class WhenSeveralLensesRaisedAMinorThatIsRejectedTest(MinorBelowTheBarCase):
     def setUp(self):
         super().setUp()
