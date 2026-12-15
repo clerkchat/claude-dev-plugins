@@ -125,7 +125,7 @@ class WhenSeveralLensesRaisedAMinorTest(MinorBelowTheBarCase):
         self.assertNotIn("Finding 6 breaks", self.report().split("## About this review")[0])
 
     def test_lists_the_hidden_title_in_about_this_review(self):
-        self.assertIn("Hidden: Finding 6 breaks", self.report().split("## About this review")[1])
+        self.assertIn("(Finding 6 breaks)", self.report().split("## About this review")[1])
 
 
 class WhenOnlyWordingLensesRaisedAMinorTest(RenderRunCase):
@@ -159,7 +159,7 @@ class WhenSeveralLensesRaisedAMinorThatNoVerifierCheckedTest(MinorBelowTheBarCas
 
     def test_counts_and_titles_only_the_hidden_minor(self):
         about = self.report().split("## About this review")[1]
-        self.assertEqual(("1 minor or low-confidence" in about, "Hidden: Finding 6 breaks." in about), (True, True))
+        self.assertIn("not shown: 1 minor or low-confidence finding (Finding 6 breaks),", about)
 
 
 class WhenAShownFindingIsHiddenTest(RenderCase):

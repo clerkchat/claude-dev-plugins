@@ -195,7 +195,7 @@ def credit_intro(entries):
 
 
 def below_intro(entries):
-    return "Major findings, and minor findings that several lenses raised, that the bar left out: the reviewers or the verifier were not sure enough that they exist as described, or no verifier checked them. Each may still be real. Nothing here is acted on unless you tick an instruction."
+    return "The bar left out these major findings, and these minor findings that several lenses raised: the reviewers or the verifier were not sure enough that they exist as described, or no verifier checked them. Each may still be real. Nothing here is acted on unless you tick an instruction."
 
 
 Section = namedtuple("Section", "key heading action count_label intro counted_when_empty", defaults=(True,))
@@ -1578,12 +1578,17 @@ HIDDEN_TITLES_SHOWN = 10
 def about_lines(merged, verdicts, rejected, hidden, numbered, overlapping):
     shown_titles = [title_of(entry, TITLES) for entry in hidden[:HIDDEN_TITLES_SHOWN]]
     more = len(hidden) - len(shown_titles)
-    titles = f" Hidden: {'; '.join(shown_titles)}{f'; and {more} more' if more else ''}." if shown_titles else ""
+    titles = "; ".join(shown_titles) + (f"; and {more} more" if more else "")
+    below = (
+        f"Below the bar and not shown: {plural(len(hidden), 'minor or low-confidence finding')} ({titles}), with full entries in merged.md."
+        if hidden
+        else "Nothing was left below the bar."
+    )
     dropped = f" {plural(len(overlapping), 'credit')} dropped for overlapping a confirmed defect." if overlapping else ""
     return [
         "## About this review",
         "",
-        f"{len(merged)} findings were raised by the reviewers and merged; {len(verdicts)} were checked by a verifier and {len(rejected)} rejected. {len(hidden)} minor or low-confidence findings are below the bar and listed only in merged.md.{titles}{dropped} Refer to a finding by its id{refer_example(numbered)}; an id stays with its finding. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.",
+        f"{len(merged)} findings were raised by the reviewers and merged; {len(verdicts)} were checked by a verifier and {len(rejected)} rejected. {below}{dropped} Refer to a finding by its id{refer_example(numbered)}; an id stays with its finding. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.",
         "",
     ]
 
