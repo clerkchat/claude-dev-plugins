@@ -46,9 +46,10 @@ Entry format:
 """
 
 import argparse, datetime, os, re, sys
-from records import PLUGIN_ROOT, comma_list, find_entry, load_script, next_id, plugin_version, read_ledger, stored_ids, write_atomic
+from records import PLUGIN_ROOT, find_entry, load_script, next_id, plugin_version, read_ledger, stored_ids, write_atomic
 from gitutil import git, git_run, is_ancestor
 import ids, paths
+from markdown_text import comma_list
 import run_files as rf
 
 STATES = ("open", "ended", "checked", "abandoned")

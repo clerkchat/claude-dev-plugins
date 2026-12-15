@@ -657,7 +657,7 @@ def pr_block(comment, heading, with_location=True):
     out += [meta + ":", ""]
     out += ["> " + code_spans(comment.get("claim", "").strip()), ""]
     github_state = comment.get("github_state", "")
-    return out + thread_lines(comment.get("replies", ""), [state_word.strip() for state_word in github_state.split(",")] if github_state else [])
+    return out + thread_lines(comment.get("replies", ""), markdown_text.comma_list(github_state))
 
 
 THREAD_STATE_WORDS = {

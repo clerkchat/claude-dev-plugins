@@ -58,6 +58,12 @@ class MilestoneStartTests(MilestoneCase):
         self.assertEqual(self.repo.field(self.mid, "Start"), self.start)
 
 
+class MilestoneRequiredPassesTests(RepoCase):
+    def test_a_trailing_comma_in_required_stores_a_clean_list(self):
+        mid = self.repo.logged("milestone", "--brief", self.brief, "--piece", "Export job", "--passes", "prep,security", "--required", "security,")
+        self.assertEqual(self.repo.field(mid, "Required"), "security")
+
+
 class RangeTests(MilestoneCase):
     def test_prints_the_start_to_head(self):
         self.repo.commit("feat: inside the milestone")

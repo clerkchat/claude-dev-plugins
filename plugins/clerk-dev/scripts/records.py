@@ -71,7 +71,7 @@ from atomic_files import write_atomic
 import config, gitutil, ids, markdown_text, paths, run_files, stores
 from ids import CREATED_FORM, order
 from loading import load_script, readable
-from markdown_text import LIST_RE, body_section, headings, parse, section, table, table_cells, table_rows
+from markdown_text import LIST_RE, body_section, comma_list, headings, parse, section, table, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
 RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
@@ -1124,10 +1124,6 @@ def stored_id(worktree, text, known, with_every_name=False):
     found = ids.only(text, known)
     name = names(worktree, [found], known)[0].name if with_every_name or elsewhere(slots_of(worktree), found) else None
     return with_name(found, title_in(name)) if name else found
-
-
-def comma_list(text):
-    return [name.strip() for name in (text or "").split(",") if name.strip()]
 
 
 def stored_ids(worktree, texts, with_every_name=False):

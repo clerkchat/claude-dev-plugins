@@ -3,7 +3,7 @@ from collections import namedtuple
 import ids, paths, stores
 from atomic_files import write_atomic
 from loading import load_script, readable
-from markdown_text import section, table_rows
+from markdown_text import comma_list, section, table_rows
 
 mf = load_script("merge-findings.py")
 
@@ -314,7 +314,7 @@ def raw_entries(path, source="merged"):
 def read_merged(path):
     out = []
     for entry in raw_entries(path):
-        srcs = [source.strip() for source in str(entry.get("sources", "")).split(",") if source.strip()]
+        srcs = comma_list(str(entry.get("sources", "")))
         entry = mf.norm(entry)
         entry["id"] = entry_id(entry) or 0
         if srcs:

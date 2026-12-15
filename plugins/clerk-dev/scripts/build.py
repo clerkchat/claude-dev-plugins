@@ -6,10 +6,10 @@ The build log records each handoff, one delegation of implementation work: the
 brief requirements it covers, the decisions it follows, the model and effort it
 ran at, where it stands, the commit it landed in, and the questions it stopped
 on. Requirement status lives here, not in the briefs: a brief states intent,
-and "done" is what the log's landed handoffs say. A requirement is cited as `:feat/x:BRIEF-4tn8v2c.7`:
-that brief record, item 7 of its Requirements list. The log is read strictly: a
-line it does not recognize stops the script rather than being dropped on the
-next write. An entry's id is <repo>:<branch>:BUILD-<number> or MILE-<number>
+and "done" is what the log's landed handoffs say. A requirement is cited as
+`:feat/x:BRIEF-4tn8v2c.7`: that brief record, item 7 of its Requirements list.
+The log is read strictly: a line it does not recognize stops the script rather
+than being dropped on the next write. An entry's id is <repo>:<branch>:BUILD-<number> or MILE-<number>
 with a random number, and the entries are ordered by their Created time. A
 command takes an id as typed: any case, with or without the dash, and a prefix
 of the number, at least four characters long, that names one entry or record
@@ -102,8 +102,8 @@ files measure-patch.py's default exclusions drop. A file is a test file by the
 
 import argparse, datetime, fnmatch, os, re, sys
 from typing import NamedTuple
-from records import comma_list, entry_with_id, find_entry, ids_of, load_script, next_id, plural, read_ledger, write_atomic
-from markdown_text import parse, section, table_rows
+from records import entry_with_id, find_entry, ids_of, load_script, next_id, plural, read_ledger, write_atomic
+from markdown_text import comma_list, parse, section, table_rows
 from gitutil import branch_base, git, is_ancestor
 import ids, passes, paths, records
 
@@ -1012,7 +1012,7 @@ def main():
         bad = [name for name in plan if known and name not in known]
         if bad:
             sys.exit(f"not in the pass catalogue: {', '.join(bad)}; known: {', '.join(known)}")
-        req = [name.strip() for name in args.required.split(",")] if args.required else [name for name in plan if name == "security"]
+        req = comma_list(args.required) if args.required else [name for name in plan if name == "security"]
         milestone = new_entry(
             entries,
             new_id,
