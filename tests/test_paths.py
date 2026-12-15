@@ -20,7 +20,7 @@ WORKTREE_PATHS = {
     "pr-proposals": ".clerk-dev/.ledger/pr-draft-proposals.md",
     "pr-posted": ".clerk-dev/.ledger/pr-posted.tsv",
     "pr-discussion": ".clerk-dev/pr-discussion",
-    "pr-comments": ".clerk-dev/.ledger/pr-comments.tsv",
+    "pr-discussion-posted": ".clerk-dev/.ledger/pr-discussion-posted.tsv",
     "build-log": ".clerk-dev/.ledger/build.md",
     "passes": ".clerk-dev/.ledger/passes.md",
     "deferred": ".clerk-dev/.ledger/deferred.md",

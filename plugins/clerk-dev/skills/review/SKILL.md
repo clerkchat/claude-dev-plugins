@@ -1299,7 +1299,10 @@ request for this branch; skipping its comments."), and when the reason is
 1. Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pr-comments.py <run> --repo <repo>` (add `--pr N` when the branch's pull
    request cannot be found from the branch). It skips a conversation comment by
    a noise bot (Linear, Vercel, Netlify, Codecov; review threads and summaries
-   are never skipped by author) and any comment, thread, or review whose whole
+   are never skipped by author), a conversation comment or a thread whose first
+   comment opens with the marker of a discussion item the `pr-draft` skill
+   posted (the author's own),
+   and any comment, thread, or review whose whole
    text is a short courtesy phrase (LGTM, thanks, a thumbs up), records each in
    `pr/seen.tsv` with its reason so it never returns, and counts them in its
    summary line. Every approving review goes to `pr/approvals.tsv`, which the

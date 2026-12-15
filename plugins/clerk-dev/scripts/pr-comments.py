@@ -20,11 +20,14 @@ comment). A linked comment
 renders inside the finding's card; an unlinked one renders as its own card in
 the "Pull request comments" section.
 
-Two skip rules keep noise out. A conversation comment by a noise bot (Linear,
-Vercel, Netlify, Codecov) is skipped; review threads and review summaries are
-never skipped by author. A comment, thread, or review whose whole text is a
-short courtesy phrase (LGTM, thanks, a thumbs up) is skipped; a thread only
-when every comment in it is. Skipped comments are recorded in pr/seen.tsv with
+Three skip rules keep noise out. A conversation comment by a noise bot
+(Linear, Vercel, Netlify, Codecov) is skipped; review threads and review
+summaries are never skipped by author. A conversation comment or a thread
+whose first comment opens with the marker of a discussion item the pr-draft
+skill posted (pr-posted.py discussion_marker) is the author's own and is
+skipped. A comment, thread, or
+review whose whole text is a short courtesy phrase (LGTM, thanks, a thumbs up)
+is skipped; a thread only when every comment in it is. Skipped comments are recorded in pr/seen.tsv with
 their reason, never come back, and are counted by reason in the summary.
 Every APPROVED review not posted by this run is recorded with its author in
 pr/approvals.tsv, rewritten on each import, for the report's "Approved by" line.
@@ -33,10 +36,12 @@ pr/approvals.tsv, rewritten on each import, for the report's "Approved by" line.
 import argparse, datetime, json, os, re, sys
 from collections import Counter, namedtuple
 from gh_api import graphql, pr_number, repo_owner_name
+from loading import load_script
 import reconcile as reconcile_script
 import run_files as rf
 
 mf = reconcile_script.mf
+pr_posted = load_script("pr-posted.py")
 
 THREAD_LIMIT = 100
 REVIEW_LIMIT = 100
@@ -213,6 +218,8 @@ def is_courtesy(body):
 def skip_reason(comment):
     if comment.kind == "comment" and comment.author.lower() in NOISE_BOTS:
         return "bot"
+    if pr_posted.marked_item(comment.body):
+        return "own discussion"
     return "courtesy" if all(is_courtesy(body) for body in (comment.body, *(reply_body for _, reply_body in comment.replies))) else ""
 
 
@@ -462,7 +469,7 @@ def apply_judged(run, judged):
     return links
 
 
-SKIPPED_REASONS = {"bot": "from noise bots", "courtesy": "courtesy-only"}
+SKIPPED_REASONS = {"bot": "from noise bots", "own discussion": "own discussion items", "courtesy": "courtesy-only"}
 
 
 def skipped_part(skipped):
