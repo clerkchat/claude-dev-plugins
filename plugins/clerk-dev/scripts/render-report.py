@@ -1298,15 +1298,17 @@ def raised_by_several_lenses(entry):
     return len(entry["lenses"] - {"credit"}) > 1
 
 
-def unverified_section(entry):
+def below_or_hidden(entry, sev, conf):
     if entry["id"] in PR_LINKS:
-        dest = "look"
-    elif (entry["confidence"] >= 40 and (entry["severity"] in ("blocker", "major") or raised_by_several_lenses(entry))) or decided(entry["id"]):
-        dest = "below"
-    else:
-        return "unshown"
+        return "look"
+    if (conf >= 40 and (sev in ("blocker", "major") or raised_by_several_lenses(entry))) or decided(entry["id"]):
+        return "below"
+    return "hidden"
+
+
+def unverified_section(entry):
     entry["_conf"], entry["_sev"], entry["_v"] = entry["confidence"], entry["severity"], dict(UNVERIFIED)
-    return dest
+    return below_or_hidden(entry, entry["_sev"], entry["_conf"])
 
 
 def bar_section(entry, sev, conf, args):
@@ -1319,13 +1321,7 @@ def bar_section(entry, sev, conf, args):
         return "look"
     if sev == "blocker":
         return "confirm"
-    if entry["id"] in PR_LINKS:
-        return "look"
-    if conf >= 40 and (sev == "major" or raised_by_several_lenses(entry)):
-        return "below"
-    if decided(entry["id"]):
-        return "below"
-    return "hidden"
+    return below_or_hidden(entry, sev, conf)
 
 
 def verified_section(entry, verdict, args):
@@ -1380,8 +1376,7 @@ def route_findings(merged, verdicts, args):
         if entry["id"] not in linked:
             outcomes[section_of(entry, verdicts.get(entry["id"]), args)].append(entry)
     unverified = [entry for entry in merged if not is_pr(entry) and entry["id"] not in verdicts]
-    hidden = outcomes["hidden"] + [entry for entry in outcomes["unshown"] if not is_credit(entry)]
-    return {section.key: outcomes[section.key] for section in SECTIONS}, unverified, outcomes["rejected"], hidden
+    return {section.key: outcomes[section.key] for section in SECTIONS}, unverified, outcomes["rejected"], outcomes["hidden"]
 
 
 def drop_overlapping_credits(routed):
