@@ -265,14 +265,15 @@ row for it takes the fix or feature shape instead (`style.md` Shapes).
 Five critics read every draft the Draft mode writes before the user sees it;
 Refine and Post run none. A **critic** is a subagent that reads the assembled
 draft with one focus and returns **proposals**, each one change: a **cut**
-removes text, a **rewrite** replaces a sentence with a shorter one, and a
-**definition** adds one sentence after the sentence that first uses a term. A
+removes text, a **rewrite** replaces a sentence with a shorter or plainer one,
+and a **definition** adds one sentence after the sentence that first uses a
+term. A
 **round** is every critic run once on the current draft.
 
 | Critic | Focus | Returns |
 | --- | --- | --- |
 | diff details | text a reviewer reads in the diff, of the kinds `style.md` Words lists under **Only what the diff does not show.** | cuts |
-| newcomer | a term used before it is explained | one definition per such term, nothing else |
+| newcomer | a term a newcomer would not know | a rewrite into plain words where they carry the meaning; else, for a term the branch coins, one definition |
 | one home | a fact stated in more than one place (`style.md` Shapes, "Each fact has one home") | cuts of every statement but the fact's home |
 | section rules | text that the `style.md` rules for its section do not allow | cuts and rewrites |
 | concision | filler, a lead-in that announces, a sentence that repeats its table or example | rewrites that lose no fact |
@@ -306,9 +307,11 @@ focus; no critic reads another's proposals.
 
 Apply each proposal that holds and reject the rest, each with a reason. A cut
 holds when the diff or another section of the draft carries what it removes,
-or a `style.md` rule backs it; a rewrite holds when it loses no fact; a
-definition holds when it checks against the diff or the base, as a writer's
-claim does (step 6). A proposal that would undo a user's edit or a note step 3
+or a `style.md` rule backs it; a diff-details cut holds unless the text it
+removes states a deploy prerequisite or a risk, and a setting's reason is
+neither. A rewrite holds when it loses no fact. A definition holds only for a
+term the branch coins that no plain rewrite can replace, and when it checks
+against the diff or the base, as a writer's claim does (step 6). A proposal that would undo a user's edit or a note step 3
 carries is rejected, and when two proposals touch the same text, a cut wins
 over a rewrite. A proposal whose Was is not word for word in the draft the
 round's critics read is rejected, since applying it would mean guessing which

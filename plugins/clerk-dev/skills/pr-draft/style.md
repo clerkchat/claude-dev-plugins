@@ -14,7 +14,7 @@ judge alone belongs to the part it serves.
 
 | Shape | When | What the Description holds |
 | --- | --- | --- |
-| Small | it sits in one place, is a few edits of one kind (a rename, a dependency bump, a refactor with no behavior change), or is one config or registry entry | a "This PR" sentence or bullets |
+| Small | it sits in one place, is a few edits of one kind (a rename, a dependency bump, a refactor with no behavior change), or is one config or registry entry | a "This PR" sentence or bullets, about three sentences in all |
 | Fix | it corrects wrong or slow behavior whose cause needs explaining | The problem, then The cause and The fix, or Improvements |
 | Feature | it adds or changes one or two parts | a paragraph, then one `###` section per part |
 | Multi-part | it has three or more parts | a paragraph and "This PR" bullets, then a Walkthrough of the parts |
@@ -65,7 +65,8 @@ small change has none, because its title does that job.
 ## Description
 
 The Description is a newcomer's first contact with the change. Reviewers range
-from the code's owners to people new to it; err toward explaining.
+from the code's owners to people new to it, so it says what the change does in
+plain words, and it stays short: a reviewer reads the details in the diff.
 
 - **Stacked on.** When the base is another open pull request's branch, the
   Description's first line links that pull request and says what it holds:
@@ -94,8 +95,10 @@ from the code's owners to people new to it; err toward explaining.
   a `### Scope change` says what left and where it went.
 - **Snippet.** In a small change that is a declaration (a registry entry, a
   config block), the declaration itself, in a code block after the sentence
-  that introduces it, belongs when it says more than a sentence about it
-  would.
+  that introduces it, belongs only when the diff holds much more than the
+  declaration and the declaration says more than a sentence about it would.
+  When the declaration is most of the diff, the reviewer reads it there, and
+  the draft has no snippet.
 
 A fix's Description opens with **The problem**, a few sentences or a short
 numbered list on what goes wrong and for whom. What follows depends on how the
@@ -157,8 +160,8 @@ shape, in this order:
 - **Heading.** A bare heading, the part's name only, so its GitHub anchor
   stays short and stable (`#conflict-resolution`).
 - **Opening.** A plain paragraph, with no bold label, of one or two sentences
-  on what the part makes possible. A term the reader needs, above all one the
-  branch coins (with no hits on the base), is explained where it is first
+  on what the part makes possible. A term the branch coins (with no hits on
+  the base) that plain words cannot replace is explained where it is first
   used, in its own sentence, saying whether it is local to the feature or
   general ("'Turn' is a harness term here, not an agent's LLM turn.").
   Naming it in passing explains nothing. Later sections link to the section
@@ -286,6 +289,10 @@ part's heading) and What changes (a short phrase).
   subheading and holds its content directly.
 - **Statements stand alone.** Reread each bullet as someone who does not know
   the term, and name the thing: which listing, which route.
+- **Plain words before definitions.** Where a term would need defining, say
+  the thing in plain words instead. Define only a term the branch coins that
+  plain words cannot replace; a term of a tool or store the change only uses
+  or configures is not defined.
 - **Unambiguous definitions.** Define a new field in its own sentence; no
   appositives or bare pronouns ("its") in a definition, and never what a thing
   is not.
@@ -315,8 +322,9 @@ part's heading) and What changes (a short phrase).
   the diff. Leave out the kinds of text read there: algorithms and lengths (a
   hash algorithm and its digest length), mechanics (startup steps
   included), validation rules, metrics, constants, settings, and
-  configuration values and how the code keeps them in step (name a constant
-  only when a reviewer weighs by it), class names in prose a
+  configuration values, why a setting has its value, and how the code keeps
+  them in step (name a constant only when a reviewer weighs by it), class
+  names in prose a
   reviewer weighs nothing by, refactors and cleanups made along the way, a
   table of contents, and a restated rule.
 - **List punctuation.** List items end with no punctuation, or a period when
@@ -378,19 +386,7 @@ Write every contact attribute change to contact_attribute_history
 
 ## Description
 
-This PR adds a change feed to the `contact_attribute` sync, so every `contact_attribute` change is also written as one whole row to `clerk.clickhouse.contact_attribute_history`, which the api's `contact_attribute_history` table loads:
-
-```kotlin
-changeFeed {
-    toClickPipe()
-    keyedBy("teamId", "id")
-    historyStream {
-        links("contactId", "attributeTypeId")
-        columns("value", "createdAt", "updatedAt")
-        "attributeName" from attributeTypeRef["name"]
-    }
-}
-```
+This PR adds a change feed to the `contact_attribute` sync, so every `contact_attribute` change is also written as one whole row to `clerk.clickhouse.contact_attribute_history`, which the api's `contact_attribute_history` table loads.
 
 Sibling pull requests:
 
