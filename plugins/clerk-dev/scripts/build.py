@@ -401,25 +401,21 @@ def hub_ids(worktree):
     return ids_of(hub_records(worktree))
 
 
-def spec_id(worktree, text):
-    return find_entry(hub_records(worktree), text, ids.BRIEF)["id"]
+def resolve_id(record_list, text, kind):
+    return find_entry(record_list, text, kind)["id"]
 
 
-def decision_id(worktree, text):
-    return find_entry(hub_records(worktree), text, ids.DEC)["id"]
-
-
-def decision_ids(worktree, text):
-    return list(dict.fromkeys(decision_id(worktree, typed) for typed in comma_list(text)))
+def decisions_field(record_list, text):
+    return ", ".join(dict.fromkeys(resolve_id(record_list, typed, ids.DEC) for typed in comma_list(text)))
 
 
 def progress(worktree, entries, spec=None):
     hub_dir = records.hub(worktree)
     entries = handoffs(entries)
-    recs = records.records(hub_dir)
+    recs = hub_records(worktree)
     types = {record["id"]: record.get("type") for record in recs}
     tagged = [(spec_of(entry, types), entry) for entry in entries]
-    specs = [spec_id(worktree, spec)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=records.ref_order(recs))
+    specs = [resolve_id(recs, spec, ids.BRIEF)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=records.ref_order(recs))
     out = []
     for current_spec in specs:
         record, texts = spec_requirements(hub_dir, current_spec)
@@ -936,7 +932,7 @@ def main():
     entries = found.entries
 
     if args.cmd == "add":
-        spec = spec_id(args.wt, args.brief)
+        spec = resolve_id(hub_records(args.wt), args.brief, ids.BRIEF)
         nums = parse_reqs(spec, args.reqs)
         entry = new_entry(
             entries,
@@ -944,7 +940,7 @@ def main():
             args.title.rstrip("."),
             Brief=spec,
             Requirements=", ".join(map(str, nums)),
-            Decisions=", ".join(decision_ids(args.wt, args.decisions)),
+            Decisions=decisions_field(hub_records(args.wt), args.decisions),
             Model=f"{args.model} {args.effort}",
             Status="handed-off",
             Attempts="1",
@@ -993,7 +989,7 @@ def main():
         print("\n".join(f"{ref} built in {commit_of(entry)} ({entry['id']})" for ref, entry in built) or "no records built directly")
         return
     if args.cmd == "drop":
-        spec = spec_id(args.wt, args.brief)
+        spec = resolve_id(hub_records(args.wt), args.brief, ids.BRIEF)
         nums = parse_reqs(spec, args.reqs)
         _, items = spec_requirements(records.hub(args.wt), spec)
         if items is None:
@@ -1010,7 +1006,7 @@ def main():
         spec, piece = args.brief or step_spec(text, hub_ids(args.wt)), args.piece or step_piece(text)
         if not spec or not piece:
             sys.exit(f"step {step} names no brief; add --brief" if step else "give --step, or --brief and --piece")
-        spec = spec_id(args.wt, spec)
+        spec = resolve_id(hub_records(args.wt), spec, ids.BRIEF)
         plan = comma_list(args.passes)
         known = list(catalogue())
         bad = [name for name in plan if known and name not in known]
@@ -1075,18 +1071,20 @@ def main():
         return
     if args.cmd in ("list", "progress"):
         if args.cmd == "list":
-            cited = decision_id(args.wt, args.decision) if args.decision else None
+            cited = resolve_id(hub_records(args.wt), args.decision, ids.DEC) if args.decision else None
             for entry in handoffs(entries):
                 status = entry["f"].get("Status")
                 if args.open and status in ("done", "abandoned", "dropped"):
                     continue
-                if cited and cited not in comma_list(entry["f"].get("Decisions")):
+                unlogged = cited and not entry["f"].get("Decisions")
+                if cited and (status not in OPEN if unlogged else cited not in comma_list(entry["f"].get("Decisions"))):
                     continue
                 what = (
                     f"{entry['f']['Record']}; {status}"
                     if entry["f"].get("Record")
                     else f"{entry['f'].get('Brief')}: {entry['f'].get('Requirements')}; {status}; {entry['f'].get('Model')}"
                     + (f"; follows {entry['f']['Decisions']}" if entry["f"].get("Decisions") else "")
+                    + ("; decisions not logged" if unlogged else "")
                 )
                 print(f"{entry['id']} {entry['title']}  [{what}" + (f"; {entry['f']['Commit']}" if entry["f"].get("Commit") else "") + "]")
         else:
@@ -1121,7 +1119,7 @@ def main():
         if args.note:
             entry["f"]["Note"] = args.note
         if args.decisions is not None:
-            entry["f"]["Decisions"] = ", ".join(decision_ids(args.wt, args.decisions))
+            entry["f"]["Decisions"] = decisions_field(hub_records(args.wt), args.decisions)
         write(path, entries)
         print(f"{entry['id']} handed off again (attempt {entry['f']['Attempts']}, {entry['f']['Model']})")
     elif args.cmd == "note":

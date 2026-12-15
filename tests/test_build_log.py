@@ -208,10 +208,15 @@ class DecisionLookupTests(FeatureRepoCase):
         abandoned = add_following(self.repo, self.feature, self.feature.old_decision)
         self.repo.build_ok("abandon", abandoned)
         add_following(self.repo, self.feature, self.feature.decision)
+        self.unlogged = self.repo.logged("add", "Six piece", "--brief", self.feature.brief_five, "--reqs", "1")
 
     def test_finds_the_open_handoffs_citing_a_decision_by_its_short_id(self):
         out = self.repo.build_ok("list", "--open", "--decision", typed_id(self.feature.old_decision))
-        self.assertEqual([printed_id(line) for line in out.splitlines()], [self.handed_off, self.stopped])
+        self.assertEqual([printed_id(line) for line in out.splitlines()], [self.handed_off, self.stopped, self.unlogged])
+
+    def test_marks_an_open_handoff_that_logged_no_decisions(self):
+        out = self.repo.build_ok("list", "--open", "--decision", typed_id(self.feature.old_decision))
+        self.assertIn("; decisions not logged]", out.splitlines()[-1])
 
 
 class LoggedSampleCase(FeatureRepoCase):

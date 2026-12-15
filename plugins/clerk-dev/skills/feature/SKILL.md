@@ -191,7 +191,9 @@ since handoffs cite the active id (Citations, under Rules in `records.md`):
   (`build.py list <worktree> --open --decision <old id>`): `build.py resend
   <worktree> <handoff> --decisions <its decisions, the old id replaced by the
   new> --note "<old id> superseded by <new id>"`, with the new id in the
-  re-sent prompt.
+  re-sent prompt. The list also shows open handoffs that logged no decisions,
+  marked "decisions not logged"; read each one's prompt by hand to see whether
+  it follows the old record.
 
 A record created earlier in this session may be edited freely. One from an
 earlier session is not rewritten: write a new record that supersedes it, or, for
