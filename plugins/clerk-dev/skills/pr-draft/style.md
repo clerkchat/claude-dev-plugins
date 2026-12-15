@@ -46,12 +46,30 @@ Open questions and known bugs are not in the draft: the skill reports them and
 offers them as follow-ups. A discussion item is never a section of the body,
 because a reviewer answers it in its own thread. One is written only when the
 user asks for one, each to its own file in the directory `paths.py <worktree>
-pr-discussion` prints, named `<NN>-<slug>.md` with `NN` its two-digit place in
-the order of the items, and is posted as its own top-level comment on the pull
-request. Each opens with one bold question sentence on its own line, then a
-paragraph of the context behind the question, and each alternative is one
-paragraph. It stands alone, naming what it is about rather than pointing at
-the body, since a comment is read apart from the description.
+pr-discussion` prints, and is posted as its own comment on the pull request.
+
+An item's file is named `<NN>-<slug>.md`, with `NN` two digits and the slug
+lowercase letters, digits, and hyphens only, because the name goes into shell
+commands and the record of posted items refuses any other. An item's number is
+fixed once its file is written, because the record of posted items knows an
+item by its file name, so a renumbered item would look unposted. A new item
+takes the number after the highest one among the files in the directory and
+the items `pr-posted.py discussion` lists, whichever is higher, so it never
+takes the name of a posted item whose file was deleted.
+
+An item that concerns one specific line or range of the diff names it in an
+anchor, its file's first line: `<!-- on <path>:<line> -->`, or `<!-- on
+<path>:<first line>-<last line> -->` for a range, with the path from the
+repository's root and the lines numbered on the branch's side of the diff.
+Such an item is posted as a review comment on that line, which opens a thread
+reviewers can resolve. The anchor is chosen when the item is written, and only
+when one line or range is what the question is about; an item about the
+change as a whole has none and is posted as a top-level comment.
+
+After its anchor, if it has one, an item opens with one bold question sentence
+on its own line, then a paragraph of the context behind the question, and each
+alternative is one paragraph. It stands alone, naming what it is about rather
+than pointing at the body, since a comment is read apart from the description.
 
 ## Title
 

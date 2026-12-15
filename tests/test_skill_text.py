@@ -4,6 +4,9 @@ import re
 import unittest
 
 from helpers import PLUGIN, ROOT, ids, referring_files, skill_text, skill_words
+import records
+
+pr_posted = records.load_script("pr-posted.py")
 
 
 def text_of(*parts):
@@ -233,6 +236,13 @@ class PrDraftSkillTest(unittest.TestCase):
             with self.subTest(mode=mode):
                 number = re.search(rf"## (\d+)\. {mode} ", self.text).group(1)
                 self.assertIn(f"**{mode}** (step {number})", self.text)
+
+    def test_runs_only_subcommands_pr_posted_has(self):
+        subcommands = set(re.findall(r"pr-posted\.py ([a-z-]+) WORKTREE", pr_posted.__doc__))
+        self.assertLessEqual(set(re.findall(r"pr-posted\.py ([a-z-]+)", self.text)), subcommands)
+
+    def test_opens_a_discussion_comment_with_the_marker_pr_posted_reads(self):
+        self.assertIn(pr_posted.discussion_marker("<file name>"), self.text)
 
 
 class PromptPathsTest(unittest.TestCase):

@@ -152,14 +152,17 @@ the copy of what the skill last wrote (step 10), together with the open notes
 for this pull request. Carry each into the new draft unless the code has
 changed under it, and then say so in the report. An edit or a repository note
 in a section `style.md` no longer has (Left out on purpose, Gaps, sizes, a
-stage's Key idea) is not carried, and its open items go to the report.
+stage's Key idea, a `## Discussion` section in the body) is not carried, and
+its open items go to the report. An earlier draft's `## Discussion` section,
+edited or not, is not dropped: each of its items is written to its own file in
+the pr-discussion directory, as `style.md` says, and the report says which
+items were moved there.
 
 The discussion items (`style.md`), the files in the directory `paths.py
 <worktree> pr-discussion` prints, are the user's: a re-draft keeps them, and
 never rewrites one whose file name `python3
-${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py comments <worktree>` lists as
-posted. An item the user asks for anew gets the number after the highest one
-there.
+${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py discussion <worktree>` lists as
+posted. An item the user asks for anew is numbered as `style.md` says.
 
 ## 4. The template
 
@@ -320,8 +323,9 @@ removes states a deploy prerequisite or a risk, and a setting's reason is
 neither. A rewrite holds when it loses no fact. A definition holds only for a
 term the branch coins that no plain rewrite can replace, and when it checks
 against the diff or the base, as a writer's claim does (step 6). A proposal that would undo a user's edit or a note step 3
-carries is rejected, and when two proposals touch the same text, a cut wins
-over a rewrite. A proposal whose Was is not word for word in the draft the
+carries is rejected. When two proposals touch the same text, a cut wins over
+a rewrite, and of two rewrites, the plainer one that loses no fact is applied
+and the other is rejected for that reason. A proposal whose Was is not word for word in the draft the
 round's critics read is rejected, since applying it would mean guessing which
 text the critic meant. Read the entries out of each answer, ignoring text and
 fences around them; an entry missing a field is rejected on its own. A critic
@@ -408,8 +412,10 @@ Per repository, in a few lines:
 - the two checks of step 7, as lists, with what was added to make them hold;
 - the user's edits and open notes carried over, and any that no longer fit
   the code;
-- the discussion files, each by its absolute path, marked posted with its
-  comment's link (`pr-posted.py comments`) or not posted yet.
+- the discussion files, each by its absolute path, marked not posted yet, or
+  posted (`pr-posted.py discussion <worktree>`) with its comment's link and
+  whether it went on a line (a link ending in `#discussion_r<id>`) or as a
+  top-level comment.
 
 Then list the open items step 3 gathered and the writers returned, each
 once. Keep what a reviewer would weigh before merging: known bugs, undecided
@@ -472,54 +478,86 @@ dropped, with why. A change the user makes by hand needs no note: step 3
 finds it by comparing the files.
 
 A change to a discussion item is made in its file. An item already posted
-(`pr-posted.py comments`) is not posted again: the report says its file now
+(`pr-posted.py discussion <worktree>`) is not posted again: the report says its file now
 differs from the comment, with the comment's link.
 
 ## 13. Post
 
 Only when the user asks to post ("post the PRs", "open the pull requests"),
-for every repository of the unit that has a draft:
+for every repository of the unit that has a draft. Every path and file name
+put into a command of this step is in single quotes, since the shell would
+split or expand one holding a space or a `$`.
 
 1. **Ask how to post**, unless the request said: as draft pull requests or
    ready for review, the same for all of them unless the user splits them.
    Also name each discussion item not yet posted (its file name not in
-   `pr-posted.py comments <worktree>`) and ask whether to post it as a
-   comment, unless the request said; an item is posted only on the user's
-   yes, as for any write others see.
+   `pr-posted.py discussion '<worktree>'`) and ask whether to post it,
+   unless the request said; an item is posted only on the user's yes, as for
+   any write others see. When the branch already has an open pull request
+   (step 2 kept its number and link), first record it as **Create** says, and
+   bring the record of posted items in line with GitHub, so an item that an
+   interrupted or failed Post put up is recorded and not offered again: pipe
+   each of `gh pr view <number> -R <owner>/<repo> --json comments` and `gh api
+   --paginate repos/<owner>/<repo>/pulls/<number>/comments` into `python3
+   ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py reconcile-discussion
+   '<worktree>'`, which records each item whose marker (**Comment**) it
+   finds. When either listing fails, post no discussion item and say why. A
+   pull request this Post creates has no comments yet, so there is nothing to
+   bring in line.
 2. **Push.** For each branch with no remote branch, or with commits its remote
-   branch lacks: `git -C <worktree> push -u origin <branch>`, never with
+   branch lacks: `git -C '<worktree>' push -u origin <branch>`, never with
    force. If any push is rejected, stop before creating any pull request, and
    say which branch and why.
 3. **Create.** For each repository with no open pull request for the branch
    (`gh pr view`): the title is the draft's Title section; the body is
-   everything after it, written to the path `paths.py <worktree> pr-body` prints (`<pr-body>`) with soft wraps
+   everything after it, written to the path `paths.py '<worktree>' pr-body` prints (`<pr-body>`) with soft wraps
    joined: an editor or formatter may have hard-wrapped the draft, and GitHub
    shows every newline in a body as a line break. Join each paragraph's and
    each list item's continuation lines into one line, and leave code blocks,
    tables, headings, and `<details>` tags as they are. Run `gh pr create
    -R <owner>/<repo> --base <base> --head <branch> --title "<title>"
-   --body-file <pr-body>`, adding `--draft` for a
-   draft. Owner and repo come from `git -C <worktree> remote get-url origin`,
+   --body-file '<pr-body>'`, adding `--draft` for a
+   draft. Owner and repo come from `git -C '<worktree>' remote get-url origin`,
    without the host, any leading `/` or `:`, and a trailing `.git`. A
    repository that already has an open pull request keeps its body; only step
    4 touches it.
    Record each pull request created, or found open, with `python3
-   ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py record <worktree> --number <number>
+   ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py record '<worktree>' --number <number>
    --url <url>`, so the lifecycle strip can say it was posted.
 4. **Link.** Once every pull request exists, for each one: read its body with
    `gh pr view --json body`, since the user may have edited it on GitHub;
    replace each sibling's branch name in the sibling list with its number and
    link (`[#123](<url>)`), changing nothing else; and save it with `gh pr edit
-   <number> -R <owner>/<repo> --body-file <pr-body>`.
+   <number> -R <owner>/<repo> --body-file '<pr-body>'`.
    Write the same body back to `.clerk-dev/pr-description.md`, under its
    Title section, and to the generated copy.
 5. **Comment.** For each discussion item the user said yes to, in file name
-   order: `gh pr comment <number> -R <owner>/<repo> --body-file <item file>`,
-   which prints the comment's link, then `python3
-   ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py record-comment <worktree> --item
-   <file name> --url <link>`. When a comment fails, post none of the
-   remaining ones and say which failed and why.
-6. **Report**: first show the lifecycle strip (`skills/review/tracking.md`). Then each pull request's number, link, and whether it is a draft,
-   the comments posted, each with its item's file name and link, and any
-   repository or item not posted with why. A single repository has no
+   order, write the comment's body to `<pr-body>`: the item's marker line,
+   `<!-- clerk-dev discussion: <file name> -->`, by which **Ask how to post**
+   and the review's import of pull request comments find it, then a blank
+   line, then the item's text without its anchor line, with soft wraps joined
+   as **Create** joins the body's. Then post it:
+   - An item with an anchor (`style.md`) goes on its line as a review
+     comment: `gh api repos/<owner>/<repo>/pulls/<number>/comments -F
+     body=@'<pr-body>' -f commit_id=<head sha> -f path='<path>' -F
+     line=<last line> -f side=RIGHT --jq .html_url`, adding `-F
+     start_line=<first line> -f start_side=RIGHT` for a range, with `<head
+     sha>` from `gh pr view <number> -R <owner>/<repo> --json headRefOid --jq
+     .headRefOid`; it prints the comment's link. For a single line, the last
+     line is that line. When GitHub refuses the line with HTTP 422 because it
+     is not part of the diff, nothing was posted, so post the item as a
+     top-level comment instead, as below.
+   - Any other item goes up as a top-level comment: `gh pr comment <number>
+     -R <owner>/<repo> --body-file '<pr-body>'`, which prints the comment's
+     link.
+
+   Then record it with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py
+   record-discussion '<worktree>' --item '<file name>' --url <link>`. When a
+   comment fails, post none of the remaining ones and say which failed and
+   why.
+6. **Report**: first show the lifecycle strip (`skills/review/tracking.md`). Then each pull request's number, link, and whether it is a draft;
+   each discussion item posted, with its file name, its link, and whether it
+   went on a line (its path and lines) or as a top-level comment, naming an
+   item posted as a top-level comment because GitHub refused its line; and
+   any repository or item not posted with why. A single repository has no
    sibling list, and step 4 is skipped.
