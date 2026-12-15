@@ -92,11 +92,15 @@ On any stop before editing, the report says `files: none` and
    foreground and wait for it to finish, never in a background shell, and
    stop every shell you started before you report, because an agent with a
    shell still running stays alive after its report and looks stuck to the
-   session that sent it. When the command would
-   run the whole suite because the repository cannot narrow it (for example
-   an affected-tests script answering FULL), run only the test modules that
-   cover the files you changed and say on `tests:` that the whole suite is
-   left to the session, which runs it once per milestone. If tests fail
+   session that sent it. Give the Bash call its longest timeout, 600000 ms,
+   since the default of two minutes cuts most suites short; when the scope
+   cannot finish within it, run a narrower set of the modules that cover the
+   files you changed and say on `tests:` which ones are left to the session.
+   When the command would run the whole suite because the repository cannot
+   narrow it (for example an affected-tests script answering FULL), run only
+   the test modules that cover the files you changed and say on `tests:`
+   that the whole suite is left to the session, which runs it once per
+   milestone. If tests fail
    because of your change, fix it, in at most two attempts at the same
    failure; if they still fail, or fail for an unrelated reason, stop with
    `tests:` saying what failed.
