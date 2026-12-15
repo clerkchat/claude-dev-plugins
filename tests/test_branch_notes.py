@@ -62,10 +62,6 @@ class ReadRole(BranchNotesCase):
         self.write_notes("# Branch notes\n\nrole: Reviewer\n")
         self.assertEqual(self.role(), "reviewer")
 
-    def test_reads_the_first_of_two_lines(self):
-        self.write_notes("# Branch notes\n\nRole: reviewer\nRole: author\n")
-        self.assertEqual(self.role(), "reviewer")
-
     def test_reads_a_line_in_markdown_form(self):
         for line in ("- Role: reviewer", "  Role: reviewer", "* **Role:** reviewer", "**Role**: reviewer"):
             with self.subTest(line=line):
@@ -79,6 +75,14 @@ class ReadRole(BranchNotesCase):
     def test_names_the_line_as_written_when_it_names_another_role(self):
         self.write_notes("# Branch notes\n\n- ROLE: Maintainer\n")
         self.assertEqual(run_script("records", "role", self.tmp), (1, "the branch notes' line `- ROLE: Maintainer` names neither author nor reviewer"))
+
+    def test_reads_repeated_lines_that_agree(self):
+        self.write_notes("# Branch notes\n\nRole: reviewer\nrole: Reviewer\n")
+        self.assertEqual(self.role(), "reviewer")
+
+    def test_names_the_lines_that_disagree(self):
+        self.write_notes("# Branch notes\n\nRole: author\nRole: reviewer\n")
+        self.assertEqual(run_script("records", "role", self.tmp), (1, "the branch notes' Role lines disagree: `Role: author` and `Role: reviewer`"))
 
 
 class SetRole(BranchNotesCase):

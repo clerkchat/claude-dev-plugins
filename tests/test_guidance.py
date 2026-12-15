@@ -329,6 +329,22 @@ class WhenASupersedeWasLeftHalfDoneTests(SupersedeCase):
         self.assertNotEqual(rerun, self.replacement)
 
 
+class WhenTheOldRuleWasReactivatedTests(SupersedeCase):
+    def setUp(self):
+        super().setUp()
+        self.old = self.new("branch")
+        self.replacement = self.supersede("branch", self.old)
+        self.records("reactivate", typed(self.old))
+
+    def test_superseding_it_again_writes_its_own_rule(self):
+        self.assertNotEqual(self.supersede("branch", self.old), self.replacement)
+
+    def test_the_new_supersede_drops_the_mark(self):
+        again = self.supersede("branch", self.old)
+        self.assert_superseded(self.old, again)
+        self.assertIsNone(self.header(self.old).get("note"))
+
+
 class SupersedeAcrossTheFeatureTests(SupersedeCase):
     def setUp(self):
         super().setUp()

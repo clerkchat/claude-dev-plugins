@@ -736,6 +736,10 @@ class PreflightRoleTests(PreflightCase):
         write_file(paths.notes(self.repo.path), branch_notes(role="maintainer", purpose=None))
         self.assertEqual(self.role_line(), "- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer")
 
+    def test_names_lines_that_disagree(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: author\nRole: reviewer\n")
+        self.assertEqual(self.role_line(), "- Role: the branch notes' Role lines disagree: `Role: author` and `Role: reviewer`")
+
 
 class WhenTheBranchHasAPullRequestTests(PreflightCase):
     def setUp(self):

@@ -725,7 +725,7 @@ def concatenate(hub_dir, worktree):
 
 
 class StatedRole(NamedTuple):
-    line: str
+    lines: tuple
     value: str
 
 
@@ -740,6 +740,7 @@ ROLE_KEY = r"^[ \t]*(?:[-*][ \t]+)?\**role\**:\**"
 ROLE_LINE = re.compile(ROLE_KEY + r"(.*)$", re.M | re.I)
 ROLE_LINE_WITH_BREAK = re.compile(ROLE_KEY + r".*\n?", re.M | re.I)
 AUTHOR, REVIEWER, UNSET = "author", "reviewer", "unset"
+DISAGREE = "disagree"
 ROLES = (AUTHOR, REVIEWER)
 
 
@@ -758,17 +759,23 @@ def read_branch_notes(worktree):
 
 
 def stated_role(notes):
-    """The first Role line above the notes' first section, as written, with its value in lower case; None when there are no notes or no such line."""
-    found = ROLE_LINE.search(notes.preamble) if notes else None
-    return StatedRole(found.group(0).strip(), found.group(1).strip().lower()) if found else None
+    """The Role lines above the notes' first section, as written; None when there are no notes or no such line. Its value is the first line's, in lower case, or DISAGREE when the lines differ."""
+    found = list(ROLE_LINE.finditer(notes.preamble)) if notes else []
+    if not found:
+        return None
+    values = {match.group(1).strip().lower() for match in found}
+    value = values.pop() if len(values) == 1 else DISAGREE
+    return StatedRole(tuple(match.group(0).strip() for match in found), value)
 
 
 def role_problem(stated):
-    return f"the branch notes' line `{stated.line}` names neither {AUTHOR} nor {REVIEWER}"
+    if stated.value == DISAGREE:
+        return f"the branch notes' Role lines disagree: {' and '.join(f'`{line}`' for line in stated.lines)}"
+    return f"the branch notes' line `{stated.lines[0]}` names neither {AUTHOR} nor {REVIEWER}"
 
 
 def role(worktree):
-    """The branch's role: AUTHOR or REVIEWER as its Role line says, UNSET without one; exits naming the line when it says anything else."""
+    """The branch's role: AUTHOR or REVIEWER as its Role lines say, UNSET without one; exits naming the lines when they say anything else or disagree."""
     stated = stated_role(read_branch_notes(worktree))
     if stated is None:
         return UNSET
@@ -1567,7 +1574,7 @@ def opening_fields(rtype, title, repo, sources, old):
 
 
 def supersede(old, new_id):
-    set_fields(old, status="superseded", superseded_by=new_id)
+    set_fields(old, status="superseded", superseded_by=new_id, note=None)
 
 
 def refuse_if_retired(record, action, when_replaced="so use that one instead"):
@@ -1593,6 +1600,9 @@ def refuse_narrower_supersede(old, scope, rtype="guidance"):
     )
 
 
+REACTIVATED = "reactivated"
+
+
 def unfinished_supersede(rules, old, title):
     """The active rule of an earlier run that wrote a rule of this title for old
     and stopped before marking old superseded, else None."""
@@ -1604,6 +1614,7 @@ def unfinished_supersede(rules, old, title):
             and rule.get("status") == "active"
             and rule.get("title") == title.rstrip(".")
             and not old.get("superseded_by")
+            and old.get("note") != REACTIVATED
         ),
         None,
     )
@@ -1832,7 +1843,7 @@ def main():
         record = find_with_rules(args.wt, args.rid)
         if record.get("status") not in PAST:
             sys.exit(f"{record['id']} is {record.get('status') or 'a brainstorm, which has no status'}; only a superseded or discarded record is reactivated")
-        set_fields(record, status="active", superseded_by=None, note=None)
+        set_fields(record, status="active", superseded_by=None, note=REACTIVATED if record.get("superseded_by") else None)
         concatenate(hub_dir, args.wt)
         print(f"{record['id']} active")
     elif args.cmd == "areas":
