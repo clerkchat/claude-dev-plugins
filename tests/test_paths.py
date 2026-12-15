@@ -19,6 +19,8 @@ WORKTREE_PATHS = {
     "pr-notes": ".clerk-dev/.ledger/pr-draft-notes.md",
     "pr-proposals": ".clerk-dev/.ledger/pr-draft-proposals.md",
     "pr-posted": ".clerk-dev/.ledger/pr-posted.tsv",
+    "pr-discussion": ".clerk-dev/pr-discussion",
+    "pr-discussion-posted": ".clerk-dev/.ledger/pr-discussion-posted.tsv",
     "build-log": ".clerk-dev/.ledger/build.md",
     "passes": ".clerk-dev/.ledger/passes.md",
     "deferred": ".clerk-dev/.ledger/deferred.md",
@@ -36,7 +38,7 @@ FEATURE_PATHS = {
     "overview": ".clerk-dev/overview.md",
 }
 
-USER_FACING = {"clerk-dev", "review-link", "notes", "pr-description", "feature-md", "overview"}
+USER_FACING = {"clerk-dev", "review-link", "notes", "pr-description", "pr-discussion", "feature-md", "overview"}
 
 
 class PathsCase(TempCase):

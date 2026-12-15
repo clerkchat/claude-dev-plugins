@@ -456,6 +456,24 @@ class SkippedCommentsTest(FoldInCase):
         self.assertNotIn("LGTM", self.read("merged.md"))
 
 
+def discussion_body():
+    return pr_comments.pr_posted.discussion_marker("01-retries.md") + "\n\nShould retries back off?"
+
+
+class OwnDiscussionCommentsTest(FoldInCase):
+    def test_skips_a_conversation_comment_that_opens_with_a_discussion_marker(self):
+        folded = self.fold(comments=[conversation_comment(5, discussion_body(), "me")])
+        self.assertEqual((folded.new_ids, folded.skipped), ([], {"own discussion": 1}))
+
+    def test_skips_a_thread_whose_first_comment_opens_with_a_discussion_marker(self):
+        folded = self.fold(thread(1, body=discussion_body(), replies=["Yes, exponentially."]))
+        self.assertEqual((folded.new_ids, folded.skipped), ([], {"own discussion": 1}))
+
+    def test_records_the_reason_in_seen(self):
+        self.fold(comments=[conversation_comment(5, discussion_body(), "me")])
+        self.assertEqual(pr_comments.read_seen(self.run_dir), {"comment:5": {"merged_id": "", "skipped": "own discussion"}})
+
+
 class WhenASkippedCommentIsFetchedAgainTest(FoldInCase):
     def setUp(self):
         super().setUp()
@@ -540,6 +558,9 @@ class SummaryTest(unittest.TestCase):
 
     def test_counts_the_skipped_comments_by_reason(self):
         self.assertIn("1 updated, 3 skipped (2 from noise bots, 1 courtesy-only), ", self.summary(skipped={"bot": 2, "courtesy": 1}))
+
+    def test_counts_the_own_discussion_items(self):
+        self.assertIn(", 2 skipped (2 own discussion items), ", self.summary(skipped={"own discussion": 2}))
 
     def test_names_only_the_reasons_that_occurred(self):
         self.assertIn(", 1 skipped (1 courtesy-only), ", self.summary(skipped={"courtesy": 1}))

@@ -80,6 +80,14 @@ def pr_posted(worktree):
     return os.path.join(ledger(worktree), "pr-posted.tsv")
 
 
+def pr_discussion(worktree):
+    return os.path.join(clerk_dev(worktree), "pr-discussion")
+
+
+def pr_discussion_posted(worktree):
+    return os.path.join(ledger(worktree), "pr-discussion-posted.tsv")
+
+
 def build_log(worktree):
     return os.path.join(ledger(worktree), "build.md")
 
@@ -183,6 +191,8 @@ PRINTABLE = {
         pr_notes,
         pr_proposals,
         pr_posted,
+        pr_discussion,
+        pr_discussion_posted,
         build_log,
         passes,
         deferred,
