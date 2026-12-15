@@ -2,6 +2,7 @@
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
 import gitutil, ids, items, markdown_text, paths, records, stores
+from records import comma_list
 import config
 
 IDEA, CLEANUP, FOLLOWUP = "idea", "cleanup", "followup"
@@ -317,7 +318,7 @@ def add(worktree, args):
         "title": title_of(args),
         "status": OPEN_STATUS if args.kind == IDEA else OWED,
         "scope": scope,
-        "repos": ", ".join(repo.strip() for repo in (args.repos or "").split(",") if repo.strip()),
+        "repos": ", ".join(comma_list(args.repos)),
         "area": records.slug(args.area) if args.area else "",
         "repo": own.name,
         "branch": gitutil.branch_of(worktree),

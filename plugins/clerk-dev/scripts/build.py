@@ -102,7 +102,7 @@ files measure-patch.py's default exclusions drop. A file is a test file by the
 
 import argparse, datetime, fnmatch, os, re, sys
 from typing import NamedTuple
-from records import entry_with_id, find_entry, ids_of, load_script, next_id, plural, read_ledger, write_atomic
+from records import comma_list, entry_with_id, find_entry, ids_of, load_script, next_id, plural, read_ledger, write_atomic
 from markdown_text import parse, section, table_rows
 from gitutil import branch_base, git, is_ancestor
 import ids, passes, paths, records
@@ -411,10 +411,6 @@ def decision_id(worktree, text):
 
 def decision_ids(worktree, text):
     return list(dict.fromkeys(decision_id(worktree, typed) for typed in comma_list(text)))
-
-
-def comma_list(text):
-    return [name.strip() for name in (text or "").split(",") if name.strip()]
 
 
 def progress(worktree, entries, spec=None):
@@ -1154,7 +1150,7 @@ def catalogue():
     for line in open(path, encoding="utf-8"):
         match = re.match(r"^\|\s*([a-z][a-z-]*)\s*\|([^|]*)\|", line)
         if match and match.group(1) not in ("pass", "category"):
-            lenses[match.group(1)] = [lens.strip() for lens in match.group(2).split(",") if lens.strip()]
+            lenses[match.group(1)] = comma_list(match.group(2))
     return lenses
 
 

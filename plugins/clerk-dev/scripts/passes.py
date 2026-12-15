@@ -46,7 +46,7 @@ Entry format:
 """
 
 import argparse, datetime, os, re, sys
-from records import PLUGIN_ROOT, find_entry, load_script, next_id, plugin_version, read_ledger, stored_ids, write_atomic
+from records import PLUGIN_ROOT, comma_list, find_entry, load_script, next_id, plugin_version, read_ledger, stored_ids, write_atomic
 from gitutil import git, git_run, is_ancestor
 import ids, paths
 import run_files as rf
@@ -227,7 +227,7 @@ def main():
                 + "\ncommit them, or name them with --leave-out to keep them out of this pass"
             )
         piece = stored_ids(args.wt, [args.piece])[0] if args.piece else ""
-        lenses = ", ".join(lens.strip() for lens in args.lenses.split(",") if lens.strip())
+        lenses = ", ".join(comma_list(args.lenses))
         title = f"{args.focus} on {piece}" if piece else args.focus
         passes.append(
             {
@@ -278,7 +278,7 @@ def main():
     elif args.cmd == "end":
         if entry["f"].get("Status") != "open":
             sys.exit(f"{entry['id']} is {entry['f'].get('Status')}, not open")
-        dirty_files = dirty(args.wt, [file.strip() for file in entry["f"].get("Left out", "").split(",") if file.strip()])
+        dirty_files = dirty(args.wt, comma_list(entry["f"].get("Left out")))
         if dirty_files:
             sys.exit("tracked changes are not committed: " + ", ".join(dirty_files))
         left = [item["n"] for item in entry["items"] if item["mark"] == " "]
@@ -311,8 +311,8 @@ def main():
             sys.exit(f"no run reviews {start}..{end} of {entry['id']}")
         print(label)
     elif args.cmd == "check":
-        want = [lens.strip() for lens in entry["f"].get("Lenses", "").split(",") if lens.strip()]
-        ran = [lens.strip() for lens in args.ran.split(",") if lens.strip()]
+        want = comma_list(entry["f"].get("Lenses"))
+        ran = comma_list(args.ran)
         missing = [lens for lens in want if lens not in ran]
         if args.findings:
             finding_counts = dict(pair.split("=") for pair in args.findings.split(","))

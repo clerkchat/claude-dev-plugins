@@ -1126,6 +1126,10 @@ def stored_id(worktree, text, known, with_every_name=False):
     return with_name(found, title_in(name)) if name else found
 
 
+def comma_list(text):
+    return [name.strip() for name in (text or "").split(",") if name.strip()]
+
+
 def stored_ids(worktree, texts, with_every_name=False):
     """Each typed text as stored_id stores it. The feature's ids are read only
     when a text could name an id, so plain text such as "this session" needs no
@@ -1530,7 +1534,7 @@ def area_for(worktree, text):
 def stored_sources(worktree, text, record_list, with_every_name=False):
     """(the parts of --from text as stored, the records they cite): one part per
     comma, each stored as stored_ids gives it."""
-    parts = stored_ids(worktree, [part.strip() for part in text.split(",") if part.strip()] if text else [], with_every_name)
+    parts = stored_ids(worktree, comma_list(text), with_every_name)
     cited = [entry_with_id(record_list, part) for part in parts]
     return parts, [record for record in cited if record]
 
