@@ -149,7 +149,7 @@ class Reader:
 
 
 def touched(item, names):
-    return next((repo for repo in map(str.strip, item.get("repos", "").split(",")) if repo in names), None)
+    return next((repo for repo in markdown_text.comma_list(item.get("repos")) if repo in names), None)
 
 
 def touching(its, names):
@@ -317,7 +317,7 @@ def add(worktree, args):
         "title": title_of(args),
         "status": OPEN_STATUS if args.kind == IDEA else OWED,
         "scope": scope,
-        "repos": ", ".join(repo.strip() for repo in (args.repos or "").split(",") if repo.strip()),
+        "repos": ", ".join(markdown_text.comma_list(args.repos)),
         "area": records.slug(args.area) if args.area else "",
         "repo": own.name,
         "branch": gitutil.branch_of(worktree),

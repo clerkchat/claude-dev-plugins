@@ -298,6 +298,15 @@ class CommandTests(ConfigFileCase):
     def test_name_prints_the_worktrees_name(self):
         self.assertEqual(run_ok("config", "name", self.api.path), "api")
 
+    def test_main_prints_the_worktrees_main_checkout(self):
+        wt = self.path("api/feat")
+        git(self.api.path, "worktree", "add", "-q", wt, "-b", "feat")
+        self.assertEqual(run_ok("config", "main", wt), self.api.path)
+
+    def test_main_of_an_unregistered_worktree_fails_like_name(self):
+        other = init_repo(self.path("other"), with_origin=False)
+        self.assertEqual(run_script("config", "main", other.path), (1, config.UNLISTED.format(worktree=other.path, config=self.file)))
+
     def test_name_of_an_unregistered_worktree_fails_in_one_line(self):
         other = init_repo(self.path("other"), with_origin=False)
         self.assertEqual(run_script("config", "name", other.path), (1, config.UNLISTED.format(worktree=other.path, config=self.file)))

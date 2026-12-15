@@ -71,7 +71,7 @@ from atomic_files import write_atomic
 import config, gitutil, ids, markdown_text, paths, run_files, stores
 from ids import CREATED_FORM, order
 from loading import load_script, readable
-from markdown_text import LIST_RE, body_section, headings, parse, section, table, table_cells, table_rows
+from markdown_text import LIST_RE, body_section, comma_list, headings, parse, section, table, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
 RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
@@ -1530,7 +1530,7 @@ def area_for(worktree, text):
 def stored_sources(worktree, text, record_list, with_every_name=False):
     """(the parts of --from text as stored, the records they cite): one part per
     comma, each stored as stored_ids gives it."""
-    parts = stored_ids(worktree, [part.strip() for part in text.split(",") if part.strip()] if text else [], with_every_name)
+    parts = stored_ids(worktree, comma_list(text), with_every_name)
     cited = [entry_with_id(record_list, part) for part in parts]
     return parts, [record for record in cited if record]
 

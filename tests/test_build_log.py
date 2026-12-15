@@ -171,6 +171,70 @@ class BuiltRefusalTests(FeatureRepoCase):
         self.assertNotEqual(code, 0, out)
 
 
+def add_following(repo, feature, *decisions):
+    return repo.logged("add", "Five piece", "--brief", feature.brief_five, "--reqs", "1", "--decisions", ",".join(decisions))
+
+
+class HandoffDecisionsTests(FeatureRepoCase):
+    def test_add_stores_the_decisions_as_full_ids(self):
+        entry = add_following(self.repo, self.feature, typed_id(self.feature.decision), typed_id(self.feature.new_decision))
+        self.assertEqual(self.repo.field(entry, "Decisions"), f"{self.feature.decision}, {self.feature.new_decision}")
+
+    def test_add_refuses_an_unknown_decision(self):
+        missing = record_id("decision", 99)
+        code, out = self.repo.build("add", "Five piece", "--brief", self.feature.brief_five, "--reqs", "1", "--decisions", missing)
+        self.assertIn(f"{missing} not found", out)
+        self.assertFalse(os.path.exists(paths.build_log(self.repo.path)))
+
+    def test_add_refuses_a_superseded_decision_and_names_its_successor(self):
+        code, out = self.repo.build("add", "Five piece", "--brief", self.feature.brief_five, "--reqs", "1", "--decisions", self.feature.old_decision)
+        self.assertNotEqual(code, 0)
+        self.assertIn(f"{self.feature.old_decision} is superseded by {self.feature.new_decision}", out)
+        self.assertFalse(os.path.exists(paths.build_log(self.repo.path)))
+
+    def test_resend_refuses_a_superseded_decision_and_writes_nothing(self):
+        entry = add_following(self.repo, self.feature, self.feature.decision)
+        before = self.repo.log_text()
+        code, out = self.repo.build("resend", entry, "--decisions", self.feature.old_decision)
+        self.assertNotEqual(code, 0)
+        self.assertIn(f"{self.feature.old_decision} is superseded by {self.feature.new_decision}", out)
+        self.assertEqual(self.repo.log_text(), before)
+
+    def test_resend_replaces_the_decisions(self):
+        entry = add_following(self.repo, self.feature, self.feature.decision)
+        self.repo.build_ok("resend", entry, "--decisions", f"{self.feature.new_decision},{self.feature.decision}")
+        self.assertEqual(self.repo.field(entry, "Decisions"), f"{self.feature.new_decision}, {self.feature.decision}")
+
+    def test_list_shows_the_decisions_a_handoff_follows(self):
+        entry = add_following(self.repo, self.feature, self.feature.decision)
+        lines = self.repo.build_ok("list").splitlines()
+        self.assertIn(f"{entry} Five piece  [{self.feature.brief_five}: 1; handed-off; sonnet medium; follows {self.feature.decision}]", lines)
+
+
+class DecisionLookupTests(FeatureRepoCase):
+    def build_template(self):
+        super().build_template()
+        write_record(self.repo.path, 2, "decision", "Old decision", body="## Decision\n\nOld.")
+        self.handed_off = add_following(self.repo, self.feature, self.feature.old_decision)
+        self.stopped = add_following(self.repo, self.feature, self.feature.decision, self.feature.old_decision)
+        self.repo.build_ok("stop", self.stopped, "--question", "Which store?")
+        done = add_following(self.repo, self.feature, self.feature.old_decision)
+        self.repo.build_ok("done", done, "--commit", self.c4)
+        abandoned = add_following(self.repo, self.feature, self.feature.old_decision)
+        self.repo.build_ok("abandon", abandoned)
+        add_following(self.repo, self.feature, self.feature.decision)
+        self.unlogged = self.repo.logged("add", "Six piece", "--brief", self.feature.brief_five, "--reqs", "1")
+        write_record(self.repo.path, 2, "decision", "Old decision", "superseded", f"superseded_by: {self.feature.new_decision}\n", "## Decision\n\nOld.")
+
+    def test_finds_the_open_handoffs_citing_a_decision_by_its_short_id(self):
+        out = self.repo.build_ok("list", "--open", "--decision", typed_id(self.feature.old_decision))
+        self.assertEqual([printed_id(line) for line in out.splitlines()], [self.handed_off, self.stopped, self.unlogged])
+
+    def test_marks_an_open_handoff_that_logged_no_decisions(self):
+        out = self.repo.build_ok("list", "--open", "--decision", typed_id(self.feature.old_decision))
+        self.assertIn("; decisions not logged]", out.splitlines()[-1])
+
+
 class LoggedSampleCase(FeatureRepoCase):
     def build_template(self):
         super().build_template()

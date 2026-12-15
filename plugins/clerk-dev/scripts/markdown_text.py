@@ -6,6 +6,10 @@ import re
 UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
 
 
+def comma_list(text):
+    return [name.strip() for name in (text or "").split(",") if name.strip()]
+
+
 def table_cell(text):
     return text.replace("|", "\\|")
 
