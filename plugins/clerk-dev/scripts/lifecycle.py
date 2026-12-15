@@ -25,7 +25,9 @@ files and git only, starts nothing, writes nothing, and exits 0.
 
 import argparse, os
 from record_files import DESIGN_CHECK
-from records import checks, feature_name, hub, load_script, open_checks, plural, records, started, workspace_rows
+from loading import load_script
+from markdown_text import plural
+from records import checks, feature_name, hub, open_checks, records, started, workspace_rows
 from gitutil import git
 from ledgers import builder_logs, read_build, read_passes
 import build as build_script, ids, passes as passes_script, paths

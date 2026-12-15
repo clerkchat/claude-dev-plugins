@@ -111,8 +111,10 @@ here and no other worktrees. The default view shows the same map first.
 import argparse, os, re, sys
 from atomic_files import read_text, write_atomic
 from typing import NamedTuple
-from record_files import DESIGN_CHECK, plural_s
-from records import OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, settle_refs, started, workspace_rows
+from loading import load_script
+from markdown_text import plural, plural_s
+from record_files import DESIGN_CHECK
+from records import OPEN_ITEMS, brief_open_items, open_checks, open_questions, settle_refs, started, workspace_rows
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from markdown_text import body_section, parse, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees

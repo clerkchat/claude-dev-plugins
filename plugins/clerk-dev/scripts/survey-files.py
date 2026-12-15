@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, os, sys
 from collections import Counter
-from records import load_script
+from loading import load_script
 from gitutil import git
 
 DEFAULT_CAP = 40

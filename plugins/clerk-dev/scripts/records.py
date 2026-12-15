@@ -70,7 +70,7 @@ from typing import NamedTuple
 from atomic_files import read_text, write_atomic, write_text
 import config, gitutil, ids, markdown_text, paths, run_files, stores
 from loading import load_script, readable
-from markdown_text import LIST_RE, body_section, comma_list, headings, parse, section, table, table_cells, table_rows
+from markdown_text import LIST_RE, body_section, comma_list, headings, parse, plural, section, table, table_cells, table_rows
 from record_files import (
     branch_and_repository_rules,
     check_files,
@@ -92,7 +92,6 @@ from record_files import (
     OPEN_ITEMS,
     plan_step,
     plan_steps,
-    plural,
     question_id,
     question_ref,
     read_rules,

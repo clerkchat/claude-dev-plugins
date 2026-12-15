@@ -10,7 +10,7 @@ pass uses it to append only the findings that meet the final bar.
 """
 
 import argparse, re
-from records import load_script
+from loading import load_script
 
 mf = load_script("merge-findings.py")
 

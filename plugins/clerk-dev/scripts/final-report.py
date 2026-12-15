@@ -29,7 +29,9 @@ import argparse, datetime, os, re
 from collections import namedtuple
 from markdown_text import table
 from record_files import ROUTING
-from records import load_script, phrases, plural, read_plain_names, report_shortener
+from loading import load_script
+from markdown_text import plural
+from records import phrases, read_plain_names, report_shortener
 import paths
 import run_files as rf
 

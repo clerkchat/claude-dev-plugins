@@ -11,6 +11,20 @@ def comma_list(text):
     return [name.strip() for name in (text or "").split(",") if name.strip()]
 
 
+def count_of(amount):
+    return amount if isinstance(amount, int) else len(amount)
+
+
+def plural_s(amount):
+    return "" if count_of(amount) == 1 else "s"
+
+
+def plural(amount, word, say=str, form=None):
+    """'3 words' for a count or a sized value; form is the irregular plural."""
+    count = count_of(amount)
+    return f"{say(count)} {word if count == 1 else form or word + 's'}"
+
+
 def table_cell(text):
     return text.replace("|", "\\|")
 

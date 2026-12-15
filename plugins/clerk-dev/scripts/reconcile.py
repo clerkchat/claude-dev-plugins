@@ -55,7 +55,7 @@ comments on the next pr-comments.py fetch.
 import argparse, functools, os, re, shutil, sys
 from atomic_files import read_text, write_text
 from collections import namedtuple
-from records import load_script
+from loading import load_script
 import run_files as rf
 
 mf = load_script("merge-findings.py")
