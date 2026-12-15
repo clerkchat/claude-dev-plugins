@@ -28,11 +28,11 @@ from helpers import (
 import paths
 
 sys.path.insert(0, SCRIPTS)
-import backlog
 import config
 import gitutil
 import ids
 import records
+import stores
 
 spin_up = records.load_script("spin-up.py")
 
@@ -96,14 +96,17 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         return run_ok("backlog", "path", wt or self.api.path, iid, env=self.env)
 
     def item(self, iid, wt=None):
-        return backlog.read_item(self.item_path(iid, wt))
+        return stores.read_item(self.item_path(iid, wt))
 
     def purpose(self, wt):
-        return records.branch_notes(wt)[0]
+        return records.branch_purpose(wt)
 
     def notes(self, wt):
         with open(paths.notes(wt), encoding="utf-8") as f:
             return f.read()
+
+    def headings(self, wt):
+        return re.findall(r"^## (.+)$", self.notes(wt), re.M)
 
     def setup_status(self, wt):
         return run_ok("status", wt, "--setup", "--no-mark", env=self.env)
@@ -175,6 +178,12 @@ class WhenAnIdeaIsSpunUp(SpinUpCase):
     def test_keeps_the_items_body_out_of_the_purpose(self):
         self.assertNotIn("faster lookups", self.purpose(self.wt))
 
+    def test_seeds_the_notes_with_the_purpose_alone(self):
+        self.assertEqual(self.headings(self.wt), ["Purpose"])
+
+    def test_seeds_the_author_role_under_the_title(self):
+        self.assertTrue(self.notes(self.wt).startswith("# Branch notes\n\nRole: author\n\n## Purpose\n"))
+
     def test_excludes_the_clerk_dev_directory(self):
         self.assertEqual(git(self.wt, "check-ignore", paths.CLERK_DEV), paths.CLERK_DEV)
 
@@ -209,8 +218,11 @@ class WhenAFollowUpIsSpunUp(SpinUpCase):
     def test_keeps_the_contract_out_of_the_purpose(self):
         self.assertNotIn("requires exportId", self.purpose(self.wt))
 
-    def test_quotes_the_contract_in_a_section_apart_from_purpose_and_guidance(self):
-        self.assertIn("## From the item (quoted, not Purpose or Guidance)\n\n> Contract: changed: GET /x: now requires exportId", self.notes(self.wt))
+    def test_seeds_the_notes_with_the_purpose_then_the_quoted_item(self):
+        self.assertEqual(self.headings(self.wt), ["Purpose", "From the item (quoted, not Purpose)"])
+
+    def test_quotes_the_contract_in_a_section_apart_from_purpose(self):
+        self.assertIn("## From the item (quoted, not Purpose)\n\n> Contract: changed: GET /x: now requires exportId", self.notes(self.wt))
 
     def test_starts_no_feature(self):
         self.assertFalse(os.path.exists(paths.feature_dir(self.wt)))
@@ -628,7 +640,7 @@ class WhenTwoFollowUpsAreSpunUp(WithSeveralItems):
         notes = self.notes(self.wt)
         self.assertRegex(
             notes,
-            rf"## From the item \(quoted, not Purpose or Guidance\)\n\n### {self.first}\. Handle exportId\n\n> Contract: .*\n\n### {self.second}\. Drop the legacy route\n",
+            rf"## From the item \(quoted, not Purpose\)\n\n### {self.first}\. Handle exportId\n\n> Contract: .*\n\n### {self.second}\. Drop the legacy route\n",
         )
 
     def test_rescopes_both_to_the_branch(self):

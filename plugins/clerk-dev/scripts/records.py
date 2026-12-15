@@ -21,10 +21,19 @@ it can be changed at any time (tag, rename-area).
 The hub is the worktree that holds the records: the worktree named on the
 `Hub:` line of the workspace manifest (paths.py workspace), or else this worktree.
 
+A guidance record is a rule, kept at one of three scopes that differ in where
+its file is stored and in the home its id carries: the feature (the hub's
+records, :feat/x:GUIDE-4tn8c5r), this branch (paths.py guidance-dir,
+api:feat/x:GUIDE-5s2pd9y), or the repository (its git common directory, for
+every branch and worktree, api::GUIDE-k3f9xa2). A branch or repository rule has
+no area and needs no feature. new --supersedes, path, discard, reactivate, and
+names take a rule id of any scope, and list --type guidance lists all three.
+
 Usage:
   records.py hub WORKTREE
   records.py start WORKTREE "Feature name" [--summary "..."]
   records.py new WORKTREE TYPE "title" [--area A] [--repo R] [--from DEC-x7qa,BRIEF-4tn8] [--supersedes DEC-7qm2]
+  records.py new WORKTREE guidance "rule" --scope branch|feature|repo [--from ...] [--supersedes GUIDE-5s2p]
   records.py list WORKTREE [--type T] [--active] [--repo R] [--area A | --area -]
   records.py areas WORKTREE
   records.py tag WORKTREE DEC-x7qa [--area A]    (no --area: feature-wide)
@@ -38,8 +47,7 @@ Usage:
   records.py overview-status WORKTREE
   records.py suggest WORKTREE           roll-up designs, plans, stale overview
   records.py names WORKTREE PLAN-k3f9 S C BRIEF-4tn8.19 BUILD-9bz3 ...   one line per id or code: its short form and its name
-  records.py guidance WORKTREE [--area A | --for BRIEF-4tn8|BRIEF-4tn8.4|BRIEF-4tn8.CHECK-1.Q-6] [--context REVIEW-CONTEXT.md] [--out FILE]
-                                        branch scope, branch guidance, the feature's active guidance, and the repository's Known noise
+  records.py role WORKTREE [--set author|reviewer]   the Role line of the branch notes: author, reviewer, or unset
 
 Record frontmatter:
   ---
@@ -49,6 +57,7 @@ Record frontmatter:
   title: Poll export status instead of pushing it over the websocket
   date: 2026-12-01
   repo: api
+  branch: feat/x      (a branch or repository rule only: the branch it was recorded on)
   area: delivery
   status: active
   from: :feat/x:STORM-k3f9xa2, this session
@@ -56,17 +65,34 @@ Record frontmatter:
   ---
 """
 
-import argparse, datetime, hashlib, json, os, re, sys, tempfile, time
+import argparse, datetime, hashlib, json, os, re, sys, time
 from typing import NamedTuple
-import config, gitutil, ids, paths, run_files
+from atomic_files import write_atomic
+import config, gitutil, ids, markdown_text, paths, run_files, stores
+from ids import CREATED_FORM, order
 from loading import load_script, readable
-from markdown_text import LIST_RE, body_section, headings, section, table, table_cells, table_rows
+from markdown_text import LIST_RE, body_section, headings, parse, section, table, table_cells, table_rows
 
 TYPES = ids.RECORD_TYPES
 RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
 STATUSES = ("active", "superseded", "discarded")
-FIELDS = ("id", "created", "type", "title", "date", "repo", "area", "status", "from", "supersedes", "superseded_by", "note")
-CREATED_FORM = "2026-12-01T14:32:05.123Z"
+FIELDS = ("id", "created", "type", "title", "date", "repo", "branch", "area", "status", "from", "supersedes", "superseded_by", "note")
+
+
+class Scope(NamedTuple):
+    """Where a guidance record holds and is stored: the word --scope takes, the
+    scope's name, and the home of its rules' ids."""
+
+    word: str
+    name: str
+    home: str
+
+
+# Narrowest first: the order rules are listed in.
+SCOPES = (Scope("branch", "branch", ids.WORKTREE), Scope("feature", "feature", ids.FEATURE), Scope("repo", "repository", ids.REPOSITORY))
+SCOPE_OF_WORD = {scope.word: scope for scope in SCOPES}
+SCOPE_OF_HOME = {scope.home: scope for scope in SCOPES}
+FEATURE_SCOPE = SCOPE_OF_HOME[ids.FEATURE]
 
 
 def workspace(worktree):
@@ -133,14 +159,6 @@ def plugin_version():
         return None
 
 
-def write_atomic(path, text):
-    path = os.path.abspath(path)
-    file_descriptor, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=f".{os.path.basename(path)}.")
-    with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
-
-
 def hub(worktree):
     hub_dir, _ = workspace(worktree)
     if hub_dir and not os.path.isdir(hub_dir):
@@ -163,29 +181,9 @@ def feature_summary(hub):
         return body_section(f.read(), "Summary")
 
 
-def parse(path):
-    text = open(path, encoding="utf-8").read()
-    match = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
-    meta = {}
-    if match:
-        for line in match.group(1).splitlines():
-            key, _, value = line.partition(":")
-            if key.strip():
-                meta[key.strip()] = value.strip()
-    meta["path"] = path
-    return meta, text[match.end() :] if match else text
-
-
-def render(meta, body, fields=FIELDS):
-    head = "".join(f"{field}: {meta[field]}\n" for field in fields if meta.get(field))
-    return f"---\n{head}---\n{body}"
-
-
 def record_file_metas(hub_dir):
     records_dir = paths.records_dir(hub_dir)
-    if not os.path.isdir(records_dir):
-        return []
-    return [parse(os.path.join(records_dir, filename))[0] for filename in sorted(os.listdir(records_dir)) if filename.endswith(".md")]
+    return [parse(os.path.join(records_dir, filename))[0] for filename in stores.md_files(records_dir)]
 
 
 def record_problem(meta):
@@ -197,17 +195,12 @@ def record_problem(meta):
     if not parsed or parsed.parts or rtype not in TYPES or parsed.kind != ids.KIND_OF_TYPE[rtype]:
         return f"{filename} has the id {meta['id']} and the type {rtype or 'none'}: not the id records.py new writes for a record of a type it knows, such as :<branch>:{ids.DEC}-<number> for a decision; this record is left out of the index"
     if not ids.is_created(meta.get("created")):
-        return f"{filename} has no created time in the form {CREATED_FORM}, so it has no place among the records; this record is left out of the index"
+        return f"{ids.no_created_time(filename, 'among the records')}; this record is left out of the index"
     return None
 
 
 def records(hub_dir):
     return sorted((meta for meta in record_file_metas(hub_dir) if record_problem(meta) is None), key=order_key)
-
-
-def order(created, canonical):
-    """An id's order: the time it was made, then the id for ids made in the same millisecond."""
-    return (created, canonical)
 
 
 def order_key(record):
@@ -345,6 +338,52 @@ def find(hub_dir, text):
     return find_entry(records(hub_dir), text, *RECORD_KINDS)
 
 
+RULE_DIRS = {ids.WORKTREE: paths.guidance_dir, ids.REPOSITORY: paths.repo_guidance_dir}
+
+
+def rule_item_files(worktree, home, repo="", branch=""):
+    """The item files of this worktree's branch rules or of its repository's. With
+    no slots given, reading them needs no config row and no git repository."""
+    return stores.item_files(ids.GUIDE, RULE_DIRS[home](worktree), f"the {SCOPE_OF_HOME[home].name} rules", home, repo, branch)
+
+
+def feature_rules(hub_dir):
+    return [record for record in records(hub_dir) if record.get("type") == "guidance"]
+
+
+def read_rules(worktree, home):
+    """A scope's rules of every status in the order they were made, and one line
+    for each other file of its store saying what is wrong with it."""
+    if home == ids.FEATURE:
+        return stores.Read(feature_rules(hub(worktree)), [])
+    return stores.read(rule_item_files(worktree, home))
+
+
+def read_scopes(worktree, homes=tuple(SCOPE_OF_HOME)):
+    """The rules of several scopes as one read, in the order of homes: every scope, narrowest first, when none are given."""
+    reads = [read_rules(worktree, home) for home in homes]
+    return stores.Read([rule for scope in reads for rule in scope.items], [problem for scope in reads for problem in scope.problems])
+
+
+def warned_rules(worktree, homes=tuple(SCOPE_OF_HOME)):
+    """The rules of read_scopes, with a warning on stderr for each file left out."""
+    rules, problems = read_scopes(worktree, homes)
+    for problem in problems:
+        print(f"warning: {problem}", file=sys.stderr)
+    return rules
+
+
+def branch_and_repository_rules(worktree):
+    """The rules of every status that this worktree keeps outside the feature."""
+    return warned_rules(worktree, tuple(RULE_DIRS))
+
+
+def find_with_rules(worktree, text):
+    """The record of the feature or the branch or repository rule of this
+    worktree that typed text names, with no scope searched first."""
+    return find_entry(records(hub(worktree)) + branch_and_repository_rules(worktree), text, *RECORD_KINDS)
+
+
 def set_fields(record, **fields):
     meta, body = parse(record["path"])
     for key, value in fields.items():
@@ -352,7 +391,7 @@ def set_fields(record, **fields):
             meta.pop(key, None)
         else:
             meta[key] = value
-    open(record["path"], "w", encoding="utf-8").write(render(meta, body))
+    write_atomic(record["path"], markdown_text.render(meta, body, FIELDS))
 
 
 DESIGN_CHECK, SURVEY = "design check", "survey"
@@ -450,13 +489,9 @@ def check_files(hub_dir, record_list):
     ref_order and the surveys after them in their own order, and the names of
     the .md files that are neither."""
     checks_dir = paths.checks_dir(hub_dir)
-    if not os.path.isdir(checks_dir):
-        return CheckFiles([], [])
     known = ids_of(record_list)
     of_records, surveys, strays = [], [], []
-    for filename in sorted(os.listdir(checks_dir)):
-        if not filename.endswith(".md"):
-            continue
+    for filename in stores.md_files(checks_dir):
         check_id = check_of_file(filename, known)
         meta = parse(os.path.join(checks_dir, filename))[0]
         if check_id:
@@ -689,65 +724,104 @@ def concatenate(hub_dir, worktree):
     write_atomic(out_path, "\n".join(rows).rstrip("\n") + "\n")
 
 
-def rules(hub_dir, area=None):
-    """Active guidance as (record, rule) pairs, feature-wide first, filtered
-    to an area plus the feature-wide ones when one is given."""
-    record_list = [record for record in records(hub_dir) if record.get("type") == "guidance" and record.get("status") == "active"]
-    if area is not None:
-        record_list = [record for record in record_list if not record.get("area") or record.get("area") == area]
-    return [(record, gist(record, limit=400)) for record in sorted(record_list, key=lambda record: record.get("area", ""))]
+class StatedRole(NamedTuple):
+    lines: tuple
+    value: str
 
 
-def labeled(label, text):
-    """A bold label and its text: inline for one paragraph, below it for lists
-    or several paragraphs."""
-    if not text:
-        return []
-    if "\n\n" in text or re.match(r"^\s*(?:[-*+]|\d+\.)\s", text):
-        return [f"**{label}:**", "", text, ""]
-    return [f"**{label}:** " + re.sub(r"\s*\n\s*", " ", text), ""]
+class BranchNotes(NamedTuple):
+    preamble: str
+    sections: dict
 
 
-def rule_lines(heading, body, rule):
-    return (
-        [f"### {heading}", "", body_section(body, "Rule") or rule, ""]
-        + labeled("Why", body_section(body, "Why"))
-        + labeled("Applies to", body_section(body, "Applies to"))
-    )
+NOTES_TITLE = "# Branch notes\n"
+FIRST_SECTION = re.compile(r"^## ", re.M)
+ROLE_KEY = r"^[ \t]*(?:[-*][ \t]+)?\**role\**:\**"
+ROLE_LINE = re.compile(ROLE_KEY + r"(.*)$", re.M | re.I)
+ROLE_LINE_WITH_BREAK = re.compile(ROLE_KEY + r".*\n?", re.M | re.I)
+AUTHOR, REVIEWER, UNSET = "author", "reviewer", "unset"
+DISAGREE = "disagree"
+ROLES = (AUTHOR, REVIEWER)
 
 
-def branch_notes(worktree):
+def preamble_of(text):
+    found = FIRST_SECTION.search(text)
+    return text[: found.start()] if found else text
+
+
+def read_branch_notes(worktree):
+    """The branch notes split into the text above the first `##` and the `##` sections by heading; None when there are no notes."""
     path = paths.notes(worktree)
     if not os.path.exists(path):
-        return None, []
-    sections = dict(headings(open(path, encoding="utf-8").read(), "##"))
-    return sections.get("Purpose", ""), headings(sections.get("Guidance", ""), "###")
+        return None
+    text = open(path, encoding="utf-8").read()
+    return BranchNotes(preamble_of(text).strip(), dict(headings(text, "##")))
 
 
-BRANCH_NAME_RE = re.compile(r"\b(?:feat|fix|chore|refactor|docs|test|hotfix|release)/[\w.-]+")
+def stated_role(notes):
+    """The Role lines above the notes' first section, as written; None when there are no notes or no such line. Its value is the first line's, in lower case, or DISAGREE when the lines differ."""
+    found = list(ROLE_LINE.finditer(notes.preamble)) if notes else []
+    if not found:
+        return None
+    values = {match.group(1).strip().lower() for match in found}
+    value = values.pop() if len(values) == 1 else DISAGREE
+    return StatedRole(tuple(match.group(0).strip() for match in found), value)
 
 
-def code_named(text):
-    for tok in re.findall(r"`([^`]+)`", text):
-        if re.search(r"[/.(_]|[a-z][A-Z]", tok):
-            return tok
-    match = BRANCH_NAME_RE.search(text)
-    return match.group(0) if match else None
+def role_problem(stated):
+    if stated.value == DISAGREE:
+        return f"the branch notes' Role lines disagree: {' and '.join(f'`{line}`' for line in stated.lines)}"
+    return f"the branch notes' line `{stated.lines[0]}` names neither {AUTHOR} nor {REVIEWER}"
 
 
-def lint(label, text):
-    tok = code_named(text)
-    if not tok:
-        return []
-    start = re.sub(r"\s+", " ", text).strip()
-    start = start if len(start) <= 60 else start[:60].rsplit(" ", 1)[0] + "..."
-    return [f'warning: {label}: "{start}" names {tok}; guidance is for principles, consider a decision, requirement, or Purpose']
+def role(worktree):
+    """The branch's role: AUTHOR or REVIEWER as its Role lines say, UNSET without one; exits naming the lines when they say anything else or disagree."""
+    stated = stated_role(read_branch_notes(worktree))
+    if stated is None:
+        return UNSET
+    if stated.value not in ROLES:
+        sys.exit(role_problem(stated))
+    return stated.value
 
 
-def noise(context):
-    if not context or not os.path.exists(context):
-        return ""
-    return body_section(open(context, encoding="utf-8").read(), "Known noise")
+def with_role(text, value):
+    """The notes text with exactly one Role line, saying value: the first one above the first section replaced and any others dropped, else inserted under the title."""
+    line = f"Role: {value}"
+    preamble = preamble_of(text)
+    first = ROLE_LINE.search(preamble)
+    if first:
+        return preamble[: first.start()] + line + ROLE_LINE_WITH_BREAK.sub("", preamble[first.end() :]) + text[len(preamble) :]
+    title = re.match(r"# .*(?:\n|\Z)", preamble)
+    head, tail = (f"{title.group(0).rstrip()}\n\n", text[title.end() :]) if title else ("", text)
+    return f"{head}{line}\n" + ("\n" if tail and not tail.startswith("\n") else "") + tail
+
+
+def set_role(worktree, value):
+    path = paths.notes(worktree)
+    if not os.path.exists(path):
+        paths.ensure(worktree)
+    write_atomic(path, with_role(run_files.read_text(path, NOTES_TITLE, strip=False), value))
+
+
+def purpose_of(notes):
+    """The Purpose of read branch notes: "" when they have none, None when there are no notes."""
+    return None if notes is None else notes.sections.get("Purpose", "")
+
+
+def branch_purpose(worktree):
+    """The branch's Purpose: "" when the notes have none, None when there are no notes."""
+    return purpose_of(read_branch_notes(worktree))
+
+
+def leftover_guidance(worktree, notes):
+    """The problem with branch notes that still hold `###` rules under `## Guidance`, which agents no longer read; None when they hold none."""
+    leftover = re.findall(r"^### .+$", notes.sections.get("Guidance", ""), re.M) if notes else []
+    if not leftover:
+        return None
+    return (
+        f"{os.path.relpath(paths.notes(worktree), worktree)} has a Guidance section with {plural(len(leftover), 'rule')}. Agents no longer read it;"
+        f' record each as a branch rule (records.py new <worktree> guidance "<rule>" --scope branch) and delete the section'
+    )
 
 
 REVIEW_SKILL = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "skills", "review")
@@ -777,50 +851,6 @@ def phrases(names, lenses):
 
 def joined(words):
     return " and ".join(words) if len(words) < 3 else ", ".join(words[:-1]) + ", and " + words[-1]
-
-
-def branch_scope_rule():
-    return body_section(open(TRACKING, encoding="utf-8").read(), "Branch scope")
-
-
-def guidance(worktree, area=None, context=None):
-    purpose, branch_rules = branch_notes(worktree)
-    out = [
-        "# Guidance",
-        "",
-        "These are the user's standing rules for this worktree, narrowest scope first: the branch, then the feature. A rule that cannot hold is raised, not silently broken.",
-        "",
-        "## Branch scope",
-        "",
-        branch_scope_rule(),
-        "",
-        "### Purpose",
-        "",
-        purpose or ("No branch notes in this worktree." if purpose is None else "The branch notes have no Purpose."),
-        "",
-        "## Branch guidance",
-        "",
-    ]
-    warnings = []
-    for rule, body in branch_rules:
-        out += [f"### {rule}", "", body, ""]
-        warnings += lint("branch", rule)
-    if not branch_rules:
-        out += ["None.", ""]
-    hub_dir = hub(worktree)
-    if started(hub_dir):
-        out += ["## Feature guidance", ""]
-        feature_rules = rules(hub_dir, area)
-        for record, rule in feature_rules:
-            _, body = parse(record["path"])
-            out += rule_lines(f"{record['id']}. {record.get('title', '')}" + (f" ({record['area']})" if record.get("area") else ""), body, rule)
-            warnings += lint(record["id"], body_section(body, "Rule") or rule)
-        if not feature_rules:
-            out += ["None.", ""]
-    known = noise(context)
-    if known:
-        out += ["## Repository noise", "", "Patterns that look wrong but are intentional in this repository; do not report them.", "", known, ""]
-    return "\n".join(out).rstrip("\n") + "\n", warnings
 
 
 def numbered(body):
@@ -872,11 +902,13 @@ class Lookup(NamedTuple):
     known: frozenset
 
 
+def titled(noun, record):
+    return f"{noun}: {record.get('title')}" + ("" if record.get("status") in ("active", "") else f" ({record.get('status')})")
+
+
 def gloss_record(lookup, canonical, parsed):
     record = entry_with_id(lookup.record_list, canonical)
-    if not record:
-        return None
-    return f"{record.get('type')}: {record.get('title')}" + ("" if record.get("status") in ("active", "") else f" ({record.get('status')})")
+    return titled(record.get("type"), record) if record else None
 
 
 def gloss_ref(lookup, canonical, parsed):
@@ -918,6 +950,17 @@ def gloss_survey(lookup, canonical, parsed):
     return check_gloss(
         lookup.hub_dir, ids.top_level(canonical), question, survey_of, lambda file_path, text: f"item {question} of {survey_of(file_path)}: {text}"
     )
+
+
+def gloss_rule(lookup, canonical, parsed):
+    """A rule's name by the home of its id: a feature rule's as any record's, and
+    a branch or repository rule's from this worktree's own stores."""
+    if parsed.home == ids.FEATURE:
+        return gloss_of_record(lookup, canonical, parsed)
+    if parsed.parts or parsed.home not in RULE_DIRS:
+        return None
+    rule, _ = stores.found(rule_item_files(lookup.here, parsed.home), canonical)
+    return titled(f"{SCOPE_OF_HOME[parsed.home].name} rule", rule) if rule else None
 
 
 def ledger_home(lookup, parsed):
@@ -978,6 +1021,7 @@ def gloss_backlog(lookup, canonical, parsed):
 
 GLOSS_BY_KIND = {
     **{kind: gloss_of_record for kind in RECORD_KINDS},
+    ids.GUIDE: gloss_rule,
     ids.SURVEY: gloss_survey,
     ids.BUILD: gloss_build,
     ids.MILE: gloss_build,
@@ -1039,8 +1083,9 @@ def feature_ids(worktree):
     """The canonical top-level ids of the reader's feature: the hub's records and
     surveys; the build log, pass log, and deferred list of this worktree, of the
     hub, and of each worktree the workspace's rows name; and the backlog ids of
-    the feature's stores; and the finding ids of the runs of those worktrees. Only
-    this worktree's own ledgers stop the read."""
+    the feature's stores; the finding ids of the runs of those worktrees; and this
+    worktree's branch and repository rules. Only this worktree's own ledgers stop
+    the read."""
     hub_dir = hub(worktree)
     record_list = records(hub_dir)
     surveys = [check_id for check_id in check_files(hub_dir, record_list).ids if not ids.parse(check_id).parts]
@@ -1050,7 +1095,8 @@ def feature_ids(worktree):
     entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
     findings = [finding for path in (here, *others) for finding in readable(run_files.finding_ids_in_runs, path)]
     backlog_script = backlog_mod()
-    return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree)) + findings
+    rules = branch_and_repository_rules(worktree)
+    return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree)) + findings + ids_of(rules)
 
 
 def report_shortener(worktree, finding_ids):
@@ -1063,28 +1109,29 @@ def report_shortener(worktree, finding_ids):
     return (lambda finding: finding) if known is None else (lambda finding: ids.short(finding, known))
 
 
-def stored_id(worktree, text, known):
+def stored_id(worktree, text, known, with_every_name=False):
     """Typed text as a field stores it: the one id of known it names, or the text
     as typed when it names none. Text that names several exits listing them, and
     so does an id typed too short to name one. An id of another worktree is
     stored with its name, so the citation stays readable once that worktree is
-    gone."""
+    gone; with_every_name stores every id so, for a file that outlives this
+    worktree and its feature too."""
     if not ids.resolve(text, known):
         refusal = ids.short_prefix_refusal(text, *ids.KINDS)
         if refusal:
             sys.exit(refusal)
         return text
     found = ids.only(text, known)
-    name = names(worktree, [found], known)[0].name if elsewhere(slots_of(worktree), found) else None
+    name = names(worktree, [found], known)[0].name if with_every_name or elsewhere(slots_of(worktree), found) else None
     return with_name(found, title_in(name)) if name else found
 
 
-def stored_ids(worktree, texts):
+def stored_ids(worktree, texts, with_every_name=False):
     """Each typed text as stored_id stores it. The feature's ids are read only
     when a text could name an id, so plain text such as "this session" needs no
     hub."""
     known = feature_ids(worktree) if any(ids.TYPED.fullmatch(text) for text in texts) else ()
-    return [stored_id(worktree, text, known) for text in texts]
+    return [stored_id(worktree, text, known, with_every_name) for text in texts]
 
 
 def with_name(canonical, title):
@@ -1480,10 +1527,10 @@ def area_for(worktree, text):
     return record_for(record_list, ref).get("area", "")
 
 
-def stored_sources(worktree, text, record_list):
+def stored_sources(worktree, text, record_list, with_every_name=False):
     """(the parts of --from text as stored, the records they cite): one part per
     comma, each stored as stored_ids gives it."""
-    parts = stored_ids(worktree, [part.strip() for part in text.split(",") if part.strip()] if text else [])
+    parts = stored_ids(worktree, [part.strip() for part in text.split(",") if part.strip()] if text else [], with_every_name)
     cited = [entry_with_id(record_list, part) for part in parts]
     return parts, [record for record in cited if record]
 
@@ -1513,30 +1560,161 @@ def start_feature(worktree, name, summary=""):
     return path
 
 
+def opening_fields(rtype, title, repo, sources, old):
+    """The header a new record of any scope starts with, but for its id and created time."""
+    return {
+        "type": rtype,
+        "title": title.rstrip("."),
+        "date": datetime.date.today().isoformat(),
+        "repo": repo,
+        "status": "" if rtype == "brainstorm" else "active",
+        "from": ", ".join(sources),
+        "supersedes": old["id"] if old else "",
+    }
+
+
+def supersede(old, new_id):
+    set_fields(old, status="superseded", superseded_by=new_id, note=None)
+
+
+def refuse_if_retired(record, action, when_replaced="so use that one instead"):
+    """Exit when record is superseded or discarded, so nothing is written for it."""
+    if record.get("status") == "superseded" and record.get("superseded_by"):
+        sys.exit(f"{record['id']} is superseded by {record['superseded_by']}; {action} needs an active record, {when_replaced}")
+    if record.get("status") in PAST:
+        sys.exit(f"{record['id']} is {record['status']}; {action} needs an active record, so reactivate it first")
+
+
+def refuse_narrower_supersede(old, scope, rtype="guidance"):
+    """Exit when a new record at scope would supersede old from a narrower scope.
+    The wider store is shared beyond this scope, so the supersede would retire old
+    there too while its replacement holds only here."""
+    old_scope = SCOPE_OF_HOME[ids.parse(old["id"]).home]
+    if SCOPES.index(scope) >= SCOPES.index(old_scope):
+        return
+    sys.exit(
+        f"{old['id']} holds for the whole {old_scope.name}, and a {scope.name} {rtype} superseding it would retire it there"
+        f" while the new one holds only for this {scope.name}. For an exception, record the new one without --supersedes,"
+        f" so the narrower one holds beside {old['id']}. To move the rule to the {scope.name}, discard {old['id']}"
+        f' with --note "rerouted: to {scope.name} {rtype}" and record the new one without --supersedes.'
+    )
+
+
+REACTIVATED = "reactivated"
+
+
+def unfinished_supersede(rules, old, title):
+    """The active rule of an earlier run that wrote a rule of this title for old
+    and stopped before marking old superseded, else None."""
+    return next(
+        (
+            rule
+            for rule in rules
+            if rule.get("supersedes") == old["id"]
+            and rule.get("status") == "active"
+            and rule.get("title") == title.rstrip(".")
+            and not old.get("superseded_by")
+            and old.get("note") != REACTIVATED
+        ),
+        None,
+    )
+
+
+def finish_unfinished_supersede(worktree, rules, old, title):
+    """The header and path of the rule an earlier run left unfinished for old,
+    after marking old superseded by it, else None."""
+    unfinished = unfinished_supersede(rules, old, title)
+    if not unfinished:
+        return None
+    supersede(old, unfinished["id"])
+    concatenate(hub(worktree), worktree)
+    return unfinished, unfinished["path"]
+
+
 def new_record(worktree, rtype, title, src="", area=None, repo=None, supersedes=None):
     hub_dir = hub(worktree)
+    old = find_with_rules(worktree, supersedes) if supersedes else None
+    if old:
+        refuse_if_retired(old, "superseding it")
+        refuse_narrower_supersede(old, FEATURE_SCOPE, rtype)
+        finished = finish_unfinished_supersede(worktree, records(hub_dir), old, title)
+        if finished:
+            return finished
     record_id = next_feature_id(hub_dir, ids.KIND_OF_TYPE[rtype])
-    old = find(hub_dir, supersedes) if supersedes else None
     parts, cited = stored_sources(worktree, src, records(hub_dir))
     area = area if area is not None else inherited_area(old, cited)
     meta = {
         "id": record_id,
         "created": ids.created(),
-        "type": rtype,
-        "title": title.rstrip("."),
-        "date": datetime.date.today().isoformat(),
-        "repo": repo or config.repo_of(worktree).name,
+        **opening_fields(rtype, title, repo or config.repo_of(worktree).name, parts, old),
         "area": slug(area) if area else "",
-        "status": "" if rtype == "brainstorm" else "active",
-        "from": ", ".join(parts),
-        "supersedes": old["id"] if old else "",
     }
     path = os.path.join(paths.records_dir(hub_dir), ids.record_file(ids.local(record_id), rtype, slug(title)))
-    open(path, "w", encoding="utf-8").write(render(meta, f"\n# {meta['id']}. {meta['title']}\n\n"))
+    try:
+        write_atomic(path, markdown_text.render(meta, f"\n# {meta['id']}. {meta['title']}\n\n", FIELDS), exclusive=True)
+    except FileExistsError:
+        sys.exit(f"{path} already exists, so {meta['id']} was not written; run the command again for a new number")
     if old:
-        set_fields(old, status="superseded", superseded_by=meta["id"])
+        supersede(old, meta["id"])
     concatenate(hub_dir, worktree)
     return meta, path
+
+
+def new_rule(worktree, home, title, src="", supersedes=None):
+    """Write the header of a new branch or repository rule, and return it and the
+    file's path. A repository rule outlives the worktree and the feature its
+    sources name, so each source is stored with its name."""
+    repo, branch = slots_of(worktree)
+    files = rule_item_files(worktree, home, repo, branch)
+    old = find_with_rules(worktree, supersedes) if supersedes else None
+    if old:
+        refuse_if_retired(old, "superseding it")
+        refuse_narrower_supersede(old, SCOPE_OF_HOME[home])
+        finished = finish_unfinished_supersede(worktree, read_rules(worktree, home).items, old, title)
+        if finished:
+            return finished
+    sources, _ = stored_sources(worktree, src, [], with_every_name=home == ids.REPOSITORY)
+    meta = {**opening_fields("guidance", title, repo, sources, old), "branch": branch}
+    rule_id, refusal = stores.create(files, meta, "\n", FIELDS)
+    if refusal:
+        sys.exit(refusal)
+    if old:
+        supersede(old, rule_id)
+    concatenate(hub(worktree), worktree)
+    return meta, stores.item_path(files, rule_id)
+
+
+def scope_of_new(args):
+    """The scope a new record is written at; exits when the flags ask for one it cannot have."""
+    if args.scope and args.type != "guidance":
+        sys.exit(f"--scope is for guidance; a {args.type} is always a record of the feature")
+    scope = SCOPE_OF_WORD[args.scope] if args.scope else FEATURE_SCOPE
+    if scope != FEATURE_SCOPE and args.area is not None:
+        sys.exit(f"--area is for a feature rule; a {scope.name} rule has no area")
+    if scope != FEATURE_SCOPE and args.repo is not None:
+        sys.exit(f"--repo is for a feature rule; a {scope.name} rule is written for this worktree's repository")
+    return scope
+
+
+TAKES_A_RULE = ("path", "discard", "reactivate")
+
+
+def needs_no_feature(args):
+    """Whether a command, as given, is about branch and repository rules, which are kept outside the feature."""
+    if args.cmd == "new":
+        return bool(args.scope) and args.scope != FEATURE_SCOPE.word
+    if args.cmd == "list":
+        return args.type == "guidance"
+    if args.cmd in TAKES_A_RULE:
+        return bool(ids.resolve(args.rid, ids_of(branch_and_repository_rules(args.wt)), ids.GUIDE))
+    return False
+
+
+def listed_records(args, hub_dir):
+    """What list reads: the feature's records, or for guidance the rules of the three scopes, narrowest first."""
+    if args.type != "guidance":
+        return records(hub_dir)
+    return warned_rules(args.wt)
 
 
 WRITES_THEN_INDEXES = ("start", "new", "discard", "reactivate", "tag", "rename-area", "stamp-overview")
@@ -1546,26 +1724,18 @@ def print_hub(args):
     print(hub(args.wt))
 
 
-def print_guidance(args):
-    if args.ref and args.area is not None:
-        sys.exit("--for and --area both choose the area; give one")
-    text, warnings = guidance(args.wt, area_for(args.wt, args.ref) if args.ref else args.area, args.context)
-    for warning in warnings:
-        print(warning, file=sys.stderr)
-    if args.out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        open(args.out, "w", encoding="utf-8").write(text)
-        print(args.out)
-    else:
-        sys.stdout.write(text)
-
-
 def print_names(args):
     known = feature_ids(args.wt)
     print("\n".join(name_line(entry, known) for entry in names(args.wt, args.ids, known)))
 
 
-WITHOUT_FEATURE = {"hub": print_hub, "guidance": print_guidance, "names": print_names}
+def print_role(args):
+    if args.set:
+        set_role(args.wt, args.set)
+    print(role(args.wt))
+
+
+WITHOUT_FEATURE = {"hub": print_hub, "names": print_names, "role": print_role}
 
 
 def main():
@@ -1584,6 +1754,7 @@ def main():
     new_parser.add_argument("--from", dest="src")
     new_parser.add_argument("--supersedes")
     new_parser.add_argument("--area")
+    new_parser.add_argument("--scope", choices=SCOPE_OF_WORD)
     list_parser = subparsers.add_parser("list")
     list_parser.add_argument("wt")
     list_parser.add_argument("--type", choices=TYPES)
@@ -1615,12 +1786,9 @@ def main():
     names_parser = subparsers.add_parser("names")
     names_parser.add_argument("wt")
     names_parser.add_argument("ids", nargs="+")
-    guidance_parser = subparsers.add_parser("guidance")
-    guidance_parser.add_argument("wt")
-    guidance_parser.add_argument("--area")
-    guidance_parser.add_argument("--for", dest="ref")
-    guidance_parser.add_argument("--context")
-    guidance_parser.add_argument("--out")
+    role_parser = subparsers.add_parser("role")
+    role_parser.add_argument("wt")
+    role_parser.add_argument("--set", choices=ROLES)
     args = parser.parse_args()
 
     if args.cmd in WITHOUT_FEATURE:
@@ -1633,16 +1801,22 @@ def main():
     if args.cmd == "start":
         print(start_feature(args.wt, args.name, args.summary))
         return
-    if not started(hub_dir):
+    if not started(hub_dir) and not needs_no_feature(args):
         sys.exit(f'no feature in {paths.feature_dir(hub_dir)}; start one with: records.py start {args.wt} "name"')
 
     if args.cmd == "new":
-        meta, path = new_record(args.wt, args.type, args.title, args.src, args.area, args.repo, args.supersedes)
+        scope = scope_of_new(args)
+        if scope == FEATURE_SCOPE:
+            meta, path = new_record(args.wt, args.type, args.title, args.src, args.area, args.repo, args.supersedes)
+        else:
+            meta, path = new_rule(args.wt, scope.home, args.title, args.src, args.supersedes)
         print(
-            f"{meta['id']} {path}" + (f" (area {meta['area']})" if meta["area"] else "") + (f" (supersedes {meta['supersedes']})" if meta["supersedes"] else "")
+            f"{meta['id']} {path}"
+            + (f" (area {meta['area']})" if meta.get("area") else "")
+            + (f" (supersedes {meta['supersedes']})" if meta["supersedes"] else "")
         )
     elif args.cmd == "list":
-        for record in records(hub_dir):
+        for record in listed_records(args, hub_dir):
             if args.type and record.get("type") != args.type:
                 continue
             if args.repo and record.get("repo") != args.repo:
@@ -1656,17 +1830,20 @@ def main():
                 f"{record['id']} {record.get('type', '')}: {record.get('title', '')}  [{record.get('repo', '')}{' ' + record['area'] if record.get('area') else ''} {record.get('date', '')} {record.get('status', '') or 'record'}{'; ' + extra if extra else ''}]  {os.path.relpath(record['path'], hub_dir)}"
             )
     elif args.cmd == "path":
-        print(find(hub_dir, args.rid)["path"])
+        print(find_with_rules(args.wt, args.rid)["path"])
     elif args.cmd == "discard":
-        record = find(hub_dir, args.rid)
+        record = find_with_rules(args.wt, args.rid)
         if record.get("type") == "brainstorm":
             sys.exit("brainstorms have no status; they stay as history")
+        refuse_if_retired(record, "discarding it", "and it is already retired, so there is nothing to discard")
         set_fields(record, status="discarded", note=args.note)
         concatenate(hub_dir, args.wt)
         print(f"{record['id']} discarded")
     elif args.cmd == "reactivate":
-        record = find(hub_dir, args.rid)
-        set_fields(record, status="active", superseded_by=None, note=None)
+        record = find_with_rules(args.wt, args.rid)
+        if record.get("status") not in PAST:
+            sys.exit(f"{record['id']} is {record.get('status') or 'a brainstorm, which has no status'}; only a superseded or discarded record is reactivated")
+        set_fields(record, status="active", superseded_by=None, note=REACTIVATED if record.get("superseded_by") else None)
         concatenate(hub_dir, args.wt)
         print(f"{record['id']} active")
     elif args.cmd == "areas":

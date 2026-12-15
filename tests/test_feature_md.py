@@ -1,6 +1,7 @@
 import os
 import re
 import unittest
+from unittest import mock
 
 from helpers import (
     TempCase,
@@ -21,6 +22,7 @@ from helpers import (
     write_record,
 )
 import config
+import ids
 import paths
 
 
@@ -97,6 +99,15 @@ class InAWorktreeOfARegisteredRepositoryTests(InAWorktreeOfARegisteredRepository
         self.start()
         path = run_ok("records", "new", self.wt, "decision", "Poll").split()[1]
         self.assertEqual(records.parse(path)[0]["repo"], "web-app")
+
+    def test_a_new_record_is_refused_when_its_file_exists(self):
+        self.start()
+        with mock.patch.object(ids, "new_number", return_value="k3f9xa2"):
+            path = run_ok("records", "new", self.wt, "decision", "Poll").split()[1]
+            code, out = run_script("records", "new", self.wt, "decision", "Poll")
+        self.assertNotEqual(code, 0)
+        self.assertIn("already exists", out)
+        self.assertIn("# ", open(path).read())
 
 
 class WhenTheRepositoryHasNoConfigRowTests(InAWorktreeOfARegisteredRepositoryCase):

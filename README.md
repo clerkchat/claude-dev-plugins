@@ -156,6 +156,9 @@ Runs the focuses that fit what a design, plan, or brief describes (a
 tenant-facing endpoint gets tenant isolation; a prompt gets the LLM focus) and
 writes the questions worth settling before building, marked settle-first,
 worth settling, or note. Going through them records each answer as a decision.
+The design focus includes "Types that match the value": it asks whether the
+design adds an optional field that only some code paths fill, a signature whose
+result shape varies with an argument, or a partial load typed as the full type.
 
 Before a change is defined, a survey reads the existing code (paths, a module,
 or the code a record names) with the refactor focuses and the trap focuses that
@@ -171,11 +174,56 @@ cites, a parked idea, a fix made now, or a drop.
 >
 > What guidance have I given?
 
-- An answer that holds beyond the case at hand is kept as guidance, for this
-  branch only or for the feature or one of its areas.
+- An answer that holds beyond the case at hand is kept as a guidance record at
+  one of three scopes: this branch, the feature (or one of its areas), or the
+  repository. Write one by hand with
+  `records.py new <worktree> guidance "<rule>" --scope branch|feature|repo`.
+- When two scopes disagree, the narrower one holds: a branch rule beats a
+  feature rule, which beats a repository rule.
 - Every later step follows it: design checks, building, passes, and review.
+  They read one generated file, written by `guidance.py <worktree>`, that lists
+  the branch's Purpose and the rules of all three scopes.
 - It picks up rules from your answers without being told, and says in one line
   what it recorded.
+- `branch-notes.md` holds only the Role line and the Purpose; it holds no rules.
+
+#### Raised edge cases
+
+> Do the webhook handlers retry on a timeout?
+
+An edge case is settled in this order, by a builder and by the edge-cases,
+error-handling, and concurrency lenses alike:
+
+1. A handoff, a brief requirement, or your decision that names how to handle
+   the case is followed, and nothing is raised.
+2. Otherwise a guidance rule that covers it is followed.
+3. Otherwise the sibling code decides: the other handlers or importers of the
+   same kind. When most of them handle the case, so does the new code.
+4. When most siblings leave it unhandled, or they are split, the case is
+   raised and not handled. A builder reports it on its `edge cases raised:`
+   line, and a lens writes a fix that starts "Discuss first:", each with how many
+   siblings go which way.
+
+Raised cases are put to you as one list at the end of each milestone. Each
+ruling is recorded as a repository rule, so the next change meets the same case
+already settled.
+
+#### Your role in a branch
+
+`branch-notes.md` starts with a Role line, `author` when you write the branch
+and `reviewer` when you review someone else's. It is inferred once, from the
+branch's commits and pull request, and shown to you in one line; edit it, or
+read and set it with `records.py role <worktree>`. While it is unset, the
+plugin acts as for a reviewer.
+
+| | Author | Reviewer |
+| --- | --- | --- |
+| A milestone's passes, pass reviews, and fixes | Run to completion | Pause for the user |
+| An offered refactor | Made, as its own commit | Not made unasked |
+| Suggested marks on findings | Fix, Discuss, Defer, Ignore | Post, Ignore |
+| Subsumption review verdicts | Built without asking | Inventory shown, picked verdicts built |
+
+Posting to GitHub waits for your yes in both roles.
 
 #### Weighing options
 
@@ -216,6 +264,26 @@ and the same choice can rightly come out differently on a live path.
 
 You read the result as small commits, each with its tests run. When the work
 reaches a choice no record settles, it stops and asks you rather than guessing.
+
+Defenses are kept in proportion to the failures they handle. When a step can be
+rerun without repeating an effect (a message sent, money charged), a failure is
+handled by making the rerun converge to the state an unbroken run leaves, and
+the one convergence test replaces a guard and a test per failure. A step that
+is not safe to rerun keeps its defense, with the effect as the reason.
+
+At the end of each milestone a subsumption review lists the defenses the
+milestone added and proposes removing those a later change made redundant,
+together with the tests that pin only them. `build.py range <worktree> <milestone>`
+prints the milestone's commits, and `build.py subsumption` records the result.
+Status also suggests the review when a milestone's tests have grown far faster
+than its code (net test lines over net code lines).
+
+Code follows the `writing-code` guidance: clean up first, reuse what exists,
+keep one source of truth, and write tests as a shared baseline with small parts
+that each add one thing. It also asks that a type say what the value holds
+where it is used: a field only some code paths fill goes on a separate type built
+from the base type, a flag that changes a result's shape gets its own function,
+and a partial load returns a type holding only what it fetched.
 
 #### Passes
 

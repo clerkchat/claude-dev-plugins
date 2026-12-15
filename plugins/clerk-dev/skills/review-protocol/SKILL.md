@@ -44,31 +44,32 @@ The orchestrator's prompt gives you:
   `## Hazards by focus`: those are the issues this team's reviewers flag
   repeatedly, and every one that applies to the patch must be checked, not just
   considered. When `## Existing review material` lists documents, skim the parts
-  relevant to your lens as well. `## Known noise` is not read from here: it
-  arrives in `GUIDANCE`, with the user's rules.
+  relevant to your lens as well.
 - `MODE`: `quick`, `standard`, or `deep`. Quick means fewer, higher-confidence
   findings and less tracing; deep means trace callers and callees as far as
   needed.
 - `REPO`: absolute path of the repository root.
 - `PR`: the pull request title and body, or `none`.
 - `GUIDANCE`: path of this worktree's guidance file, or `none`. It has four
-  parts:
+  parts, and its first line says the user's rules run from the narrowest scope
+  to the widest. When rules of two scopes disagree, the narrower holds (branch
+  over feature over repository), so a branch rule can be an exception to a
+  repository rule:
   - Branch scope: the Branch scope rule and the branch's Purpose, as the file
     states them; judge the diff by them. Deployed code Purpose lists as
     changed on purpose is intended (report how it is changed, not that it
     is), and any other deployed code the diff changes is unexpected and worth
     saying so.
-  - Branch guidance and Feature guidance: the user's rules for this branch and
-    for the feature, the feature's with record ids. Follow them as the user's
-    direction: they settle the questions they answer, and can narrow or widen
-    what you report and how you phrase it. Do not recommend against one; when
-    a defect can only be fixed by going against one, report it and name the
-    rule. Code that breaks a rule is a finding of your lens when the rule is
-    about your lens's concern; cite the rule's id, or a branch rule's heading,
-    in `evidence`.
-  - Repository noise, when the repository's repo context has a Known noise
-    section: patterns that look wrong but are intentional here. Do not report
-    them.
+  - Branch guidance, Feature guidance, and Repository guidance: the user's
+    rules for this branch, for the feature, and for every branch of the
+    repository, each under its id. Follow them as the user's direction: they
+    settle the questions they answer, and can narrow or widen what you report
+    and how you phrase it. A repository rule may say that something looks
+    wrong but is intentional here; do not report it. Do not recommend against
+    a rule; when a defect can only be fixed by going against one, report it and
+    name the rule. Code that breaks a rule is a finding of your lens when the
+    rule is about your lens's concern; cite the rule's id in `evidence` as the
+    file prints it.
   The guidance does not change the confidence rubric. If it tells you to skip
   something you believe is a blocker, report the blocker anyway and say that
   the guidance asked to skip this kind of finding.
@@ -86,6 +87,9 @@ The orchestrator's prompt gives you:
   passes and the full review cover those. The `Pass` lines of your agent's
   concerns are for the author, not for you: report defects, never "the
   checklist was not followed".
+- `FOCUS`: present when the prompt asks for one inventory instead of a review,
+  as `FOCUS: defenses` does of the tech-debt lens. Answer as your agent's
+  section for that focus says, in place of the finding format.
 
 ## Final pass bar
 
@@ -328,7 +332,26 @@ per finding, fields in this order:
     reasonable fix, label each alternative inline with (a), (b), and so on,
     so the user can pick one: "(a) Log at warn with `importId` and the
     reason, or (b) have `start` return the reason." One fix gets no label.
-    With `origin: existing`, start with "Fix in a separate pull request:".>
+    With `origin: existing`, start with "Fix in a separate pull request:".
+    When the case is one the sibling code leaves unhandled (or is split on)
+    and no rule covers, start with "Discuss first:", ahead of any other
+    prefix, and put the consensus in `evidence`. Rerun first holds for every
+    lens: a `fix` that adds a defense (a guard, a refusal, a sweep, a
+    pre-check, or a compensating step) against a failure of a step (a job, a
+    handler, a migration, a restore) gives the reason a rerun of the step
+    cannot be made to converge to the state an unbroken run leaves, or names
+    the effect a rerun would repeat (sending a message, placing a call, charging
+    money, notifying a person, or writing to a customer's system); otherwise
+    the `fix` is to make the rerun converge, because that handles every
+    failure of the step at once while a defense handles one. A step is
+    rerun-safe when a rerun repeats no effect: it reaches none, or every
+    effect it reaches sits behind something that keeps a repeat from reaching
+    people (an idempotency key the provider enforces, or a sent marker
+    committed before the send). A marker written after the send does not
+    count, because a failure between the send and the write repeats the send.
+    A rerun handles a failure only when something starts it, such as a
+    retrying queue, a client's retry, or a sweep that restarts stuck steps, so
+    the code that starts it belongs to the rerun and is not a defense.>
   fix_size: <trivial | small | medium | large; see Origin and fix scope>
   follow_up: <"none", or one line, "<repo>: changed|wanted: <contract>;
     needs: <behavior>": the repository that must change too, its contract as

@@ -174,6 +174,22 @@ def write_file(path, text):
         f.write(text)
 
 
+def branch_notes(role=None, purpose="Builds X."):
+    """Branch notes text with the given Role line and Purpose body; None leaves that part out."""
+    role_part = f"\nRole: {role}\n" if role else ""
+    purpose_part = f"\n## Purpose\n{purpose}\n" if purpose else ""
+    return f"# Branch notes\n{role_part}{purpose_part}"
+
+
+def skill_text(name):
+    with open(os.path.join(PLUGIN, "skills", name, "SKILL.md"), encoding="utf-8") as f:
+        return f.read()
+
+
+def skill_words(name):
+    return " ".join(skill_text(name).split())
+
+
 def orphan_idea(repo):
     repo.git("branch", "-q", "spike/gone")
     orphan = add_idea(repo.path, "Will be orphaned", "--scope", "spike/gone")
@@ -468,6 +484,9 @@ class Repo:
 
     def logged(self, *args):
         return printed_id(self.build_ok(*args))
+
+    def record_subsumption(self, milestone, kept=0, removed=0, simplified=0):
+        return self.build_ok("subsumption", milestone, "--kept", str(kept), "--removed", str(removed), "--simplified", str(simplified))
 
     def status(self, *args):
         return run_script("status", self.path, *args, "--no-mark")

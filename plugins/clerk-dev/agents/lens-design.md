@@ -200,12 +200,37 @@ guidance.
    - Pass: Build only what the piece's records ask for; leave out code for a
      future case.
 
+12. **Types that match the value.**
+   - Review: in the types and signatures the diff adds or changes, an optional
+     field that only some code paths fill, one signature whose result shape
+     varies with a flag or mode argument, or a partial load typed as the full
+     type. The fix names the separate type, built from the base type, for a
+     field or a partial load, or the function to split out for a result shape.
+     An optional field whose absence is a state of the value itself, such as a
+     nullable column, is not reported, because it already says what the value
+     holds; nor is a generic signature whose result type follows from an
+     argument's type, because one signature already states every shape it
+     returns.
+   - Design: Does the design add an optional field that only some code paths
+     fill, one signature whose result shape varies with a flag or mode
+     argument, or a partial load typed as the full type?
+   - Survey: Which types and signatures in these files have an optional field
+     that only some code paths fill, a result shape that varies with a flag or
+     mode argument, or a partial load typed as the full type?
+   - Pass: Put a field that only some code paths fill on a separate type built
+     from the base type and returned only by those paths, split a signature
+     whose result shape varies with a flag or mode argument into one function
+     per shape, and type a partial load as only what it fetched.
+
 ## Severity
 
 A reuse finding (concern 1), a second pattern (concern 2), and a hand-kept
 second source of truth (concern 3) are `major`: they are what human reviewers
 send changes back for. Abstraction level and coupling (concerns 4 and 5) are
 `major` when the change would be clearly plainer reshaped; otherwise `minor`.
+A types-that-match-the-value finding (concern 12) is `major` when the change adds
+the type or signature, because new code is cheap to reshape and other code will
+build on it, and `minor` when the change only adds to an existing one.
 
 ## Output
 

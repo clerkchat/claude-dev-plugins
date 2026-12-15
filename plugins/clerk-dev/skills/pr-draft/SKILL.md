@@ -179,7 +179,7 @@ diff's files to them. Then list the non-test files no part holds (`git diff
 --name-only`, less the assigned ones): each goes to a part that uses it, else
 to "Other files, outside any part". Do this before launching any writer, so
 no shared file falls between parts. A file is test-only when its name marks it
-so (`*.test.*`, `*.spec.*`, `__tests__/`, fixtures, factories) or nothing
+so (it matches the `tests` row of `skills/review/routing.md`) or nothing
 outside tests imports it; test-only files are assigned to no part.
 
 ## 6. Write the draft

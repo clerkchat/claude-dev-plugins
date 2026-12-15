@@ -19,6 +19,7 @@ allowed-tools:
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/post-review.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/reconcile.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py *)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/render-report.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/stale-findings.py *)
@@ -150,6 +151,20 @@ Otherwise judge the candidates, which you do not do yourself:
    says a posted finding's thread is still open, follow Closing posted threads
    in the `review` skill.
 
+## Suggesting marks
+
+Before Pass 1, suggest a mark for every finding the user has not marked, from
+the marks the role table in Branch notes in `skills/review/tracking.md` gives
+the role (read with `records.py role <worktree>`; the reviewer column while the
+role is `unset`), judged together as "Several
+items waiting" in the `deliberate` skill describes. Show the suggestions in one
+list and record a mark only when the user agrees to it; a suggestion is never
+an instruction.
+
+- A finding whose `fix` starts "Discuss first:" follows the Discuss first rule
+  under the role table in `skills/review/tracking.md`.
+- A credit gets Post or Ignore in either role.
+
 ## Pass 1: fixes
 
 The queue is every finding whose instruction is `fix` or `noted` and whose
@@ -200,7 +215,7 @@ skipped without deciding counts as left and stays marked.
    resolution text if any, the instruction's note (which may say why it moved
    here from the fix queue), and the user's free-text notes in
    `notes/<merged id>.md`, which often hold the question they want answered, and
-   the guidance file (`records.py guidance <worktree> --out <run>/guidance.md`,
+   the guidance file (`guidance.py <worktree> --out <run>/guidance.md`,
    written when the pass starts and again after a rule is recorded), whose
    branch scope and rules may already settle it.
 2. Present it, weighed with the `deliberate` skill, whose first step sizes
@@ -322,7 +337,7 @@ branch's pull request.
    the anchor from the preview with the lines around it at the reviewed
    commit (`git show <reviewed commit>:<path>`; `patch/all.patch` holds only
    the latest review's commits), the previous text when redrafting, and once per
-   prompt the guidance file (`records.py guidance <worktree> --out
+   prompt the guidance file (`guidance.py <worktree> --out
    <run>/guidance.md`, written again after a rule is recorded). A group is one
    finding under the lead's id: the lead's fields, anchor, and lines, then
    each member's card fields, section, verifier's note, Post note, and free
@@ -507,10 +522,9 @@ Some decisions reach past their finding: a rule that would settle similar
 findings the same way, or a change to what the branch is for. Record those as
 well, without being asked, as soon as the decision is recorded, as "Guidance
 from answers" in `skills/review/tracking.md` describes: its routing says
-where each goes (a `###` rule under Guidance in the branch notes, a guidance
-record, a dated Purpose line naming the finding, or a decision), and the format
-of a branch rule is in Branch notes there. Every review and fix gets the rules
-through the guidance file, so a rule recorded now keeps the next run from
+where each goes (a rule record at the branch, feature, or repository scope, a
+dated Purpose line naming the finding, or a decision). Every review and fix
+gets the rules through the guidance file, so a rule recorded now keeps the next run from
 raising the same question. A decision that only settles its own finding (this
 card's tweak, a one-off exception) stays in the finding's Notes. Do not ask
 first; say in one line what the rule says and how far it reaches, so the user can
@@ -518,6 +532,8 @@ correct it.
 
 ## What never happens here
 
+- In the reviewer role, no Fix is suggested, and Pass 1's queue holds only
+  findings the user marked Fix themselves.
 - No edits to code in this session; fixes go through the fix skill.
 - No commits except through the fix skill, which follows the user's commit
   rules.

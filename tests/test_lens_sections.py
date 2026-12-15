@@ -130,6 +130,56 @@ class RolloutCleanupsOwedTest(unittest.TestCase):
         self.assertEqual([c.number for c in lens_mode.concerns("rollout")], list(range(1, 9)))
 
 
+class DesignTypesThatMatchTheValueTest(unittest.TestCase):
+    def test_is_the_twelfth_concern_and_the_lens_count_is_unchanged(self):
+        concerns = lens_mode.concerns("design")
+        self.assertEqual(len(concerns), 12)
+        self.assertEqual(concerns[11].title, "Types that match the value.")
+        self.assertEqual(len(lens_mode.lenses()), 25)
+
+    def test_severity_rates_it_by_whether_the_change_adds_the_type(self):
+        text = lens_text("design")
+        self.assertIn("(concern 12) is `major` when the change adds", " ".join(text.split()))
+
+
+class TechDebtDefensesFocusTest(unittest.TestCase):
+    FIELDS = ("defense", "kind", "file", "line", "end_line", "failure", "rerun", "verdict", "change", "tests", "saves")
+
+    def setUp(self):
+        self.text = lens_text("tech-debt")
+
+    def test_is_a_section_of_the_lens(self):
+        self.assertTrue(markdown_text.has_section(self.text, "Defenses focus"))
+
+    def test_follows_the_concerns(self):
+        found = heading_names(self.text)
+        self.assertLess(found.index("Concerns"), found.index("Defenses focus"))
+
+    def test_is_not_read_as_a_concern(self):
+        self.assertEqual([c.number for c in lens_mode.concerns("tech-debt")], list(range(1, 15)))
+
+    def test_answers_focus_defenses(self):
+        self.assertIn("`FOCUS: defenses`", markdown_text.section(self.text, "Defenses focus"))
+
+    def test_names_each_field_of_the_inventory(self):
+        block = re.search(r"```defenses\n(.*?)```", self.text, re.S).group(1)
+        self.assertEqual(re.findall(r"^(?:- |  )(\w+):", block, re.M), list(self.FIELDS))
+
+
+class TechDebtRefactorsThatCountTest(unittest.TestCase):
+    def setUp(self):
+        self.words = " ".join(lens_text("tech-debt").split())
+
+    def test_never_extracts_a_helper_with_one_caller(self):
+        self.assertIn("Never propose extracting a helper that would have one caller", self.words)
+
+    def test_holds_long_functions_to_the_rule(self):
+        self.assertIn("Long functions (concern 2) is held to the same rule", self.words)
+
+    def test_drops_a_split_for_readability_alone(self):
+        self.assertIn("a split for readability alone is not reported", self.words)
+
+
 class PassModeTextTest(unittest.TestCase):
     def test_catalogue_names_no_lens_without_pass_lines(self):
         self.assertIn("tech-debt", catalogue_lenses())
@@ -325,6 +375,43 @@ class EveryLensHasAPlainNameTest(unittest.TestCase):
     def test_names_each_lens_agent_but_credit(self):
         names = records.read_plain_names(ROUTING)
         self.assertEqual([lens for lens in lens_mode.lenses() if lens != "credit" and lens not in names], [])
+
+
+class GuidanceAndSiblingCodeTest(unittest.TestCase):
+    LENSES = ["edge-cases", "error-handling", "concurrency"]
+
+    def section(self, lens):
+        return markdown_text.section(lens_text(lens), "Guidance and sibling code")
+
+    def words(self, lens):
+        return " ".join(self.section(lens).split())
+
+    def test_the_three_lenses_state_it_the_same_way(self):
+        self.assertEqual(len({self.section(lens) for lens in self.LENSES}), 1)
+
+    def test_names_the_guidance_check_the_consensus_and_the_discuss_prefix(self):
+        for term in ("## Repository guidance", "sibling", "evidence", "path:line", '`fix` with "Discuss first:"'):
+            self.assertIn(term, self.words("edge-cases"))
+
+    def test_reports_a_blocker_a_rule_accepts(self):
+        self.assertIn("do not report it, unless you believe it is a blocker", self.words("edge-cases"))
+
+    def test_sits_outside_concerns(self):
+        for lens in self.LENSES:
+            for concern in lens_mode.concerns(lens):
+                with self.subTest(lens=lens, concern=concern.number):
+                    self.assertNotIn("Discuss first:", "".join(text for _, text in concern.lines))
+
+
+class DiscussSuggestionTest(unittest.TestCase):
+    def test_protocol_documents_the_fix_prefix(self):
+        self.assertIn('start with "Discuss first:"', read(PROTOCOL))
+
+    def test_verifier_names_the_rule_it_rejects_by(self):
+        self.assertIn("rejects a finding that an active rule in `GUIDANCE` settles", read(os.path.join(SKILLS, "review", "SKILL.md")))
+
+    def test_deliberate_suggests_discuss_never_fix(self):
+        self.assertIn("is suggested Discuss, never Fix", " ".join(read(os.path.join(SKILLS, "review", "tracking.md")).split()))
 
 
 if __name__ == "__main__":

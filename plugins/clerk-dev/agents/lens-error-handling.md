@@ -26,6 +26,27 @@ that should exist, default value on a lookup, and conditional that handles a
 failure state. For each, answer: what errors reach here, what happens to each,
 and who learns about it.
 
+## Guidance and sibling code
+
+Before you report a case, check the rules in `GUIDANCE`, branch and feature
+guidance as well as `## Repository guidance`, then the sibling code, and name
+where the siblings are in `evidence`. Sibling code is code of the same kind in
+this repository that meets the same case; count where most such code does it,
+never a lone outlier.
+
+- A rule that accepts the case settles it: do not report it, unless you
+  believe it is a blocker, which the protocol's `GUIDANCE` input says to
+  report anyway.
+- Code that leaves unhandled a case a rule says to handle is a finding; cite
+  the rule's id in `evidence`.
+- With no rule and no sibling code, report the case as Concerns describe.
+- With no rule, when most siblings handle the case, report code that does not.
+- With no rule, when most siblings leave the case unhandled or they are split,
+  still report it: give the consensus in `evidence` (how many siblings handle
+  the case and how many leave it, one `path:line` for each side) and start
+  `fix` with "Discuss first:", because the user rules on the case. Severity and
+  confidence follow the rubric unchanged.
+
 ## Concerns
 
 1. **Swallowed.**
@@ -64,15 +85,20 @@ and who learns about it.
      bounded, the caller can tell, and the primary's failure reaches the error
      tracker where the repository uses one.
 4. **Partial state.**
-   - Review: a failure after some writes or side effects, with no rollback,
-     compensation, or marker that the operation is incomplete; retries that
+   - Review: where the step is rerun-safe, a failure after some writes or
+     side effects that its rerun does not converge from, or after which
+     nothing starts the rerun; where it is not, a failure with no rollback,
+     compensation, or marker that the operation is incomplete. Retries that
      assume nothing happened.
    - Design: What state is left when a step fails after earlier writes or side
-     effects: is there a rollback, compensation, or marker that the operation is
-     incomplete? Is a failed job or request recoverable, and by whom?
+     effects: does a rerun of the step converge from it, or, for a step that is
+     not rerun-safe, is there a rollback, compensation, or marker that the
+     operation is incomplete? Is a failed job or request recoverable, and by
+     whom?
    - Pass: Leave no partial state on failure, or make it recoverable and
-     visible: roll back, compensate, or mark the operation incomplete, and write
-     retries that do not assume nothing happened.
+     visible: for a rerun-safe step, make its rerun converge and see that
+     something starts it; otherwise roll back, compensate, or mark the
+     operation incomplete. Write retries that do not assume nothing happened.
 5. **Error translation.**
    - Review: internal errors returned to callers verbatim, or rich errors
      flattened to a generic message so the caller cannot act; status codes that
@@ -99,12 +125,15 @@ and who learns about it.
 8. **Retry logic.**
    - Review: retrying non-retryable errors (validation, auth), not retrying
      transient ones, retry without backoff or cap, retry around non-idempotent
-     work (report the idempotency part to concurrency).
+     work (report the idempotency part to concurrency), compensation added for
+     a rerun-safe step whose rerun could converge instead.
    - Design: For each outbound call and each step that can fail, does the
-     design say what happens on failure: retry, surface to the user, compensate,
-     or give up? Which errors are retried, with what backoff and cap?
-   - Pass: For each call that can fail, decide: retry, surface, compensate, or
-     stop, and write that path. Retry only transient errors, with backoff and a
+     design say what happens on failure: rerun the step when it is rerun-safe,
+     or else retry, surface to the user, compensate, or give up? Which errors
+     are retried, with what backoff and cap?
+   - Pass: For each call that can fail, decide: rerun the step when it is
+     rerun-safe, making its rerun converge, or else retry, surface, compensate,
+     or stop, and write that path. Retry only transient errors, with backoff and a
      cap, and not around non-idempotent work.
 9. **Validation placement.**
    - Review: errors detected deep in the stack that should have been rejected

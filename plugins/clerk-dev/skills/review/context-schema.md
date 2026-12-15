@@ -112,12 +112,6 @@ when absent: `TODO*.md`, `docs/plans/**`.
 Pointers to repo skills or docs that lens agents should read for judgment calls
 (for example a coding-standards skill). Agents read these; do not restate them.
 
-## Known noise
-
-Patterns that look wrong but are intentional here, so lenses do not re-report
-them. `records.py guidance --context` copies this section into the guidance
-file as Repository noise, which is where lenses read it.
-
 # Drafting a repo context
 
 When the user agrees to have one drafted (First runs in a repository, in the

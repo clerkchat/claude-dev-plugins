@@ -51,10 +51,9 @@ reason each, in a few lines. Do not start one.
 Inside a milestone (the `building` skill's Milestones), the happy-path pass
 is the draft: start it, then build it in handoffs as that skill describes
 (logged in the build log) instead of listing items, and end it when
-the draft is whole. The other passes run as below, one after another, with the
-milestone's stopping rules: stop for a builder's question, for a check
-with findings rated major or blocker (`grep -cE "severity: (blocker|major)"
-<run>/merged.md`), and for any finding in a required pass.
+the draft is whole. The other passes run as below, one after another, and stop
+where the last paragraphs of Milestones in the `building` skill say a milestone
+stops for the branch's role.
 
 The request to run a pass is the go-ahead to edit and commit for it, under the
 commit rules below.
@@ -69,8 +68,15 @@ commit rules below.
    (if any) and the code the piece touches, and write what this pass will do in
    this code as items: `passes.py item <worktree> <pass> "<what, with
    path:line>"`, one per change, specific enough that someone else could do it.
-   Leave out anything another pass in the catalogue owns. Show the items in a
-   few lines.
+   Leave out anything another pass in the catalogue owns, and an edge case the
+   code already tolerates: it is raised, not listed, as the `writing-code`
+   skill's section "Edge cases the code already tolerates" says, and is
+   recorded as step 8 of "After each handoff" in the `building` skill records
+   an `edge cases raised:` entry, with `--from <the pass>`. An item that adds
+   a defense carries the reason a rerun of the step cannot be made to
+   converge, or the effect a rerun would repeat, as the `writing-code` skill's
+   section "Rerun first" says; otherwise the item is to make the rerun
+   converge. Show the items in a few lines.
 3. **Write.** Follow the `writing-code` skill for the code and the `building`
    skill for the handoffs throughout.
    - Claude mode: do the items, one coherent change per commit: group items
@@ -119,10 +125,13 @@ commit rules below.
    --findings <lens>=<n>,...` (or `--result empty|error`). It exits non-zero
    when a requested lens did not run; say which. Then show the lifecycle strip (`skills/review/tracking.md`).
 6. **Report** in a few lines: the commits, items done and not applicable, and
-   the pass review's findings by lens with the run label. The pass ends here.
-   Findings are fixed through `review-fix` with the run label ("fix F-k3f9
-   <label>") or `review-triage`; never start fixing them, or a second pass, on
-   your own. A pass outside a milestone names its next step as "The next step
+   the pass review's findings by lens with the run label. A pass outside a
+   milestone then puts its open Discuss deferred items to the user as one list,
+   as The Discuss list in the `building` skill describes. The pass ends here.
+   Inside a milestone in the author role, mark and fix the findings as
+   Milestones in the `building` skill says, without waiting. Otherwise findings
+   are fixed through `review-fix` with the run label ("fix F-k3f9 <label>") or
+   `review-triage`, as the stops in Milestones of the `building` skill say. A pass outside a milestone names its next step as "The next step
    after committed work" in `skills/review/tracking.md` says; its own pass
    review counts only as far as status reports it. After the report, run a closing checkpoint, as "Closing checkpoint" in the `checkpoint` skill describes.
 

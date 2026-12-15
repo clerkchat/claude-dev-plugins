@@ -22,7 +22,8 @@ Other scripts import read(), write(), and the constants.
 """
 
 import argparse, datetime, os, re, sys
-from records import QUESTION, SURVEY, check_header, entry_with_id, find_entry, parse, question_id, question_number, write_atomic
+from markdown_text import parse
+from records import QUESTION, SURVEY, check_header, entry_with_id, find_entry, question_id, question_number, write_atomic
 import ids
 
 INSTRUCTIONS = ("Fix as recommended", "Fix as noted", "Discuss", "Defer", "Ignore", "Refine")

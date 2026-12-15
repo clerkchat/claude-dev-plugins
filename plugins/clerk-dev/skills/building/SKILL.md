@@ -1,6 +1,6 @@
 ---
 name: building
-description: The one intake for every item that becomes code: a coding request, a brief's requirements, a pass item, a review finding, or a follow-up. Sizes each against this repository's code in the session that owns the branch, hands the work to clerk-dev:builder at a model and effort, reviews the result, commits, keeps the build log, and works milestones. Use when the user says "build the plan", "build the next step", "build BRIEF-4tn8", "build F-k3f9", "start building", "send the next handoff", or similar; and, in a worktree with a .clerk-dev/ directory, before any edit for a request to change code however it is phrased: "do a to d", "make that change", "fix it", "go ahead", "implement that", or a yes to changes the session itself proposed. The builder agent does not load this skill; it preloads writing-code.
+description: The one intake for every item that becomes code: a coding request, a brief's requirements, a pass item, a review finding, or a follow-up. Sizes each against this repository's code in the session that owns the branch, hands the work to clerk-dev:builder at a model and effort, reviews the result, commits, keeps the build log, and works milestones. Use when the user says "build the plan", "build the next step", "build BRIEF-4tn8", "build F-k3f9", "start building", "send the next handoff", "run the subsumption review", or similar; and, in a worktree with a .clerk-dev/ directory, before any edit for a request to change code however it is phrased: "do a to d", "make that change", "fix it", "go ahead", "implement that", or a yes to changes the session itself proposed. The builder agent does not load this skill; it preloads writing-code.
 allowed-tools:
   - Bash(git add *)
   - Bash(git diff *)
@@ -40,10 +40,12 @@ Before handing off or writing the first code on a branch, run
 `${CLAUDE_PLUGIN_ROOT}/scripts/status.py <worktree> --setup` and settle each
 gap it prints with the user before building. When a session resumes building,
 show the map of where the work sits (`skills/review/tracking.md`) before the
-first handoff. Two of its gaps are this skill's own:
+first handoff. Three of its gaps are this skill's own:
 
 - No Purpose in `.clerk-dev/branch-notes.md`: draft it as
   `skills/review/tracking.md` describes and say in one line where.
+- No Role line there: infer it as Branch notes in `skills/review/tracking.md`
+  describes, and say it in one line.
 - The work is not cut into milestones: the feature's active plan names, for
   each step, its pieces, its brief, and what is done when it ends. If there is
   no plan, or its steps have no done line, propose the milestones to the user
@@ -53,6 +55,13 @@ first handoff. Two of its gaps are this skill's own:
 
 The others (a hub and feature, a review workspace, workspace rows whose
 worktree is missing) are settled as the output says.
+
+The setup check prints no gap for a Role line that says `reviewer`, so read the
+role with `records.py role <worktree>` as well. When it is `reviewer`, whether
+just inferred or already marked, say in one line that the branch is marked
+reviewer and ask once whether the role is now author, since a request to build
+on a reviewed branch most often means the inference was wrong; on yes, run
+`records.py role <worktree> --set author`. A headless session does not ask.
 
 ## Intake
 
@@ -67,6 +76,17 @@ Size the item against the code of the repository it is in, in the session
 that owns that branch, never in the repository that sent it: only that code
 shows how far the change goes. Most items size in one line, as the
 `deliberate` skill's trivial exit does.
+An item that changes a widely used type or shape, one that code outside the
+module declaring it reads or builds, is the exception: size it by running the
+repository's type check or compile, or its test run where it has neither, on a
+scratch edit and counting what breaks, not by an estimate or a grep for the
+field's readers, because code that drops or rebuilds a value without naming the
+field never shows in a grep. Count the distinct source files the errors name
+(for a test run, the failing test modules) with a command, and keep only the
+count and a short sample in context. Reverse the scratch edit by hand before the item is
+routed, editing back only the lines it changed, never with a git command that
+resets a file, such as restore, checkout, or stash, because those also drop
+uncommitted work in the same file.
 
 An item that is already `in-progress` with an active brief as its reference
 (a finding's reference in `status.tsv`, a follow-up's Outcome) is being built
@@ -79,9 +99,14 @@ a queue to the next item.
 - Large, many files, a shape others build on, or a new state to handle:
   grow it into a piece, a brief plus a one-step milestone, as "Growing an
   item" describes, without asking: the intake line, with a sentence on what
-  the change reaches, tells the user. Never cut the item into handoffs
+  the change reaches (the count of files that break, for a scratch edit),
+  tells the user. Never cut the item into handoffs
   without a brief. When the user says not to grow it, the item stays open at
-  its source with the route they chose as its note.
+  its source with the route they chose as its note. An item the run offered
+  itself (a builder's offered refactor, or a finding the session marked Fix
+  after a pass review) is proposed to the user instead of grown, because a
+  milestone the run grows for itself can offer the next one, and nothing
+  else would stop the chain.
 - Unclear: weigh it with the `deliberate` skill, the local code as its
   facts; its answer routes the item as small or large.
 
@@ -133,21 +158,27 @@ the item's size. Grow it without asking:
    new plan that supersedes it, restated in full as "Replanning writes a new
    plan" in the `feature` skill's `records.md` says, with the piece appended
    as a step naming the piece, "brief <brief>", and a done line in the
-   item's words; then run `build.py milestone <worktree> --step
-   <plan step> --passes <list>`, and edit the Plan line of every milestone
-   under way to the new plan's step, as Milestones step 1 says. When the
-   feature has no plan, run `build.py milestone <worktree> --brief <brief>
-   --piece "<title>" --passes <list>` and write no plan. The pass list is the
-   one Milestones step 1 gives.
+   item's words, and edit the Plan line of every milestone under way to the
+   new plan's step, as Milestones step 1 says. Plan the milestone itself only
+   when its work begins, because `build.py milestone` records the commit the
+   milestone starts at, and one recorded while another milestone is under way
+   would count that milestone's later commits as this one's. Then run
+   `build.py milestone <worktree> --step <plan step> --passes <list>`, or,
+   when the feature has no plan, `build.py milestone <worktree> --brief
+   <brief> --piece "<title>" --passes <list>` and write no plan. The pass list
+   is the one Milestones step 1 gives. Until then the grown item waits:
+   `status --focus implementation` lists its brief with none of its
+   requirements logged as built, and with a plan the map shows its step not
+   started.
 3. Mark the source item `in-progress`, naming the brief: a finding with
    `render-report.py --set <finding>=in-progress:<brief>`, re-rendered as the
    `review-fix` skill does, its instruction unchanged; a follow-up with
    `backlog.py set <worktree> <item> in-progress --ref <brief>`. A request has nothing to mark; the brief's Goal quotes it.
    Items grown into one brief are each marked alike.
-4. Say its intake line, routed `grown into <brief>` with its milestone and
-   when it runs: after the milestone under way, since passes cannot nest,
-   unless the user says now; then end or abandon the open pass first, as the
-   `pass` skill's Start step asks.
+4. Say its intake line, routed `grown into <brief>` with when its milestone
+   runs: after the milestone under way, since passes cannot nest, unless the
+   user says now; then end or abandon the open pass first, as the `pass`
+   skill's Start step asks.
 
 The piece is built like any other: its handoffs are `Source: piece`, logged
 with `build.py add` and `done`, and its source items close when it is built
@@ -156,7 +187,7 @@ with `build.py add` and `done`, and its source items close when it is built
 ### Scope
 
 Apply one scope test to every item: the Branch scope rule in the guidance
-file that `records.py guidance` writes (The handoff, item 3), read there
+file that `guidance.py` writes (The handoff, item 3), read there
 rather than restated here. The item's source says what the branch owes:
 
 | Source | What the branch owes | Reaching deployed code Purpose does not cover |
@@ -269,11 +300,9 @@ Give paths, not contents, for code and records. Every handoff gives:
    line, and `Reference: <path or git ref>` when porting.
 2. The goal in a sentence or two.
 3. The decisions to follow, by id and path, and the guidance file's path:
-   `records.py guidance <worktree> --for <the piece's brief> [--context
-   <git common dir>/clerk-dev/repo-context.md] --out <scratchpad>/guidance-<area>.md`
-   writes the Branch scope rule, the branch's Purpose, its guidance, the
-   feature's active guidance for the brief's area, and the repository's Known
-   noise (`--area <area>` names the area directly).
+   `guidance.py <worktree> --for <the piece's brief> --out
+   <scratchpad>/guidance-<area>.md` writes the guidance file (Branch notes in
+   `skills/review/tracking.md`; `--area <area>` names the area directly).
 4. The files expected to change, and any it must not touch.
 5. The tests to write or port, and the exact command to run them.
 6. The user's rules that bear on code, restated: the user's instructions
@@ -304,7 +333,9 @@ What each handoff adds, pasted word for word:
    which override the recommendation; read the code the evidence names at
    its current state, since line numbers may be off and function names are
    reliable; make the smallest change that makes the scenario impossible,
-   covering the sibling paths the evidence names; add or update a test that
+   covering the sibling paths the evidence names, and when the scenario is a
+   failure of a rerun-safe step, follow rerun first in the `writing-code`
+   skill: make the rerun converge rather than add a defense; add or update a test that
    reproduces the scenario and passes with the fix.
 4. Follow-up: the item's text is the need and its `Contract:` the contract,
    changed (old to new) or wanted (the shape another repository needs, and how
@@ -392,12 +423,20 @@ status lives only here; the brief is not edited for it.
 When the report of a brief's first handoff (none logged for it before) is read, show the lifecycle strip (`skills/review/tracking.md`).
 
 1. **Read the report.** Read it by its `status`, `size`, `scope`, `files:`,
-   `requirements:`, `questions:`, `deviations:`, `rollout:`, `cleanups:`,
-   `follow-ups:`, and `contract:` lines. A report that is empty, misses a line of the
+   `requirements:`, `questions:`, `deviations:`, `edge cases raised:`,
+   `refactor:`, `rollout:`, `cleanups:`, `follow-ups:`, and `contract:` lines. A report that is empty, misses a line of the
    builder's report, or has them out of order is sent back once, to the same
    builder with SendMessage, asking for the report alone; a second such report
    is handled as `status: stopped` with that as its reason, and its `files:`
-   are taken from `git status --short`.
+   are taken from `git status --short`. In the author role (Branch notes in
+   `skills/review/tracking.md`), a `refactor:` entry that is an offered
+   refactor goes to Intake as a request once this handoff is committed (step
+   7), after the rest of a queue, and is made as its own commit; Branch scope
+   applies to it as to any request, so one in deployed code Purpose does not
+   cover is proposed, not made. The `refactor:` line of a handoff that was
+   itself an offered refactor is said in one line and not made, so a chain of
+   refactors ends after one step. In the reviewer role it is said in one line and
+   not made.
 2. **Questions.** `questions:`, and a `status: stopped` that steps 3 and 4 do
    not cover, go back to the user (or are settled from the records and
    guidance) before anything else. Before asking,
@@ -474,8 +513,16 @@ When the report of a brief's first handoff (none logged for it before) is read, 
    `skills/review/tracking.md` describes, with `--from <handoff>` when the
    handoff is logged, otherwise the source item. In a queue, collect the offers
    and make them once when the queue ends, so no handoff waits on an answer.
+   Record each `edge cases raised:` entry without asking, as a deferred item
+   (`deferred.py add <worktree> "<the case>" --from <handoff, else the source
+   item> --path "left unhandled, as its siblings leave it" --open "<its
+   handling>" --instruction Discuss --note "<its consensus>"`), so no handoff
+   waits on one. Drop an entry that a
+   rule recorded since the handoff was sent now covers, or that repeats an
+   open Discuss item. They are put to the user once, as The Discuss list
+   describes.
 9. Say one line: the handoff, the commit, the tests, anything accepted, the
-   rollout considerations when `rollout:` is not "none", the source items step 7 closed, and the count it moves
+   rollout considerations when `rollout:` is not "none", the edge cases step 8 recorded when there are any, the source items step 7 closed, and the count it moves
    ("BUILD-9bz3 (export dialog) done in 4c1e2ab, tests pass: BRIEF-4tn8 now 27 of 32").
    The follow-ups and cleanups step 8 filed are listed in the next summary as
    "Talking to the user" in `skills/review/tracking.md` says.
@@ -551,15 +598,114 @@ skill:
    draft is whole, run the whole test suite once, and run its pass review.
 4. **The other passes**, in order, each as the `pass` skill runs one: its own
    builder with its one lens's Pass mode text, then its pass review.
-5. **Complete** when every planned pass has run or was skipped with a reason
-   (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one)
-   and the required passes' findings are triaged. `build.py milestones` and
+5. **Subsumption review**, after the last pass's review and, in the author
+   role, its fixes, as Subsumption review below describes.
+6. **Complete** when every planned pass has run or was skipped with a reason
+   (`build.py skip <worktree> MILE-2c8v <pass> --why "..."`; never a required one),
+   the required passes' findings are triaged, and, for a milestone with a
+   recorded start, the subsumption review is recorded.
+   Walk the Discuss list after the subsumption review's verdicts are built, as
+   The Discuss list below describes.
+   `build.py milestones` and
    status say where each milestone stands and what runs next; a complete
    milestone leads to the next one, and the message that starts it shows the
    map of where the work sits (`skills/review/tracking.md`). When the last milestone completes, show the lifecycle strip (`skills/review/tracking.md`). Then run a closing checkpoint, as "Closing checkpoint" in the `checkpoint` skill describes.
 
-Run the sequence without pausing between passes. Stop and bring to the user:
-a question a builder stopped on, a check that found anything rated major
-or blocker (triage it before the next pass, since later passes build on the
-code), or any finding in a required pass's check. Minor findings collect in
-their pass's run for triage at the end.
+The role (Branch notes in `skills/review/tracking.md`) sets where the sequence
+stops.
+
+In the author role, run it to completion with no pause between steps: the
+passes, their pass reviews, the fixes of their findings, the subsumption
+review and its verdicts, and the next milestone. After each pass review, mark each finding Fix as recommended when it
+has one recommendation, is in Branch scope, is sized up to medium, and its fix
+does not start "Discuss first:"; mark every other finding but a credit Discuss
+(`render-report.py --instruct <finding>=fix|discuss`). Run the fixes at once
+through the `review-fix` skill's Queue mode, one commit each. The discussions
+wait for the Discuss list in step 6. Stop and bring to the user: a question a
+builder stopped on or the records do not settle, a Branch scope answer that
+needs the user's yes, tests that still fail after the fix attempts, a guidance
+rule that cannot hold, a stop the user asked for, any finding rated major or
+blocker that you marked Discuss (triage it before the next pass, since later
+passes build on the code; list the run's major and blocker findings with
+`grep -E "^- id:|severity: (blocker|major)" <run>/merged.md`, which prints each
+severity under its finding's id), any finding of a required pass's check that you marked Discuss,
+and the Discuss list at the milestone's end. A whole-branch review's report stays
+the user's to mark; `review-triage` suggests marks for it. Rerunning a pass needs the
+user's ask in either role; the milestone's planned passes run without pausing.
+
+In the reviewer role, and while it is `unset`, run the sequence without pausing
+between passes, and stop and bring to the user: a question a builder stopped on, a check that found anything rated
+major or blocker (count them with `grep -cE "severity: (blocker|major)" <run>/merged.md`), any finding in a required pass's check, or the subsumption review's inventory.
+Minor findings collect in their pass's run for triage at the end. Never start
+fixing a pass's findings, or rerun a pass, unasked; the user triages them.
+
+### Subsumption review
+
+After the last pass's review and, in the author
+role, its fixes: list the defenses the milestone added and remove the ones
+a later change made redundant, because no pass looks back at a defense once its own pass review
+is done. Defense, rerun, and convergence test mean what the `writing-code`
+skill says.
+- `build.py range <worktree> MILE-2c8v` prints the milestone's commits as
+  `<start>..HEAD`; write `git diff <range>` to
+  `<scratchpad>/defenses-MILE-2c8v.patch` without printing it. When `range`
+  refuses, a milestone with no recorded start was planned before this step
+  existed and gets no review; when HEAD no longer reaches the start, ask the
+  user for the range.
+- Launch one `clerk-dev:lens-tech-debt` agent, as the `review-fix` skill
+  launches a recheck: `DIFF` that patch, `SCOPE: all`, `SLICES: none`, the
+  usual `CONTEXT`, the guidance file handoffs get as `GUIDANCE`,
+  `FOCUS: defenses`, and as `KEPT` what `build.py kept <worktree>
+  MILE-2c8v` prints, the defenses an earlier run of this review kept. Save
+  its reply with `agent-reply.py <output_file> --out
+  <scratchpad>/defenses-MILE-2c8v.md`. The inventory stays out of the
+  ledger, because a second run after a cleared conversation lists only the
+  defenses still there.
+- Who picks the verdicts follows the role table in Branch notes
+  (`skills/review/tracking.md`), and a verdict the user does not pick
+  counts as kept. Each remove or simplify verdict goes to Intake as a
+  request, the verdicts together as a queue (Queues), one commit each. Its handoff makes the
+  verdict's `change`, removes the tests the inventory names for that
+  defense, and adds a convergence test when the step has none. A handoff
+  that stops, or whose convergence test does not pass, leaves the defense
+  in place, and its verdict counts as kept, with that reason.
+- Record each defense as soon as it counts as kept, with its reason (the
+  lens's `keep` verdict, the user's choice, or the handoff that failed and
+  why): `build.py keep <worktree> MILE-2c8v "<defense> at <path:line>" --why
+  "<reason>"`, because a second run reads the kept list and would otherwise
+  judge the defense again, resending a handoff that already failed or asking
+  the user again.
+- Record the result once the verdicts are built, with zeros for an empty
+  inventory: `build.py subsumption <worktree> MILE-2c8v --kept <k>
+  --removed <r> --simplified <s>`. Until it is recorded, status shows the milestone as waiting on this review.
+
+Run the review also when the user asks ("run the subsumption review"): over
+the milestone under way, or, when none is, over the range the user names.
+Neither is recorded, its kept defenses included, because a run before the
+milestone ends would let its own review skip the commits that come after it.
+The one exception is a review over review fixes, the `<start>..HEAD` range
+that status's "Review fixes since" step names: run it as above with that
+range in place of the milestone (`build.py kept`, `keep`, and `subsumption`
+take `<start>..HEAD` where they take MILE-2c8v), because `subsumption` then
+records the range's end, and status measures only the fix commits after it,
+so the step clears.
+
+### The Discuss list
+
+Walk the Discuss list after the subsumption review's verdicts are built in a milestone,
+because a removed defense can take a raised edge case's code with it: put
+the open Discuss deferred items the milestone raised, and in the author role the findings its
+pass reviews left at Discuss, to the user as one list,
+weighed as "Several items waiting" in the `deliberate` skill, each with
+its consensus. Record each ruling without asking, as "Guidance from
+answers" in `skills/review/tracking.md` describes, as a repository rule
+with the consensus in its Why (`records.py new <worktree> guidance
+"<rule>" --scope repo --from <the item>`), confirm it in one line, and
+write the guidance file again; when the user narrows the ruling to the
+feature or the branch, the rule goes to that scope. Close the item
+`wont-fix` naming the rule when the case is left. When the ruling is to
+handle the case, send the handling in this branch's code through Intake as
+a request, its own commit, and close the item `fixed` with the commit.
+An entry the user puts off stays a deferred item, and no rule is written.
+Work outside a milestone (a queue, one request, a follow-up list) puts its
+list once, when it ends.

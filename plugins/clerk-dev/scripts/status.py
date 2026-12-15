@@ -33,7 +33,10 @@ Prints a short Markdown summary:
   - commits since the review that no review has read: not a follow-up's
     commit, not the fix of a finding (status.tsv, commits.tsv, or a
     resolution note names it), not covered by a narrow review, not
-    formatting only, not a merge; plus staged and unstaged changes;
+    formatting only, not a merge; plus staged and unstaged changes; and a
+    step suggesting a subsumption review once the fix commits since the
+    reviewed head, or since the last such review the build log records, grow
+    tests far faster than code (build.py fix_growth_step);
   - this worktree's open follow-ups, marking the ones created since the last
     status (the ledger's status-seen-backlog holds one line per backlog,
     `api 2026-12-02T09:15:00.000Z`, the time that status began reading it);
@@ -73,14 +76,15 @@ Prints a short Markdown summary:
     count, and each item's id, text, and Revisit;
   - the Note of each open pass and open handoff, the next-step note a
     checkpoint left, under Next-step notes.
-  - Rerouted, when a record's note or the branch notes has a note starting
-    `rerouted:` (an answer recorded in the wrong place): the count, and which.
+  - Rerouted, when a record of the feature or a branch or repository rule has
+    a note starting `rerouted:` (an answer recorded in the wrong place): the
+    count, and which.
 
 --setup prints only what a feature work session is missing, one line each with
 what to do, or "Setup: complete.": a clerk-dev config with a row for this
 worktree's repository (without one, the checks that need its name are left
-out, and every other view exits with that line); a Purpose in the branch
-notes, except on the main branch, which has none; a hub and feature when the worktree has a build log or passes, or another
+out, and every other view exits with that line); a Purpose and a Role line in
+the branch notes, except on the main branch, which has none; a hub and feature when the worktree has a build log or passes, or another
 worktree names it in its workspace and holds feature records; a review
 workspace when records, briefs, or follow-ups name other repositories (or it
 lacks a row for one); workspace rows whose worktree is missing, or whose Repo
@@ -108,9 +112,9 @@ import argparse, os, re, sys
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
-from markdown_text import body_section, section, table, table_rows
+from markdown_text import body_section, parse, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, config, ids, items, lifecycle, passes, paths, records
+import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, records, stores
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -238,8 +242,8 @@ def milestone_drift(worktree, hub_dir, entries):
     return out
 
 
-def purpose_gaps(here):
-    purpose, _ = records.branch_notes(here.worktree)
+def purpose_gaps(here, notes):
+    purpose = records.purpose_of(notes)
     return (
         []
         if purpose or here.on_main
@@ -249,6 +253,26 @@ def purpose_gaps(here):
             + "; draft it as tracking.md's Branch notes describes and show it to the user"
         ]
     )
+
+
+def role_gaps(here, notes):
+    if notes is None or here.on_main:
+        return []
+    stated = records.stated_role(notes)
+    if stated and stated.value in records.ROLES:
+        return []
+    problem = "the branch notes have no Role line" if stated is None else records.role_problem(stated)
+    return [f"Role: {problem}; infer it as tracking.md's Branch notes describes and set it with records.py role <worktree> --set {'|'.join(records.ROLES)}"]
+
+
+def leftover_guidance_gaps(here, notes):
+    problem = records.leftover_guidance(here.worktree, notes)
+    return [problem] if problem else []
+
+
+def notes_gaps(here):
+    notes = records.read_branch_notes(here.worktree)
+    return purpose_gaps(here, notes) + role_gaps(here, notes) + leftover_guidance_gaps(here, notes)
 
 
 def manifest_name(worktree):
@@ -327,14 +351,14 @@ def name_gaps(here):
 
 
 def store_gaps(here):
-    return backlog.read_store(backlog.store_of(here.worktree, here.own_repo)).problems if here.own_repo else []
+    return stores.read(backlog.store_of(here.worktree, here.own_repo).item_files).problems if here.own_repo else []
 
 
 def setup_gaps(here, built):
     """What a feature work session in this worktree is missing, one line each
     with what to do. Reads only; never writes."""
     named = coverage_gaps(here) if here.own_repo else []
-    return name_gaps(here) + purpose_gaps(here) + workspace_gaps(here) + feature_gaps(here, built) + named + plan_progress_gaps(here, built) + store_gaps(here)
+    return name_gaps(here) + notes_gaps(here) + workspace_gaps(here) + feature_gaps(here, built) + named + plan_progress_gaps(here, built) + store_gaps(here)
 
 
 def setup_lines(gaps):
@@ -366,13 +390,12 @@ REROUTED_RE = re.compile(r"^\s*(?:[-*]\s+)?(?:\d{4}-\d{2}-\d{2}\.?\s+)?rerouted:
 def rerouted_lines(here):
     rerouted = [
         record["id"]
-        for record in here.recs
-        if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in records.parse(record["path"])[1].splitlines())
+        for record in here.recs + records.branch_and_repository_rules(here.worktree)
+        if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in parse(record["path"])[1].splitlines())
     ]
-    in_notes = sum(1 for line in rf.read_text(paths.notes(here.worktree)).splitlines() if REROUTED_RE.match(line))
-    if not rerouted and not in_notes:
+    if not rerouted:
         return []
-    return ["", f"**Rerouted:** {len(rerouted) + in_notes}:", *id_lines(rerouted, ""), *([f"- {in_notes} in the branch notes"] if in_notes else [])]
+    return ["", f"**Rerouted:** {len(rerouted)}:", *id_lines(rerouted, "")]
 
 
 def pass_word(entry):
@@ -869,10 +892,13 @@ def work_items(recs, repos, home):
     ]
 
 
+STAGE_WORDS = {"happy-path": "the draft", build.SUBSUMPTION: f"the {build.SUBSUMPTION}"}
+
+
 def doing(entries, milestone, stage):
     brief = milestone["f"].get("Brief")
     busy = [entry["title"] for entry in build.handoffs(entries) if entry["f"].get("Status") in build.OPEN and brief and entry["f"].get("Brief") == brief]
-    return ("the draft" if stage == "happy-path" else f"the {stage} pass") + (f": {', '.join(busy)}" if busy else "")
+    return STAGE_WORDS.get(stage, f"the {stage} pass") + (f": {', '.join(busy)}" if busy else "")
 
 
 def item_mark(log, item, built):
@@ -1201,9 +1227,9 @@ def design_view(here, out, logs):
                 out += [f"  - {short(text, 110)}" for text in texts[:6]] + ([f"  - and {len(texts) - 6} more"] if len(texts) > 6 else [])
     else:
         out += ["", "- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir))]
-    guidance_rules = records.rules(hub_dir)
-    if guidance_rules:
-        out += ["", f'**Guidance:** {plural(guidance_rules, "active rule")}; say "what guidance have I given" to list them.']
+    active_rules = [rule for rule in records.read_scopes(here.worktree).items if rule.get("status") == "active"]
+    if active_rules:
+        out += ["", f'**Guidance:** {plural(active_rules, "active rule")}; say "what guidance have I given" to list them.']
     parked = backlog.feature_ideas(here.worktree)
     if parked:
         ideas_by_area = {}
@@ -1284,9 +1310,9 @@ def area_view(here, out, name, logs):
     ]
     if disagreements:
         out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
-    guidance_rules = [(record, rule) for record, rule in records.rules(hub_dir, area or None) if (record.get("area") or "") == area]
+    guidance_rules = [rule for rule in guidance.active(records.feature_rules(hub_dir)) if (rule.get("area") or "") == area]
     if guidance_rules:
-        out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {record['id']}: {short(rule, 110)}" for record, rule in guidance_rules]
+        out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {rule['id']}: {short(rule['rule'], 110)}" for rule in guidance_rules]
     parked = [item for item in backlog.feature_ideas(here.worktree) if (item.get("area") or "") == area]
     if parked:
         out += ["", f"**Parked ideas:** {len(parked)}"] + [
@@ -1438,7 +1464,8 @@ class Review(NamedTuple):
 
 
 def since_review(worktree, run, reviewed, head, out, steps):
-    unreviewed, counts_fix = [], 0
+    """(unreviewed commits as (sha, subject), fix commits) since the reviewed head."""
+    unreviewed, fixes = [], []
     if reviewed and is_ancestor(worktree, reviewed, head):
         counts = {"fix": 0, "follow-up": 0, "narrow": 0, "format": 0, "merge": 0}
         for sha, kind, subj in stale_findings_script.classify_since(worktree, run, reviewed, head):
@@ -1446,8 +1473,9 @@ def since_review(worktree, run, reviewed, head, out, steps):
                 unreviewed.append((sha, subj))
             else:
                 counts[kind] += 1
+            if kind == "fix":
+                fixes.append(sha)
         total = sum(counts.values()) + len(unreviewed)
-        counts_fix = counts["fix"]
         names = {
             "fix": ("fix", "fixes"),
             "follow-up": ("follow-up", "follow-ups"),
@@ -1466,7 +1494,7 @@ def since_review(worktree, run, reviewed, head, out, steps):
     elif reviewed:
         out.append(f"**Since the review:** the reviewed commit `{reviewed[:9]}` is not an ancestor of HEAD (rebased?); a full review is needed.")
         steps.append("The branch was rebased since the review: run `/clerk-dev:review --full`.")
-    return unreviewed, counts_fix
+    return unreviewed, fixes
 
 
 def unbuilt(reader):
@@ -1509,7 +1537,7 @@ def work_not_started(reader, run, mine, pass_log, own_work):
     return bool(own_work.followups or own_work.cleanups) or unbuilt(reader)
 
 
-def review_section(worktree, reader, run, head, out, not_started):
+def review_section(worktree, reader, run, head, out, not_started, entries):
     steps = []
     status = instr = numbers = {}
     reviewed = ""
@@ -1526,12 +1554,15 @@ def review_section(worktree, reader, run, head, out, not_started):
     feature = os.path.realpath(paths.latest(worktree, feature=True))
     if os.path.exists(rf.report_path(feature)):
         out.append(f"**Feature review:** `{paths.run_name(worktree, feature, feature=True)}` (the cross-repository check).")
-    unreviewed, counts_fix = since_review(worktree, run, reviewed, head, out, steps)
+    unreviewed, fixes = since_review(worktree, run, reviewed, head, out, steps)
+    fix_growth = build.fix_growth_step(worktree, entries, reviewed, fixes) if fixes else None
+    if fix_growth:
+        steps.append(fix_growth)
     staged = git(worktree, "diff", "--cached", "--name-only").splitlines()
     unstaged = git(worktree, "diff", "--name-only").splitlines()
     if staged or unstaged:
         out.append(f"**Working tree:** {len(staged)} files staged, {len(unstaged)} with unstaged changes.")
-    return Review(status, instr, numbers, unreviewed, counts_fix, staged), steps
+    return Review(status, instr, numbers, unreviewed, len(fixes), staged), steps
 
 
 def followups_here(worktree, reader, own, seen_at, own_work, out):
@@ -1665,7 +1696,7 @@ def findings_section(worktree, run, review, followups, head, out):
 def purpose_lead(here):
     if here.on_main:
         return []
-    purpose, _ = records.branch_notes(here.worktree)
+    purpose = records.branch_purpose(here.worktree)
     lines = [line.strip() for line in (purpose or "").splitlines() if line.strip()]
     builds = [line.split(":", 1)[1].strip() for line in lines if line.startswith("What this branch builds:")]
     lead = builds[0] if builds else next((line for line in lines if not line.startswith("Drafted ")), "")
@@ -1749,7 +1780,7 @@ def main():
         emit_view(worktree, out, strip)
         return
 
-    review, review_steps = review_section(worktree, reader, run, head, out, not_started)
+    review, review_steps = review_section(worktree, reader, run, head, out, not_started, mine.entries)
     followups_section(here, reader, own, seen_at, own_work, out)
     open_items = list(filter(backlog.is_open, own))
     chores = backlog_section(here, reader, open_items, check, out)

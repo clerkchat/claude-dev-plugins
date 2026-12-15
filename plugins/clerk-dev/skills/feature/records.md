@@ -74,7 +74,9 @@ Record bodies and the overview carry diagrams as "Diagrams" in
   `skills/feature/SKILL.md`.
 - **Ids.** An id is `:<hub branch>:<KIND>-<number>`, with a random number, and
   its kind is its type's prefix: STORM (brainstorm), DESIGN, DEC (decision),
-  GUIDE (guidance), PIECES, PLAN, BRIEF (brief). "Naming ids" in
+  GUIDE (guidance), PIECES, PLAN, BRIEF (brief). A rule's home is its scope:
+  `:<hub branch>:GUIDE-<number>` for the feature, `<repo>:<branch>:GUIDE-<number>` for a
+  branch, `<repo>::GUIDE-<number>` for the repository. "Naming ids" in
   `skills/review/tracking.md` gives the forms an id takes and where each is
   used. Parked ideas are backlog items, not records: `BL-k3f9` in the hub
   repository's backlog is unrelated to any record.
@@ -213,15 +215,16 @@ Polling load is bounded by open export dialogs; revisit if exports grow long.
 
 A rule from the user that settles choices beyond the question that prompted
 it: a principle, a preference, a constraint ("capabilities wire in through
-explicit lists, never a runtime registry"). A decision settles one choice and
+explicit lists, never a runtime registry"). It holds at one of three scopes
+(branch, feature, repository), set with `--scope`, and only a feature rule is
+kept in the hub and has an area. A decision settles one choice and
 records what it rejected; guidance decides the next ones. Written without
 being asked whenever an answer carries one (see "Guidance from answers" in
 `skills/review/tracking.md`). Refined by superseding, like a decision.
 Builder handoffs, lens prompts, and design checks all get the
-active guidance through the file `records.py guidance` writes, and people read
-it the same way: the branch's scope and guidance, then every active rule in
-full with its why and what it applies to. Superseded and discarded rules show
-in `records.py list`.
+active guidance through the file `guidance.py` writes, and people read
+it the same way (Branch notes in `skills/review/tracking.md` describes the
+file). Superseded and discarded rules show in `records.py list`.
 
 ```markdown
 # :feat/x:GUIDE-4tn8c5r. Capabilities wire in through explicit lists

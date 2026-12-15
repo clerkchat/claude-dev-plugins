@@ -44,5 +44,9 @@ def viewer_login(cwd):
     return json.loads(gh(["api", "user"], cwd))["login"]
 
 
+def pr_view(cwd, fields):
+    return json.loads(gh(["pr", "view", "--json", fields], cwd))
+
+
 def pr_number(cwd):
-    return json.loads(gh(["pr", "view", "--json", "number"], cwd))["number"]
+    return pr_view(cwd, "number")["number"]

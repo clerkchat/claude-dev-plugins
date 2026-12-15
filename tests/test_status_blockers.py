@@ -1,6 +1,8 @@
+import json
 import os
 import re
 import shutil
+import subprocess
 import unittest
 from unittest import mock
 
@@ -8,6 +10,7 @@ from helpers import (
     RunCase,
     StartsFromTemplate,
     add_backlog_item,
+    branch_notes,
     check_file,
     check_id,
     created,
@@ -30,6 +33,8 @@ from helpers import (
     write_workspace,
 )
 import config
+import gh_api
+import gitutil
 import markdown_text
 import paths
 import run_files
@@ -534,6 +539,15 @@ class ReroutedTests(BacklogStatusCase):
         decision = write_record(self.repo.path, 7, "decision", "Moved", body="## Decision\n\nrerouted: to web.")
         self.assertIn(f"**Rerouted:** 1:\n- {self.short(decision)}", self.repo.status_ok())
 
+    def test_lists_a_rerouted_branch_rule_by_its_id(self):
+        rule = run_ok("records", "new", self.repo.path, "guidance", "Moved", "--scope", "branch").split()[0]
+        run_ok("records", "discard", self.repo.path, rule, "--note", "rerouted: to web.")
+        self.assertIn(f"**Rerouted:** 1:\n- {self.short(rule)}", self.repo.status_ok())
+
+    def test_leaves_a_rerouted_line_in_the_branch_notes_uncounted(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nBuilds X.\n\n- rerouted: to web.\n")
+        self.assertNotIn("**Rerouted:**", self.repo.status_ok())
+
 
 class WorkspaceRowNameTests(BacklogStatusCase):
     def test_a_row_named_as_in_the_config_is_no_gap(self):
@@ -675,7 +689,24 @@ class WhenThereIsNoConfigWithWorkspaceRowsTests(BacklogStatusCase):
         self.assertEqual(self.setup_gaps().count("No clerk-dev config"), 1)
 
 
-class PreflightTests(BlockersCase):
+class PreflightCase(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        self.gh_replies = {}
+        patcher = mock.patch.object(gh_api, "gh", side_effect=self.reply_gh)
+        self.gh = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def reply_gh(self, args, cwd, stdin=None):
+        if args[0] not in self.gh_replies:
+            raise gh_api.GhError("gh is not installed")
+        return json.dumps(self.gh_replies[args[0]])
+
+    def role_line(self):
+        return next(line for line in run_ok("preflight", self.repo.path).splitlines() if line.startswith("- Role: "))
+
+
+class PreflightTests(PreflightCase):
     def test_counts_the_follow_ups_owed_on_this_branch(self):
         add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
         add_backlog_item(self.repo.path, "followup", "Later", "--origin", "web abc1234", "--scope", "new")
@@ -694,6 +725,98 @@ class PreflightTests(BlockersCase):
         tip = self.repo.git("rev-parse", "HEAD")
         os.remove(os.path.join(self.repo.path, ".git", "objects", tip[:2], tip[2:]))
         self.assertIn("preflight failed: git merge-base HEAD origin/main failed", run_ok("preflight", self.repo.path))
+
+
+class PreflightRoleTests(PreflightCase):
+    def test_prints_the_role_the_notes_name(self):
+        write_file(paths.notes(self.repo.path), branch_notes(role="reviewer", purpose=None))
+        self.assertEqual(self.role_line(), "- Role: reviewer")
+
+    def test_names_a_line_naming_another_role(self):
+        write_file(paths.notes(self.repo.path), branch_notes(role="maintainer", purpose=None))
+        self.assertEqual(self.role_line(), "- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer")
+
+    def test_names_lines_that_disagree(self):
+        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: author\nRole: reviewer\n")
+        self.assertEqual(self.role_line(), "- Role: the branch notes' Role lines disagree: `Role: author` and `Role: reviewer`")
+
+
+class WhenTheBranchHasAPullRequestTests(PreflightCase):
+    def setUp(self):
+        super().setUp()
+        self.gh_replies = {"pr": {"number": 7, "author": {"login": "alice"}}, "api": {"login": "bob"}}
+
+    def test_names_who_opened_it_against_the_viewer(self):
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by alice, not you (bob); no commits since the merge base")
+
+    def test_says_you_when_the_viewer_opened_it(self):
+        self.gh_replies["api"] = {"login": "alice"}
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by you; no commits since the merge base")
+
+    def test_names_no_opener_when_the_viewer_is_unknown(self):
+        del self.gh_replies["api"]
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: no commits since the merge base")
+
+    def test_lists_commits_by_others_beside_a_pull_request_you_opened(self):
+        self.gh_replies["api"] = {"login": "alice"}
+        self.repo.git("config", "user.email", "t@t")
+        self.repo.git("commit", "--allow-empty", "-qm", "theirs", "--author=Other <other@example.com>")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: pull request #7 opened by you; 0 of 1 commit since the merge base by you (t@t)")
+
+    def test_asks_gh_nothing_once_the_notes_name_a_role(self):
+        write_file(paths.notes(self.repo.path), branch_notes(role="author", purpose=None))
+        self.role_line()
+        self.gh.assert_not_called()
+
+
+class WhenThePluginPostedThePullRequestTests(PreflightCase):
+    def test_names_the_posted_pull_request(self):
+        run_ok("pr-posted", "record", self.repo.path, "--number", "7", "--url", "https://example.com/pull/7")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: the plugin posted pull request #7; no commits since the merge base")
+
+
+class WhenTheBranchHasNoCommitsTests(PreflightCase):
+    def test_says_there_are_none_since_the_merge_base(self):
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: no commits since the merge base")
+
+
+class WhenTheCommitsCannotBeListedTests(PreflightCase):
+    def test_says_so_instead_of_that_there_are_none(self):
+        run = gitutil.git_run
+
+        def fail_the_log(worktree, *args, **kwargs):
+            return subprocess.CompletedProcess(args, 128, "", "fatal") if args[0] == "log" else run(worktree, *args, **kwargs)
+
+        with mock.patch.object(gitutil, "git_run", fail_the_log):
+            self.assertEqual(self.role_line(), "- Role: unset; evidence: could not list the commits since the merge base")
+
+
+class WhenThereIsNoMergeBaseTests(PreflightCase):
+    def test_says_no_commits_were_counted(self):
+        self.repo.git("remote", "remove", "origin")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: no merge base with the remote main, so no commits counted")
+
+
+class WhenTheBranchHasCommitsTests(PreflightCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git("config", "user.email", "t@t")
+        self.repo.commit("one")
+
+    def test_counts_those_by_the_configured_email(self):
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: 1 of 1 commit since the merge base by you (t@t)")
+
+    def test_counts_only_yours_among_several_authors(self):
+        self.repo.git("commit", "--allow-empty", "-qm", "two", "--author=Other <other@example.com>")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: 1 of 2 commits since the merge base by you (t@t)")
+
+    def test_says_so_without_a_configured_email(self):
+        self.repo.git("config", "user.email", "")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: 1 commit since the merge base, and no git user.email to match them to")
+
+    def test_counts_none_by_another_email(self):
+        self.repo.git("config", "user.email", "me@example.com")
+        self.assertEqual(self.role_line(), "- Role: unset; evidence: 0 of 1 commit since the merge base by you (me@example.com)")
 
 
 class ParkedIdeasTests(BacklogStatusCase):
@@ -723,6 +846,17 @@ class ParkedIdeasTests(BacklogStatusCase):
     def test_an_adopted_idea_is_no_longer_parked(self):
         self.backlog("set", self.phone_digits, "adopted", "--ref", self.decision)
         self.assertIn("**Parked ideas:** 1 (feature-wide: 1)", self.view("--focus", "design"))
+
+
+class GuidanceCountTests(BacklogStatusCase):
+    def setUp(self):
+        super().setUp()
+        write_record(self.repo.path, 8, "guidance", "Small", body="## Rule\n\nKeep it small.")
+        for scope in ("branch", "repo"):
+            run_ok("records", "new", self.repo.path, "guidance", "Small", "--scope", scope)
+
+    def test_the_feature_view_counts_the_active_rules_of_every_scope(self):
+        self.assertIn("**Guidance:** 3 active rules;", self.repo.status_ok("--focus", "design"))
 
 
 class WhenAreaTextIsBlankTests(BacklogStatusCase):
@@ -944,6 +1078,39 @@ class PurposeGapTests(BacklogStatusCase):
         self.assertIn("- Purpose: no .clerk-dev/branch-notes.md", self.setup_gaps())
 
 
+class RoleGapTests(BacklogStatusCase):
+    def test_notes_without_a_role_line_ask_for_one(self):
+        write_file(paths.notes(self.repo.path), branch_notes())
+        self.assertIn("- Role: the branch notes have no Role line; infer it", self.setup_gaps())
+
+    def test_notes_with_a_role_say_nothing(self):
+        write_file(paths.notes(self.repo.path), branch_notes(role="reviewer"))
+        self.assertNotIn("Role", self.setup_gaps())
+
+    def test_a_role_line_naming_another_role_is_named(self):
+        write_file(paths.notes(self.repo.path), branch_notes(role="maintainer"))
+        self.assertIn("- Role: the branch notes' line `Role: maintainer` names neither author nor reviewer;", self.setup_gaps())
+
+    def test_missing_notes_leave_it_to_the_purpose_gap(self):
+        self.assertNotIn("- Role:", self.setup_gaps())
+
+
+class LeftoverGuidanceSectionTests(BacklogStatusCase):
+    NOTES = "# Branch notes\n\n## Purpose\nBuilds X.\n\n## Guidance\n\n### Keep it small\n\nText.\n\n### Name things\n\nText.\n"
+
+    def test_setup_says_once_that_agents_no_longer_read_the_rules(self):
+        write_file(paths.notes(self.repo.path), self.NOTES)
+        self.assertEqual(self.setup_gaps().count(".clerk-dev/branch-notes.md has a Guidance section with 2 rules. Agents no longer read it;"), 1)
+
+    def test_setup_prints_a_rule_command_that_gives_the_title(self):
+        write_file(paths.notes(self.repo.path), self.NOTES)
+        self.assertIn('records.py new <worktree> guidance "<rule>" --scope branch', self.setup_gaps())
+
+    def test_notes_with_no_guidance_section_say_nothing(self):
+        write_file(paths.notes(self.repo.path), branch_notes())
+        self.assertNotIn("Guidance section", self.setup_gaps())
+
+
 class OnMainCase(BacklogStatusCase):
     def setUp(self):
         super().setUp()
@@ -959,8 +1126,12 @@ class OnMainTests(OnMainCase):
     def test_setup_asks_for_no_purpose(self):
         self.assertNotIn("Purpose", self.setup_gaps())
 
+    def test_setup_asks_for_no_role(self):
+        write_file(paths.notes(self.repo.path), branch_notes())
+        self.assertNotIn("Role", self.setup_gaps())
+
     def test_prints_no_purpose_line(self):
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\n## Purpose\nWhat this branch builds: the widget.\n")
+        write_file(paths.notes(self.repo.path), branch_notes(purpose="What this branch builds: the widget."))
         self.assertNotIn("**Purpose:**", self.repo.status_ok())
 
     def test_next_says_to_spin_up_a_worktree_for_new_work(self):

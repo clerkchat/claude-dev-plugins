@@ -1,6 +1,7 @@
 import datetime, json, os, re, subprocess, sys
 from collections import namedtuple
-import ids, paths
+import ids, paths, stores
+from atomic_files import write_atomic
 from loading import load_script, readable
 from markdown_text import section, table_rows
 
@@ -36,14 +37,7 @@ def tsv_cell(value):
 
 def write_text(path, text):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    partial = f"{path}.{os.getpid()}.tmp"
-    try:
-        with open(partial, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(partial, path)
-    finally:
-        if os.path.exists(partial):
-            os.remove(partial)
+    write_atomic(path, text, mode=0o666)
 
 
 def write_rows(path, header, rows):
@@ -175,8 +169,7 @@ RAW_STEM_SUFFIX = re.compile(r"(-part\d+|-\d+)$")
 
 def raw_paths(run):
     directory = raw_dir(run)
-    names = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
-    return [os.path.join(directory, name) for name in names if name.endswith(".md")]
+    return [os.path.join(directory, name) for name in stores.md_files(directory)]
 
 
 def raw_head(path):

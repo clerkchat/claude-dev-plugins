@@ -37,23 +37,31 @@ DEFAULT_GLOBS = [
 DATA_EXT = (".json", ".csv", ".yaml", ".yml", ".sql", ".txt", ".tsv", ".ndjson")
 
 
-def measure(path):
+def measure_lines(lines):
     files, cur = [], None
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            match = re.match(r"^diff --git a/(.*?) b/(.*)$", line)
-            if match:
-                cur = {"file": match.group(2).strip(), "bytes": 0, "added": 0, "removed": 0}
-                files.append(cur)
-                continue
-            if cur is None:
-                continue
-            cur["bytes"] += len(line.encode("utf-8"))
-            if line.startswith("+") and not line.startswith("+++"):
-                cur["added"] += 1
-            elif line.startswith("-") and not line.startswith("---"):
-                cur["removed"] += 1
+    for line in lines:
+        match = re.match(r"^diff --git a/(.*?) b/(.*)$", line)
+        if match:
+            cur = {"file": match.group(2).strip(), "bytes": 0, "added": 0, "removed": 0}
+            files.append(cur)
+            continue
+        if cur is None:
+            continue
+        cur["bytes"] += len(line.encode("utf-8"))
+        if line.startswith("+") and not line.startswith("+++"):
+            cur["added"] += 1
+        elif line.startswith("-") and not line.startswith("---"):
+            cur["removed"] += 1
     return files
+
+
+def measure(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return measure_lines(f)
+
+
+def measure_diff(text):
+    return measure_lines(text.splitlines(keepends=True))
 
 
 def reason(file, globs):
@@ -73,6 +81,14 @@ def estimate_tokens(nbytes):
     return nbytes // 4
 
 
+def classify(files, globs):
+    """Give each file its token estimate and exclusion reason; returns (included, excluded)."""
+    for file in files:
+        file["tokens"] = estimate_tokens(file["bytes"])
+        file["excluded"] = reason(file, globs)
+    return [file for file in files if not file["excluded"]], [file for file in files if file["excluded"]]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("patch")
@@ -82,11 +98,7 @@ def main():
     args = parser.parse_args()
     globs = DEFAULT_GLOBS + args.exclude
     files = measure(args.patch)
-    for file in files:
-        file["tokens"] = estimate_tokens(file["bytes"])
-        file["excluded"] = reason(file, globs)
-    included = [file for file in files if not file["excluded"]]
-    excluded = [file for file in files if file["excluded"]]
+    included, excluded = classify(files, globs)
     rows = ["file\tbytes\tadded\tremoved\ttokens\texcluded"] + [
         f"{file['file']}\t{file['bytes']}\t{file['added']}\t{file['removed']}\t{file['tokens']}\t{file['excluded']}"
         for file in sorted(files, key=lambda file: -file["tokens"])

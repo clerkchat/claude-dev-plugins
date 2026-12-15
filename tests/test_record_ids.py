@@ -34,6 +34,7 @@ from helpers import (
     write_workspace,
 )
 import build
+import guidance
 import ids
 import items
 import passes
@@ -259,7 +260,7 @@ class GuidanceForTests(TypedIdCase):
         write_check(self.root, check_id(self.brief, 1), CHECK.format(record=self.brief))
 
     def rules_for(self, text):
-        feature_rules = self.records("guidance", "--for", text).split("## Feature guidance")[1]
+        feature_rules = run_ok("guidance", self.root, "--for", text).split("## Feature guidance")[1]
         return re.findall(r"^### \S+ (\w+)", feature_rules, re.M)
 
     def test_takes_the_area_of_a_record(self):
@@ -272,7 +273,14 @@ class GuidanceForTests(TypedIdCase):
         self.assertEqual(self.rules_for("brief-4tn8.check1.q1"), ["Small"])
 
     def test_refuses_a_requirement_the_brief_does_not_list(self):
-        self.assertIn("BRIEF-4tn8.9 is not a record, requirement, or design question", self.refused("guidance", "--for", "BRIEF-4tn8.9"))
+        code, out = run_script("guidance", self.root, "--for", "BRIEF-4tn8.9")
+        self.assertEqual(code, 1, out)
+        self.assertIn("BRIEF-4tn8.9 is not a record, requirement, or design question", out)
+
+    def test_refuses_both_a_record_and_an_area(self):
+        code, out = run_script("guidance", self.root, "--for", "BRIEF-4tn8", "--area", "billing")
+        self.assertEqual(code, 1, out)
+        self.assertIn("both choose the area", out)
 
 
 class FromTests(TypedIdCase):
@@ -324,7 +332,7 @@ class WithNoFeatureTests(StartsFromTemplate, TempCase):
         self.assertEqual(run_ok("records", "hub", self.root), os.path.abspath(self.root))
 
     def test_guidance_is_written(self):
-        self.assertIn("Branch scope", run_ok("records", "guidance", self.root))
+        self.assertIn("Branch scope", run_ok("guidance", self.root))
 
     def test_names_a_backlog_item(self):
         write_backlog_item(self.root, "k3f9xa2", title="Streaming export")
@@ -663,7 +671,7 @@ class RecordOrderTests(TempCase):
         write_record(self.tmp, "1111111", "guidance", "Wide second", at=3)
         write_record(self.tmp, "zzzzzzz", "guidance", "Wide first", at=2)
         write_record(self.tmp, "2222222", "guidance", "Auth", extra="area: auth\n", at=4)
-        self.assertEqual(self.titles(record for record, _ in records.rules(self.tmp)), ["Wide first", "Wide second", "Auth", "Billing"])
+        self.assertEqual(self.titles(guidance.active(records.feature_rules(self.tmp))), ["Wide first", "Wide second", "Auth", "Billing"])
 
 
 class DigestOrderTests(HubCase):

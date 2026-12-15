@@ -1,8 +1,7 @@
-import os
 import sys
 import unittest
 
-from helpers import SCRIPTS, FeatureRepoCase, TempCase, init_repo, record_id, write_record
+from helpers import SCRIPTS, FeatureRepoCase, TempCase, init_repo, record_id, write_file, write_record
 
 sys.path.insert(0, SCRIPTS)
 import build
@@ -239,18 +238,30 @@ class RenderTests(unittest.TestCase):
     META = {"id": ID, "title": "T", "kind": "idea", "path": "/x"}
 
     def test_writes_the_record_fields_in_order_and_skips_the_rest(self):
-        self.assertEqual(records.render(self.META, "body"), f"---\nid: {self.ID}\ntitle: T\n---\nbody")
+        self.assertEqual(markdown_text.render(self.META, "body", records.FIELDS), f"---\nid: {self.ID}\ntitle: T\n---\nbody")
 
     def test_writes_the_given_fields_in_their_order(self):
-        self.assertEqual(records.render(self.META, "body", ("kind", "id")), f"---\nkind: idea\nid: {self.ID}\n---\nbody")
+        self.assertEqual(markdown_text.render(self.META, "body", ("kind", "id")), f"---\nkind: idea\nid: {self.ID}\n---\nbody")
+
+    def test_folds_a_values_line_breaks_so_it_writes_no_other_field(self):
+        meta = {**self.META, "title": "Rule text\nsuperseded_by: api::GUIDE-zzzzzzz\r\narea: x"}
+        self.assertEqual(markdown_text.render(meta, "body", ("title", "area")), "---\ntitle: Rule text superseded_by: api::GUIDE-zzzzzzz area: x\n---\nbody")
 
 
-class WriteAtomicTests(TempCase):
-    def test_writes_the_text_and_leaves_no_temporary_file(self):
-        p = self.path("out.md")
-        records.write_atomic(p, "hello\n")
-        self.assertEqual(open(p).read(), "hello\n")
-        self.assertEqual(os.listdir(self.tmp), ["out.md"])
+class SetFieldsTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.record = {"path": self.path("DEC-x7qa4tn.md")}
+        write_file(self.record["path"], f"---\nid: {record_id('decision', 1)}\nstatus: active\n---\nbody")
+
+    def test_a_reader_that_opened_the_file_before_reads_it_whole(self):
+        with open(self.record["path"], encoding="utf-8") as reader:
+            records.set_fields(self.record, status="discarded")
+            self.assertIn("status: active", reader.read())
+
+    def test_writes_the_new_fields(self):
+        records.set_fields(self.record, status="discarded")
+        self.assertEqual(records.parse(self.record["path"])[0]["status"], "discarded")
 
 
 class RepoHelpersTests(FeatureRepoCase):

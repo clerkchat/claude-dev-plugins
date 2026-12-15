@@ -36,6 +36,7 @@ import backlog
 import config
 import ids
 import records
+import stores
 
 
 class BacklogCase(StartsFromTemplate, TempCase):
@@ -88,7 +89,7 @@ class BacklogCase(StartsFromTemplate, TempCase):
         return add_followup(wt or self.feat, title, *extra)
 
     def meta(self, iid, wt=None):
-        return backlog.read_item(self.ok("path", wt or self.feat, iid))
+        return stores.read_item(self.ok("path", wt or self.feat, iid))
 
     def listed(self, *args, wt=None):
         return self.ok("list", wt or self.feat, *args).splitlines()
@@ -204,7 +205,7 @@ class AddFromTests(BacklogCase):
     def test_plain_text_is_stored_as_typed_when_the_hub_is_gone(self):
         write_workspace(self.feat, [("api", self.feat), ("hub", self.path("gone"))], hub="hub")
         item = self.followup("Handle exportId", "--scope", "new", "--from", "a chat")
-        self.assertEqual(backlog.read_item(backlog_path(self.feat, item))["from"], "a chat")
+        self.assertEqual(stores.read_item(backlog_path(self.feat, item))["from"], "a chat")
 
 
 class AddFindingTests(BacklogCase):
@@ -856,7 +857,7 @@ class RescopeOntoABranchTests(BacklogCase):
         self.notes = paths.notes(self.other)
 
     def write_notes(self, purpose):
-        write_file(self.notes, f"# Branch notes\n\n## Purpose\n{purpose}\n\n## Guidance\n\n### A rule\nWhy: a reason.\n")
+        write_file(self.notes, f"# Branch notes\n\n## Purpose\n{purpose}\n\n## From the item\n\nA quoted line.\n")
 
     def read_notes(self):
         with open(self.notes, encoding="utf-8") as f:
@@ -886,7 +887,7 @@ class RescopeOntoABranchTests(BacklogCase):
             self.read_notes(),
             "# Branch notes\n\n## Purpose\nWhat this branch builds: something else.\n"
             f"- {today}. Also takes up {self.item}: Handle exportId (rescoped onto this branch).\n\n"
-            "## Guidance\n\n### A rule\nWhy: a reason.\n",
+            "## From the item\n\nA quoted line.\n",
         )
 
     def test_leaves_a_purpose_that_names_the_item_by_a_short_id(self):

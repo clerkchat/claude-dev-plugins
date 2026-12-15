@@ -23,9 +23,19 @@ on the field, though: every finding is anchored in code the change touches.
 
 Lean hard toward clean abstractions, one place for each piece of logic, and
 reuse of what exists. Human reviewers of this team's changes have asked for
-more of this, not less: report a consolidation or a refactor whenever it would
-make the code plainer, even when the current shape works. When in doubt, report
-it and let the author decline.
+more of this, not less: report a consolidation or a refactor whenever it cuts
+net lines or removes a concept, even when the current shape works. When in
+doubt, report it and let the author decline.
+
+What counts is the rule of Refactor first in the writing-code skill, and a
+finding shows it: give `saves`, or name in `impact` the concept the proposal
+removes. A proposal that can do neither only moves code around, so it is not
+reported. Never propose extracting a helper that would have one caller, and
+for the same logic in two places, delete the copy nothing needs, inline, and
+only then extract. Long functions (concern 2) is held to the same rule: a
+split counts only when it removes a concept, or when the change it prepares is
+smaller on top of it by more than the split adds; a split for readability
+alone is not reported.
 
 ## Scope
 
@@ -70,17 +80,22 @@ out of scope" at most.
      its own commits. Then build on that baseline; the feature commits should
      read as small additions.
 2. **Long functions.**
-   - Review: a function doing several things in sequence that would read better
-     as named steps; say where to cut and what each part is called.
+   - Review: a function doing several things in sequence, where cutting it into
+     named steps removes a concept or makes the change smaller by more than the
+     split adds; say where to cut, what each part is called, and which of the
+     two it buys.
    - Design: Will the design put several steps in one function, or add them to
-     a function that already does several things in sequence? Say where to cut
-     and what each part is called.
-   - Survey: Which functions in these files do several things in sequence and
-     would read better as named steps? Say where to cut and what each part is
-     called.
+     a function that already does several things in sequence, where cutting it
+     would remove a concept or make the design's change smaller by more than
+     the split adds? Say where to cut and what each part is called.
+   - Survey: Which functions in these files do several things in sequence,
+     where cutting them into named steps would remove a concept or make the
+     next change smaller by more than the split adds? Say where to cut and what
+     each part is called.
    - Pass: Cut a function the piece would make do several things in sequence
-     into named steps, in a prep commit when the piece would otherwise thread
-     through all of them.
+     into named steps, in a prep commit, when the piece would otherwise thread
+     through all of them and is smaller on top of the split by more than the
+     split adds.
 3. **Deep nesting.**
    - Review: conditionals and loops more than three levels deep; early returns,
      guard clauses, or a lookup table that flattens them.
@@ -95,19 +110,20 @@ out of scope" at most.
 4. **Duplication.**
    - Review: the same logic two or more times in the touched code, or the
      touched code repeating logic that exists elsewhere; name the one place it
-     should live. For the same rule in two places, first ask whether either
-     copy needs to exist, since one source may already hold the answer;
-     extracting a shared helper is the fallback, not the default
-     recommendation.
+     should live. Propose the first that applies: delete the copy nothing
+     needs, since one source may already hold the answer; inline a copy that
+     has one caller; and only then extract a shared helper.
    - Design: Is there duplication in that area that the feature would make
      worse, or does the design repeat logic that exists elsewhere? Name the one
-     place it should live, after asking whether either copy needs to exist.
+     place it should live: delete the copy nothing needs, inline, and only
+     then extract.
    - Survey: Where is there duplication in these files that the next change
-     here would make worse? Name the one place it should live, after asking
-     whether either copy needs to exist.
+     here would make worse? Name the one place it should live: delete the copy
+     nothing needs, inline, and only then extract.
    - Pass: Fold duplicated code from this piece into one place, and do not add
      a copy of logic that exists elsewhere; when the same rule sits in two
-     places, delete the copy nothing needs before extracting a helper.
+     places, delete the copy nothing needs, then inline, and extract a helper
+     only when neither removes the repeat.
 5. **Reimplemented library code.**
    - Review: touched code that does what the project's own shared libraries
      already do, in full or in large part. Find the libraries first: `###
@@ -273,10 +289,10 @@ would no longer need to change together.
 
 Set `saves` to the net lines the proposal removes, as `~<n>`: count the lines
 it deletes from the ranges you name in `evidence`, estimate the lines the
-replacement adds, and give the difference. Leave it out when the value is
-structural and the line count does not move much (splitting a long function
-into named steps, say); that is still worth reporting. Never inflate it: the
-verifier reads the same ranges.
+replacement adds, and give the difference. Leave it out when the proposal
+removes a concept without moving the line count much, and name that concept in
+`impact` instead; a proposal that does neither, such as a split for
+readability alone, is not reported. Never inflate it: the verifier reads the same ranges.
 
 ## Scoring
 
@@ -292,3 +308,52 @@ decline as taste is still worth reporting at a lower confidence.
 Report the findings with the largest payoff first (lines saved, and how much
 easier the next change in the area gets), and at most twenty per
 instance. A long tail of small cleanups goes into one finding that lists them.
+
+## Defenses focus
+
+When the prompt carries `FOCUS: defenses`, the diff is a range of commits,
+and you list the defenses it added so that the ones a later commit made
+redundant can be removed, because no pass looks back at a defense once its own
+pass review is done. Step, defense, rerun, and effect mean what Rerun first in
+the writing-code skill says. Apply no concern and write no findings. Scope's
+rule that code the diff adds belongs to the design lens does not hold here,
+because the defenses the diff added are the subject; a defense already there
+before the range is not listed.
+
+Read the commits in `DIFF`, then the code at HEAD around each defense: the
+step it sits in, what a rerun of that step does, and what starts the rerun.
+Give each defense one verdict:
+
+- `remove`: a rerun now covers the failure, shown by the `path:line` that
+  makes the rerun converge and the `path:line` that starts it, because the
+  defense then handles a failure the rerun already handles.
+- `simplify`: part of the defense still handles something a rerun does not;
+  `change` says what it reduces to, because only that part earns its place.
+- `keep`: everything else. A defense in a step that is not rerun-safe is
+  always kept, because a rerun would repeat its effect. So is a sweep or retry
+  that is the only thing starting a rerun, because it belongs to the rerun,
+  and a defense a rule in `GUIDANCE` asks for, with the rule's id in
+  `failure`, because the user settled it, and a defense the prompt's `KEPT`
+  list names, with the reason that list gives in `failure`, because an
+  earlier run of this review settled it.
+
+Answer with this block, then the protocol's `Coverage` section, and nothing
+else. Leave the block empty when the range added no defense.
+
+```defenses
+- defense: <what it is, in a few words>
+  kind: guard | refusal | sweep | pre-check | compensation
+  file: <repo-relative path>
+  line: <first line at HEAD>
+  end_line: <last line>
+  failure: <the step, and the one failure of it this handles>
+  rerun: <"covers it: <path:line that makes the rerun converge>; started by:
+    <path:line that starts the rerun>" |
+    "does not: <why a rerun would not converge>" |
+    "repeats an effect: <the effect>">
+  verdict: keep | remove | simplify
+  change: <what to delete, or what to reduce it to; "none" for keep>
+  tests: <path:line of each test that exercises only this defense, or "none">
+  saves: <net lines the change removes, tests included, as "~80"; left out
+    for keep>
+```

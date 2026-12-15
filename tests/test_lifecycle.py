@@ -207,9 +207,15 @@ class MilestoneTests(LifecycleCase):
         )
         self.assertEqual(self.strip(), "test · design ✓ · build (milestone Made last)")
 
-    def test_a_milestone_whose_passes_are_through_is_not_named(self):
+    def test_a_milestone_whose_passes_are_through_is_named_until_its_subsumption_review(self):
         milestone = self.milestone("--brief", self.brief, "--piece", "Export job")
         self.repo.build_ok("skip", milestone, "prep", "--why", "nothing to reshape")
+        self.assertEqual(self.strip(), "test · design ✓ · build (milestone Export job)")
+
+    def test_a_milestone_whose_subsumption_review_is_recorded_is_not_named(self):
+        milestone = self.milestone("--brief", self.brief, "--piece", "Export job")
+        self.repo.build_ok("skip", milestone, "prep", "--why", "nothing to reshape")
+        self.repo.record_subsumption(milestone)
         self.assertEqual(self.strip(), "test · design ✓ · build ✓")
 
     def test_its_passes_are_left_out_of_the_passes_segment(self):

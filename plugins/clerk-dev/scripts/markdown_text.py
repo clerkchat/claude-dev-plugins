@@ -1,4 +1,4 @@
-"""Readers and writers for the Markdown the plugin keeps: tables, list items, headings."""
+"""Readers and writers for the Markdown the plugin keeps: headers, tables, list items, headings."""
 
 import re
 
@@ -84,3 +84,26 @@ def append_to_section(text, heading, line, level=2):
 
 def body_section(body, heading):
     return section(body, heading).strip()
+
+
+def parse(path):
+    text = open(path, encoding="utf-8").read()
+    match = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
+    meta = {}
+    if match:
+        for line in match.group(1).splitlines():
+            key, _, value = line.partition(":")
+            if key.strip():
+                meta[key.strip()] = value.strip()
+    meta["path"] = path
+    return meta, text[match.end() :] if match else text
+
+
+def header_value(value):
+    """value on one line, its line breaks folded into spaces, since parse reads each header line as a field."""
+    return " ".join(str(value).splitlines())
+
+
+def render(meta, body, fields):
+    head = "".join(f"{field}: {header_value(meta[field])}\n" for field in fields if meta.get(field))
+    return f"---\n{head}---\n{body}"

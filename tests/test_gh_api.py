@@ -29,6 +29,15 @@ class GhApiTest(unittest.TestCase):
         self.assertEqual(self.run.call_args.args[0], ["gh", "pr", "view"])
         self.assertEqual(self.run.call_args.kwargs["cwd"], "/w")
 
+    def test_pr_view_returns_the_requested_fields(self):
+        self.run.return_value = completed('{"number": 7, "author": {"login": "a"}}')
+        self.assertEqual(gh_api.pr_view("/w", "number,author"), {"number": 7, "author": {"login": "a"}})
+        self.assertEqual(self.run.call_args.args[0], ["gh", "pr", "view", "--json", "number,author"])
+
+    def test_pr_number_reads_the_number(self):
+        self.run.return_value = completed('{"number": 7}')
+        self.assertEqual(gh_api.pr_number("/w"), 7)
+
     def test_gh_exits_with_stderr_on_failure(self):
         self.run.return_value = completed(returncode=1, stderr="boom")
         with self.assertRaises(SystemExit) as raised:

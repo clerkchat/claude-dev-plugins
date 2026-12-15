@@ -194,13 +194,13 @@ def under_heading(taken):
 def from_the_item(group):
     owed = group.owed()
     text = "\n\n".join(map(under_heading, owed)) if group.several() else item_text(owed[0].item)
-    return f"## From the item (quoted, not Purpose or Guidance)\n\n{text}\n" if text else ""
+    return f"## From the item (quoted, not Purpose)\n\n{text}\n" if text else ""
 
 
 def write_notes(worktree, group):
     notes_path = paths.notes(worktree)
     extra = f"\n{from_the_item(group)}" if group.owed() else ""
-    records.write_atomic(notes_path, f"# Branch notes\n\n## Purpose\n{purpose(group)}\n\n## Guidance\n{extra}")
+    records.write_atomic(notes_path, records.with_role(f"{records.NOTES_TITLE}\n## Purpose\n{purpose(group)}\n{extra}", records.AUTHOR))
     return f"seeded: {notes_path}"
 
 
@@ -253,7 +253,7 @@ def seed_owed(worktree, taken, undo):
 
 
 def refuse_seeded(worktree):
-    if records.branch_notes(worktree)[0]:
+    if records.branch_purpose(worktree):
         sys.exit(f"{paths.notes(worktree)} already has a Purpose; spin-up seeds only a worktree it just created")
 
 

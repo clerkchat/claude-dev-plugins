@@ -18,6 +18,7 @@ allowed-tools:
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/merge-findings.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/reconcile.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py *)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/render-report.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/stale-findings.py *)
@@ -73,19 +74,17 @@ one finding belongs in that finding's Notes, recorded as the `review-triage`
 skill describes under Recording a decision, never in a finding's instruction
 note.
 
-`<worktree>/.clerk-dev/branch-notes.md` says what the branch is for (Purpose)
-and holds the user's rules for this branch (Guidance). It belongs to the
+`<worktree>/.clerk-dev/branch-notes.md` says what the branch is for (Purpose).
+It belongs to the
 worktree, not to a review run: it may exist before the first review, and it
 applies to every run until changed. Its format, and how to draft Purpose when
 it is missing, are in Branch notes in `skills/review/tracking.md`. At the start
 of every fix request, draft Purpose if it is missing, then write the guidance
-file, `records.py guidance <worktree> --context
-<git common dir>/clerk-dev/repo-context.md --out <run>/guidance.md`, so it
-holds the rules recorded since the review and the repository's Known noise;
-every handoff points at it. Its branch scope
+file, `guidance.py <worktree> --out <run>/guidance.md` (the guidance file,
+Branch notes in `tracking.md`); every handoff points at it. Its branch scope
 decides what is in scope for a fix and how to make it (Branch scope in
-`tracking.md`; the builder applies it), and its branch and feature guidance steer
-fixes and discussions.
+`tracking.md`; the builder applies it), and its rules steer fixes and
+discussions.
 
 ## Fixing a finding
 
@@ -108,7 +107,9 @@ for nothing wider.
    the user says so explicitly ("fix it on this branch", or Fix as noted). The same holds for a
    finding in the `debt` section (the report's "Cleanup and refactoring")
    whose recommendation starts "In a separate pull request:"; one that starts
-   "In this pull request:" is fixed as usual.
+   "In this pull request:" is fixed as usual. Both hold in either role (Branch
+   notes in `tracking.md`): the author role's fixes inside a milestone
+   (Milestones in the `building` skill) still defer them.
 2. **Build the handoff.** Build it from the run files, never from the
    rendered report alone, as "The handoff" in the `building` skill describes:
    its first line is
@@ -220,6 +221,10 @@ Instead of step 8, print one line per finding and go to the next:
 <finding id> partly fixed in 1a2b3c4: <what remains, a few words>   (after the second attempt)
 <finding id> moved to discuss: <reason, a few words>
 ```
+
+When the queue ends and `status.py` suggests a subsumption review over the fix
+commits, because their tests grew far faster than their code, say so in one
+line with its two line counts.
 
 Each finding's commit, recheck, and record finish before the next one is
 handed over; their commits must not interleave.

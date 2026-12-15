@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
 from typing import NamedTuple
-import gitutil, ids, items, markdown_text, paths, records
+import gitutil, ids, items, markdown_text, paths, records, stores
 import config
 
 IDEA, CLEANUP, FOLLOWUP = "idea", "cleanup", "followup"
@@ -49,7 +49,7 @@ OWN_ARGS = {IDEA: ("why", "when"), CLEANUP: ("trigger", "removes"), FOLLOWUP: ("
 SECTIONS = (("why", "Why"), ("when", "When"))
 DETAILS = {**OWN_ARGS, FOLLOWUP: ("contract", "finding", "instruction")}
 DEFAULT_FROM = "this session"
-ITEM_FILE = re.compile(rf"{ids.BL}-(?P<number>{ids.NUMBER})\.md")
+BACKLOG = "the backlog"
 REMOTE = "origin/"
 WORD_CHARS = "A-Za-z0-9_"
 ERE_SPECIAL = set("\\.[]()*+?{}|^$")
@@ -59,6 +59,10 @@ class Store(NamedTuple):
     name: str
     wt: str
     dir: str
+
+    @property
+    def item_files(self):
+        return stores.ItemFiles(ids.BL, self.dir, BACKLOG, ids.REPOSITORY, self.name)
 
 
 def backlog_dir(worktree):
@@ -98,66 +102,6 @@ def same_store(left, right):
     return os.path.realpath(left.dir) == os.path.realpath(right.dir)
 
 
-def item_id(store, number):
-    return ids.repository_id(store.name, ids.BL, number)
-
-
-def item_path(store, canonical):
-    return os.path.join(store.dir, f"{ids.local(canonical)}.md")
-
-
-def store_files(store):
-    return sorted(filename for filename in os.listdir(store.dir) if filename.endswith(".md")) if store.dir and os.path.isdir(store.dir) else []
-
-
-def store_ids(store):
-    """The backlog ids a store's file names give, without reading a file."""
-    return [item_id(store, match["number"]) for match in map(ITEM_FILE.fullmatch, store_files(store)) if match]
-
-
-def read_item(path):
-    try:
-        meta, body = records.parse(path)
-    except (OSError, UnicodeDecodeError) as e:
-        return {"path": path, "unreadable": type(e).__name__}
-    return {**meta, "body": body}
-
-
-def item_problem(store, item):
-    """Why a file of a store is not read as an item, or None when it is."""
-    filename = os.path.basename(item["path"])
-    match = ITEM_FILE.fullmatch(filename)
-    if item.get("unreadable"):
-        return f"{filename} in {store.dir} cannot be read ({item['unreadable']}); it is left out of the backlog"
-    if not match:
-        return f"{filename} in {store.dir} is not named {ids.BL}-<number>.md, so it is not an item; it is left out of the backlog"
-    named = item_id(store, match["number"])
-    if item.get("id") != named:
-        return f"{filename} in {store.dir} has the id {item.get('id') or 'none'}, not {named}, the id its name gives; it is left out of the backlog"
-    if not ids.is_created(item.get("created")):
-        return f"{filename} in {store.dir} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"
-    return None
-
-
-class StoreRead(NamedTuple):
-    items: list
-    problems: list
-
-
-def read_store(store):
-    """A store's items in order, and one line for each other .md file there saying what is wrong with it."""
-    found, problems = [], []
-    for filename in store_files(store):
-        path = os.path.join(store.dir, filename)
-        item = read_item(path) if ITEM_FILE.fullmatch(filename) else {"path": path}
-        problem = item_problem(store, item)
-        if problem:
-            problems.append(problem)
-        else:
-            found.append(item)
-    return StoreRead(sorted(found, key=lambda item: records.order(item["created"], item["id"])), problems)
-
-
 def owner(item):
     return ids.parse(item["id"]).repo
 
@@ -171,7 +115,7 @@ def kind_name(item):
 
 
 def write_item(item):
-    records.write_atomic(item["path"], records.render(item, item["body"], FIELDS))
+    records.write_atomic(item["path"], markdown_text.render(item, item["body"], FIELDS))
 
 
 def branches(worktree):
@@ -196,7 +140,7 @@ class Reader:
         return branch in self.branches[store.wt]
 
     def items(self, store):
-        found, problems = read_store(store)
+        found, problems = stores.read(store.item_files)
         self.problems.update(dict.fromkeys(problems))
         for item in found:
             scope = item.get("scope", "")
@@ -285,12 +229,12 @@ def feature_stores(worktree):
     return list(found.values())
 
 
-def known_ids(stores):
-    return [canonical for store in stores for canonical in store_ids(store)]
+def known_ids(backlogs):
+    return [canonical for store in backlogs for canonical in stores.file_ids(store.item_files)]
 
 
-def store_named(worktree, stores, name):
-    return next((store for store in stores if store.name == name), None) or locate(worktree, name)
+def store_named(worktree, backlogs, name):
+    return next((store for store in backlogs if store.name == name), None) or locate(worktree, name)
 
 
 def refuse_other_kinds(text):
@@ -302,14 +246,10 @@ def refuse_other_kinds(text):
 def load(worktree, text):
     """The store and the item typed text names, read through ids.only against the backlog ids of the feature's stores."""
     refuse_other_kinds(text)
-    stores = feature_stores(worktree)
-    canonical = ids.only(text, known_ids(stores), ids.BL)
-    store = store_named(worktree, stores, ids.parse(canonical).repo)
-    path = item_path(store, canonical)
-    if not os.path.exists(path):
-        sys.exit(f"{canonical} not found in {store.dir}")
-    item = read_item(path)
-    problem = item_problem(store, item)
+    backlogs = feature_stores(worktree)
+    canonical = ids.only(text, known_ids(backlogs), ids.BL)
+    store = store_named(worktree, backlogs, ids.parse(canonical).repo)
+    item, problem = stores.found(store.item_files, canonical)
     if problem:
         sys.exit(problem)
     return store, item
@@ -350,16 +290,10 @@ def target_store(worktree, args, own, scope):
 
 
 def create(store, meta, body):
-    os.makedirs(store.dir, exist_ok=True)
-    meta.update(id=item_id(store, ids.new_number()), created=ids.created())
-    path = item_path(store, meta["id"])
-    try:
-        file_descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        sys.exit(f"{path} already exists, so {meta['id']} was not filed; run the add again for a new number")
-    with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
-        f.write(records.render(meta, f"\n# {meta['id']}. {meta['title']}\n{body}", FIELDS))
-    return meta["id"]
+    canonical, refusal = stores.create(store.item_files, meta, body, FIELDS)
+    if refusal:
+        sys.exit(refusal)
+    return canonical
 
 
 def matched_ref(store, key):

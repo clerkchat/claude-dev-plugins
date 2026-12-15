@@ -33,6 +33,11 @@ Usage:
   build.py milestone WORKTREE --brief BRIEF-4tn8 --piece "C core harness" --passes ...     (a log with no plan)
   build.py skip WORKTREE MILE-3hd8 edge-cases --why "..."     (never a required pass)
   build.py milestones WORKTREE
+  build.py range WORKTREE MILE-3hd8     the milestone's commits, as <start>..HEAD
+  build.py subsumption WORKTREE MILE-3hd8 --kept 2 --removed 1 --simplified 0     (the milestone's subsumption review, once its verdicts are built)
+  build.py subsumption WORKTREE a1b2c3d..HEAD --kept 0 --removed 1 --simplified 0     (a subsumption review over review fixes; records the range's end)
+  build.py keep WORKTREE MILE-3hd8 "retry guard at src/job.py:40" --why "convergence test failed"     (a defense the review kept; a1b2c3d..HEAD for one over review fixes)
+  build.py kept WORKTREE MILE-3hd8     the defenses the review kept, with their reasons, for a run of it to read
   build.py checklist WORKTREE [--brief BRIEF-4tn8]     progress as a checklist, one line per requirement
 
 Without --covered, `done` marks every requirement of the handoff done. Statuses:
@@ -66,14 +71,42 @@ Entry format:
     - Subject: feat: keep a feature's records in the hub worktree
     - Created: 2026-12-01T14:40:11.004Z
     - Started: 2026-12-01
+
+  - [ ] api:feat/x:MILE-3hd8k2w. Export job     (an entry from `milestone`)
+    - Brief: :feat/x:BRIEF-4tn8v2c
+    - Plan: :feat/x:PLAN-k3f9a1b.2
+    - Passes: prep, happy-path, security, tests
+    - Required: security
+    - Start: 1a2b3c4     (HEAD when it was planned; an entry without one predates the subsumption review and is not asked for it)
+    - Skipped: prep: nothing to reshape
+    - Kept: retry guard at src/job.py:40: convergence test failed
+    - Subsumption: 2 kept, 1 removed, 0 simplified
+    - Created: 2026-12-01T15:02:44.310Z
+    - Started: 2026-12-01
+
+  - [ ] api:feat/x:BUILD-7tq2m4d. Subsumption review of review fixes     (an entry from `keep` or `subsumption` given a range; its Start sets it apart from a handoff)
+    - Start: a1b2c3d     (the start of the range, a review's reviewed head or the End of the last such review)
+    - End: e4f5a6b     (HEAD when its result was recorded)
+    - Kept: ...
+    - Subsumption: 0 kept, 1 removed, 0 simplified
+    - Created: 2026-12-03T10:12:40.501Z
+    - Started: 2026-12-03
+
+Test growth is net test lines over net code lines from a milestone's Start to
+HEAD, or over the commits a review run labels as fixes after its reviewed head
+or the End of the last subsumption review over review fixes, leaving out the
+files measure-patch.py's default exclusions drop. A file is a test file by the
+`tests` row of the review's routing.md.
 """
 
-import argparse, datetime, os, re, sys
+import argparse, datetime, fnmatch, os, re, sys
 from typing import NamedTuple
-from records import entry_with_id, find_entry, ids_of, next_id, plural, read_ledger, write_atomic
-from markdown_text import section
+from records import entry_with_id, find_entry, ids_of, load_script, next_id, plural, read_ledger, write_atomic
+from markdown_text import parse, section, table_rows
 from gitutil import branch_base, git, is_ancestor
 import ids, passes, paths, records
+
+measure_patch = load_script("measure-patch.py")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATES = ("handed-off", "stopped", "done", "abandoned", "dropped")
@@ -88,6 +121,8 @@ FIELDS = (
     "Requirements",
     "Passes",
     "Required",
+    "Start",
+    "End",
     "Model",
     "Status",
     "Commit",
@@ -96,11 +131,18 @@ FIELDS = (
     "Question",
     "Deviation",
     "Skipped",
+    "Kept",
+    "Subsumption",
     "Created",
     "Started",
     "Note",
 )
-REPEATABLE = ("Question", "Deviation", "Skipped")
+REPEATABLE = ("Question", "Deviation", "Skipped", "Kept")
+SUBSUMPTION = "subsumption review"
+SUBSUMPTION_GROWTH = 2.5
+SUBSUMPTION_TEST_LINES = 200
+FIX_REVIEW_TITLE = "Subsumption review of review fixes"
+DIFF_FLAGS = ("--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/")
 NEW_KIND = {"add": ids.BUILD, "built": ids.BUILD, "drop": ids.BUILD, "milestone": ids.MILE}
 HEADER = """# Build log
 
@@ -265,9 +307,13 @@ def full_sha(worktree, sha):
     return full
 
 
+def short_sha(worktree, sha):
+    return git(worktree, "rev-parse", "--short", sha)
+
+
 def commit_fields(worktree, sha):
     full = full_sha(worktree, sha)
-    return {"Commit": git(worktree, "rev-parse", "--short", full), "Subject": git(worktree, "log", "-1", "--format=%s", full)}
+    return {"Commit": short_sha(worktree, full), "Subject": git(worktree, "log", "-1", "--format=%s", full)}
 
 
 def find(entries, bid):
@@ -280,7 +326,7 @@ def spec_requirements(hub, spec_id):
     record = entry_with_id(records.records(hub), spec_id)
     if not record:
         return None, None
-    _, body = records.parse(record["path"])
+    _, body = parse(record["path"])
     items, cur = {}, None
     for line in section(body, "Requirements").splitlines():
         match = re.match(r"^(\d+)\.\s+(.*)", line)
@@ -550,12 +596,44 @@ def built_records(entries):
     return out
 
 
+def find_milestone(entries, mid):
+    entry = find(entries, mid)
+    if kind_of(entry) != ids.MILE:
+        sys.exit(f"{entry['id']} is a handoff, not a milestone")
+    return entry
+
+
 def kind_of(entry):
     return ids.parse(entry["id"]).kind
 
 
 def handoffs(entries):
-    return [entry for entry in entries if kind_of(entry) == ids.BUILD]
+    return [entry for entry in entries if kind_of(entry) == ids.BUILD and not entry["f"].get("Start")]
+
+
+def fix_reviews(entries):
+    return [entry for entry in entries if kind_of(entry) == ids.BUILD and entry["f"].get("Start")]
+
+
+def fix_range(worktree, target):
+    """(start, end) as full commits when target is a range of review fixes, START..END, else None."""
+    if ".." not in target:
+        return None
+    start, end = target.split("..", 1)
+    return full_sha(worktree, start), full_sha(worktree, end or "HEAD")
+
+
+def review_entry(worktree, entries, target, create=True):
+    """The entry a subsumption review records on: the milestone target names,
+    or for a range of review fixes the entry with its start, added when create
+    is set and there is none."""
+    fixes = fix_range(worktree, target)
+    if not fixes:
+        return find_milestone(entries, target)
+    entry = next((entry for entry in fix_reviews(entries) if fixes[0].startswith(entry["f"]["Start"])), None)
+    if entry or not create:
+        return entry
+    return new_entry(entries, next_id(worktree, ids.BUILD), FIX_REVIEW_TITLE, Start=short_sha(worktree, fixes[0]))
 
 
 def milestones(entries):
@@ -578,8 +656,9 @@ class MilestoneView(NamedTuple):
 
 
 def milestone_view(worktree, milestone):
-    """Rows of (focus, word, required); the next step and the focus of the
-    first pass not through, or None for both; and whether it is ready."""
+    """Rows of (focus, word, required); the next step and its stage, the focus
+    of the first pass not through or SUBSUMPTION once every pass is, or None for
+    both; and whether it is ready."""
     plan = [name.strip() for name in milestone["f"].get("Passes", "").split(",") if name.strip()]
     req = {name.strip() for name in milestone["f"].get("Required", "").split(",") if name.strip()}
     skipped = {skip.split(":", 1)[0].strip(): skip.split(":", 1)[1].strip() if ":" in skip else "" for skip in milestone["multi"]["Skipped"]}
@@ -618,6 +697,10 @@ def milestone_view(worktree, milestone):
             if open_count and focus in req:
                 waiting.append((focus, f'triage the {focus} pass\'s {plural(open_count, "open finding")} (required): "work the queue {label}"'))
             rows.append((focus, word, focus in req))
+    if milestone["f"].get("Start"):
+        rows.append((SUBSUMPTION, milestone["f"].get("Subsumption") or "not run", False))
+        if not waiting and not milestone["f"].get("Subsumption"):
+            waiting.append((SUBSUMPTION, f"run the {SUBSUMPTION}"))
     stage, next_step = waiting[0] if waiting else (None, None)
     return MilestoneView(rows, next_step, not waiting, stage)
 
@@ -635,12 +718,104 @@ def owes_next_milestone(worktree, milestone, live):
     return number == max(other for other in logged if other is not None) and any(later > number for later in records.plan_steps(plan))
 
 
+def range_refusal(worktree, milestone):
+    """Why the milestone's commits cannot be named as a range, or None."""
+    start = milestone["f"].get("Start")
+    if not start:
+        return f"{milestone['id']} has no Start: it was planned before milestones recorded the commit they start at; name its range by hand"
+    if not is_ancestor(worktree, start):
+        return f"{start} of {milestone['id']} is not an ancestor of HEAD; the milestone was rebased, squashed, or amended. Re-anchor it by hand"
+    if merged_in_commits(worktree, start):
+        return f"{start} of {milestone['id']} is followed by a merge of other commits into the branch, so its range would hold them; name its range by hand"
+    return None
+
+
+def merged_in_commits(worktree, start):
+    """Whether a merge after start brought in commits start does not reach."""
+    merges = (line.split() for line in git(worktree, "rev-list", "--merges", "--parents", f"{start}..HEAD").splitlines())
+    return any(not is_ancestor(worktree, parent, start) for _, _, *others in merges for parent in others)
+
+
+def test_file_terms():
+    """The terms of the `tests` row of routing.md's path heuristics."""
+    with open(records.ROUTING, encoding="utf-8") as f:
+        rows = table_rows(section(f.read(), "Categories and path heuristics"))
+    row = next(row for row in rows if row.get("Category") == "`tests`")
+    return re.findall(r"`([^`]+)`", row["Heuristic when no repo-context"])
+
+
+def is_test_file(path, terms):
+    return any(fnmatch.fnmatchcase(path, term) or fnmatch.fnmatchcase(path, "*/" + term) if "*" in term else term in path for term in terms)
+
+
+class Growth(NamedTuple):
+    tests: int
+    code: int
+
+    def __str__(self):
+        ratio = f", {self.tests / self.code:.1f}x" if self.code > 0 else ""
+        return f"tests {self.tests:+d}, code {self.code:+d}{ratio}"
+
+    @property
+    def calls_for_review(self):
+        return self.tests >= SUBSUMPTION_TEST_LINES and (self.code <= 0 or self.tests >= SUBSUMPTION_GROWTH * self.code)
+
+
+def diff_growth(diff):
+    included, _ = measure_patch.classify(measure_patch.measure_diff(diff), measure_patch.DEFAULT_GLOBS)
+    terms = test_file_terms()
+
+    def net(tests):
+        return sum(file["added"] - file["removed"] for file in included if is_test_file(file["file"], terms) == tests)
+
+    return Growth(net(True), net(False))
+
+
+def growth(worktree, start):
+    """Net test and code lines from start to HEAD."""
+    return diff_growth(git(worktree, "diff", *DIFF_FLAGS, f"{start}..HEAD"))
+
+
+def commits_growth(worktree, commits):
+    """Net test and code lines the commits change, each against its parent."""
+    return diff_growth(git(worktree, "show", "--format=", *DIFF_FLAGS, *commits)) if commits else Growth(0, 0)
+
+
+def growth_note(worktree, milestone):
+    if range_refusal(worktree, milestone):
+        return ""
+    grown = growth(worktree, milestone["f"]["Start"])
+    return f"; {grown}" if grown.tests or grown.code else ""
+
+
+def last_fix_review_end(worktree, entries, reviewed):
+    """The End of the last recorded subsumption review over review fixes that lies between reviewed and HEAD, or None."""
+    ends = [entry["f"]["End"] for entry in fix_reviews(entries) if entry["f"].get("End")]
+    return next((end for end in reversed(ends) if is_ancestor(worktree, reviewed, end) and is_ancestor(worktree, end)), None)
+
+
+def fix_growth_step(worktree, entries, reviewed, fixes):
+    """The step that suggests a subsumption review over the fix commits after a
+    review's reviewed head, or after the end of the last such review, or None
+    below either number."""
+    start = last_fix_review_end(worktree, entries, reviewed) or reviewed
+    if merged_in_commits(worktree, start):
+        return None
+    after = set(git(worktree, "rev-list", f"{start}..HEAD").splitlines())
+    grown = commits_growth(worktree, [sha for sha in fixes if sha in after])
+    if not grown.calls_for_review:
+        return None
+    start = short_sha(worktree, start)
+    return f"Review fixes since {start}: tests grew by {grown.tests} lines and code by {grown.code}; run a {SUBSUMPTION} over {start}..HEAD."
+
+
 def milestone_lines(worktree, entries):
     out, steps = [], []
     live = [milestone for milestone in milestones(entries) if milestone["f"].get("Status") != "abandoned"]
     for milestone in live:
         rows, next_step, ready, _ = milestone_view(worktree, milestone)
-        out.append(f"{milestone['id']} {milestone['title']} ({milestone['f'].get('Brief')}): " + ("complete" if ready else "in progress"))
+        note = "" if ready else growth_note(worktree, milestone)
+        out.append(f"{milestone['id']} {milestone['title']} ({milestone['f'].get('Brief')}{note}): " + ("complete" if ready else "in progress"))
         out.append("  " + "; ".join(f"{focus}{' (required)' if required else ''}: {word}" for focus, word, required in rows))
         if next_step:
             steps.append(f"{milestone['id']} {milestone['title']}: {next_step}.")
@@ -724,6 +899,22 @@ def main():
     skip_parser.add_argument("--why", required=True)
     milestones_parser = subparsers.add_parser("milestones")
     milestones_parser.add_argument("wt")
+    range_parser = subparsers.add_parser("range")
+    range_parser.add_argument("wt")
+    range_parser.add_argument("mid")
+    subsumption_parser = subparsers.add_parser("subsumption")
+    subsumption_parser.add_argument("wt")
+    subsumption_parser.add_argument("target")
+    for verdict in ("kept", "removed", "simplified"):
+        subsumption_parser.add_argument(f"--{verdict}", type=int, required=True)
+    keep_parser = subparsers.add_parser("keep")
+    keep_parser.add_argument("wt")
+    keep_parser.add_argument("target")
+    keep_parser.add_argument("defense")
+    keep_parser.add_argument("--why", required=True)
+    kept_parser = subparsers.add_parser("kept")
+    kept_parser.add_argument("wt")
+    kept_parser.add_argument("target")
     args = parser.parse_args()
     new_id = next_id(args.wt, NEW_KIND[args.cmd]) if args.cmd in NEW_KIND else None
     paths.ensure(args.wt)
@@ -812,7 +1003,16 @@ def main():
         if bad:
             sys.exit(f"not in the pass catalogue: {', '.join(bad)}; known: {', '.join(known)}")
         req = [name.strip() for name in args.required.split(",")] if args.required else [name for name in plan if name == "security"]
-        milestone = new_entry(entries, new_id, piece.rstrip("."), Brief=spec, Plan=step, Passes=", ".join(plan), Required=", ".join(req))
+        milestone = new_entry(
+            entries,
+            new_id,
+            piece.rstrip("."),
+            Brief=spec,
+            Plan=step,
+            Passes=", ".join(plan),
+            Required=", ".join(req),
+            Start=git(args.wt, "rev-parse", "--short", "HEAD", check=True),
+        )
         write(path, entries)
         print(f"{milestone['id']} planned" + (f" from {step}" if step else "") + f": {', '.join(plan)}" + (f"; required: {', '.join(req)}" if req else ""))
         return
@@ -823,6 +1023,34 @@ def main():
         milestone["multi"]["Skipped"].append(f"{args.focus}: {args.why}")
         write(path, entries)
         print(f"{milestone['id']}: {args.focus} skipped")
+        return
+    if args.cmd == "range":
+        milestone = find_milestone(entries, args.mid)
+        why = range_refusal(args.wt, milestone)
+        if why:
+            sys.exit(why)
+        print(f"{milestone['f']['Start']}..HEAD")
+        return
+    if args.cmd == "subsumption":
+        entry = review_entry(args.wt, entries, args.target)
+        fixes = fix_range(args.wt, args.target)
+        if fixes:
+            entry["f"]["End"] = short_sha(args.wt, fixes[1])
+        entry["f"]["Subsumption"] = f"{args.kept} kept, {args.removed} removed, {args.simplified} simplified"
+        write(path, entries)
+        print(f"{entry['id']}: {SUBSUMPTION} recorded: {entry['f']['Subsumption']}")
+        return
+    if args.cmd == "keep":
+        entry = review_entry(args.wt, entries, args.target)
+        kept = f"{' '.join(args.defense.split())}: {' '.join(args.why.split())}"
+        if kept not in entry["multi"]["Kept"]:
+            entry["multi"]["Kept"].append(kept)
+        write(path, entries)
+        print(f"{entry['id']}: kept {kept}")
+        return
+    if args.cmd == "kept":
+        entry = review_entry(args.wt, entries, args.target, create=False)
+        print("\n".join(entry["multi"]["Kept"] if entry else []) or "none kept")
         return
     if args.cmd == "checklist":
         print("\n".join(checklist_lines(progress(args.wt, entries, args.brief))) or "no handoffs logged")

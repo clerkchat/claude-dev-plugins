@@ -640,6 +640,12 @@ class AddingADeferredItemTests(DeferredCase):
         self.assertEqual(self.only_item()["fields"]["From"], f"{pass_id('7qm2c0d')}.1")
 
 
+class AddingADeferredItemWithAnInstructionTests(DeferredCase):
+    def test_the_note_is_kept_with_the_instruction(self):
+        run_ok("deferred", *self.add_args("this session"), "--instruction", "Discuss", "--note", "left as its siblings are")
+        self.assertEqual(self.only_item()["fields"]["Instruction"], "Discuss: left as its siblings are")
+
+
 class DeferredSourceTests(DeferredCase):
     def test_text_that_names_no_id_is_stored_as_typed(self):
         self.add("this session")

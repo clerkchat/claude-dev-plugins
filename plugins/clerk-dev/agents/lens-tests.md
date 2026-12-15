@@ -16,7 +16,7 @@ lens name is `tests`.
 
 Read `## Existing review material` in `CONTEXT` for the repo's testing
 conventions (what is mocked, what is real, which helpers exist), and
-`## Repository noise` in `GUIDANCE` for what not to re-report.
+`## Repository guidance` in `GUIDANCE` for what not to re-report.
 Without context, read two or three neighboring test files to learn the
 conventions before judging.
 
@@ -54,17 +54,26 @@ denial test for a new guarded route is major.
 2. **Negative cases.**
    - Review: invalid input, missing permission, wrong tenant, not found,
      disabled feature, provider failure. The denial path of every new access
-     check.
+     check. The failures of a rerun-safe step need one convergence test (fail
+     the step part way, rerun it, assert the state an unbroken run leaves),
+     not one test per failure, because the rerun handles them all the same
+     way.
    - Design: Which risky paths need a negative test: denials, failures,
-     retries?
+     retries? Which rerun-safe steps get one convergence test in place of a
+     test per failure?
    - Pass: Add the negative cases: denials, failures, retries, empty inputs.
+     For a rerun-safe step, write one convergence test rather than one test per
+     failure.
 3. **Handled edge cases.**
    - Review: edge cases that the code explicitly handles: if the code has a
-     branch for it, there should be a test that reaches the branch.
+     branch for it, there should be a test that reaches the branch. A kept
+     defense keeps a test that reaches it, while the failures a converging
+     rerun handles are covered by its one convergence test.
    - Design: Which edge cases does the design handle on purpose, and does the
-     plan say which test reaches each one?
+     plan say which test reaches each one, with one convergence test for the
+     failures a rerun handles?
    - Pass: Write a test that reaches each branch the code adds for an edge
-     case.
+     case, and one convergence test for the failures a rerun handles.
 4. **Behavior over implementation.**
    - Review: tests that assert on internal calls, private state, or exact query
      strings, so a correct refactor breaks them; snapshot tests of large
@@ -149,10 +158,13 @@ denial test for a new guarded route is major.
    - Pass: When you modify an existing test, say whether the test was wrong or
      the behavior changed, and update it only for one of those reasons.
 11. **Deleted tests.**
-   - Review: a removed test with no replacement and no stated reason.
+   - Review: a removed test with no replacement and no stated reason. A test
+     removed together with the defense it exercised is not a finding, because
+     it tested code that is gone.
    - Design: Which existing tests does the plan remove, and what replaces each
      one?
-   - Pass: Replace a test you remove, or state why it is no longer needed.
+   - Pass: Replace a test you remove, or state why it is no longer needed; a
+     test removed with the defense it exercised needs no replacement.
 12. **Conventions of neighboring test files.**
    - Review: a test file that deviates from its neighbors in import placement, a
      dynamic import with no stated reason, or fixture or table reset done

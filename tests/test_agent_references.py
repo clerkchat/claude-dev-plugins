@@ -110,7 +110,7 @@ class GuidanceBranchScopeTests(TempCase):
             return re.search(r"^## Branch scope\n(.*?)(?=^## )", f.read(), re.S | re.M).group(1).strip()
 
     def scope(self, root):
-        return run_ok("records", "guidance", root).split("## Branch scope\n", 1)[1].split("\n## ", 1)[0]
+        return run_ok("guidance", root).split("## Branch scope\n", 1)[1].split("\n## ", 1)[0]
 
     def test_the_guidance_file_carries_the_branch_scope_rule_ahead_of_purpose(self):
         root = self.path("wt")
