@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
 from atomic_files import read_text
-import config, gitutil, paths, records
+import config, gitutil, paths, record_files, records
 
 DEPTH = 3
 WORKSPACE_SOURCE = "workspace.md"
@@ -89,7 +89,7 @@ class Scan:
         if workspace_path in self.read or not os.path.exists(workspace_path):
             return
         self.read.add(workspace_path)
-        for name, path in records.workspace(directory)[1].items():
+        for name, path in record_files.workspace(directory)[1].items():
             common = self.add(real(path)) if path and os.path.exists(real(path)) else ""
             if common:
                 self.workspace_names.setdefault(common, []).append(name)

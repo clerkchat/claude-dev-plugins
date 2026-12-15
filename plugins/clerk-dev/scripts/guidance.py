@@ -18,7 +18,8 @@ import argparse, re, sys
 from atomic_files import read_text, write_text
 import ids
 from markdown_text import body_section, parse
-from records import SCOPES, TRACKING, area_for, purpose_of, leftover_guidance, read_branch_notes, gist, hub, joined, read_rules, started
+from record_files import TRACKING
+from records import SCOPES, area_for, purpose_of, leftover_guidance, read_branch_notes, gist, hub, joined, read_rules, started
 
 
 def active(rule_list, area=None):

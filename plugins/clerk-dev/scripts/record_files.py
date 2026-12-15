@@ -9,7 +9,6 @@ from markdown_text import body_section, parse, table_rows
 
 TYPES = ids.RECORD_TYPES
 RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
-STATUSES = ("active", "superseded", "discarded")
 FIELDS = ("id", "created", "type", "title", "date", "repo", "branch", "area", "status", "from", "supersedes", "superseded_by", "note")
 
 

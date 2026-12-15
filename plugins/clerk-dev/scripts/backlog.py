@@ -2,7 +2,7 @@
 import argparse, datetime, os, re, sys
 from atomic_files import read_text
 from typing import NamedTuple
-import gitutil, ids, items, markdown_text, paths, records, stores
+import gitutil, ids, items, markdown_text, paths, record_files, records, stores
 import config
 
 IDEA, CLEANUP, FOLLOWUP = "idea", "cleanup", "followup"
@@ -91,7 +91,7 @@ def registry_store(repo):
 
 
 def locate(worktree, name):
-    _, repos = records.workspace(worktree)
+    _, repos = record_files.workspace(worktree)
     row = store_of(repos[name], name) if repos.get(name) else None
     if row and row.dir:
         return row

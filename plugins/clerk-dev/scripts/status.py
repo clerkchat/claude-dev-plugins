@@ -111,11 +111,12 @@ here and no other worktrees. The default view shows the same map first.
 import argparse, os, re, sys
 from atomic_files import read_text, write_atomic
 from typing import NamedTuple
-from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
+from record_files import DESIGN_CHECK, plural_s
+from records import OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, settle_refs, started, workspace_rows
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from markdown_text import body_section, parse, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, records, stores
+import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, record_files, records, stores
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -301,7 +302,7 @@ def workspace_gaps(here):
     manifest = manifest_name(here.worktree)
     rows = [(name, path) for name, path in here.rows.items() if not reported_elsewhere(here, path)]
     gaps = [gap for name, path in rows if (gap := row_gap(name, path, manifest))]
-    declared, _ = records.workspace(here.worktree)
+    declared, _ = record_files.workspace(here.worktree)
     if declared and os.path.realpath(os.path.expanduser(declared)) not in here.rows.values() and not os.path.isdir(os.path.expanduser(declared)):
         gaps.append(f"hub {declared} (the Hub line of {manifest}) does not exist; fix the line")
     return gaps
@@ -1225,7 +1226,7 @@ def design_view(here, out, logs):
                 out += [f"  - {short(text, 110)}" for text in texts[:6]] + ([f"  - and {len(texts) - 6} more"] if len(texts) > 6 else [])
     else:
         out += ["", "- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir))]
-    active_rules = [rule for rule in records.read_scopes(here.worktree).items if rule.get("status") == "active"]
+    active_rules = [rule for rule in record_files.read_scopes(here.worktree).items if rule.get("status") == "active"]
     if active_rules:
         out += ["", f'**Guidance:** {plural(active_rules, "active rule")}; say "what guidance have I given" to list them.']
     parked = backlog.feature_ideas(here.worktree)
@@ -1264,7 +1265,7 @@ def area_or_record(recs, name):
         return area, None
     if not ids.resolve(name, records.ids_of(recs), *records.RECORD_KINDS):
         sys.exit(f"no area {name}; the areas are: {', '.join(known) or 'none'}")
-    record = records.find_entry(recs, name, *records.RECORD_KINDS)
+    record = record_files.find_entry(recs, name, *records.RECORD_KINDS)
     return record.get("area", ""), record
 
 
@@ -1308,7 +1309,7 @@ def area_view(here, out, name, logs):
     ]
     if disagreements:
         out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
-    guidance_rules = [rule for rule in guidance.active(records.feature_rules(hub_dir)) if (rule.get("area") or "") == area]
+    guidance_rules = [rule for rule in guidance.active(record_files.feature_rules(hub_dir)) if (rule.get("area") or "") == area]
     if guidance_rules:
         out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {rule['id']}: {short(rule['rule'], 110)}" for rule in guidance_rules]
     parked = [item for item in backlog.feature_ideas(here.worktree) if (item.get("area") or "") == area]

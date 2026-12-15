@@ -116,21 +116,6 @@ from record_files import (
     workspace_rows,
 )
 
-# Re-exported: other scripts and tests read these off records.
-from record_files import (
-    DESIGN_CHECK as DESIGN_CHECK,
-    feature_rules as feature_rules,
-    find_entry as find_entry,
-    next_id as next_id,
-    PLUGIN_ROOT as PLUGIN_ROOT,
-    plugin_version as plugin_version,
-    plural_s as plural_s,
-    read_scopes as read_scopes,
-    ROUTING as ROUTING,
-    TRACKING as TRACKING,
-    workspace as workspace,
-)
-
 
 def age(seconds):
     if seconds < 3600:

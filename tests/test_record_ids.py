@@ -39,7 +39,7 @@ import ids
 import items
 import passes
 import paths
-import records
+import record_files, records
 from markdown_text import table_rows
 
 BRIEF_BODY = "## Requirements\n\n1. One thing.\n2. Two things.\n"
@@ -671,7 +671,7 @@ class RecordOrderTests(TempCase):
         write_record(self.tmp, "1111111", "guidance", "Wide second", at=3)
         write_record(self.tmp, "zzzzzzz", "guidance", "Wide first", at=2)
         write_record(self.tmp, "2222222", "guidance", "Auth", extra="area: auth\n", at=4)
-        self.assertEqual(self.titles(guidance.active(records.feature_rules(self.tmp))), ["Wide first", "Wide second", "Auth", "Billing"])
+        self.assertEqual(self.titles(guidance.active(record_files.feature_rules(self.tmp))), ["Wide first", "Wide second", "Auth", "Billing"])
 
 
 class DigestOrderTests(HubCase):
@@ -977,7 +977,7 @@ class GlossTests(TypedIdCase):
 
 class ShortFormsInProseTests(TypedIdCase):
     def test_a_checks_header_cites_a_record_by_its_short_form(self):
-        self.assertEqual(records.check_header("Checked 2026-12-01: BRIEF-4tn8.", known=[self.poll, self.brief]), (records.DESIGN_CHECK, [self.brief]))
+        self.assertEqual(records.check_header("Checked 2026-12-01: BRIEF-4tn8.", known=[self.poll, self.brief]), (record_files.DESIGN_CHECK, [self.brief]))
 
     def test_a_design_that_cites_decisions_by_their_short_forms_is_not_stale(self):
         design = write_record(self.root, "d3s1gn0", "design", "Shape", at=10, body="## Shape\n\nOne.")

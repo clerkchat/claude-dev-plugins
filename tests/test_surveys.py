@@ -23,7 +23,7 @@ from helpers import (
 
 sys.path.insert(0, SCRIPTS)
 import markdown_text
-import records
+import record_files, records
 
 SURVEY = """# Survey: src/export
 
@@ -135,7 +135,7 @@ class WrappedHeaderTests(unittest.TestCase):
     def test_a_checked_line_that_wraps_in_its_record_list_names_every_record(self):
         first, second = record_id("brief", 85), record_id("brief", 86)
         text = f"# Check\n\nChecked 2026-11-03: {first},\n{second}. Lenses: tech debt.\n"
-        self.assertEqual(records.check_header(text, check_id(first, 1)), (records.DESIGN_CHECK, [first, second]))
+        self.assertEqual(records.check_header(text, check_id(first, 1)), (record_files.DESIGN_CHECK, [first, second]))
 
     def test_a_surveyed_line_does_not_read_a_for_from_the_next_paragraph(self):
         for gap in ("\n\n", "\n  \n", "\r\n\r\n"):
@@ -156,7 +156,7 @@ class SurveyWithoutSurveyedLineTests(SurveyFileCase):
         self.assertIn(self.survey_row("paths | 0 | 0"), self.check_rows())
 
     def test_a_design_check_without_a_checked_line_stays_a_design_check(self):
-        self.assertEqual(records.check_header("# Check\n", self.design_check), (records.DESIGN_CHECK, []))
+        self.assertEqual(records.check_header("# Check\n", self.design_check), (record_files.DESIGN_CHECK, []))
 
 
 class SurveyStatusTests(SurveyFileCase):

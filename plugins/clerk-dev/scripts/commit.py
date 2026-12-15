@@ -11,11 +11,11 @@ and any file or staged change under .clerk-dev/. Stages exactly the named files
 
 import os, re, sys
 
-import records
+import record_files
 from gitutil import git
 from markdown_text import table_cells
 
-COMMITS_MD = os.path.join(records.PLUGIN_ROOT, "skills", "review", "commits.md")
+COMMITS_MD = os.path.join(record_files.PLUGIN_ROOT, "skills", "review", "commits.md")
 TRAILER_LINE = re.compile(r"^[A-Za-z][A-Za-z-]*: \S")
 
 
@@ -65,7 +65,7 @@ def main():
         git(worktree, "rm", "-q", "--cached", "--ignore-unmatch", "--", *gone, check=True)
     if len(gone) < len(files):
         git(worktree, "add", "-A", "--", *[file for file in files if file not in gone], check=True)
-    git(worktree, "commit", "-q", "-F", "-", "--", *files, input=with_trailer(message, records.plugin_version()), check=True)
+    git(worktree, "commit", "-q", "-F", "-", "--", *files, input=with_trailer(message, record_files.plugin_version()), check=True)
     print(git(worktree, "rev-parse", "--short", "HEAD", check=True))
 
 
