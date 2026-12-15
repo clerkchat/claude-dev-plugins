@@ -22,9 +22,9 @@ Other scripts import read(), write(), and the constants.
 """
 
 import argparse, datetime, os, re, sys
-from atomic_files import read_text
+from atomic_files import read_text, write_atomic
 from markdown_text import parse
-from records import QUESTION, SURVEY, check_header, entry_with_id, find_entry, question_id, question_number, write_atomic
+from record_files import QUESTION, SURVEY, check_header, entry_with_id, find_entry, question_id, question_number
 import ids
 
 INSTRUCTIONS = ("Fix as recommended", "Fix as noted", "Discuss", "Defer", "Ignore", "Refine")

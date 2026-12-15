@@ -28,7 +28,9 @@ Item format:
     - Status: open
 """
 import argparse, datetime
-from records import in_order, load_script, next_id, stored_ids
+from loading import load_script
+from record_files import in_order, next_id
+from records import stored_ids
 import ids, paths
 
 items = load_script("items.py")

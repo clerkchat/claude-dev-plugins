@@ -35,7 +35,6 @@ sys.path.insert(0, SCRIPTS)
 import backlog
 import config
 import ids
-import records
 import stores
 
 
@@ -539,7 +538,7 @@ class UnreadFileTests(BacklogCase):
         self.assertEqual(
             self.stderr_of("list", self.feat),
             [
-                f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"
+                f"BL-m3f9xa2.md in {self.store} has no created time in the form {ids.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"
             ],
         )
 
@@ -552,7 +551,7 @@ class UnreadFileTests(BacklogCase):
         self.write_without_created("m3f9xa2")
         self.assertEqual(
             self.refused("show", self.feat, "bl-m3f9"),
-            f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog",
+            f"BL-m3f9xa2.md in {self.store} has no created time in the form {ids.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog",
         )
 
     def write_item_file(self, text):
