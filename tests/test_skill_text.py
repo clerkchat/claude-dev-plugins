@@ -511,6 +511,23 @@ class SubsumptionReviewTextTest(unittest.TestCase):
     def test_building_runs_it_when_asked(self):
         self.assertIn('"run the subsumption review"', self.building)
 
+    def test_building_gives_the_lens_the_kept_list(self):
+        self.assertIn("as `KEPT` what `build.py kept <worktree> MILE-2c8v` prints", self.building)
+
+    def test_building_records_each_kept_defense(self):
+        self.assertIn('`build.py keep <worktree> MILE-2c8v "<defense> at <path:line>" --why "<reason>"`', self.building)
+
+    def test_building_records_a_review_over_review_fixes(self):
+        self.assertIn("The one exception is a review over review fixes", self.building)
+
+    def test_the_lens_keeps_a_defense_the_kept_list_names(self):
+        self.assertIn("a defense the prompt's `KEPT` list names", " ".join(text_of(PLUGIN, "agents", "lens-tech-debt.md").split()))
+
+
+class GrowingAnItemTextTest(unittest.TestCase):
+    def test_plans_the_milestone_when_its_work_begins(self):
+        self.assertIn("Plan the milestone itself only when its work begins", skill_words("building"))
+
 
 class TypesThatMatchTheValueTest(unittest.TestCase):
     def setUp(self):

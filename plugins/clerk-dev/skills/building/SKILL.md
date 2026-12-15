@@ -158,21 +158,27 @@ the item's size. Grow it without asking:
    new plan that supersedes it, restated in full as "Replanning writes a new
    plan" in the `feature` skill's `records.md` says, with the piece appended
    as a step naming the piece, "brief <brief>", and a done line in the
-   item's words; then run `build.py milestone <worktree> --step
-   <plan step> --passes <list>`, and edit the Plan line of every milestone
-   under way to the new plan's step, as Milestones step 1 says. When the
-   feature has no plan, run `build.py milestone <worktree> --brief <brief>
-   --piece "<title>" --passes <list>` and write no plan. The pass list is the
-   one Milestones step 1 gives.
+   item's words, and edit the Plan line of every milestone under way to the
+   new plan's step, as Milestones step 1 says. Plan the milestone itself only
+   when its work begins, because `build.py milestone` records the commit the
+   milestone starts at, and one recorded while another milestone is under way
+   would count that milestone's later commits as this one's. Then run
+   `build.py milestone <worktree> --step <plan step> --passes <list>`, or,
+   when the feature has no plan, `build.py milestone <worktree> --brief
+   <brief> --piece "<title>" --passes <list>` and write no plan. The pass list
+   is the one Milestones step 1 gives. Until then the grown item waits:
+   `status --focus implementation` lists its brief with none of its
+   requirements logged as built, and with a plan the map shows its step not
+   started.
 3. Mark the source item `in-progress`, naming the brief: a finding with
    `render-report.py --set <finding>=in-progress:<brief>`, re-rendered as the
    `review-fix` skill does, its instruction unchanged; a follow-up with
    `backlog.py set <worktree> <item> in-progress --ref <brief>`. A request has nothing to mark; the brief's Goal quotes it.
    Items grown into one brief are each marked alike.
-4. Say its intake line, routed `grown into <brief>` with its milestone and
-   when it runs: after the milestone under way, since passes cannot nest,
-   unless the user says now; then end or abandon the open pass first, as the
-   `pass` skill's Start step asks.
+4. Say its intake line, routed `grown into <brief>` with when its milestone
+   runs: after the milestone under way, since passes cannot nest, unless the
+   user says now; then end or abandon the open pass first, as the `pass`
+   skill's Start step asks.
 
 The piece is built like any other: its handoffs are `Source: piece`, logged
 with `build.py add` and `done`, and its source items close when it is built
@@ -648,11 +654,13 @@ skill says.
   user for the range.
 - Launch one `clerk-dev:lens-tech-debt` agent, as the `review-fix` skill
   launches a recheck: `DIFF` that patch, `SCOPE: all`, `SLICES: none`, the
-  usual `CONTEXT`, the guidance file handoffs get as `GUIDANCE`, and
-  `FOCUS: defenses`. Save its reply with `agent-reply.py <output_file>
-  --out <scratchpad>/defenses-MILE-2c8v.md`. Nothing of it goes into the
-  ledger, because the review is itself safe to run again: after a cleared
-  conversation, a second run lists only the defenses still there.
+  usual `CONTEXT`, the guidance file handoffs get as `GUIDANCE`,
+  `FOCUS: defenses`, and as `KEPT` what `build.py kept <worktree>
+  MILE-2c8v` prints, the defenses an earlier run of this review kept. Save
+  its reply with `agent-reply.py <output_file> --out
+  <scratchpad>/defenses-MILE-2c8v.md`. The inventory stays out of the
+  ledger, because a second run after a cleared conversation lists only the
+  defenses still there.
 - Who picks the verdicts follows the role table in Branch notes
   (`skills/review/tracking.md`), and a verdict the user does not pick
   counts as kept. Each remove or simplify verdict goes to Intake as a
@@ -661,14 +669,26 @@ skill says.
   defense, and adds a convergence test when the step has none. A handoff
   that stops, or whose convergence test does not pass, leaves the defense
   in place, and its verdict counts as kept, with that reason.
+- Record each defense as soon as it counts as kept, with its reason (the
+  lens's `keep` verdict, the user's choice, or the handoff that failed and
+  why): `build.py keep <worktree> MILE-2c8v "<defense> at <path:line>" --why
+  "<reason>"`, because a second run reads the kept list and would otherwise
+  judge the defense again, resending a handoff that already failed or asking
+  the user again.
 - Record the result once the verdicts are built, with zeros for an empty
   inventory: `build.py subsumption <worktree> MILE-2c8v --kept <k>
   --removed <r> --simplified <s>`. Until it is recorded, status shows the milestone as waiting on this review.
 
 Run the review also when the user asks ("run the subsumption review"): over
 the milestone under way, or, when none is, over the range the user names.
-Neither is recorded, because a run before the milestone ends would let its
-own review skip the commits that come after it.
+Neither is recorded, its kept defenses included, because a run before the
+milestone ends would let its own review skip the commits that come after it.
+The one exception is a review over review fixes, the `<start>..HEAD` range
+that status's "Review fixes since" step names: run it as above with that
+range in place of the milestone (`build.py kept`, `keep`, and `subsumption`
+take `<start>..HEAD` where they take MILE-2c8v), because `subsumption` then
+records the range's end, and status measures only the fix commits after it,
+so the step clears.
 
 ### The Discuss list
 

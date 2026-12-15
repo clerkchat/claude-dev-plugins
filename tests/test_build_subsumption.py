@@ -1,12 +1,15 @@
 import os
 import unittest
 
-from helpers import TempCase, ledger_entry, milestone_id, write_feature_md, write_file, write_log, write_record
+from helpers import TempCase, ledger_entry, milestone_id, printed_id, write_feature_md, write_file, write_log, write_record
 import build
 import paths
+import run_files
 
 BRIEF_BODY = "## Requirements\n\n1. One.\n2. Two.\n"
 NO_VERDICTS = ("--kept", "0", "--removed", "0", "--simplified", "0")
+DEFENSE = "retry guard at src/job.py:40"
+KEPT = f"{DEFENSE}: convergence test failed"
 
 
 def commit_lines(repo, lines_by_file, subject="feat: grow"):
@@ -92,6 +95,55 @@ class SubsumptionTests(MilestoneCase):
         self.repo.record_subsumption(self.mid, kept=2, removed=1)
         self.repo.record_subsumption(self.mid, kept=3, simplified=1)
         self.assertEqual(self.repo.field(self.mid, "Subsumption"), "3 kept, 0 removed, 1 simplified")
+
+
+class KeptDefenseTests(MilestoneCase):
+    def keep(self):
+        return self.repo.build_ok("keep", self.mid, DEFENSE, "--why", "convergence test failed")
+
+    def kept(self):
+        return self.repo.build_ok("kept", self.mid)
+
+    def test_lists_none_before_one_is_kept(self):
+        self.assertEqual(self.kept(), "none kept")
+
+    def test_lists_a_kept_defense_with_its_reason(self):
+        self.keep()
+        self.assertEqual(self.kept(), KEPT)
+
+    def test_keeping_it_again_lists_it_once(self):
+        self.keep()
+        self.keep()
+        self.assertEqual(self.kept(), KEPT)
+
+
+class FixRangeTests(RepoCase):
+    def setUp(self):
+        super().setUp()
+        self.range = f"{self.repo.head()}..HEAD"
+        self.repo.commit("fix: harden the job")
+
+    def keep(self):
+        return printed_id(self.repo.build_ok("keep", self.range, DEFENSE, "--why", "convergence test failed")).rstrip(":")
+
+    def test_kept_lists_none_for_a_range_never_reviewed(self):
+        self.assertEqual(self.repo.build_ok("kept", self.range), "none kept")
+
+    def test_kept_lists_what_keep_recorded_over_the_range(self):
+        self.keep()
+        self.assertEqual(self.repo.build_ok("kept", self.range), KEPT)
+
+    def test_keep_and_the_recorded_result_share_one_entry(self):
+        entry = self.keep()
+        self.assertEqual(printed_id(self.repo.record_subsumption(self.range)).rstrip(":"), entry)
+
+    def test_the_recorded_result_holds_the_ranges_end(self):
+        entry = printed_id(self.repo.record_subsumption(self.range)).rstrip(":")
+        self.assertEqual(self.repo.field(entry, "End"), self.repo.head())
+
+    def test_its_entry_is_not_listed_as_a_handoff(self):
+        self.keep()
+        self.assertNotIn(build.FIX_REVIEW_TITLE, self.repo.build_ok("list"))
 
 
 class WhileAPassIsNotThroughTests(MilestoneCase):
@@ -243,37 +295,73 @@ class TestFileTests(unittest.TestCase):
                 self.assertFalse(build.is_test_file(path, self.terms))
 
 
-class ReviewFixGrowthTests(RepoCase):
+class ReviewFixGrowthCase(RepoCase):
     def setUp(self):
         super().setUp()
         self.reviewed = self.repo.head()
-        run = paths.latest(self.repo.path)
-        write_file(os.path.join(run, "merged.md"), "")
-        write_file(os.path.join(run, "target.txt"), f"branch\n{self.repo.git('rev-parse', 'main')}\n{self.repo.git('rev-parse', 'HEAD')}\n")
+        self.run = paths.latest(self.repo.path)
+        self.fixed = {}
+        write_file(os.path.join(self.run, "merged.md"), "")
+        write_file(os.path.join(self.run, "target.txt"), f"branch\n{self.repo.git('rev-parse', 'main')}\n{self.repo.git('rev-parse', 'HEAD')}\n")
 
-    def step(self):
-        return f"Review fixes since {self.reviewed}: tests grew by 250 lines and code by 50; run a subsumption review over {self.reviewed}..HEAD."
+    def fix(self, lines_by_file, subject="fix: harden the job"):
+        """Commit the lines as the fix of a finding of the review."""
+        commit_lines(self.repo, lines_by_file, subject)
+        self.fixed[str(len(self.fixed) + 1)] = {"status": "fixed", "ref": self.repo.head(), "date": ""}
+        run_files.write_status(self.run, self.fixed)
 
+    def step(self, start):
+        return f"Review fixes since {start}: tests grew by 250 lines and code by 50; run a subsumption review over {start}..HEAD."
+
+    def review(self):
+        return self.repo.status_ok("--focus", "review")
+
+
+class ReviewFixGrowthTests(ReviewFixGrowthCase):
     def test_status_suggests_a_subsumption_review_over_the_fix_commits(self):
-        commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job")
-        self.assertIn(self.step(), self.repo.status_ok("--focus", "review"))
+        self.fix({"tests/test_job.py": 250, "src/job.py": 50})
+        self.assertIn(self.step(self.reviewed), self.review())
+
+    def test_status_counts_only_the_fix_commits(self):
+        commit_lines(self.repo, {"tests/test_next.py": 300, "src/next.py": 50}, "feat: the next milestone")
+        self.fix({"tests/test_job.py": 250, "src/job.py": 50})
+        self.assertIn(self.step(self.reviewed), self.review())
+
+    def test_status_suggests_nothing_when_only_other_commits_grow(self):
+        commit_lines(self.repo, {"tests/test_next.py": 250, "src/next.py": 50}, "feat: the next milestone")
+        self.assertNotIn("subsumption review", self.review())
 
     def test_status_suggests_nothing_when_the_reviewed_head_is_not_an_ancestor(self):
         commit_lines(self.repo, {"src/job.py": 1}, "fix: a first try")
         abandoned = self.repo.head()
         self.repo.git("reset", "-q", "--hard", "HEAD~1")
-        commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job again")
-        write_file(os.path.join(paths.latest(self.repo.path), "target.txt"), f"branch\n{self.repo.git('rev-parse', 'main')}\n{abandoned}\n")
-        self.assertNotIn("subsumption review", self.repo.status_ok("--focus", "review"))
+        self.fix({"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job again")
+        write_file(os.path.join(self.run, "target.txt"), f"branch\n{self.repo.git('rev-parse', 'main')}\n{abandoned}\n")
+        self.assertNotIn("subsumption review", self.review())
 
     def test_status_suggests_nothing_after_main_is_merged_in(self):
         merge_main(self.repo, self.reviewed)
-        commit_lines(self.repo, {"tests/test_job.py": 250, "src/job.py": 50}, "fix: harden the job")
-        self.assertNotIn("subsumption review", self.repo.status_ok("--focus", "review"))
+        self.fix({"tests/test_job.py": 250, "src/job.py": 50})
+        self.assertNotIn("subsumption review", self.review())
 
     def test_status_suggests_nothing_below_the_numbers(self):
-        commit_lines(self.repo, {"tests/test_job.py": 150, "src/job.py": 50}, "fix: harden the job")
-        self.assertNotIn("subsumption review", self.repo.status_ok("--focus", "review"))
+        self.fix({"tests/test_job.py": 150, "src/job.py": 50})
+        self.assertNotIn("subsumption review", self.review())
+
+
+class WhenTheReviewOverTheFixesIsRecordedTests(ReviewFixGrowthCase):
+    def setUp(self):
+        super().setUp()
+        self.fix({"tests/test_job.py": 250, "src/job.py": 50})
+        self.end = self.repo.head()
+        self.repo.record_subsumption(f"{self.reviewed}..HEAD")
+
+    def test_status_no_longer_suggests_it(self):
+        self.assertNotIn("subsumption review", self.review())
+
+    def test_status_suggests_it_again_for_the_fixes_after_its_end(self):
+        self.fix({"tests/test_more.py": 250, "src/more.py": 50})
+        self.assertIn(self.step(self.end), self.review())
 
 
 if __name__ == "__main__":

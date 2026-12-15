@@ -333,7 +333,9 @@ Give each defense one verdict:
   always kept, because a rerun would repeat its effect. So is a sweep or retry
   that is the only thing starting a rerun, because it belongs to the rerun,
   and a defense a rule in `GUIDANCE` asks for, with the rule's id in
-  `failure`, because the user settled it.
+  `failure`, because the user settled it, and a defense the prompt's `KEPT`
+  list names, with the reason that list gives in `failure`, because an
+  earlier run of this review settled it.
 
 Answer with this block, then the protocol's `Coverage` section, and nothing
 else. Leave the block empty when the range added no defense.

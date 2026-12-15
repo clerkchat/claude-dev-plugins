@@ -34,8 +34,9 @@ Prints a short Markdown summary:
     commit, not the fix of a finding (status.tsv, commits.tsv, or a
     resolution note names it), not covered by a narrow review, not
     formatting only, not a merge; plus staged and unstaged changes; and a
-    step suggesting a subsumption review once the commits since the reviewed
-    head grow tests far faster than code (build.py fix_growth_step);
+    step suggesting a subsumption review once the fix commits since the
+    reviewed head, or since the last such review the build log records, grow
+    tests far faster than code (build.py fix_growth_step);
   - this worktree's open follow-ups, marking the ones created since the last
     status (the ledger's status-seen-backlog holds one line per backlog,
     `api 2026-12-02T09:15:00.000Z`, the time that status began reading it);
@@ -1463,7 +1464,8 @@ class Review(NamedTuple):
 
 
 def since_review(worktree, run, reviewed, head, out, steps):
-    unreviewed, counts_fix = [], 0
+    """(unreviewed commits as (sha, subject), fix commits) since the reviewed head."""
+    unreviewed, fixes = [], []
     if reviewed and is_ancestor(worktree, reviewed, head):
         counts = {"fix": 0, "follow-up": 0, "narrow": 0, "format": 0, "merge": 0}
         for sha, kind, subj in stale_findings_script.classify_since(worktree, run, reviewed, head):
@@ -1471,8 +1473,9 @@ def since_review(worktree, run, reviewed, head, out, steps):
                 unreviewed.append((sha, subj))
             else:
                 counts[kind] += 1
+            if kind == "fix":
+                fixes.append(sha)
         total = sum(counts.values()) + len(unreviewed)
-        counts_fix = counts["fix"]
         names = {
             "fix": ("fix", "fixes"),
             "follow-up": ("follow-up", "follow-ups"),
@@ -1491,7 +1494,7 @@ def since_review(worktree, run, reviewed, head, out, steps):
     elif reviewed:
         out.append(f"**Since the review:** the reviewed commit `{reviewed[:9]}` is not an ancestor of HEAD (rebased?); a full review is needed.")
         steps.append("The branch was rebased since the review: run `/clerk-dev:review --full`.")
-    return unreviewed, counts_fix
+    return unreviewed, fixes
 
 
 def unbuilt(reader):
@@ -1534,7 +1537,7 @@ def work_not_started(reader, run, mine, pass_log, own_work):
     return bool(own_work.followups or own_work.cleanups) or unbuilt(reader)
 
 
-def review_section(worktree, reader, run, head, out, not_started):
+def review_section(worktree, reader, run, head, out, not_started, entries):
     steps = []
     status = instr = numbers = {}
     reviewed = ""
@@ -1551,15 +1554,15 @@ def review_section(worktree, reader, run, head, out, not_started):
     feature = os.path.realpath(paths.latest(worktree, feature=True))
     if os.path.exists(rf.report_path(feature)):
         out.append(f"**Feature review:** `{paths.run_name(worktree, feature, feature=True)}` (the cross-repository check).")
-    unreviewed, counts_fix = since_review(worktree, run, reviewed, head, out, steps)
-    fix_growth = build.fix_growth_step(worktree, reviewed) if reviewed and is_ancestor(worktree, reviewed, head) else None
+    unreviewed, fixes = since_review(worktree, run, reviewed, head, out, steps)
+    fix_growth = build.fix_growth_step(worktree, entries, reviewed, fixes) if fixes else None
     if fix_growth:
         steps.append(fix_growth)
     staged = git(worktree, "diff", "--cached", "--name-only").splitlines()
     unstaged = git(worktree, "diff", "--name-only").splitlines()
     if staged or unstaged:
         out.append(f"**Working tree:** {len(staged)} files staged, {len(unstaged)} with unstaged changes.")
-    return Review(status, instr, numbers, unreviewed, counts_fix, staged), steps
+    return Review(status, instr, numbers, unreviewed, len(fixes), staged), steps
 
 
 def followups_here(worktree, reader, own, seen_at, own_work, out):
@@ -1777,7 +1780,7 @@ def main():
         emit_view(worktree, out, strip)
         return
 
-    review, review_steps = review_section(worktree, reader, run, head, out, not_started)
+    review, review_steps = review_section(worktree, reader, run, head, out, not_started, mine.entries)
     followups_section(here, reader, own, seen_at, own_work, out)
     open_items = list(filter(backlog.is_open, own))
     chores = backlog_section(here, reader, open_items, check, out)
