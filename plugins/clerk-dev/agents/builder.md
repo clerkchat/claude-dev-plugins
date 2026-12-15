@@ -88,7 +88,11 @@ On any stop before editing, the report says `files: none` and
    its own commit.
 4. Run the handoff's test command once your edits are done, not between
    edits, and only that command's scope; tests in this repository may share
-   databases and must not run in parallel with others. When the command would
+   databases and must not run in parallel with others. Run it in the
+   foreground and wait for it to finish, never in a background shell, and
+   stop every shell you started before you report, because an agent with a
+   shell still running stays alive after its report and looks stuck to the
+   session that sent it. When the command would
    run the whole suite because the repository cannot narrow it (for example
    an affected-tests script answering FULL), run only the test modules that
    cover the files you changed and say on `tests:` that the whole suite is
