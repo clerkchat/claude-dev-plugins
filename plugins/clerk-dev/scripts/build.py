@@ -101,6 +101,7 @@ files measure-patch.py's default exclusions drop. A file is a test file by the
 """
 
 import argparse, datetime, fnmatch, os, re, sys
+from atomic_files import read_text
 from typing import NamedTuple
 from records import entry_with_id, find_entry, ids_of, load_script, next_id, plural, read_ledger, write_atomic
 from markdown_text import comma_list, parse, section, table_rows
@@ -1154,10 +1155,8 @@ def main():
 
 def catalogue():
     path = os.path.join(HERE, "..", "skills", "pass", "passes.md")
-    if not os.path.exists(path):
-        return {}
     lenses = {}
-    for line in open(path, encoding="utf-8"):
+    for line in read_text(path).split("\n"):
         match = re.match(r"^\|\s*([a-z][a-z-]*)\s*\|([^|]*)\|", line)
         if match and match.group(1) not in ("pass", "category"):
             lenses[match.group(1)] = comma_list(match.group(2))

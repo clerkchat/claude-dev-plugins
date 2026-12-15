@@ -3,6 +3,15 @@
 import os, secrets
 
 
+def read_text(path, missing="", strip=False):
+    """The text of the file at path, or missing when path is empty or the file does not exist."""
+    if not path or not os.path.exists(path):
+        return missing
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    return text.strip() if strip else text
+
+
 def write_atomic(path, text, mode=0o600, exclusive=False):
     """Write text to path through a finished temporary file beside it. The new file's
     mode is mode less the umask. Replaces an existing file, or with exclusive raises
@@ -19,3 +28,8 @@ def write_atomic(path, text, mode=0o600, exclusive=False):
     finally:
         if os.path.exists(partial):
             os.remove(partial)
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    write_atomic(path, text, mode=0o666)

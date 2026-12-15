@@ -46,6 +46,7 @@ Entry format:
 """
 
 import argparse, datetime, os, re, sys
+from atomic_files import read_text
 from records import PLUGIN_ROOT, find_entry, load_script, next_id, plugin_version, read_ledger, stored_ids, write_atomic
 from gitutil import git, git_run, is_ancestor
 import ids, paths
@@ -335,7 +336,7 @@ def main():
         write(path, passes)
         print(f"{entry['id']} abandoned")
     elif args.cmd == "show":
-        print(open(path, encoding="utf-8").read().split(f"] {entry['id']}. ", 1)[1].split("\n- [", 1)[0].rstrip())
+        print(read_text(path).split(f"] {entry['id']}. ", 1)[1].split("\n- [", 1)[0].rstrip())
     elif args.cmd == "list":
         for entry in passes:
             status = entry["f"].get("Status", "")

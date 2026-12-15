@@ -109,6 +109,7 @@ here and no other worktrees. The default view shows the same map first.
 """
 
 import argparse, os, re, sys
+from atomic_files import read_text, write_text
 from typing import NamedTuple
 from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
@@ -431,7 +432,7 @@ def read_seen(worktree):
 def write_seen(worktree, store_name, seen_at):
     kept = [line for line in seen_lines(worktree) if line.split()[0] != store_name]
     try:
-        open(paths.seen_backlog(worktree), "w", encoding="utf-8").write("".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]))
+        write_text(paths.seen_backlog(worktree), "".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]))
     except OSError:
         pass
 
@@ -803,7 +804,7 @@ def feature_block(here, out, not_started):
         settle += settle_refs(check, settle_first_questions)
     for record in recs:
         if record.get("type") == "brief" and record.get("status") == "active":
-            body = open(record["path"], encoding="utf-8").read()
+            body = read_text(record["path"])
             open_count = len(brief_open_items(body))
             if open_count:
                 out.append(
@@ -1042,7 +1043,7 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, p
         out += open_in_check(f"- {OPEN_ITEMS[check['kind']].capitalize()} open in {check['name']}: {len(questions)}", check, settle_first_questions)
         settle += settle_refs(check, settle_first_questions)
     for record in briefs:
-        body = open(record["path"], encoding="utf-8").read()
+        body = read_text(record["path"])
         open_count = len(brief_open_items(body))
         if open_count:
             out.append(f"- {record['id']} open items: {open_count}")
@@ -1087,7 +1088,7 @@ def overview_parts(hub_dir):
     parts = {"plan": [], "gaps": [], "disagreements": [], "areas": {}}
     if not os.path.exists(path):
         return parts
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     parts["plan"] = [{k.lower(): v for k, v in row.items()} for row in table_rows(section(text, "Plan"))]
     open_text = section(text, "Open")
     if "### Disagreements" in open_text:
@@ -1107,7 +1108,7 @@ def overview_parts(hub_dir):
 
 
 def spec_facts(hub_dir, record, check_list):
-    body = open(record["path"], encoding="utf-8").read()
+    body = read_text(record["path"])
     mine = [check for check in check_list if is_design_check(check) and record["id"] in check["records"]]
     settle = [ref for check in mine for ref in settle_refs(check, open_questions(hub_dir, check["name"])[1])]
     base = body_section(body, "Baseline")

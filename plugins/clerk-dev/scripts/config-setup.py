@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
+from atomic_files import read_text
 import config, gitutil, paths, records
 
 DEPTH = 3
@@ -212,7 +213,7 @@ def checkout_problem(path):
 def write(config_path):
     if not os.path.exists(config_path):
         sys.exit(config.DOES_NOT_EXIST.format(config_path))
-    text = open(config_path, encoding="utf-8").read()
+    text = read_text(config_path)
     missing = config.missing_sections(text)
     if missing:
         sys.exit(f"{config_path} does not parse: no " + ", ".join(f"## {section}" for section in missing) + " section")

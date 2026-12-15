@@ -15,6 +15,7 @@ Usage:
 """
 
 import argparse, os, re, sys
+from atomic_files import read_text, write_text
 import ids
 from markdown_text import body_section, parse
 from records import SCOPES, TRACKING, area_for, purpose_of, leftover_guidance, read_branch_notes, gist, hub, joined, read_rules, started
@@ -76,7 +77,7 @@ def branch_scope_lines(purpose):
     return [
         "## Branch scope",
         "",
-        body_section(open(TRACKING, encoding="utf-8").read(), "Branch scope"),
+        body_section(read_text(TRACKING), "Branch scope"),
         "",
         "### Purpose",
         "",
@@ -135,7 +136,7 @@ def main():
         print(warning, file=sys.stderr)
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        open(args.out, "w", encoding="utf-8").write(text)
+        write_text(args.out, text)
         print(args.out)
     else:
         sys.stdout.write(text)

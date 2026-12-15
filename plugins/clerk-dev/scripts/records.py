@@ -67,7 +67,7 @@ Record frontmatter:
 
 import argparse, datetime, hashlib, json, os, re, sys, time
 from typing import NamedTuple
-from atomic_files import write_atomic
+from atomic_files import read_text, write_atomic, write_text
 import config, gitutil, ids, markdown_text, paths, run_files, stores
 from ids import CREATED_FORM, order
 from loading import load_script, readable
@@ -100,7 +100,7 @@ def workspace(worktree):
     path = paths.workspace(worktree)
     if not os.path.exists(path):
         return None, {}
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     repos = {row["Repo"]: row.get("Worktree", "") for row in table_rows(text) if row.get("Repo")}
     match = re.search(r"^Hub:\s*(\S+)", text, re.M)
     hub = None
@@ -509,7 +509,7 @@ def checks(hub_dir):
     out = []
     for check_id in check_files(hub_dir, record_list).ids:
         path = check_path(hub_dir, check_id)
-        kind, named = check_header(open(path, encoding="utf-8").read(), check_id, known)
+        kind, named = check_header(read_text(path), check_id, known)
         every = items_mod().read(path)
         n_open = len(items_mod().not_done(every))
         out.append({"name": check_id, "kind": kind, "records": named, "open": n_open, "closed": len(every) - n_open})
@@ -629,7 +629,7 @@ def overview_state(hub_dir):
     record_list = records(hub_dir)
     basis = basis_of(record_list)
     path = paths.overview(hub_dir)
-    match = STAMP.search(open(path, encoding="utf-8").read(600)) if os.path.exists(path) else None
+    match = STAMP.search(read_text(path)[:600])
     if not match or not ids.is_created(match.group(1)):
         return None, None, basis, ids_of(record_list)
     stamped = match.group(1)
@@ -754,7 +754,7 @@ def read_branch_notes(worktree):
     path = paths.notes(worktree)
     if not os.path.exists(path):
         return None
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     return BranchNotes(preamble_of(text).strip(), dict(headings(text, "##")))
 
 
@@ -837,7 +837,7 @@ class PlainName(NamedTuple):
 def read_plain_names(path):
     if not path or not os.path.exists(path):
         return {}
-    rows = table_rows(section(open(path, encoding="utf-8").read(), "Plain names"))
+    rows = table_rows(section(read_text(path), "Plain names"))
     return {row["Lens"].strip("`"): PlainName(row.get("Say it as", ""), row.get("Described as", "")) for row in rows if row.get("Lens")}
 
 
@@ -886,7 +886,7 @@ def plan_pieces(hub_dir):
     if not os.path.exists(path):
         return {}
     out = {}
-    for line in section(open(path, encoding="utf-8").read(), "Plan").splitlines():
+    for line in section(read_text(path), "Plan").splitlines():
         cells = table_cells(line) if line.strip().startswith("|") else []
         match = re.match(r"^([A-Z][A-Z0-9]{0,3})\s+(.+)$", cells[0]) if cells else None
         if match and match.group(1) != "Piece":
@@ -946,7 +946,7 @@ def gloss_survey(lookup, canonical, parsed):
     if ids.part_kinds(parsed) not in ((), ids.SURVEY_QUESTION_PARTS):
         return None
     question = ids.last_number(parsed) if parsed.parts else None
-    survey_of = lambda file_path: f"survey of {survey_target(open(file_path, encoding='utf-8').read())}"
+    survey_of = lambda file_path: f"survey of {survey_target(read_text(file_path))}"
     return check_gloss(
         lookup.hub_dir, ids.top_level(canonical), question, survey_of, lambda file_path, text: f"item {question} of {survey_of(file_path)}: {text}"
     )
@@ -1497,7 +1497,7 @@ def stamp_overview(hub_dir, worktree):
     if not os.path.exists(path):
         sys.exit(f"{path} does not exist; write it first")
     stamped = ids.created()
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     text = re.sub(r"^Generated .* \(basis [0-9a-f]+\)\..*\n+", "", text, flags=re.M)
     lines = text.split("\n", 1)
     stamp = (
@@ -1505,7 +1505,7 @@ def stamp_overview(hub_dir, worktree):
         ' regenerate it by saying "refresh the overview"; a change of substance is a new record.\n\n'
     )
     text = lines[0] + "\n\n" + stamp + (lines[1].lstrip("\n") if len(lines) > 1 else "")
-    open(path, "w", encoding="utf-8").write(text)
+    write_text(path, text)
     concatenate(hub_dir, worktree)
     return stamped
 
@@ -1552,9 +1552,10 @@ def start_feature(worktree, name, summary=""):
     path = paths.feature_meta(hub_dir)
     if os.path.exists(path):
         sys.exit(f"{path} already exists")
-    open(path, "w", encoding="utf-8").write(
+    write_text(
+        path,
         f"# Feature: {name}\n\nStarted {datetime.date.today().isoformat()} in {repo_name} ({hub_dir}). Edit freely.\n\n"
-        f"## Summary\n\n{summary or 'One paragraph: what the feature is for and who it serves.'}\n"
+        f"## Summary\n\n{summary or 'One paragraph: what the feature is for and who it serves.'}\n",
     )
     concatenate(hub_dir, worktree)
     return path

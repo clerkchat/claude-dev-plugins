@@ -28,6 +28,7 @@ per-lens merge count, so a verifier or a human can read it unchanged.
 """
 
 import argparse, json, os, re, sys
+from atomic_files import read_text, write_text
 from collections import defaultdict
 
 SEVERITY_RANK = {"blocker": 3, "major": 2, "minor": 1}
@@ -353,7 +354,7 @@ def main():
     for name in sorted(os.listdir(args.raw_dir)):
         if not name.endswith(".md"):
             continue
-        text = open(os.path.join(args.raw_dir, name), encoding="utf-8").read()
+        text = read_text(os.path.join(args.raw_dir, name))
         count = 0
         for block in parse_blocks(text):
             for entry in parse_entries(block, name):
@@ -372,15 +373,14 @@ def main():
     out.append("```")
     text = "\n".join(out)
     if args.out:
-        open(args.out, "w", encoding="utf-8").write(text)
+        write_text(args.out, text)
     else:
         print(text)
     if args.readable:
-        open(args.readable, "w", encoding="utf-8").write(render_readable(merged, args.title, args.pending, per_file))
+        write_text(args.readable, render_readable(merged, args.title, args.pending, per_file))
     if args.json:
-        json.dump(
-            [{k: (sorted(v) if isinstance(v, set) else v) for k, v in card.items() if not k.startswith("_")} for card in merged], open(args.json, "w"), indent=1
-        )
+        cards = [{k: (sorted(v) if isinstance(v, set) else v) for k, v in card.items() if not k.startswith("_")} for card in merged]
+        write_text(args.json, json.dumps(cards, indent=1))
     print(f"parsed {len(findings)} findings from {len(per_file)} files, merged into {len(merged)}", file=sys.stderr)
 
 

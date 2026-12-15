@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
+from atomic_files import read_text
 from typing import NamedTuple
 import gitutil, ids, items, markdown_text, paths, records, stores
 import config
@@ -256,7 +257,7 @@ def load(worktree, text):
 
 
 def body_text(args):
-    parts = [open(args.body, encoding="utf-8").read().strip()] if args.body else []
+    parts = [read_text(args.body).strip()] if args.body else []
     parts += [f"## {heading}\n\n{getattr(args, arg).strip()}" for arg, heading in SECTIONS if getattr(args, arg)]
     return "".join(f"\n{part}\n" for part in parts)
 
@@ -389,7 +390,7 @@ def purpose_line_pattern(item_id):
 
 def read_notes(worktree):
     path = paths.notes(worktree)
-    return path, (open(path, encoding="utf-8").read() if os.path.exists(path) else "")
+    return path, read_text(path)
 
 
 def warn(message):
@@ -716,7 +717,7 @@ def main():
     elif args.cmd == "table":
         print("\n".join(item_table(args.wt, named_items(args.wt, args.iids))))
     elif args.cmd == "show":
-        sys.stdout.write(open(load(args.wt, args.iid)[1]["path"], encoding="utf-8").read())
+        sys.stdout.write(read_text(load(args.wt, args.iid)[1]["path"]))
     elif args.cmd == "path":
         print(load(args.wt, args.iid)[1]["path"])
     elif args.cmd == "set":

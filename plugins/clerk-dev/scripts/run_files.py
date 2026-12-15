@@ -1,7 +1,7 @@
 import datetime, json, os, re, subprocess, sys
 from collections import namedtuple
 import ids, paths, stores
-from atomic_files import write_atomic
+from atomic_files import read_text as read_file, write_text
 from loading import load_script, readable
 from markdown_text import comma_list, section, table_rows
 
@@ -9,11 +9,7 @@ mf = load_script("merge-findings.py")
 
 
 def read_text(path, missing="", strip=True):
-    if not path or not os.path.exists(path):
-        return missing
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    return text.strip() if strip else text
+    return read_file(path, missing, strip)
 
 
 def merged_key(text):
@@ -33,11 +29,6 @@ LINE_BREAKS = re.compile(r"[\t\r\n]")
 
 def tsv_cell(value):
     return LINE_BREAKS.sub(" ", value)
-
-
-def write_text(path, text):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    write_atomic(path, text, mode=0o666)
 
 
 def write_rows(path, header, rows):

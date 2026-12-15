@@ -34,6 +34,7 @@ pr/approvals.tsv, rewritten on each import, for the report's "Approved by" line.
 """
 
 import argparse, datetime, json, os, re, sys
+from atomic_files import write_text
 from collections import Counter, namedtuple
 from gh_api import graphql, pr_number, repo_owner_name
 from loading import load_script
@@ -410,8 +411,8 @@ def unread_reviews(pull_request):
 
 def fold_in(run, pull_request, today):
     pr_directory = pr_dir(run)
-    open(os.path.join(pr_directory, "comments.json"), "w").write(json.dumps(pull_request, indent=1))
-    open(os.path.join(pr_directory, "pr.txt"), "w").write(f"{pull_request['number']}\t{pull_request['url']}\n")
+    write_text(os.path.join(pr_directory, "comments.json"), json.dumps(pull_request, indent=1))
+    write_text(os.path.join(pr_directory, "pr.txt"), f"{pull_request['number']}\t{pull_request['url']}\n")
     posted = rf.read_posted(run)
     threads = link_threads(run, posted, pull_request, today)
     own = rf.own_reviews(run, posted)

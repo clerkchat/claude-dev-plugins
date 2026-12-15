@@ -1,6 +1,7 @@
 """Readers and writers for the Markdown the plugin keeps: headers, tables, list items, headings."""
 
 import re
+from atomic_files import read_text
 
 
 UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
@@ -91,7 +92,7 @@ def body_section(body, heading):
 
 
 def parse(path):
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     match = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
     meta = {}
     if match:

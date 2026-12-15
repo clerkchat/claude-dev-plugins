@@ -580,11 +580,10 @@ def snapshot_path(run, name):
 def read_snapshot(run, name):
     snap = {}
     path = snapshot_path(run, name)
-    if os.path.exists(path):
-        for line in open(path, encoding="utf-8"):
-            parts = line.rstrip("\n").split("\t", 1)
-            if len(parts) == 2 and parts[0].isdigit():
-                snap[int(parts[0])] = parts[1]
+    for line in read_text(path, strip=False).split("\n"):
+        parts = line.split("\t", 1)
+        if len(parts) == 2 and parts[0].isdigit():
+            snap[int(parts[0])] = parts[1]
     return snap
 
 
@@ -1118,7 +1117,7 @@ def file_spec(flag, spec, finding_of):
     match = re.match(rf"^({FINDING_REF})=(.+)$", spec.strip())
     if not match or not os.path.exists(match.group(2)):
         sys.exit(f"bad {flag} {spec!r}; use <finding>=<path of a text file>")
-    return finding_id(match.group(1), finding_of, RUN), open(match.group(2), encoding="utf-8").read()
+    return finding_id(match.group(1), finding_of, RUN), read_text(match.group(2), strip=False)
 
 
 def posted_draft(spec, finding_of):
@@ -1627,8 +1626,8 @@ def write_snapshots(run, gen_dir, text, numbered):
     }
     os.makedirs(gen_dir, exist_ok=True)
     for name, body in snaps.items():
-        open(os.path.join(run, name), "w", encoding="utf-8").write(body)
-        open(os.path.join(gen_dir, name), "w", encoding="utf-8").write(body)
+        write_text(os.path.join(run, name), body)
+        write_text(os.path.join(gen_dir, name), body)
 
 
 def write_report(args, text, numbered):
@@ -1643,7 +1642,7 @@ def write_report(args, text, numbered):
     text = text.replace("\n# ", "\n" + stamp + "\n\n# ", 1) if text.startswith("---") else stamp + "\n\n" + text
     if os.path.exists(outp):
         shutil.copy2(outp, os.path.join(os.path.dirname(outp), "report.prev.md"))
-    open(outp, "w", encoding="utf-8").write(text)
+    write_text(outp, text)
     write_snapshots(args.run, os.path.join(rdir, str(gen)), text, numbered)
     for generation in gens[:-19]:
         shutil.rmtree(os.path.join(rdir, str(generation)), ignore_errors=True)

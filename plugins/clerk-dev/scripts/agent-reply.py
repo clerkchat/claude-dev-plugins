@@ -16,11 +16,12 @@ Exits 1 when the file has no reply yet.
 """
 
 import argparse, json, os, sys
+from atomic_files import read_text, write_text
 
 
 def reply(path):
     last_text, handback = None, None
-    for line in open(path, encoding="utf-8"):
+    for line in read_text(path).split("\n"):
         try:
             event = json.loads(line)
         except ValueError:
@@ -49,7 +50,7 @@ def main():
         return
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     body = ("\n".join(args.header) + "\n\n" if args.header else "") + text.rstrip("\n") + "\n"
-    open(args.out, "w", encoding="utf-8").write(body)
+    write_text(args.out, body)
     print(f"{args.out} ({len(body):,} bytes)")
 
 

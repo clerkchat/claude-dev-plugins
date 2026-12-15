@@ -13,6 +13,7 @@ full repo-relative path (fnmatch, so ** behaves like *).
 """
 
 import argparse, fnmatch, re
+from atomic_files import write_text
 from markdown_text import table
 
 DEFAULT_GLOBS = [
@@ -104,7 +105,7 @@ def main():
         for file in sorted(files, key=lambda file: -file["tokens"])
     ]
     if args.tsv:
-        open(args.tsv, "w").write("\n".join(rows) + "\n")
+        write_text(args.tsv, "\n".join(rows) + "\n")
     report_lines = [
         f"files: {len(files)}, included: {len(included)} (~{sum(file['tokens'] for file in included):,} tokens), excluded: {len(excluded)} (~{sum(file['tokens'] for file in excluded):,} tokens)",
         "",
@@ -126,7 +127,7 @@ def main():
     ]
     text = "\n".join(report_lines)
     if args.md:
-        open(args.md, "w").write(text + "\n")
+        write_text(args.md, text + "\n")
     print(report_lines[0])
     if not args.tsv and not args.md:
         print(text)
