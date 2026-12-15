@@ -1170,8 +1170,8 @@ than either alone, and every finding step 6b matched to an earlier
 declined or deferred one. Minors raised only by `naming-concepts` or
 `user-facing-text` need 75 (60 in deep mode): they are the most numerous
 minors, they never hold the merge, and below 75 they are mostly rejected or
-adjusted anyway. The two raising the same minor together still need 75,
-because both read wording, so their agreement adds little evidence. Below
+adjusted anyway. The two raising the same minor together still need that
+bar, because both read wording, so their agreement adds little evidence. Below
 their bar they are counted, not reported. Do not skip any selected finding to save cost; a
 verifier call is cheap next to a missed major. Run one verifier subagent per
 selected finding, a per-finding verifier, in parallel, effort `high`, except
