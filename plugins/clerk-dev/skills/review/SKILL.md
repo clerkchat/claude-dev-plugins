@@ -91,9 +91,13 @@ question rather than guess.
 
 When the target is the whole branch and the words neither ask for the feature
 nor rule it out, look for signs of other repositories: the workspace file
-(`paths.py <worktree> workspace`), or feature records, follow-ups, or branch
-notes that name another repository. With none, review this worktree only and
-say so in one line of the plan ("This worktree only; say 'the whole feature'
+(`paths.py <worktree> workspace`), or an active feature record whose `repo` is
+another repository (`records.py list <worktree> --active`). Prose that only
+mentions another repository, such as backlog text quoted in the branch notes,
+is not a sign, and neither is a follow-up this branch owes to another
+repository's change, because neither says this branch's feature changes code
+there. With no sign, review this worktree only and say so in one line of the
+plan ("This worktree only; say 'the whole feature'
 to add other repositories"), because asking about a feature that has no other
 repositories only delays the plan. With any, ask one question before anything
 else: review the whole feature across repositories, or just this worktree?
