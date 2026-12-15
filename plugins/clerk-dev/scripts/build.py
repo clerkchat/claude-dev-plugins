@@ -405,8 +405,20 @@ def resolve_id(record_list, text, kind):
     return find_entry(record_list, text, kind)["id"]
 
 
+def inactive_message(ref, record, action):
+    return f"{ref} is {record.get('status')}" + (f" by {record['superseded_by']}; {action} that record instead" if record.get("superseded_by") else "")
+
+
+def active_decision(record_list, text):
+    ref = resolve_id(record_list, text, ids.DEC)
+    record = entry_with_id(record_list, ref)
+    if record.get("status") != "active":
+        sys.exit(inactive_message(ref, record, "cite"))
+    return ref
+
+
 def decisions_field(record_list, text):
-    return ", ".join(dict.fromkeys(resolve_id(record_list, typed, ids.DEC) for typed in comma_list(text)))
+    return ", ".join(dict.fromkeys(active_decision(record_list, typed) for typed in comma_list(text)))
 
 
 def progress(worktree, entries, spec=None):
@@ -588,7 +600,7 @@ def buildable(worktree, text):
     if not record:
         sys.exit(f"{ref} is not a record in the hub")
     if record.get("status") != "active":
-        sys.exit(f"{ref} is {record.get('status')}" + (f" by {record['superseded_by']}; build that record instead" if record.get("superseded_by") else ""))
+        sys.exit(inactive_message(ref, record, "build"))
     if record.get("type") == "plan":
         sys.exit(f"{ref} is a plan; log its steps instead, such as {ids.part(ref, 1)}")
     return ref, record, record.get("title", "")

@@ -186,8 +186,22 @@ class HandoffDecisionsTests(FeatureRepoCase):
         self.assertIn(f"{missing} not found", out)
         self.assertFalse(os.path.exists(paths.build_log(self.repo.path)))
 
+    def test_add_refuses_a_superseded_decision_and_names_its_successor(self):
+        code, out = self.repo.build("add", "Five piece", "--brief", self.feature.brief_five, "--reqs", "1", "--decisions", self.feature.old_decision)
+        self.assertNotEqual(code, 0)
+        self.assertIn(f"{self.feature.old_decision} is superseded by {self.feature.new_decision}", out)
+        self.assertFalse(os.path.exists(paths.build_log(self.repo.path)))
+
+    def test_resend_refuses_a_superseded_decision_and_writes_nothing(self):
+        entry = add_following(self.repo, self.feature, self.feature.decision)
+        before = self.repo.log_text()
+        code, out = self.repo.build("resend", entry, "--decisions", self.feature.old_decision)
+        self.assertNotEqual(code, 0)
+        self.assertIn(f"{self.feature.old_decision} is superseded by {self.feature.new_decision}", out)
+        self.assertEqual(self.repo.log_text(), before)
+
     def test_resend_replaces_the_decisions(self):
-        entry = add_following(self.repo, self.feature, self.feature.old_decision, self.feature.decision)
+        entry = add_following(self.repo, self.feature, self.feature.decision)
         self.repo.build_ok("resend", entry, "--decisions", f"{self.feature.new_decision},{self.feature.decision}")
         self.assertEqual(self.repo.field(entry, "Decisions"), f"{self.feature.new_decision}, {self.feature.decision}")
 
@@ -200,6 +214,7 @@ class HandoffDecisionsTests(FeatureRepoCase):
 class DecisionLookupTests(FeatureRepoCase):
     def build_template(self):
         super().build_template()
+        write_record(self.repo.path, 2, "decision", "Old decision", body="## Decision\n\nOld.")
         self.handed_off = add_following(self.repo, self.feature, self.feature.old_decision)
         self.stopped = add_following(self.repo, self.feature, self.feature.decision, self.feature.old_decision)
         self.repo.build_ok("stop", self.stopped, "--question", "Which store?")
@@ -209,6 +224,7 @@ class DecisionLookupTests(FeatureRepoCase):
         self.repo.build_ok("abandon", abandoned)
         add_following(self.repo, self.feature, self.feature.decision)
         self.unlogged = self.repo.logged("add", "Six piece", "--brief", self.feature.brief_five, "--reqs", "1")
+        write_record(self.repo.path, 2, "decision", "Old decision", "superseded", f"superseded_by: {self.feature.new_decision}\n", "## Decision\n\nOld.")
 
     def test_finds_the_open_handoffs_citing_a_decision_by_its_short_id(self):
         out = self.repo.build_ok("list", "--open", "--decision", typed_id(self.feature.old_decision))
