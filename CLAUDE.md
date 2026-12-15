@@ -15,6 +15,9 @@ conflicted merge is finished with `git commit`; enable them once per clone with
 
 The main checkout is the installed plugin. Build features in worktrees; nothing
 is live until it is merged into `main`.
+`python3 plugins/clerk-dev/scripts/config.py main .` prints the main checkout's
+path from the per-user config; read it there rather than guess it from the
+directory layout, since the checkout's directory name is not `main`.
 
 ## Tests
 

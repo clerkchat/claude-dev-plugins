@@ -231,11 +231,14 @@ def main():
     sub.add_parser("show", help="what the reader sees, one line per search root, repository, and Worktrees line")
     sub.add_parser("path", help="the config file's path")
     sub.add_parser("name", help="the Name of the row whose main checkout shares WORKTREE's git common directory").add_argument("worktree")
+    sub.add_parser("main", help="the main checkout path of the row that owns WORKTREE, the one `name` prints").add_argument("worktree")
     args = parser.parse_args()
     if args.cmd == "path":
         print(path())
     elif args.cmd == "name":
         print(repo_of(args.worktree).name)
+    elif args.cmd == "main":
+        print(repo_of(args.worktree).checkout)
     else:
         for line in show(load()):
             print(line)
