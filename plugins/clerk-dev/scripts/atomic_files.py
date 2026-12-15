@@ -3,9 +3,15 @@
 import os, secrets
 
 
-def read_text(path, missing="", strip=False):
-    """The text of the file at path, or missing when path is empty or the file does not exist."""
+REQUIRED = object()
+
+
+def read_text(path, missing=REQUIRED, strip=False):
+    """The text of the file at path. An empty path or a file that does not exist
+    raises FileNotFoundError, unless missing is given, which is returned instead."""
     if not path or not os.path.exists(path):
+        if missing is REQUIRED:
+            raise FileNotFoundError(path or "empty path")
         return missing
     with open(path, encoding="utf-8") as f:
         text = f.read()

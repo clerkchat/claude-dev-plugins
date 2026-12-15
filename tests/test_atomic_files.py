@@ -53,11 +53,19 @@ class ReadTextTests(TempCase):
         super().setUp()
         self.target = self.path("in.md")
 
-    def test_returns_the_default_for_a_missing_file(self):
-        self.assertEqual(read_text(self.target), "")
+    def test_raises_for_a_missing_file(self):
+        with self.assertRaises(FileNotFoundError):
+            read_text(self.target)
+
+    def test_raises_for_an_empty_path(self):
+        with self.assertRaises(FileNotFoundError):
+            read_text("")
+
+    def test_returns_missing_for_a_missing_file(self):
+        self.assertEqual(read_text(self.target, missing=""), "")
         self.assertIsNone(read_text(self.target, missing=None))
 
-    def test_returns_the_default_for_an_empty_path(self):
+    def test_returns_missing_for_an_empty_path(self):
         self.assertEqual(read_text(None, missing="none"), "none")
 
     def test_keeps_the_text_as_it_is(self):

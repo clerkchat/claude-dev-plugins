@@ -629,7 +629,7 @@ def overview_state(hub_dir):
     record_list = records(hub_dir)
     basis = basis_of(record_list)
     path = paths.overview(hub_dir)
-    match = STAMP.search(read_text(path)[:600])
+    match = STAMP.search(read_text(path, missing="")[:600])
     if not match or not ids.is_created(match.group(1)):
         return None, None, basis, ids_of(record_list)
     stamped = match.group(1)

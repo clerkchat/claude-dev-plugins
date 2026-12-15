@@ -431,8 +431,11 @@ def read_seen(worktree):
 
 def write_seen(worktree, store_name, seen_at):
     kept = [line for line in seen_lines(worktree) if line.split()[0] != store_name]
+    path = paths.seen_backlog(worktree)
+    if not os.path.isdir(os.path.dirname(path)):
+        return
     try:
-        write_text(paths.seen_backlog(worktree), "".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]))
+        write_text(path, "".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]))
     except OSError:
         pass
 

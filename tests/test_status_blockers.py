@@ -294,6 +294,13 @@ class BacklogStatusCase(BlockersCase):
         return self.add("cleanup", "Remove the flag", *extra, "--removes", "EXPORT_V2_FLAG")
 
 
+class WhenTheLedgerDirectoryIsMissingTests(BacklogStatusCase):
+    def test_writing_the_seen_mark_does_not_create_it(self):
+        shutil.rmtree(paths.ledger(self.repo.path))
+        status.write_seen(self.repo.path, "api", created(0))
+        self.assertFalse(os.path.exists(paths.ledger(self.repo.path)))
+
+
 class FollowUpsOwedHereTests(BacklogStatusCase):
     def test_an_owed_follow_up_shows_its_id_title_and_origin(self):
         item = self.followup()

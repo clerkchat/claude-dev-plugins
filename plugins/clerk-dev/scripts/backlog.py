@@ -390,7 +390,7 @@ def purpose_line_pattern(item_id):
 
 def read_notes(worktree):
     path = paths.notes(worktree)
-    return path, read_text(path)
+    return path, read_text(path, missing="")
 
 
 def warn(message):

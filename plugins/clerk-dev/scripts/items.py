@@ -49,7 +49,7 @@ ITEM_RE = re.compile(rf"^{CHECKBOX}({ITEM_ID})\.(?:\s+(.*))?$")
 def labels_in(path):
     """Field labels used in a file: every `  - Label:` under an item."""
     seen = []
-    for line in read_text(path).split("\n"):
+    for line in read_text(path, missing="").split("\n"):
         match = re.match(r"^\s+[-*+]\s+([A-Z][A-Za-z ]{1,24}):\s", line)
         if match and match.group(1) not in seen:
             seen.append(match.group(1))

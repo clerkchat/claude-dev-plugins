@@ -1156,7 +1156,7 @@ def main():
 def catalogue():
     path = os.path.join(HERE, "..", "skills", "pass", "passes.md")
     lenses = {}
-    for line in read_text(path).split("\n"):
+    for line in read_text(path, missing="").split("\n"):
         match = re.match(r"^\|\s*([a-z][a-z-]*)\s*\|([^|]*)\|", line)
         if match and match.group(1) not in ("pass", "category"):
             lenses[match.group(1)] = comma_list(match.group(2))
