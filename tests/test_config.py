@@ -299,7 +299,9 @@ class CommandTests(ConfigFileCase):
         self.assertEqual(run_ok("config", "name", self.api.path), "api")
 
     def test_main_prints_the_worktrees_main_checkout(self):
-        self.assertEqual(run_ok("config", "main", self.api.path), self.api.path)
+        wt = self.path("api/feat")
+        git(self.api.path, "worktree", "add", "-q", wt, "-b", "feat")
+        self.assertEqual(run_ok("config", "main", wt), self.api.path)
 
     def test_main_of_an_unregistered_worktree_fails_like_name(self):
         other = init_repo(self.path("other"), with_origin=False)
