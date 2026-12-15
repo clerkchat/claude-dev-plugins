@@ -97,6 +97,60 @@ class FindingIdTest(RenderCase):
         self.assertEqual((code, "unrecognized arguments: --renumber" in out), (2, True))
 
 
+def minor(mid, lens, confidence=50):
+    return defect(mid, f"m{mid}.py", lens=lens).replace("severity: major", "severity: minor").replace("confidence: 90", f"confidence: {confidence}")
+
+
+class MinorBelowTheBarCase(RenderRunCase):
+    def build_template(self):
+        super().build_template()
+        self.write_merged(minor(5, "tech-debt, tests"), minor(6, "tests"))
+
+    def section_of(self, mid):
+        rows = dict(line.split("\t")[1:] for line in self.read("numbers.tsv").splitlines()[1:])
+        return rows[str(mid)]
+
+
+class WhenSeveralLensesRaisedAMinorTest(MinorBelowTheBarCase):
+    def setUp(self):
+        super().setUp()
+        self.write("verify/5.md", "verdict: confirmed | confidence: 50")
+        self.write("verify/6.md", "verdict: confirmed | confidence: 50")
+        self.render()
+
+    def test_shows_it_below_the_bar(self):
+        self.assertEqual(self.section_of(5), "below")
+
+    def test_hides_the_same_minor_from_one_lens(self):
+        self.assertNotIn("Finding 6 breaks", self.report().split("## About this review")[0])
+
+    def test_lists_the_hidden_title_in_about_this_review(self):
+        self.assertIn("Hidden: Finding 6 breaks", self.report().split("## About this review")[1])
+
+
+class WhenSeveralLensesRaisedAMinorThatIsRejectedTest(MinorBelowTheBarCase):
+    def setUp(self):
+        super().setUp()
+        self.write("verify/5.md", "verdict: rejected | confidence: 20")
+        self.render()
+
+    def test_does_not_show_it(self):
+        self.assertNotIn("Finding 5 breaks", self.report().split("## About this review")[0])
+
+
+class WhenSeveralLensesRaisedAMinorThatNoVerifierCheckedTest(MinorBelowTheBarCase):
+    def setUp(self):
+        super().setUp()
+        self.render()
+
+    def test_shows_it_below_the_bar(self):
+        self.assertEqual(self.section_of(5), "below")
+
+    def test_counts_and_titles_only_the_hidden_minor(self):
+        about = self.report().split("## About this review")[1]
+        self.assertEqual(("1 minor or low-confidence" in about, "Hidden: Finding 6 breaks." in about), (True, True))
+
+
 class WhenAShownFindingIsHiddenTest(RenderCase):
     def setUp(self):
         super().setUp()

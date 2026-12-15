@@ -1159,7 +1159,10 @@ posted threads.
 
 Select findings to verify by risk, not confidence alone: every `blocker`
 whatever its confidence, every `major` at 40 or above, every `minor` at 60 or
-above (40 in deep mode), and every finding step 6b matched to an earlier
+above (40 in deep mode), every `minor` at 40 or above that two or more lenses
+raised independently (the merged entry's `lens:` line lists several lenses,
+not counting `credit`) because agreement between lenses is stronger evidence
+than either alone, and every finding step 6b matched to an earlier
 declined or deferred one. Minors raised only by `naming-concepts` or
 `user-facing-text` need 75 (60 in deep mode): they are the most numerous
 minors, they never hold the merge, and below 75 they are mostly rejected or
@@ -1219,8 +1222,9 @@ Drop rejected findings and credits. Everything else stays in `merged.md`; the
 renderer decides the section from severity and final confidence: blockers and majors at
 80 or above to "Fix before merging", minors at 60 or above and majors from 60 to
 79 to "Worth a look" (quick mode raises the minor bar to 80, never the major
-one), blockers below 60 to "Needs confirmation", majors from 40 to 59 to the
-"Below the bar" section, and minors below 60 to a count only. Credits go to
+one), blockers below 60 to "Needs confirmation", majors from 40 to 59 and minors from 40 to 59 that several lenses raised to the
+"Below the bar" section, and the other minors below 60 to a count and a list of
+titles in "About this review". Credits go to
 "Credits".
 
 ### Verifying in batches
