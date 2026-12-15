@@ -98,7 +98,7 @@ class FindingIdTest(RenderCase):
 
 
 def minor(mid, lens, confidence=50):
-    return defect(mid, f"m{mid}.py", lens=lens).replace("severity: major", "severity: minor").replace("confidence: 90", f"confidence: {confidence}")
+    return defect(mid, f"m{mid}.py", lens=lens, severity="minor", confidence=confidence)
 
 
 class MinorBelowTheBarCase(RenderRunCase):
@@ -106,9 +106,11 @@ class MinorBelowTheBarCase(RenderRunCase):
         super().build_template()
         self.write_merged(minor(5, "tech-debt, tests"), minor(6, "tests"))
 
-    def section_of(self, mid):
-        rows = dict(line.split("\t")[1:] for line in self.read("numbers.tsv").splitlines()[1:])
-        return rows[str(mid)]
+    def before_about(self):
+        return self.report().split("## About this review")[0]
+
+    def about(self):
+        return self.report().split("## About this review")[1]
 
 
 class WhenSeveralLensesRaisedAMinorTest(MinorBelowTheBarCase):
@@ -119,24 +121,69 @@ class WhenSeveralLensesRaisedAMinorTest(MinorBelowTheBarCase):
         self.render()
 
     def test_shows_it_below_the_bar(self):
-        self.assertEqual(self.section_of(5), "below")
+        self.assertEqual(run_files.read_sections(self.run_dir)[5], "below")
 
     def test_hides_the_same_minor_from_one_lens(self):
-        self.assertNotIn("Finding 6 breaks", self.report().split("## About this review")[0])
+        self.assertNotIn("Finding 6 breaks", self.before_about())
 
     def test_lists_the_hidden_title_in_about_this_review(self):
-        self.assertIn("(Finding 6 breaks)", self.report().split("## About this review")[1])
+        self.assertIn("(Finding 6 breaks)", self.about())
 
 
-class WhenOnlyWordingLensesRaisedAMinorTest(RenderRunCase):
+class WhenSeveralLensesRaisedAMinorBelowTheConfidenceFloorTest(MinorBelowTheBarCase):
+    def build_template(self):
+        super().build_template()
+        self.write_merged(minor(5, "tech-debt, tests", confidence=30))
+
+    def test_hides_it_when_a_verifier_confirmed_it(self):
+        self.write("verify/5.md", "verdict: confirmed | confidence: 30")
+        self.render()
+        self.assertNotIn("Finding 5 breaks", self.before_about())
+
+    def test_hides_it_when_no_verifier_checked_it(self):
+        self.render()
+        self.assertNotIn("Finding 5 breaks", self.before_about())
+
+
+class WhenTheOtherLensIsCreditTest(MinorBelowTheBarCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(minor(5, "tests, credit"))
+        self.write("verify/5.md", "verdict: confirmed | confidence: 50")
+        self.render()
+
+    def test_does_not_show_it_below_the_bar(self):
+        self.assertNotIn("Finding 5 breaks", self.before_about())
+
+    def test_lists_it_as_hidden(self):
+        self.assertIn("(Finding 5 breaks)", self.about())
+
+
+class WhenOnlyWordingLensesRaisedAMinorTest(MinorBelowTheBarCase):
     def setUp(self):
         super().setUp()
         self.write_merged(minor(5, "naming-concepts, user-facing-text", confidence=55))
         self.write("verify/5.md", "verdict: confirmed | confidence: 55")
         self.render()
 
-    def test_hides_it(self):
-        self.assertNotEqual(run_files.read_sections(self.run_dir).get(5), "below")
+    def test_does_not_show_it(self):
+        self.assertNotIn("Finding 5 breaks", self.before_about())
+
+    def test_gives_it_no_row(self):
+        self.assertNotIn(5, run_files.read_sections(self.run_dir))
+
+
+class WhenMoreThanTenMinorsAreHiddenTest(MinorBelowTheBarCase):
+    def setUp(self):
+        super().setUp()
+        self.write_merged(*(minor(mid, "tests") for mid in range(1, 12)))
+        self.render()
+
+    def test_titles_ten_of_them(self):
+        self.assertEqual(self.about().count(" breaks"), 10)
+
+    def test_counts_the_rest(self):
+        self.assertIn("; and 1 more)", self.about())
 
 
 class WhenSeveralLensesRaisedAMinorThatIsRejectedTest(MinorBelowTheBarCase):
@@ -146,7 +193,7 @@ class WhenSeveralLensesRaisedAMinorThatIsRejectedTest(MinorBelowTheBarCase):
         self.render()
 
     def test_does_not_show_it(self):
-        self.assertNotIn("Finding 5 breaks", self.report().split("## About this review")[0])
+        self.assertNotIn("Finding 5 breaks", self.before_about())
 
 
 class WhenSeveralLensesRaisedAMinorThatNoVerifierCheckedTest(MinorBelowTheBarCase):
@@ -155,11 +202,10 @@ class WhenSeveralLensesRaisedAMinorThatNoVerifierCheckedTest(MinorBelowTheBarCas
         self.render()
 
     def test_shows_it_below_the_bar(self):
-        self.assertEqual(self.section_of(5), "below")
+        self.assertEqual(run_files.read_sections(self.run_dir)[5], "below")
 
     def test_counts_and_titles_only_the_hidden_minor(self):
-        about = self.report().split("## About this review")[1]
-        self.assertIn("not shown: 1 minor or low-confidence finding (Finding 6 breaks),", about)
+        self.assertIn("not shown: 1 minor or low-confidence finding (Finding 6 breaks);", self.about())
 
 
 class WhenAShownFindingIsHiddenTest(RenderCase):

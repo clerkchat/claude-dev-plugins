@@ -1580,7 +1580,7 @@ def about_lines(merged, verdicts, rejected, hidden, numbered, overlapping):
     more = len(hidden) - len(shown_titles)
     titles = "; ".join(shown_titles) + (f"; and {more} more" if more else "")
     below = (
-        f"Below the bar and not shown: {plural(len(hidden), 'minor or low-confidence finding')} ({titles}), with full entries in merged.md."
+        f"Below the bar and not shown: {plural(len(hidden), 'minor or low-confidence finding')} ({titles}); merged.md has their full text."
         if hidden
         else "Nothing was left below the bar."
     )
@@ -1588,7 +1588,7 @@ def about_lines(merged, verdicts, rejected, hidden, numbered, overlapping):
     return [
         "## About this review",
         "",
-        f"{len(merged)} findings were raised by the reviewers and merged; {len(verdicts)} were checked by a verifier and {len(rejected)} rejected. {below}{dropped} Refer to a finding by its id{refer_example(numbered)}; an id stays with its finding. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.",
+        f"The reviewers raised {plural(len(merged), 'finding')} after merging; a verifier checked {len(verdicts)} and rejected {len(rejected)}. {below}{dropped} Refer to a finding by its id{refer_example(numbered)}; an id stays with its finding. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.",
         "",
     ]
 
