@@ -1087,11 +1087,8 @@ def overview_parts(hub_dir):
     """From overview.md: the Plan table's rows, the Open subsections, and each
     area's summary under By area. Older overviews without the Open subsections
     are read for a paragraph about disagreement."""
-    path = paths.overview(hub_dir)
     parts = {"plan": [], "gaps": [], "disagreements": [], "areas": {}}
-    if not os.path.exists(path):
-        return parts
-    text = read_text(path)
+    text = read_text(paths.overview(hub_dir), missing="")
     parts["plan"] = [{k.lower(): v for k, v in row.items()} for row in table_rows(section(text, "Plan"))]
     open_text = section(text, "Open")
     if "### Disagreements" in open_text:

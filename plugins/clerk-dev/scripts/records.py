@@ -97,10 +97,7 @@ FEATURE_SCOPE = SCOPE_OF_HOME[ids.FEATURE]
 
 def workspace(worktree):
     """(hub worktree or None, {repo: worktree}) from the workspace manifest."""
-    path = paths.workspace(worktree)
-    if not os.path.exists(path):
-        return None, {}
-    text = read_text(path)
+    text = read_text(paths.workspace(worktree), missing="")
     repos = {row["Repo"]: row.get("Worktree", "") for row in table_rows(text) if row.get("Repo")}
     match = re.search(r"^Hub:\s*(\S+)", text, re.M)
     hub = None
@@ -835,9 +832,7 @@ class PlainName(NamedTuple):
 
 
 def read_plain_names(path):
-    if not path or not os.path.exists(path):
-        return {}
-    rows = table_rows(section(read_text(path), "Plain names"))
+    rows = table_rows(section(read_text(path, missing=""), "Plain names"))
     return {row["Lens"].strip("`"): PlainName(row.get("Say it as", ""), row.get("Described as", "")) for row in rows if row.get("Lens")}
 
 
@@ -882,11 +877,8 @@ def plan_step(hub_dir, step):
 def plan_pieces(hub_dir):
     """{code: name} of the plan's pieces, from the overview's Plan table, whose
     first column starts with the piece's code ("C core harness")."""
-    path = paths.overview(hub_dir)
-    if not os.path.exists(path):
-        return {}
     out = {}
-    for line in section(read_text(path), "Plan").splitlines():
+    for line in section(read_text(paths.overview(hub_dir), missing=""), "Plan").splitlines():
         cells = table_cells(line) if line.strip().startswith("|") else []
         match = re.match(r"^([A-Z][A-Z0-9]{0,3})\s+(.+)$", cells[0]) if cells else None
         if match and match.group(1) != "Piece":
