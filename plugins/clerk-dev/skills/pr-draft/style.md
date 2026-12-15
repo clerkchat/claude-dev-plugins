@@ -43,10 +43,15 @@ explains it, and the sections after it refer to it rather than explain it
 again.
 
 Open questions and known bugs are not in the draft: the skill reports them and
-offers them as follow-ups. A `## Discussion` section, before the template's
-sections, is written only when the user asks for one. Each item in it opens with one
-bold question sentence on its own line, then a paragraph of the context behind
-the question, and each alternative is one paragraph.
+offers them as follow-ups. A discussion item is never a section of the body,
+because a reviewer answers it in its own thread. One is written only when the
+user asks for one, each to its own file in the directory `paths.py <worktree>
+pr-discussion` prints, named `<NN>-<slug>.md` with `NN` its two-digit place in
+the order of the items, and is posted as its own top-level comment on the pull
+request. Each opens with one bold question sentence on its own line, then a
+paragraph of the context behind the question, and each alternative is one
+paragraph. It stands alone, naming what it is about rather than pointing at
+the body, since a comment is read apart from the description.
 
 ## Title
 

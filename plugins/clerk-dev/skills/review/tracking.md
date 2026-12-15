@@ -4,7 +4,7 @@ What the plugin keeps between runs, beyond each run's own directory. All of it
 lives under `.clerk-dev/` in a worktree, which is excluded from git through
 `.git/info/exclude` and never committed. The top of `.clerk-dev/` holds only the
 files the user opens (`branch-notes.md`, `review.md`, `review-feature.md`,
-`pr-description.md`, `feature.md`, `overview.md`); everything else the plugin
+`pr-description.md`, `pr-discussion/`, `feature.md`, `overview.md`); everything else the plugin
 keeps for itself sits in a hidden directory of its own, which the scripts reach
 and the prompts never name: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py
 <worktree> <name>` prints any path below. Anything else in `.clerk-dev/`, such as
@@ -24,7 +24,9 @@ repository and kept by `scripts/backlog.py` (Follow-ups below).
 | `.clerk-dev/review.md` | the current review's report: a link to the newest review run's `report.md`, there once the report exists | `render-report.py`, for the run `latest` points at | the user |
 | `.clerk-dev/review-feature.md` | the same for the newest feature run's report | `render-report.py`, for the run `latest-feature` points at | the user |
 | `.clerk-dev/pr-description.md` | the pull request description draft, for the user to read and edit | the `pr-draft` skill, the user | the `pr-draft` skill, the user |
+| `.clerk-dev/pr-discussion/` | the pull request's discussion items, one Markdown file each, for the user to read and edit before each is posted as a comment | the `pr-draft` skill, the user | the `pr-draft` skill, the user |
 | the posted pull request record | the pull request posted for this worktree's branch: one line, `number<TAB>url` | `pr-posted.py record`, from the `pr-draft` skill's Post step | `lifecycle.py` (the strip's `PR posted`) |
+| the posted comments record | the discussion items posted as comments on that pull request: one line per item, `file name<TAB>url` | `pr-posted.py record-comment`, from the `pr-draft` skill's Post step | the `pr-draft` skill (an item posted is not rewritten or posted again) |
 | `.clerk-dev/feature.md` | every active record of the feature in one readable file; only in the hub worktree | `records.py`, regenerated after each change; never edited | the user |
 | `.clerk-dev/overview.md` | the feature's current state in one read, generated from the active records; only in the hub worktree | the `feature` skill; never edited | the user |
 | the status marker | one `<store name> <time>` line per backlog store: the time status last showed that store's follow-ups owed here; never written on a detached HEAD | the `status` skill                                                                                                                                                                                                                     | the `status` skill (marks items made after the time as new)                                                                                                                  |

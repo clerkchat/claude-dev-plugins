@@ -48,7 +48,8 @@ the user asks:
 - **Refine** (step 12): change a draft as the user asks, and log each change
   as a note, so a later draft keeps it.
 - **Post** (step 13): only when the user asks to post. Push the branches,
-  create the pull requests, and link the siblings to each other.
+  create the pull requests, link the siblings to each other, and post each
+  discussion item the user says yes to as its own comment.
 
 The scripts below are in `${CLAUDE_PLUGIN_ROOT}/scripts/`.
 
@@ -152,6 +153,13 @@ for this pull request. Carry each into the new draft unless the code has
 changed under it, and then say so in the report. An edit or a repository note
 in a section `style.md` no longer has (Left out on purpose, Gaps, sizes, a
 stage's Key idea) is not carried, and its open items go to the report.
+
+The discussion items (`style.md`), the files in the directory `paths.py
+<worktree> pr-discussion` prints, are the user's: a re-draft keeps them, and
+never rewrites one whose file name `python3
+${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py comments <worktree>` lists as
+posted. An item the user asks for anew gets the number after the highest one
+there.
 
 ## 4. The template
 
@@ -359,6 +367,10 @@ record of what the skill wrote, against which step 3 finds the user's edits.
 First run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py ensure <worktree>`,
 which creates `.clerk-dev/` and excludes it from git; say so once when it had to.
 
+When the user asked for discussion items, write each to its own file as
+`style.md` says. Nothing else about the draft changes: the body holds no
+discussion section.
+
 Write every proposal of step 8 to the path `paths.py <worktree> pr-proposals`
 prints, replacing an earlier file, also when no proposal was made. The file is
 kept for calibrating the critics later, and no step reads it. Under a
@@ -395,7 +407,9 @@ Per repository, in a few lines:
   the draft leaves Testing empty until the user says;
 - the two checks of step 7, as lists, with what was added to make them hold;
 - the user's edits and open notes carried over, and any that no longer fit
-  the code.
+  the code;
+- the discussion files, each by its absolute path, marked posted with its
+  comment's link (`pr-posted.py comments`) or not posted yet.
 
 Then list the open items step 3 gathered and the writers returned, each
 once. Keep what a reviewer would weigh before merging: known bugs, undecided
@@ -457,6 +471,10 @@ A note whose change a re-draft can no longer carry (the code moved) is marked
 dropped, with why. A change the user makes by hand needs no note: step 3
 finds it by comparing the files.
 
+A change to a discussion item is made in its file. An item already posted
+(`pr-posted.py comments`) is not posted again: the report says its file now
+differs from the comment, with the comment's link.
+
 ## 13. Post
 
 Only when the user asks to post ("post the PRs", "open the pull requests"),
@@ -464,6 +482,10 @@ for every repository of the unit that has a draft:
 
 1. **Ask how to post**, unless the request said: as draft pull requests or
    ready for review, the same for all of them unless the user splits them.
+   Also name each discussion item not yet posted (its file name not in
+   `pr-posted.py comments <worktree>`) and ask whether to post it as a
+   comment, unless the request said; an item is posted only on the user's
+   yes, as for any write others see.
 2. **Push.** For each branch with no remote branch, or with commits its remote
    branch lacks: `git -C <worktree> push -u origin <branch>`, never with
    force. If any push is rejected, stop before creating any pull request, and
@@ -491,6 +513,13 @@ for every repository of the unit that has a draft:
    <number> -R <owner>/<repo> --body-file <pr-body>`.
    Write the same body back to `.clerk-dev/pr-description.md`, under its
    Title section, and to the generated copy.
-5. **Report**: first show the lifecycle strip (`skills/review/tracking.md`). Then each pull request's number, link, and whether it is a draft,
-   and any repository not posted with why. A single repository has no
+5. **Comment.** For each discussion item the user said yes to, in file name
+   order: `gh pr comment <number> -R <owner>/<repo> --body-file <item file>`,
+   which prints the comment's link, then `python3
+   ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py record-comment <worktree> --item
+   <file name> --url <link>`. When a comment fails, post none of the
+   remaining ones and say which failed and why.
+6. **Report**: first show the lifecycle strip (`skills/review/tracking.md`). Then each pull request's number, link, and whether it is a draft,
+   the comments posted, each with its item's file name and link, and any
+   repository or item not posted with why. A single repository has no
    sibling list, and step 4 is skipped.
