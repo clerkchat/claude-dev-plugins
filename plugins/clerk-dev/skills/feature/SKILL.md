@@ -187,9 +187,11 @@ since handoffs cite the active id (Citations, under Rules in `records.md`):
 - a handoff on a superseded brief (its brief in `build.py list <worktree>`):
   `build.py abandon <worktree> <handoff> --note "<old id> superseded by <new
   id>"`, then `build.py add` it again on the new brief;
-- a handoff whose prompt this session sent citing a superseded decision:
-  `build.py resend <worktree> <handoff> --note "<old id> superseded by <new
-  id>"`, with the new id in the re-sent prompt.
+- a handoff that follows a superseded decision, whichever session sent it
+  (`build.py list <worktree> --open --decision <old id>`): `build.py resend
+  <worktree> <handoff> --decisions <its decisions, the old id replaced by the
+  new> --note "<old id> superseded by <new id>"`, with the new id in the
+  re-sent prompt.
 
 A record created earlier in this session may be edited freely. One from an
 earlier session is not rewritten: write a new record that supersedes it, or, for

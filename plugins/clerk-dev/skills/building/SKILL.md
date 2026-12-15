@@ -376,6 +376,7 @@ that commit as a branch commit no entry names. Status reports a brief's
 progress from the log, so a brief's handoff not logged is invisible there:
 
 - when handing off: `build.py add <worktree> "<title>" --brief BRIEF-4tn8 --reqs 4,5
+  --decisions <the decisions item 3 of The handoff cites, as DEC-x7qa,DEC-m2k8>
   --model <model> --effort <effort>`, which prints the handoff's id (`api:feat/x:BUILD-9bz3e1w`);
 - when the agent stops on a question: `build.py stop <worktree> BUILD-9bz3 --question
   "<the question>"`; after it is settled and recorded, `build.py resend` with
