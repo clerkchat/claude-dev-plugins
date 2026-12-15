@@ -380,7 +380,9 @@ progress from the log, so a brief's handoff not logged is invisible there:
   --model <model> --effort <effort>`, which prints the handoff's id (`api:feat/x:BUILD-9bz3e1w`);
 - when the agent stops on a question: `build.py stop <worktree> BUILD-9bz3 --question
   "<the question>"`; after it is settled and recorded, `build.py resend` with
-  the new model or effort if they changed;
+  the new model or effort if they changed, and with `--decisions` giving the
+  whole list, the earlier ones and any decision the answer recorded, since
+  `--decisions` replaces the list;
 - when it is sent back with a correction: `build.py resend <worktree> BUILD-9bz3
   --note "<what changed>"`;
 - after committing: `build.py done <worktree> BUILD-9bz3 --commit <sha> --covered
