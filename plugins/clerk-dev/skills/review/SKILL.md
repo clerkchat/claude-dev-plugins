@@ -90,11 +90,20 @@ review" is `--feature --final`. If the words name nothing you can map, ask one
 question rather than guess.
 
 When the target is the whole branch and the words neither ask for the feature
-nor rule it out, ask one question before anything else: review the whole
-feature across repositories, or just this worktree? When
-the workspace file (`paths.py <worktree> workspace`) exists, name its other repositories in the
-feature option ("the whole feature: this worktree plus web and worker"). When it
-does not, say that the feature option first asks which repositories take part.
+nor rule it out, look for signs of other repositories: the workspace file
+(`paths.py <worktree> workspace`), or an active feature record whose `repo` is
+another repository (`records.py list <worktree> --active`). Prose that only
+mentions another repository, such as backlog text quoted in the branch notes,
+is not a sign, and neither is a follow-up this branch owes to another
+repository's change, because neither says this branch's feature changes code
+there. With no sign, review this worktree only and say so in one line of the
+plan ("This worktree only; say 'the whole feature'
+to add other repositories"), because asking about a feature that has no other
+repositories only delays the plan. With any, ask one question before anything
+else: review the whole feature across repositories, or just this worktree?
+When the workspace file exists, name its other repositories in the feature
+option ("the whole feature: this worktree plus web and worker"). When it does
+not, say that the feature option first asks which repositories take part.
 The answer adds `--feature` or not; other flags from the words are kept. A
 narrow target, a path, or a pull request is always this worktree only, so it
 gets no such question.
@@ -1154,11 +1163,16 @@ posted threads.
 
 Select findings to verify by risk, not confidence alone: every `blocker`
 whatever its confidence, every `major` at 40 or above, every `minor` at 60 or
-above (40 in deep mode), and every finding step 6b matched to an earlier
+above (40 in deep mode), every `minor` at 40 or above that two or more lenses
+raised independently (the merged entry's `lens:` line lists several lenses,
+not counting `credit`) because agreement between lenses is stronger evidence
+than either alone, and every finding step 6b matched to an earlier
 declined or deferred one. Minors raised only by `naming-concepts` or
 `user-facing-text` need 75 (60 in deep mode): they are the most numerous
 minors, they never hold the merge, and below 75 they are mostly rejected or
-adjusted anyway. Below their bar they are counted, not reported. Do not skip any selected finding to save cost; a
+adjusted anyway. The two raising the same minor together still need that
+bar, because both read wording, so their agreement adds little evidence. Below
+their bar they are counted, not reported. Do not skip any selected finding to save cost; a
 verifier call is cheap next to a missed major. Run one verifier subagent per
 selected finding, a per-finding verifier, in parallel, effort `high`, except
 where Verifying in batches below groups findings: model `fable` for findings of
@@ -1214,8 +1228,9 @@ Drop rejected findings and credits. Everything else stays in `merged.md`; the
 renderer decides the section from severity and final confidence: blockers and majors at
 80 or above to "Fix before merging", minors at 60 or above and majors from 60 to
 79 to "Worth a look" (quick mode raises the minor bar to 80, never the major
-one), blockers below 60 to "Needs confirmation", majors from 40 to 59 to the
-"Below the bar" section, and minors below 60 to a count only. Credits go to
+one), blockers below 60 to "Needs confirmation", majors from 40 to 59 and minors that several lenses raised, from 40 up to the
+minor bar (60, or 80 in quick mode), to the "Below the bar" section, and the other minors below 60 to a count and a list of
+titles in "About this review". Credits go to
 "Credits".
 
 ### Verifying in batches
@@ -1414,7 +1429,7 @@ What the document contains, so you can check it:
   the merge), "Previously declined", and "Credits" (what the change does well,
   worth telling its author; the intro counts them and those marked Post), each
   grouped by area (the part labels), with page breaks; then "Below the bar", full cards for the
-  majors the bar left out, each saying why, with unticked checklists that
+  majors and the minors several lenses raised that the bar left out, each saying why, with unticked checklists that
   nothing acts on until the user ticks one. Empty sections are omitted. A
   credit whose lines overlap a finding in Reopened, Fix before merging, Worth a
   look, Needs confirmation, or Already on main is dropped, with no id, and

@@ -839,9 +839,9 @@ class RunCase(TempCase):
         )
 
 
-def defect(mid, path, line=3, lens="correctness", extra=""):
+def defect(mid, path, line=3, lens="correctness", extra="", severity="major", confidence=90):
     return (
-        f"- id: {mid}\n  lens: {lens}\n  severity: major\n  confidence: 90\n"
+        f"- id: {mid}\n  lens: {lens}\n  severity: {severity}\n  confidence: {confidence}\n"
         f"  file: {path}\n  line: {line}\n  claim: Finding {mid} breaks.\n  impact: It matters.\n  fix: Repair finding {mid}.\n{extra}"
     )
 

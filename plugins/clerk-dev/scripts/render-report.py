@@ -9,7 +9,10 @@ Selection: a finding is dropped when its verdict is rejected. Confidence after
 verification decides the section: blocker or major at or above the threshold
 go to "Fix before merging"; minor at or above the threshold, and anything from
 60 up to the threshold, go to "Worth a look" with a caveat; a blocker below 60
-that was not rejected goes to "Needs confirmation". A finding whose origin
+that was not rejected goes to "Needs confirmation"; a minor finding that two
+or more lenses raised, not counting a set drawn only from naming-concepts and
+user-facing-text, at 40 or above and below the bar (60, or 80 in quick mode),
+goes to "Below the bar" with the majors from 40 to 59. A finding whose origin
 (the verifier's, else the reviewers') is `existing`, a defect already on the
 remote main that the branch did not introduce or worsen, goes to "Already on
 main" instead of any of those three, with a separate pull request as the
@@ -17,7 +20,8 @@ action. A tech-debt finding (one with a `debt` label: cleanup, simplify, or
 refactor) goes to "Cleanup and refactoring" instead, whatever its origin, with
 its label as the action. Each card carries a scope line (fix size, origin, follow-up in another
 repository) and the glance table a Size column. Findings with no verdict
-are not reported and are counted in "About this review". Findings are laid
+are not verified: blockers and majors, and several-lens minors, at 40 or above
+show in "Below the bar", and the rest are counted in "About this review". Findings are laid
 out in document order (section, then area ranked by its top finding, then
 severity and confidence). A finding gets its id, <repo>:<branch>:F-<number>
 (:<hub branch>:F-<number> in a -feature run), at the first render that shows
@@ -191,7 +195,7 @@ def credit_intro(entries):
 
 
 def below_intro(entries):
-    return "Major findings the bar left out: the reviewers or the verifier were not sure enough that they exist as described, or no verifier checked them. Each may still be real. Nothing here is acted on unless you tick an instruction."
+    return "The bar left out these major findings, and these minor findings that several lenses raised: the reviewers or the verifier were not sure enough that they exist as described, or no verifier checked them. Each may still be real. Nothing here is acted on unless you tick an instruction."
 
 
 Section = namedtuple("Section", "key heading action count_label intro counted_when_empty", defaults=(True,))
@@ -1292,15 +1296,25 @@ def credit_section(entry, verdict):
     return "credit"
 
 
-def unverified_section(entry):
+WORDING_LENSES = {"naming-concepts", "user-facing-text"}
+
+
+def raised_by_several_lenses(entry):
+    lenses = entry["lenses"] - {"credit"}
+    return len(lenses) > 1 and not lenses <= WORDING_LENSES
+
+
+def below_or_hidden(entry, sev, conf):
     if entry["id"] in PR_LINKS:
-        dest = "look"
-    elif (entry["severity"] in ("blocker", "major") and entry["confidence"] >= 40) or decided(entry["id"]):
-        dest = "below"
-    else:
-        return "unshown"
+        return "look"
+    if (conf >= 40 and (sev in ("blocker", "major") or raised_by_several_lenses(entry))) or decided(entry["id"]):
+        return "below"
+    return "hidden"
+
+
+def unverified_section(entry):
     entry["_conf"], entry["_sev"], entry["_v"] = entry["confidence"], entry["severity"], dict(UNVERIFIED)
-    return dest
+    return below_or_hidden(entry, entry["_sev"], entry["_conf"])
 
 
 def bar_section(entry, sev, conf, args):
@@ -1313,13 +1327,7 @@ def bar_section(entry, sev, conf, args):
         return "look"
     if sev == "blocker":
         return "confirm"
-    if entry["id"] in PR_LINKS:
-        return "look"
-    if sev == "major" and conf >= 40:
-        return "below"
-    if decided(entry["id"]):
-        return "below"
-    return "hidden"
+    return below_or_hidden(entry, sev, conf)
 
 
 def verified_section(entry, verdict, args):
@@ -1564,13 +1572,23 @@ def section_lines(args, routed, ordered_areas, slices):
     return out
 
 
-def about_lines(merged, verdicts, unverified, rejected, hidden_minor, numbered, overlapping):
-    low = len(hidden_minor) + sum(1 for entry in unverified if entry["severity"] == "minor" or entry["confidence"] < 40)
+HIDDEN_TITLES_SHOWN = 10
+
+
+def about_lines(merged, verdicts, rejected, hidden, numbered, overlapping):
+    shown_titles = [title_of(entry, TITLES) for entry in hidden[:HIDDEN_TITLES_SHOWN]]
+    more = len(hidden) - len(shown_titles)
+    titles = "; ".join(shown_titles) + (f"; and {more} more" if more else "")
+    below = (
+        f"Below the bar and not shown: {plural(len(hidden), 'minor or low-confidence finding')} ({titles}); merged.md has their full text."
+        if hidden
+        else "Nothing was left below the bar."
+    )
     dropped = f" {plural(len(overlapping), 'credit')} dropped for overlapping a confirmed defect." if overlapping else ""
     return [
         "## About this review",
         "",
-        f"{len(merged)} findings were raised by the reviewers and merged; {len(verdicts)} were checked by a verifier and {len(rejected)} rejected. {low} minor or low-confidence findings are below the bar and listed only in merged.md.{dropped} Refer to a finding by its id{refer_example(numbered)}; an id stays with its finding. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.",
+        f"The reviewers raised {plural(len(merged), 'finding')} after merging; a verifier checked {len(verdicts)} and rejected {len(rejected)}. {below}{dropped} Refer to a finding by its id{refer_example(numbered)}; an id stays with its finding. Scores, lens attribution, and evidence: merged.md. Reviewer output: raw/. Verifier notes: verify/.",
         "",
     ]
 
@@ -1585,7 +1603,7 @@ def finish_text(text, wrap):
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
-def render_report(args, merged, verdicts, routed, ordered_areas, numbered, slices, unverified, rejected, hidden_minor, overlapping):
+def render_report(args, merged, verdicts, routed, ordered_areas, numbered, slices, rejected, hidden, overlapping):
     title = f"Review of {args.target}"
     out = front_matter(args, title, routed) + [f"# {title}", "", "## Summary", "", read_text(args.summary, "(summary pending)"), ""]
     if RECON["label"]:
@@ -1597,7 +1615,7 @@ def render_report(args, merged, verdicts, routed, ordered_areas, numbered, slice
     )
     out += section_lines(args, routed, ordered_areas, slices)
     out += ["---", "", "## Not reviewed this run", "", read_text(args.not_reviewed, "(not provided)"), ""]
-    out += about_lines(merged, verdicts, unverified, rejected, hidden_minor, numbered, overlapping)
+    out += about_lines(merged, verdicts, rejected, hidden, numbered, overlapping)
     return finish_text("\n".join(out), args.wrap)
 
 
@@ -1665,7 +1683,7 @@ def main():
         record_posted(mid, text, "drafted", today)
     warn_unlabeled_options(merged, finding_of)
     RECON, PR_LINKS, THREADS, APPROVALS = read_reconcile(args.run), pr_links(merged), posted_threads(args.run, POSTED), read_approvals(args.run)
-    routed, unverified, rejected, hidden_minor = route_findings(merged, verdicts, args)
+    routed, unverified, rejected, hidden = route_findings(merged, verdicts, args)
     overlapping = drop_overlapping_credits(routed)
     numbered, ordered_areas = number_sections(routed, finding_of, slices, finding_maker(args.run, args.repo))
     IDNUM = {entry["id"]: entry["_n"] for entry in numbered}
@@ -1676,7 +1694,7 @@ def main():
     check_posted_anchors()
     write_triage(args.run)
     report_closable(args.run)
-    text = render_report(args, merged, verdicts, routed, ordered_areas, numbered, slices, unverified, rejected, hidden_minor, overlapping)
+    text = render_report(args, merged, verdicts, routed, ordered_areas, numbered, slices, rejected, hidden, overlapping)
     outp = write_report(args, text, numbered)
     write_numbers(args.run, numbered, finding_of)
     links.link_if_latest(args.run)
