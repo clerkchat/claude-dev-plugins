@@ -90,11 +90,16 @@ review" is `--feature --final`. If the words name nothing you can map, ask one
 question rather than guess.
 
 When the target is the whole branch and the words neither ask for the feature
-nor rule it out, ask one question before anything else: review the whole
-feature across repositories, or just this worktree? When
-the workspace file (`paths.py <worktree> workspace`) exists, name its other repositories in the
-feature option ("the whole feature: this worktree plus web and worker"). When it
-does not, say that the feature option first asks which repositories take part.
+nor rule it out, look for signs of other repositories: the workspace file
+(`paths.py <worktree> workspace`), or feature records, follow-ups, or branch
+notes that name another repository. With none, review this worktree only and
+say so in one line of the plan ("This worktree only; say 'the whole feature'
+to add other repositories"), because asking about a feature that has no other
+repositories only delays the plan. With any, ask one question before anything
+else: review the whole feature across repositories, or just this worktree?
+When the workspace file exists, name its other repositories in the feature
+option ("the whole feature: this worktree plus web and worker"). When it does
+not, say that the feature option first asks which repositories take part.
 The answer adds `--feature` or not; other flags from the words are kept. A
 narrow target, a path, or a pull request is always this worktree only, so it
 gets no such question.
