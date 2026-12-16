@@ -2,12 +2,10 @@
 
 import os, re
 from atomic_files import write_atomic
-from loading import load_script
 from record_files import find_entry, read_ledger
 import ids, paths
 import run_files as rf
 
-stale_findings_script = load_script("stale-findings.py")
 
 STATES = ("open", "ended", "checked", "abandoned")
 FIELDS = ("Mode", "Lenses", "Piece", "Status", "Start", "End", "Plugin", "Left out", "Created", "Started", "Check", "Note")
@@ -80,7 +78,7 @@ def check_findings(worktree, entry):
     run = paths.run(worktree, label)
     if not label or not os.path.exists(rf.merged_path(run)):
         return None
-    return label, stale_findings_script.open_count(run)
+    return label, rf.open_count(run)
 
 
 def counts(check):

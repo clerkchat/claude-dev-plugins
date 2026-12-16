@@ -65,11 +65,11 @@ Record frontmatter:
   ---
 """
 
-import argparse, datetime, hashlib, os, re, sys, time
+import argparse, datetime, hashlib, os, re, sys
 from typing import NamedTuple
 from atomic_files import read_text, write_atomic, write_text
-import backlog_ledger, config, deferred_ledger, gitutil, ids, items, markdown_text, pass_ledger, paths, run_files, stores
-from loading import load_script, readable
+import backlog_ledger, build, config, deferred_ledger, gitutil, ids, items, markdown_text, pass_ledger, paths, run_files, stores
+from loading import readable
 from markdown_text import LIST_RE, body_section, comma_list, headings, parse, plural, section, table, table_cells, table_rows
 from record_files import (
     branch_and_repository_rules,
@@ -114,22 +114,6 @@ from record_files import (
     warned_rules,
     workspace_rows,
 )
-
-
-def age(seconds):
-    if seconds < 3600:
-        return f"{int(seconds // 60)} minutes ago"
-    if seconds < 2 * 86400:
-        return f"{int(seconds // 3600)} hours ago"
-    return f"{int(seconds // 86400)} days ago"
-
-
-def last_fetch(common):
-    fetch_head = os.path.join(common, "FETCH_HEAD")
-    if not os.path.exists(fetch_head):
-        return None
-    mtime = os.path.getmtime(fetch_head)
-    return datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"), age(time.time() - mtime)
 
 
 def check_gloss(hub_dir, check_id, number, whole, item):
@@ -519,14 +503,13 @@ def gloss_record(lookup, canonical, parsed):
 
 
 def gloss_ref(lookup, canonical, parsed):
-    build_script = load_script("build.py")
     rid, number = ids.top_level(canonical), ids.last_number(parsed)
-    _, items = build_script.spec_requirements(lookup.hub_dir, rid)
+    _, items = build.spec_requirements(lookup.hub_dir, rid)
     _, step = plan_step(lookup.hub_dir, canonical)
     if items and number in items:
-        return f"requirement of {rid}: {build_script.label(items[number])}"
+        return f"requirement of {rid}: {build.label(items[number])}"
     if step is not None:
-        return f"step {number} of plan {rid}: {build_script.step_piece(step)}"
+        return f"step {number} of plan {rid}: {build.step_piece(step)}"
 
 
 def gloss_check(lookup, canonical, parsed):
@@ -587,7 +570,7 @@ def ledger_entry(lookup, canonical, parsed, read, path_of=lambda worktree: workt
 
 
 def gloss_build(lookup, canonical, parsed):
-    entry = ledger_entry(lookup, canonical, parsed, load_script("build.py").log_entries)
+    entry = ledger_entry(lookup, canonical, parsed, build.log_entries)
     if not entry:
         return None
     if parsed.kind == ids.MILE:
@@ -692,7 +675,7 @@ def feature_ids(worktree):
     hub_dir = hub(worktree)
     record_list = records(hub_dir)
     surveys = [check_id for check_id in check_files(hub_dir, record_list).ids if not ids.parse(check_id).parts]
-    readers = [(load_script("build.py").read, paths.build_log), (pass_ledger.read, paths.passes), (deferred_ledger.read, paths.deferred)]
+    readers = [(build.read, paths.build_log), (pass_ledger.read, paths.passes), (deferred_ledger.read, paths.deferred)]
     here, *others = feature_worktrees(worktree)
     entries = [entry for read, path_of in readers for entry in read(path_of(worktree))]
     entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
@@ -936,9 +919,9 @@ class Built(NamedTuple):
     unread: list
 
 
-def commits_by_record(build_script, entries, record_list):
-    found = build_script.built_records(entries)
-    return {ref: [build_script.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=ref_order(record_list))}
+def commits_by_record(entries, record_list):
+    found = build.built_records(entries)
+    return {ref: [build.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=ref_order(record_list))}
 
 
 def cited(refs):
@@ -946,7 +929,6 @@ def cited(refs):
 
 
 def build_log(hub_dir):
-    build_script = load_script("build.py")
     repos = workspace_rows(hub_dir)
     lines, direct, built = [], [], Built(set(), {}, [])
     record_list = records(hub_dir)
@@ -962,15 +944,15 @@ def build_log(hub_dir):
         if not os.path.exists(paths.build_log(worktree)):
             continue
         try:
-            entries = build_script.log_entries(worktree)
-            rows = build_script.progress(worktree, entries)
+            entries = build.log_entries(worktree)
+            rows = build.progress(worktree, entries)
         except (SystemExit, OSError) as e:
             built.unread.append(repo)
             lines.append(f"{repo}: (build log unreadable: {e})")
             continue
-        lines += [f"{repo}: {line}" for line in build_script.progress_lines(rows)]
+        lines += [f"{repo}: {line}" for line in build.progress_lines(rows)]
         built.specs.update(built_specs(rows))
-        mine = commits_by_record(build_script, entries, record_list)
+        mine = commits_by_record(entries, record_list)
         if mine:
             direct.append(f"{repo}: records built directly: {cited(mine)}")
         for ref, commits in mine.items():
@@ -987,17 +969,16 @@ def successor(recs, rid):
     return rid
 
 
-def step_built(build_script, ref, text, built, recs, known):
-    named = [successor(recs, mention) for mention in ids.cited(build_script.step_piece(text), known, *RECORD_KINDS) if mention == ids.top_level(mention)]
+def step_built(ref, text, built, recs, known):
+    named = [successor(recs, mention) for mention in ids.cited(build.step_piece(text), known, *RECORD_KINDS) if mention == ids.top_level(mention)]
     return ref in built.records or (bool(named) and all(named_ref in built.specs or named_ref in built.records for named_ref in named))
 
 
 def steps_built(hub_dir, record, built):
-    build_script = load_script("build.py")
     recs = {record["id"]: record for record in records(hub_dir)}
     steps = plan_steps(record)
     known = list(recs)
-    return [number for number, text in steps.items() if step_built(build_script, ids.part(record["id"], number), text, built, recs, known)], len(steps)
+    return [number for number, text in steps.items() if step_built(ids.part(record["id"], number), text, built, recs, known)], len(steps)
 
 
 def plan_lines(hub_dir, built, repo):
@@ -1012,7 +993,7 @@ def plan_lines(hub_dir, built, repo):
 
 
 def built_mark(hub_dir, record, built):
-    if record["type"] not in load_script("build.py").BUILDABLE:
+    if record["type"] not in build.BUILDABLE:
         return ""
     unproven = "unknown" if built.unread else "no"
     if record["type"] == "brief":

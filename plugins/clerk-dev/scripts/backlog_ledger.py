@@ -377,3 +377,8 @@ def cleanup_fates(reader):
     greppable = [item for item in owed_cleanups(reader, reader.own) if checkable(item)]
     ref = remote_ref(main_of(reader.own)) if greppable else ""
     return ref, [(item, fate(reader.own, ref, item)) for item in greppable]
+
+
+def fetch_line(store):
+    fetched = gitutil.last_fetch(gitutil.common_dir(store.wt))
+    return f"last fetch: {fetched[0]} ({fetched[1]})" if fetched else "last fetch: none (no FETCH_HEAD)"

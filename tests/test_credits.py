@@ -11,7 +11,6 @@ import paths
 import loading
 import run_files
 
-sf = loading.load_script("stale-findings.py")
 final_report = loading.load_script("final-report.py")
 
 
@@ -454,7 +453,7 @@ class WhenAPostedCreditHasNoVerdictTest(PostedCreditCase):
 
 class LoadFindingsTest(CreditCase):
     def test_hides_credits(self):
-        self.assertEqual(list(sf.load_findings(self.run_dir)), [7])
+        self.assertEqual(list(run_files.load_findings(self.run_dir)), [7])
 
 
 class ReconcileCase(RunCase):

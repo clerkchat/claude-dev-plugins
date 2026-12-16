@@ -117,7 +117,7 @@ from record_files import DESIGN_CHECK, OPEN_ITEMS, started, workspace_rows
 from records import brief_open_items, open_checks, open_questions, settle_refs
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog, backlog_ledger, build, config, guidance, ids, items, lifecycle, pass_ledger, paths, record_files, records, stores
+import backlog_ledger, build, config, guidance, ids, items, lifecycle, pass_ledger, paths, record_files, records, stores
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -534,7 +534,7 @@ def cleanup_lines(reader, check):
     gone = check.gone
     if not gone:
         return [], []
-    return [f"- {backlog.fetch_line(reader.own)}"], [
+    return [f"- {backlog_ledger.fetch_line(reader.own)}"], [
         with_item_ids(f"Mark the cleanup{plural_s(gone)} done: {'its' if len(gone) == 1 else 'their'} code is gone from {check.ref}.", gone)
     ]
 
@@ -1376,7 +1376,7 @@ def post_queue(run, instr, numbers, findings, sections):
             for mid in (*findings, *credits)
             if mid in numbers
             and mid not in groups
-            and stale_findings_script.plain_choice(instr, mid) == "post"
+            and rf.plain_choice(instr, mid) == "post"
             and awaits_posting(posted.get(mid, {}), marks.get(mid, {}).get("note", ""))
         ),
         numbers,
@@ -1394,14 +1394,14 @@ class FindingGroups(NamedTuple):
 
 
 def finding_groups(run, status, instr, numbers):
-    sections, findings = rf.read_sections(run), stale_findings_script.load_findings(run)
+    sections, findings = rf.read_sections(run), rf.load_findings(run)
     unmarked, queue, discuss, inprog, new, by_section = {}, [], [], [], [], {}
     appended = rf.read_appended(run)
     post = post_queue(run, instr, numbers, findings, sections)
-    for mid in stale_findings_script.unmarked_findings(findings, status, instr, numbers, sections):
+    for mid in rf.unmarked_findings(findings, status, instr, numbers, sections):
         unmarked.setdefault(sections[mid], []).append(numbers[mid])
-    for mid in stale_findings_script.open_findings(findings, status, instr, numbers):
-        choice, finding_status = stale_findings_script.plain_choice(instr, mid), rf.status_of(status, mid)
+    for mid in rf.open_findings(findings, status, instr, numbers):
+        choice, finding_status = rf.plain_choice(instr, mid), rf.status_of(status, mid)
         sec = sections.get(mid, "")
         if sec in SECTION_NAMES:
             by_section.setdefault(sec, []).append(numbers[mid])
@@ -1433,7 +1433,7 @@ def blockers_view(here, out, logs, run):
     hidden = detached(worktree)
     fix = []
     if run:
-        status, instr, numbers = stale_findings_script.state(run)
+        status, instr, numbers = rf.review_state(run)
         fix = finding_groups(run, status, instr, numbers).by_section.get("fix", [])
     steps = []
     if stopped:
@@ -1545,7 +1545,7 @@ def review_section(worktree, reader, run, head, out, not_started, entries):
     if run:
         target = rf.read_target(run)
         reviewed = target.head
-        status, instr, numbers = stale_findings_script.state(run)
+        status, instr, numbers = rf.review_state(run)
         report_time = rf.report_time(run)
         when = report_time.strftime("%Y-%m-%d %H:%M") if report_time else "not finished"
         out.append(f"**Review:** `{paths.run_name(worktree, run)}` of {target.target or '?'}, reviewed up to `{reviewed[:9]}`, report from {when}.")
@@ -1626,7 +1626,7 @@ def passes_section(worktree, pass_log, out):
 
 def findings_section(worktree, run, review, followups, head, out):
     status, instr, numbers, unreviewed = review.status, review.instr, review.numbers, review.unreviewed
-    findings = stale_findings_script.load_findings(run)
+    findings = rf.load_findings(run)
     groups = finding_groups(run, status, instr, numbers)
     unmarked, queue, discuss, post, inprog, new = groups.unmarked, groups.queue, groups.discuss, groups.post, groups.inprog, groups.new
     try:
@@ -1634,7 +1634,7 @@ def findings_section(worktree, run, review, followups, head, out):
     except SystemExit:
         moved = []
     numbered = sum(1 for mid in findings if mid in numbers)
-    open_numbered = len(stale_findings_script.open_findings(findings, status, instr, numbers))
+    open_numbered = len(rf.open_findings(findings, status, instr, numbers))
     out.append("")
     out.append(f"**Findings:** {numbered} in the report, {numbered - open_numbered} closed (fixed, won't fix, deferred, ignored).")
     for sec, nums in unmarked.items():

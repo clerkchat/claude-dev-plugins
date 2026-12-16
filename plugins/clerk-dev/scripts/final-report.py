@@ -29,12 +29,10 @@ import argparse, datetime, os, re
 from collections import namedtuple
 from markdown_text import plural, table
 from record_files import ROUTING
-from loading import load_script
 from records import phrases, read_plain_names, report_shortener
 import paths
 import run_files as rf
 
-stale_findings_script = load_script("stale-findings.py")
 
 CATEGORIES = [
     ("correctness", "Breaking correctness", "crashes on common paths, silently wrong results, data loss"),
@@ -112,9 +110,7 @@ def held_findings(run, findings, status, instr, finding_of):
         kept.append(held(mid, category or "category not stated"))
     regressed = dict.fromkeys(int(row[1]) for row in judged if row[2] == "regressed" and row[1].isdigit())
     reopened = [held(mid) for mid in rf.in_number_order(regressed, finding_of) if mid in finding_of and rf.status_of(status, mid) != "fixed"]
-    open_fix = [
-        held(mid) for mid in stale_findings_script.open_findings(findings, status, instr, finding_of) if sections.get(mid) == "fix" and mid not in appended
-    ]
+    open_fix = [held(mid) for mid in rf.open_findings(findings, status, instr, finding_of) if sections.get(mid) == "fix" and mid not in appended]
     return kept, reopened, open_fix
 
 
@@ -124,11 +120,7 @@ def earlier_counts(findings, status, instr, finding_of):
         if mid not in finding_of:
             continue
         finding_status = rf.status_of(status, mid)
-        key = (
-            finding_status
-            if finding_status != "open"
-            else {"defer": "deferred", "ignore": "declined"}.get(stale_findings_script.plain_choice(instr, mid), "open")
-        )
+        key = finding_status if finding_status != "open" else {"defer": "deferred", "ignore": "declined"}.get(rf.plain_choice(instr, mid), "open")
         counts[key] = counts.get(key, 0) + 1
     return counts
 
@@ -138,8 +130,8 @@ def lenses_that_ran(run):
 
 
 def analyze(run):
-    findings = stale_findings_script.load_findings(run)
-    status, instr, finding_of = stale_findings_script.state(run)
+    findings = rf.load_findings(run)
+    status, instr, finding_of = rf.review_state(run)
     kept, reopened, open_fix = held_findings(run, findings, status, instr, finding_of)
     below = re.findall(r"^\s*title:\s*(.+)$", rf.read_text(rf.below_path(run)), re.M)
     report_time = rf.report_time(run)

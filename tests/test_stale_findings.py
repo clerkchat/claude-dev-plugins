@@ -4,6 +4,7 @@ import unittest
 from helpers import RunCase, add_backlog_item, defect, run_ok, run_script, write_file
 import loading
 import paths
+import run_files as rf
 
 sf = loading.load_script("stale-findings.py")
 
@@ -100,7 +101,7 @@ class OpenCountTests(RunCase):
         self.write_numbers({1: "fix", 2: "look"})
 
     def open_count(self):
-        return sf.open_count(self.run_dir)
+        return rf.open_count(self.run_dir)
 
     def test_counts_every_numbered_finding_left_unmarked(self):
         self.assertEqual(self.open_count(), 2)
@@ -128,7 +129,7 @@ class OpenFindingsTests(RunCase):
         self.write_merged(defect(1, "a.py"), defect(2, "b.py"), defect(3, "c.py"))
         self.write_numbers({1: "fix", 2: "look"})
         self.write_status({1: ("fixed", "abc1234")})
-        self.assertEqual(sf.open_findings(sf.load_findings(self.run_dir), *sf.state(self.run_dir)), [2])
+        self.assertEqual(rf.open_findings(rf.load_findings(self.run_dir), *rf.review_state(self.run_dir)), [2])
 
 
 class UnmarkedTests(RunCase):
@@ -138,7 +139,7 @@ class UnmarkedTests(RunCase):
         self.write_numbers({1: "fix", 2: "look", 3: "credit"})
 
     def unmarked(self):
-        return sf.unmarked(self.run_dir)
+        return rf.unmarked(self.run_dir)
 
     def test_lists_open_findings_with_no_choice_in_a_triage_section(self):
         self.assertEqual(self.unmarked(), [1, 2])

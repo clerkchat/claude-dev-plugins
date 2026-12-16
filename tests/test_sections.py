@@ -282,7 +282,7 @@ class RepoHelpersTests(FeatureRepoCase):
         self.assertEqual(gitutil.git(self.repo.path, "hash-object", "--stdin", input="x\n"), "587be6b4c3f93f93c489c0111bba5596147a26cb")
 
     def test_last_fetch_reads_fetch_head(self):
-        stamp, ago = records.last_fetch(gitutil.common_dir(self.repo.path))
+        stamp, ago = gitutil.last_fetch(gitutil.common_dir(self.repo.path))
         self.assertRegex(stamp, r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
         self.assertEqual(ago, "0 minutes ago")
 
@@ -296,9 +296,9 @@ class NoOriginRepoTests(TempCase):
         self.assertEqual(gitutil.remote_main(self.repo.path), "")
 
     def test_last_fetch_is_none(self):
-        self.assertIsNone(records.last_fetch(gitutil.common_dir(self.repo.path)))
+        self.assertIsNone(gitutil.last_fetch(gitutil.common_dir(self.repo.path)))
 
     def test_age_words(self):
-        self.assertEqual(records.age(120), "2 minutes ago")
-        self.assertEqual(records.age(7200), "2 hours ago")
-        self.assertEqual(records.age(3 * 86400), "3 days ago")
+        self.assertEqual(gitutil.age(120), "2 minutes ago")
+        self.assertEqual(gitutil.age(7200), "2 hours ago")
+        self.assertEqual(gitutil.age(3 * 86400), "3 days ago")

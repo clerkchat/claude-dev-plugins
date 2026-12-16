@@ -29,6 +29,7 @@ from backlog_ledger import (
     fate,
     feature_ideas,
     feature_stores,
+    fetch_line,
     hub_store,
     kind_name,
     known_ids,
@@ -235,11 +236,6 @@ def trigger_line(item):
     aged = f", {age}" if age else ""
     unchecked = f", {item['removes']} not checkable" if item.get("removes") else ""
     return f"{item['id']} {item.get('title', '')}: trigger: {item.get('trigger') or 'none'}{aged}{unchecked}"
-
-
-def fetch_line(store):
-    fetched = records.last_fetch(gitutil.common_dir(store.wt))
-    return f"last fetch: {fetched[0]} ({fetched[1]})" if fetched else "last fetch: none (no FETCH_HEAD)"
 
 
 def check(worktree, text=None):

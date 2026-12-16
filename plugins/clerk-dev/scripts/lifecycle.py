@@ -33,7 +33,6 @@ from ledgers import builder_logs, read_build, read_passes
 import build as build_script, ids, pass_ledger, paths
 import run_files as rf
 
-stale_findings_script = load_script("stale-findings.py")
 pr_posted = load_script("pr-posted.py")
 
 SEP = " · "
@@ -148,11 +147,11 @@ def review_segment(run):
 
 def review_text(run):
     chain = rf.run_chain(run)
-    latest, triage = stale_findings_script.open_count(run), len(stale_findings_script.unmarked(run))
+    latest, triage = rf.open_count(run), len(rf.unmarked(run))
     left = f"{latest} open" + (f" ({triage} to triage)" if triage else "")
     if len(chain) == 1:
         return segment("review", not latest, "", left if latest else "")
-    before = stale_findings_script.open_count(chain[1])
+    before = rf.open_count(chain[1])
     stalled = ", not converging" if latest and latest >= before else ""
     return segment("review", not latest, f"round {len(chain)}", f"{before} → {left}{stalled}")
 

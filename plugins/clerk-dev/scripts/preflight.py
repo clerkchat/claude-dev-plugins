@@ -26,8 +26,8 @@ printed as missing rather than failing the call.
 import argparse, os, re
 from markdown_text import plural
 from record_files import workspace_rows
-from records import ROLES, last_fetch, purpose_of, read_branch_notes, role_problem, stated_role
-from gitutil import branch_base, branch_or_head, common_dir, git, git_run, remote_main
+from records import ROLES, purpose_of, read_branch_notes, role_problem, stated_role
+from gitutil import branch_base, branch_or_head, common_dir, git, git_run, last_fetch, remote_main
 from loading import load_script
 import backlog_ledger, config, gh_api, paths
 import run_files as rf

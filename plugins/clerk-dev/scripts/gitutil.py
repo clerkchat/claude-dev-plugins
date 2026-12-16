@@ -1,6 +1,6 @@
 """Git queries about a worktree and its repository."""
 
-import os, subprocess, sys
+import datetime, os, subprocess, sys, time
 from typing import NamedTuple
 
 
@@ -121,6 +121,22 @@ def branch_base(worktree):
 
 def common_dir(worktree):
     return git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+
+
+def age(seconds):
+    if seconds < 3600:
+        return f"{int(seconds // 60)} minutes ago"
+    if seconds < 2 * 86400:
+        return f"{int(seconds // 3600)} hours ago"
+    return f"{int(seconds // 86400)} days ago"
+
+
+def last_fetch(common):
+    fetch_head = os.path.join(common, "FETCH_HEAD")
+    if not os.path.exists(fetch_head):
+        return None
+    mtime = os.path.getmtime(fetch_head)
+    return datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"), age(time.time() - mtime)
 
 
 class Worktree(NamedTuple):
