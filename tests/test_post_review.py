@@ -29,10 +29,10 @@ from helpers import (
 sys.path.insert(0, SCRIPTS)
 import gh_api
 import ids
-import records
+import loading
 import run_files
 
-post = records.load_script("post-review.py")
+post = loading.load_script("post-review.py")
 REAL_PR_PATCH = post.pr_patch
 
 HEAD = "a" * 40

@@ -79,7 +79,7 @@ def own_store(worktree):
 
 
 def hub_store(worktree, own):
-    hub_dir = records.hub(worktree)
+    hub_dir = record_files.hub(worktree)
     if gitutil.common_dir(hub_dir) == gitutil.common_dir(worktree):
         return own
     return own_store(hub_dir)
@@ -222,7 +222,7 @@ def read(reader, kind=None, scope=None, include_closed=False):
 def feature_stores(worktree):
     """The stores of this worktree's repository, of the hub's, and of each repository the workspace's rows name, this one's first."""
     own = own_store(worktree)
-    rows = [store_of(path, name) for name, path in records.workspace_rows(worktree).items() if config.is_valid_name(name)]
+    rows = [store_of(path, name) for name, path in record_files.workspace_rows(worktree).items() if config.is_valid_name(name)]
     found = {}
     for store in [own, hub_store(worktree, own), *rows]:
         if store.dir:
@@ -308,7 +308,7 @@ def matched_ref(store, key):
 def add(worktree, args):
     check_add(args)
     own = own_store(worktree)
-    scope = args.scope or gitutil.branch_of(records.hub(worktree))
+    scope = args.scope or gitutil.branch_of(record_files.hub(worktree))
     if not scope:
         sys.exit("the hub's HEAD is detached; give --scope <branch>|new")
     store = target_store(worktree, args, own, scope)

@@ -8,11 +8,11 @@ from helpers import SCRIPTS, RenderRunCase, RunCase, defect, finding_id, match_r
 
 sys.path.insert(0, SCRIPTS)
 import paths
-import records
+import loading
 import run_files
 
-sf = records.load_script("stale-findings.py")
-final_report = records.load_script("final-report.py")
+sf = loading.load_script("stale-findings.py")
+final_report = loading.load_script("final-report.py")
 
 
 def credit(mid, path, line=20):

@@ -4,9 +4,9 @@ import unittest
 from helpers import SCRIPTS, RunCase
 
 sys.path.insert(0, SCRIPTS)
-import records
+import loading
 
-progress = records.load_script("progress.py")
+progress = loading.load_script("progress.py")
 
 
 class StateTest(RunCase):

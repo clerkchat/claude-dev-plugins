@@ -9,10 +9,10 @@ from unittest import mock
 from helpers import SCRIPTS, GhRunCase, merged_md, run_ok, write_file
 
 sys.path.insert(0, SCRIPTS)
-import records
+import loading
 import run_files
 
-pr_comments = records.load_script("pr-comments.py")
+pr_comments = loading.load_script("pr-comments.py")
 
 DATE = "2026-11-06"
 

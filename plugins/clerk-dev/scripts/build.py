@@ -104,9 +104,8 @@ import argparse, datetime, fnmatch, os, re, sys
 from atomic_files import read_text, write_atomic
 from typing import NamedTuple
 from loading import load_script
-from markdown_text import plural
+from markdown_text import comma_list, parse, plural, section, table_rows
 from record_files import entry_with_id, find_entry, ids_of, next_id, read_ledger
-from markdown_text import comma_list, parse, section, table_rows
 from gitutil import branch_base, git, is_ancestor
 import ids, passes, paths, record_files
 

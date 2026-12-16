@@ -27,10 +27,9 @@ summary.md.
 
 import argparse, datetime, os, re
 from collections import namedtuple
-from markdown_text import table
+from markdown_text import plural, table
 from record_files import ROUTING
 from loading import load_script
-from markdown_text import plural
 from records import phrases, read_plain_names, report_shortener
 import paths
 import run_files as rf

@@ -112,11 +112,10 @@ import argparse, os, re, sys
 from atomic_files import read_text, write_atomic
 from typing import NamedTuple
 from loading import load_script
-from markdown_text import plural, plural_s
-from record_files import DESIGN_CHECK
-from records import OPEN_ITEMS, brief_open_items, open_checks, open_questions, settle_refs, started, workspace_rows
+from markdown_text import body_section, parse, plural, plural_s, section, table, table_rows
+from record_files import DESIGN_CHECK, OPEN_ITEMS, started, workspace_rows
+from records import brief_open_items, open_checks, open_questions, settle_refs
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
-from markdown_text import body_section, parse, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
 import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, record_files, records, stores
 import run_files as rf
@@ -172,12 +171,12 @@ class Here(NamedTuple):
 def here_of(worktree):
     own, name_problem = config.repo_or_problem(worktree)
     try:
-        hub_dir, hub_error = records.hub(worktree), None
+        hub_dir, hub_error = record_files.hub(worktree), None
     except SystemExit as e:
         hub_dir, hub_error = None, str(e)
     hub_problem = "" if name_problem or not hub_dir or same_path(hub_dir, worktree) else config.repo_or_problem(hub_dir)[1]
     featured = bool(hub_dir) and started(hub_dir)
-    recs = records.records(hub_dir) if featured else []
+    recs = record_files.records(hub_dir) if featured else []
     on_main = backlog.on_main(worktree)
     return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error, hub_problem, featured, recs, on_main)
 
@@ -209,7 +208,7 @@ def plan_gaps(recs):
         return ["no active plan: propose the milestones to the user and record them as a plan (the feature skill)"]
     out = []
     for record in plans:
-        steps = records.plan_steps(record)
+        steps = record_files.plan_steps(record)
         if not steps:
             out.append(f"plan {record['id']} has no numbered steps: add the milestones in a new plan superseding it (the feature skill)")
             continue
@@ -228,7 +227,7 @@ def milestone_drift(worktree, hub_dir, entries):
             ref = milestone["f"].get("Plan")
             if not ref or milestone["f"].get("Status") == "abandoned" or build.milestone_view(worktree, milestone).ready:
                 continue
-            record, text = records.plan_step(hub_dir, ref)
+            record, text = record_files.plan_step(hub_dir, ref)
             who, fix = (
                 f"{milestone['id']} points at plan step {ref}",
                 "; point its Plan line in the build log at the current plan's step, or abandon it (build.py abandon)",
@@ -394,7 +393,7 @@ REROUTED_RE = re.compile(r"^\s*(?:[-*]\s+)?(?:\d{4}-\d{2}-\d{2}\.?\s+)?rerouted:
 def rerouted_lines(here):
     rerouted = [
         record["id"]
-        for record in here.recs + records.branch_and_repository_rules(here.worktree)
+        for record in here.recs + record_files.branch_and_repository_rules(here.worktree)
         if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in parse(record["path"])[1].splitlines())
     ]
     if not rerouted:
@@ -448,7 +447,7 @@ def seen_mark_and_items(reader, marking):
 
 def is_new(item, seen):
     store_name = backlog.owner(item)
-    return store_name in seen and records.made_after(item, seen[store_name])
+    return store_name in seen and record_files.made_after(item, seen[store_name])
 
 
 DETACHED_NOTE = "HEAD is detached; follow-ups owed here not shown."
@@ -655,7 +654,7 @@ def with_ids(text, found):
 
 
 def with_item_ids(text, items):
-    return with_ids(text, records.ids_of(items))
+    return with_ids(text, record_files.ids_of(items))
 
 
 def as_bullets(lines, suffix=""):
@@ -780,7 +779,7 @@ def feature_block(here, out, not_started):
     if not here.featured:
         return first, later
     worktree, hub_dir = here.worktree, here.hub_dir
-    name = records.feature_name(hub_dir) or "feature"
+    name = record_files.feature_name(hub_dir) or "feature"
     recs = here.recs
     active = {}
     for record in recs:
@@ -885,14 +884,14 @@ def work_items(recs, repos, home):
         return "step", [
             WorkItem(plain_words(text), repo, ids.part(record["id"], number))
             for record in plans
-            for number, step in records.plan_steps(record).items()
+            for number, step in record_files.plan_steps(record).items()
             for repo, text in [owned(build.step_piece(step), repos, record.get("repo") or home)]
         ]
     return "piece", [
         piece_item(re.sub(r"^\d+\.\s+", "", step), repos, record.get("repo") or home)
         for record in live
         if record.get("type") == "pieces"
-        for step in records.plan_steps(record).values()
+        for step in record_files.plan_steps(record).values()
     ]
 
 
@@ -954,7 +953,7 @@ def map_lines(here, mine, theirs):
     marked = marks(mine, planned, here.own_repo)
     if not marked and not theirs:
         return []
-    lines = [f"{records.feature_name(hub_dir) or 'feature'} · {here.own_repo} ({branch_or_head(here.worktree)})"]
+    lines = [f"{record_files.feature_name(hub_dir) or 'feature'} · {here.own_repo} ({branch_or_head(here.worktree)})"]
     lines += [f"  {marker} {words}" + (f"  <- {note}" if note else "") for words, marker, note in marked]
     for log in theirs:
         lines.append(f"  {log.repo} ({branch_or_head(log.path)}): {worktree_progress(log, kind, marks(log, planned, log.repo))}")
@@ -1147,7 +1146,7 @@ def design_view(here, out, logs):
     recs = here.recs
     check_list = records.checks(hub_dir)
     overview = overview_parts(hub_dir)
-    record_ids = records.ids_of(recs)
+    record_ids = record_files.ids_of(recs)
     specs = {record["id"]: record for record in recs if record.get("type") == "brief" and record.get("status") == "active"}
     built = {}
     for log in logs:
@@ -1265,9 +1264,9 @@ def area_or_record(recs, name):
         return "", None
     if area in known:
         return area, None
-    if not ids.resolve(name, records.ids_of(recs), *records.RECORD_KINDS):
+    if not ids.resolve(name, record_files.ids_of(recs), *record_files.RECORD_KINDS):
         sys.exit(f"no area {name}; the areas are: {', '.join(known) or 'none'}")
-    record = record_files.find_entry(recs, name, *records.RECORD_KINDS)
+    record = record_files.find_entry(recs, name, *record_files.RECORD_KINDS)
     return record.get("area", ""), record
 
 
@@ -1277,7 +1276,7 @@ def area_view(here, out, name, logs):
     hub_dir = here.hub_dir
     recs = here.recs
     area, spec = area_or_record(recs, name)
-    record_ids = records.ids_of(recs)
+    record_ids = record_files.ids_of(recs)
     label = (f"{spec['id']} {spec.get('title', '')}" if spec else "") + (f" (area {area or 'feature-wide'})" if spec else area or "feature-wide")
     out[0] = f"## Where {label} stands\n"
     mine = [record for record in recs if record.get("area", "") == area]
@@ -1298,7 +1297,7 @@ def area_view(here, out, name, logs):
         out.append(f"- {record['id']} {record['type']}: {short(record.get('title', ''), 70)}")
     decs = [record for record in live if record.get("type") == "decision"]
     if decs:
-        out += [f"- decisions: {len(decs)}", *id_lines(records.ids_of(decs))]
+        out += [f"- decisions: {len(decs)}", *id_lines(record_files.ids_of(decs))]
     steps, settle = [], []
     qs_lines = []
     for check, questions, settle_first_questions in open_checks(hub_dir, lambda check: set(check["records"]) & mine_ids):
@@ -1307,7 +1306,7 @@ def area_view(here, out, name, logs):
     if qs_lines:
         out += ["", "**Open questions:**"] + qs_lines
     disagreements = [
-        text for text in overview["disagreements"] + overview.get("mixed", []) if set(ids.cited(text, record_ids, *records.RECORD_KINDS)) & mine_ids
+        text for text in overview["disagreements"] + overview.get("mixed", []) if set(ids.cited(text, record_ids, *record_files.RECORD_KINDS)) & mine_ids
     ]
     if disagreements:
         out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
@@ -1518,7 +1517,7 @@ class OwnWork(NamedTuple):
 
 
 def own_work_of(here, reader, check, mine, progress, pass_entries):
-    gone = set(records.ids_of(check.gone))
+    gone = set(record_files.ids_of(check.gone))
     briefs = briefs_in_scope(here.recs, here.own_repo, mine.entries, pass_entries)
     return OwnWork(
         backlog.owed_here(reader, backlog.FOLLOWUP),

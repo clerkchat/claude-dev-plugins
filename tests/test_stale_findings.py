@@ -1,10 +1,11 @@
 import os
 import unittest
 
-from helpers import RunCase, add_backlog_item, defect, records, run_ok, run_script, write_file
+from helpers import RunCase, add_backlog_item, defect, run_ok, run_script, write_file
+import loading
 import paths
 
-sf = records.load_script("stale-findings.py")
+sf = loading.load_script("stale-findings.py")
 
 
 class FollowUpCommitCase(RunCase):

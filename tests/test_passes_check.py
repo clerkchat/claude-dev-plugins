@@ -3,9 +3,9 @@ import unittest
 
 from helpers import TempCase, created, init_repo, pass_id, run_script, write_file
 import paths
-import records
+import loading
 
-passes = records.load_script("passes.py")
+passes = loading.load_script("passes.py")
 
 CHECK = "pass-p3-1016; ran edge-cases; edge-cases 2"
 

@@ -86,10 +86,10 @@ from collections import namedtuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ids, markdown_text
-from record_files import ROUTING, next_id
+from record_files import ROUTING, hub, next_feature_id, next_id
 from loading import load_script
 from markdown_text import plural
-from records import hub, next_feature_id, phrase_of, phrases, read_plain_names, report_shortener
+from records import phrase_of, phrases, read_plain_names, report_shortener
 from run_files import (
     CLOSED_STATUSES,
     FINDING_REF,
