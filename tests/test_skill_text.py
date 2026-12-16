@@ -4,9 +4,9 @@ import re
 import unittest
 
 from helpers import PLUGIN, ROOT, ids, referring_files, skill_text, skill_words
-import records
+import loading
 
-pr_posted = records.load_script("pr-posted.py")
+pr_posted = loading.load_script("pr-posted.py")
 
 
 def text_of(*parts):

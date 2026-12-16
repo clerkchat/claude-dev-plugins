@@ -93,9 +93,35 @@ def transitive(direct):
     return closures
 
 
+def script_imports(texts, known):
+    """Each known script mapped to the other scripts it imports, at top level or inside a function, or loads by name; a known script without text imports none."""
+    return {name: referenced_scripts(texts.get(name, ""), known) - {name} for name in known}
+
+
 def script_closures(texts, known):
     """Each known script mapped to itself and every script it reaches through imports; a known script without text reaches only itself."""
-    return transitive({name: referenced_scripts(texts.get(name, ""), known) - {name} for name in known})
+    return transitive(script_imports(texts, known))
+
+
+def import_cycle(imports):
+    """The names of one cycle in imports, the first repeated at the end (["a", "b", "a"]), or None when there is none."""
+    finished, path = set(), []
+
+    def visit(name):
+        if name in path:
+            return path[path.index(name) :] + [name]
+        if name in finished:
+            return None
+        path.append(name)
+        for dependency in sorted(imports[name]):
+            cycle = visit(dependency)
+            if cycle:
+                return cycle
+        path.pop()
+        finished.add(name)
+        return None
+
+    return next(filter(None, map(visit, sorted(imports))), None)
 
 
 def defined_names(node):

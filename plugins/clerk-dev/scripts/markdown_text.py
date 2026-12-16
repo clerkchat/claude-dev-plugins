@@ -1,6 +1,7 @@
 """Readers and writers for the Markdown the plugin keeps: headers, tables, list items, headings."""
 
 import re
+from atomic_files import read_text
 
 
 UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
@@ -8,6 +9,20 @@ UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
 
 def comma_list(text):
     return [name.strip() for name in (text or "").split(",") if name.strip()]
+
+
+def count_of(amount):
+    return amount if isinstance(amount, int) else len(amount)
+
+
+def plural_s(amount):
+    return "" if count_of(amount) == 1 else "s"
+
+
+def plural(amount, word, say=str, form=None):
+    """'3 words' for a count or a sized value; form is the irregular plural."""
+    count = count_of(amount)
+    return f"{say(count)} {word if count == 1 else form or word + 's'}"
 
 
 def table_cell(text):
@@ -91,7 +106,7 @@ def body_section(body, heading):
 
 
 def parse(path):
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     match = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
     meta = {}
     if match:

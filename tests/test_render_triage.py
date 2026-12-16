@@ -23,10 +23,10 @@ from helpers import (
 sys.path.insert(0, SCRIPTS)
 import ids
 import paths
-import records
+import loading
 import run_files
 
-render = records.load_script("render-report.py")
+render = loading.load_script("render-report.py")
 
 LONG = "word " * 30
 

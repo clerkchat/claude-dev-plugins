@@ -46,70 +46,14 @@ Entry format:
 """
 
 import argparse, datetime, os, re, sys
-from records import PLUGIN_ROOT, find_entry, load_script, next_id, plugin_version, read_ledger, stored_ids, write_atomic
+from atomic_files import read_text
+from pass_ledger import counts, find, read, write
+from record_files import PLUGIN_ROOT, next_id, plugin_version
+from records import stored_ids
 from gitutil import git, git_run, is_ancestor
 import ids, paths
 from markdown_text import comma_list
 import run_files as rf
-
-STATES = ("open", "ended", "checked", "abandoned")
-FIELDS = ("Mode", "Lenses", "Piece", "Status", "Start", "End", "Plugin", "Left out", "Created", "Started", "Check", "Note")
-HEADER = """# Passes
-
-Each pass is one focus on one piece of work, checked with only its own lenses.
-Kept by passes.py; it reads this file strictly, so edit with care.
-
-"""
-ENTRY_RE = re.compile(rf"^- \[( |x)\] ({ids.pattern(ids.PASS)})\. (.+)$")
-FIELD_RE = re.compile(r"^  - (" + "|".join(FIELDS) + r"): ?(.*)$")
-ITEMS_RE = re.compile(r"^  - Items:\s*$")
-ITEM_RE = re.compile(r"^    - \[( |x|-)\] (\d+)\. (.+)$")
-
-
-def new_pass(match):
-    return {"id": match.group(2), "title": match.group(3), "f": {}, "items": [], "in_items": False}
-
-
-def read_line(entry, line):
-    """Reads a line of a pass: the Items heading, an item under it, or a field."""
-    if ITEMS_RE.match(line):
-        entry["in_items"] = True
-        return True
-    match = ITEM_RE.match(line)
-    if match and entry["in_items"]:
-        entry["items"].append({"mark": match.group(1), "n": int(match.group(2)), "text": match.group(3)})
-        return True
-    match = FIELD_RE.match(line)
-    if match:
-        entry["f"][match.group(1)] = match.group(2).strip()
-        entry["in_items"] = False
-        return True
-    return False
-
-
-def read(path):
-    passes = read_ledger(path, ENTRY_RE, new_pass, read_line, noun="pass")
-    for entry in passes:
-        del entry["in_items"]
-    return passes
-
-
-def write(path, passes):
-    out = [HEADER]
-    for entry in passes:
-        out.append(f"- [{'x' if entry['f'].get('Status') in ('checked', 'abandoned') else ' '}] {entry['id']}. {entry['title']}\n")
-        for field in FIELDS:
-            if entry["f"].get(field):
-                out.append(f"  - {field}: {entry['f'][field]}\n")
-            if field == "Started" and entry["items"]:
-                out.append("  - Items:\n")
-                out += [f"    - [{item['mark']}] {item['n']}. {item['text']}\n" for item in entry["items"]]
-        out.append("\n")
-    write_atomic(path, "".join(out).rstrip("\n") + "\n")
-
-
-def find(passes, pid):
-    return find_entry(passes, pid, ids.PASS)
 
 
 def dirty(worktree, leave_out=()):
@@ -124,20 +68,6 @@ def plugin_stamp():
     return sha or (f"v{version}" if version else "unknown")
 
 
-def check_label(entry):
-    """The review run a checked pass names: the first part of its Check field."""
-    return (entry["f"].get("Check") or "").split(";")[0].strip()
-
-
-def check_findings(worktree, entry):
-    """(label, open findings) of a checked pass's review run, or None when it has no label or no merged findings."""
-    label = check_label(entry)
-    run = paths.run(worktree, label)
-    if not label or not os.path.exists(rf.merged_path(run)):
-        return None
-    return label, load_script("stale-findings.py").open_count(run)
-
-
 def reviews_range(run, start, end):
     target = rf.read_target(run)
     return target.target == f"{start}..{end}" or (rf.same_commit(target.base, start) and rf.same_commit(target.head, end))
@@ -149,12 +79,6 @@ def range_run(worktree, start, end):
     candidates = (os.path.join(runs, name) for name in (os.listdir(runs) if os.path.isdir(runs) else ()))
     found = [candidate_run for candidate_run in candidates if os.path.exists(rf.report_path(candidate_run)) and reviews_range(candidate_run, start, end)]
     return os.path.basename(max(found, key=lambda candidate_run: os.path.getmtime(rf.target_path(candidate_run)))) if found else None
-
-
-def counts(check):
-    """{lens: findings} from a Check field, or None when it holds no counts."""
-    match = re.search(r";\s*((?:[a-z-]+ \d+(?:, )?)+)\s*(?:;|$)", check or "")
-    return {k: int(v) for k, v in re.findall(r"([a-z-]+) (\d+)", match.group(1))} if match else None
 
 
 def main():
@@ -335,7 +259,7 @@ def main():
         write(path, passes)
         print(f"{entry['id']} abandoned")
     elif args.cmd == "show":
-        print(open(path, encoding="utf-8").read().split(f"] {entry['id']}. ", 1)[1].split("\n- [", 1)[0].rstrip())
+        print(read_text(path).split(f"] {entry['id']}. ", 1)[1].split("\n- [", 1)[0].rstrip())
     elif args.cmd == "list":
         for entry in passes:
             status = entry["f"].get("Status", "")

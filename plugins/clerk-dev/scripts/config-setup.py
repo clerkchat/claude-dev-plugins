@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
-import config, gitutil, paths, records
+from atomic_files import read_text, write_atomic
+import config, gitutil, paths, record_files
 
 DEPTH = 3
 WORKSPACE_SOURCE = "workspace.md"
@@ -88,7 +89,7 @@ class Scan:
         if workspace_path in self.read or not os.path.exists(workspace_path):
             return
         self.read.add(workspace_path)
-        for name, path in records.workspace(directory)[1].items():
+        for name, path in record_files.workspace(directory)[1].items():
             common = self.add(real(path)) if path and os.path.exists(real(path)) else ""
             if common:
                 self.workspace_names.setdefault(common, []).append(name)
@@ -197,7 +198,7 @@ def scan(worktree, roots, paths, out):
     )
     scanner.notes += config.name_problems(cfg.repos, out)
     header = f"Proposed {datetime.date.today().isoformat()} from {worktree}. Edit freely."
-    records.write_atomic(out, config.render(cfg, header))
+    write_atomic(out, config.render(cfg, header))
     for line in [out, *unique(scanner.notes)]:
         print(line)
 
@@ -212,7 +213,7 @@ def checkout_problem(path):
 def write(config_path):
     if not os.path.exists(config_path):
         sys.exit(config.DOES_NOT_EXIST.format(config_path))
-    text = open(config_path, encoding="utf-8").read()
+    text = read_text(config_path)
     missing = config.missing_sections(text)
     if missing:
         sys.exit(f"{config_path} does not parse: no " + ", ".join(f"## {section}" for section in missing) + " section")
@@ -222,7 +223,7 @@ def write(config_path):
         sys.exit("; ".join(bad) + f"; fix or remove its row in {config_path}")
     dest = config.path()
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    records.write_atomic(dest, text)
+    write_atomic(dest, text)
     print(dest)
 
 

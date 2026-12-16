@@ -21,7 +21,6 @@ from helpers import (
     ledger_entry,
     orphan_idea,
     pass_id,
-    records,
     run_ok,
     short_id,
     typed_id,
@@ -35,12 +34,13 @@ from helpers import (
 import config
 import gh_api
 import gitutil
+import loading
 import markdown_text
 import paths
 import run_files
 import status
 
-link = records.load_script("link-latest.py")
+link = loading.load_script("link-latest.py")
 
 AREA_NEEDS_TEXT = "--area needs the name of an area or the id of a record"
 
@@ -292,6 +292,13 @@ class BacklogStatusCase(BlockersCase):
         self.repo.git("remote", "remove", "origin")
         self.repo.commit("EXPORT_V2_FLAG = true", "flags.txt")
         return self.add("cleanup", "Remove the flag", *extra, "--removes", "EXPORT_V2_FLAG")
+
+
+class WhenTheLedgerDirectoryIsMissingTests(BacklogStatusCase):
+    def test_writing_the_seen_mark_does_not_create_it(self):
+        shutil.rmtree(paths.ledger(self.repo.path))
+        status.write_seen(self.repo.path, "api", created(0))
+        self.assertFalse(os.path.exists(paths.ledger(self.repo.path)))
 
 
 class FollowUpsOwedHereTests(BacklogStatusCase):

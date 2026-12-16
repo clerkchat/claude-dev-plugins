@@ -53,8 +53,9 @@ comments on the next pr-comments.py fetch.
 """
 
 import argparse, functools, os, re, shutil, sys
+from atomic_files import read_text, write_text
 from collections import namedtuple
-from records import load_script
+from loading import load_script
 import run_files as rf
 
 mf = load_script("merge-findings.py")
@@ -352,7 +353,7 @@ def seed_resolution(prev, cur, pid, cid, label):
     src = os.path.join(prev, "resolution", f"{pid}.md")
     dst = os.path.join(cur, "resolution", f"{cid}.md")
     if os.path.exists(src) and not os.path.exists(dst):
-        open(dst, "w").write(f"From the review in {label}:\n\n" + open(src).read())
+        write_text(dst, f"From the review in {label}:\n\n" + read_text(src))
 
 
 def seed(prev, cur, label, prev_finding_of):

@@ -31,10 +31,13 @@ sys.path.insert(0, SCRIPTS)
 import config
 import gitutil
 import ids
+import loading
+import markdown_text
+import record_files
 import records
 import stores
 
-spin_up = records.load_script("spin-up.py")
+spin_up = loading.load_script("spin-up.py")
 
 TODAY = datetime.date.today().isoformat()
 
@@ -140,8 +143,8 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         subprocess.run(self.undo(err), shell=True, check=True, env=self.env, capture_output=True)
 
     def brainstorm(self, wt):
-        [record] = records.records(wt)
-        return records.parse(record["path"])
+        [record] = record_files.records(wt)
+        return markdown_text.parse(record["path"])
 
     def refused_creating_nothing(self, *items):
         before = self.worktrees()
@@ -729,11 +732,11 @@ class WhenTwoIdeasAreSpunUp(WithSeveralItems):
         self.create("feat/x", self.first, self.second, self.third)
 
     def brainstorm_titled(self, title):
-        [record] = [r for r in records.records(self.wt) if r["title"] == title]
-        return records.parse(record["path"])
+        [record] = [r for r in record_files.records(self.wt) if r["title"] == title]
+        return markdown_text.parse(record["path"])
 
     def test_makes_one_brainstorm_per_idea(self):
-        self.assertEqual(sorted(r["title"] for r in records.records(self.wt)), ["One", "Two"])
+        self.assertEqual(sorted(r["title"] for r in record_files.records(self.wt)), ["One", "Two"])
 
     def test_each_brainstorm_lists_the_rest_of_the_group(self):
         _, body = self.brainstorm_titled("One")

@@ -1,7 +1,7 @@
 import datetime, json, os, re, subprocess, sys
 from collections import namedtuple
 import ids, paths, stores
-from atomic_files import write_atomic
+from atomic_files import read_text as read_file, write_text
 from loading import load_script, readable
 from markdown_text import comma_list, section, table_rows
 
@@ -9,11 +9,7 @@ mf = load_script("merge-findings.py")
 
 
 def read_text(path, missing="", strip=True):
-    if not path or not os.path.exists(path):
-        return missing
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    return text.strip() if strip else text
+    return read_file(path, missing, strip)
 
 
 def merged_key(text):
@@ -33,11 +29,6 @@ LINE_BREAKS = re.compile(r"[\t\r\n]")
 
 def tsv_cell(value):
     return LINE_BREAKS.sub(" ", value)
-
-
-def write_text(path, text):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    write_atomic(path, text, mode=0o666)
 
 
 def write_rows(path, header, rows):
@@ -885,6 +876,45 @@ TRIAGE_SECTIONS = ("fix", "look", "existing", "debt")
 
 def read_sections(run):
     return {mid: section for _, mid, section in number_rows(run)}
+
+
+CLOSED_CHOICE = {"defer", "ignore"}
+
+
+def load_findings(run):
+    return {entry_id(entry): entry for entry in raw_entries(merged_path(run)) if entry_id(entry) is not None and not mf.is_credit(entry)}
+
+
+def review_state(run):
+    status = read_status(run)
+    instr = {mid: instruction["choice"] for mid, instruction in read_instructions(run).items()}
+    return status, instr, read_numbers(run)
+
+
+def plain_choice(instr, mid):
+    return re.sub(r"\(.*\)$", "", instr.get(mid, ""))
+
+
+def is_open(mid, status, instr):
+    return status_of(status, mid) not in CLOSED_STATUSES and plain_choice(instr, mid) not in CLOSED_CHOICE
+
+
+def open_findings(findings, status, instr, finding_of):
+    """Merged ids of the findings with a row that are still open, in report order."""
+    return in_number_order([mid for mid in findings if mid in finding_of and is_open(mid, status, instr)], finding_of)
+
+
+def open_count(run):
+    return len(open_findings(load_findings(run), *review_state(run)))
+
+
+def unmarked_findings(findings, status, instr, finding_of, sections):
+    """Merged ids of open findings with a row and no choice yet, in a report section to triage."""
+    return [mid for mid in open_findings(findings, status, instr, finding_of) if not plain_choice(instr, mid) and sections.get(mid) in TRIAGE_SECTIONS]
+
+
+def unmarked(run):
+    return unmarked_findings(load_findings(run), *review_state(run), read_sections(run))
 
 
 def write_number_rows(run, rows):

@@ -24,13 +24,15 @@ files and git only, starts nothing, writes nothing, and exits 0.
 """
 
 import argparse, os
-from records import DESIGN_CHECK, checks, feature_name, hub, load_script, open_checks, plural, records, started, workspace_rows
+from record_files import DESIGN_CHECK, feature_name, hub, records, started, workspace_rows
+from loading import load_script
+from markdown_text import plural
+from records import checks, open_checks
 from gitutil import git
 from ledgers import builder_logs, read_build, read_passes
-import build as build_script, ids, passes as passes_script, paths
+import build as build_script, ids, pass_ledger, paths
 import run_files as rf
 
-stale_findings_script = load_script("stale-findings.py")
 pr_posted = load_script("pr-posted.py")
 
 SEP = " · "
@@ -124,7 +126,7 @@ def passes_segment(logs):
     if not counted:
         return None
     checked = [(worktree, entry) for worktree, entry in counted if entry["f"].get("Status") == "checked"]
-    left = sum((passes_script.check_findings(worktree, entry) or ("", 0))[1] for worktree, entry in checked)
+    left = sum((pass_ledger.check_findings(worktree, entry) or ("", 0))[1] for worktree, entry in checked)
     return segment("passes", len(checked) == len(counted) and not left, f"{len(checked)}/{len(counted)} checked", f"{left} open" if left else "")
 
 
@@ -145,11 +147,11 @@ def review_segment(run):
 
 def review_text(run):
     chain = rf.run_chain(run)
-    latest, triage = stale_findings_script.open_count(run), len(stale_findings_script.unmarked(run))
+    latest, triage = rf.open_count(run), len(rf.unmarked(run))
     left = f"{latest} open" + (f" ({triage} to triage)" if triage else "")
     if len(chain) == 1:
         return segment("review", not latest, "", left if latest else "")
-    before = stale_findings_script.open_count(chain[1])
+    before = rf.open_count(chain[1])
     stalled = ", not converging" if latest and latest >= before else ""
     return segment("review", not latest, f"round {len(chain)}", f"{before} → {left}{stalled}")
 

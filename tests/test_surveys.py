@@ -23,7 +23,7 @@ from helpers import (
 
 sys.path.insert(0, SCRIPTS)
 import markdown_text
-import records
+import record_files
 
 SURVEY = """# Survey: src/export
 
@@ -84,7 +84,7 @@ class SurveyFileCase(TempCase):
 class SurveyHeaderTests(SurveyFileCase):
     def test_the_header_reader_returns_a_survey_and_its_for_record(self):
         with open(self.survey) as f:
-            self.assertEqual(records.check_header(f.read()), (records.SURVEY, [self.brief]))
+            self.assertEqual(record_files.check_header(f.read()), (record_files.SURVEY, [self.brief]))
 
     def test_the_index_lists_the_survey_under_checks_with_its_record(self):
         self.assertIn(self.survey_row(f"{self.brief} | 2 | 0"), self.check_rows())
@@ -100,7 +100,7 @@ class SurveyHeaderTests(SurveyFileCase):
 class SurveyItemTests(SurveyFileCase):
     def test_changing_an_item_keeps_the_header(self):
         run_ok("items", "status", self.survey, "q1", "fixed")
-        self.assertEqual(records.parse(self.survey)[0]["id"], self.survey_id)
+        self.assertEqual(markdown_text.parse(self.survey)[0]["id"], self.survey_id)
 
 
 class SurveyForNoRecordTests(SurveyFileCase):
@@ -130,18 +130,18 @@ class WrappedHeaderTests(unittest.TestCase):
     def test_a_surveyed_line_that_wraps_before_for_still_names_its_record(self):
         brief = record_id("brief", 85)
         text = f"# Survey: x\n\nSurveyed 2026-11-03: {brief}, src/a.py,\nsrc/b.py. For: {brief}. Lenses: tech debt.\n"
-        self.assertEqual(records.check_header(text, survey_id(2)), (records.SURVEY, [brief]))
+        self.assertEqual(record_files.check_header(text, survey_id(2)), (record_files.SURVEY, [brief]))
 
     def test_a_checked_line_that_wraps_in_its_record_list_names_every_record(self):
         first, second = record_id("brief", 85), record_id("brief", 86)
         text = f"# Check\n\nChecked 2026-11-03: {first},\n{second}. Lenses: tech debt.\n"
-        self.assertEqual(records.check_header(text, check_id(first, 1)), (records.DESIGN_CHECK, [first, second]))
+        self.assertEqual(record_files.check_header(text, check_id(first, 1)), (record_files.DESIGN_CHECK, [first, second]))
 
     def test_a_surveyed_line_does_not_read_a_for_from_the_next_paragraph(self):
         for gap in ("\n\n", "\n  \n", "\r\n\r\n"):
             with self.subTest(gap=repr(gap)):
                 text = f"Surveyed 2026-11-03: src/a.py.{gap}For: {record_id('brief', 9)}.\n"
-                self.assertEqual(records.check_header(text, survey_id(2)), (records.SURVEY, []))
+                self.assertEqual(record_files.check_header(text, survey_id(2)), (record_files.SURVEY, []))
 
 
 class SurveyWithoutSurveyedLineTests(SurveyFileCase):
@@ -150,13 +150,13 @@ class SurveyWithoutSurveyedLineTests(SurveyFileCase):
         write_survey(self.root, 1, "# Survey: src/export\n\nSurveyed on some day.\n")
 
     def test_the_header_reader_reads_the_file_as_a_survey_by_its_name(self):
-        self.assertEqual(records.check_header("Surveyed on some day.\n", survey_id(1)), (records.SURVEY, []))
+        self.assertEqual(record_files.check_header("Surveyed on some day.\n", survey_id(1)), (record_files.SURVEY, []))
 
     def test_the_index_lists_it_as_a_survey_of_paths(self):
         self.assertIn(self.survey_row("paths | 0 | 0"), self.check_rows())
 
     def test_a_design_check_without_a_checked_line_stays_a_design_check(self):
-        self.assertEqual(records.check_header("# Check\n", self.design_check), (records.DESIGN_CHECK, []))
+        self.assertEqual(record_files.check_header("# Check\n", self.design_check), (record_files.DESIGN_CHECK, []))
 
 
 class SurveyStatusTests(SurveyFileCase):

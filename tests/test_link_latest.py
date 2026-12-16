@@ -6,9 +6,9 @@ from helpers import SCRIPTS, RenderRunCase, TempCase, defect, exit_message
 import paths
 
 sys.path.insert(0, SCRIPTS)
-import records
+import loading
 
-link = records.load_script("link-latest.py")
+link = loading.load_script("link-latest.py")
 
 RUN = "20261106-1052-branch"
 EARLIER = "20261106-0938-branch"

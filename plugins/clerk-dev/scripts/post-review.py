@@ -5,7 +5,10 @@ import ids
 import gh_api
 from gitutil import is_ancestor
 import run_files as rf
-from records import ROUTING, feature_ids, joined, load_script, phrase_of, phrases, plugin_version, plural, read_plain_names, readable
+from record_files import ROUTING, plugin_version
+from loading import load_script, readable
+from markdown_text import plural
+from records import feature_ids, joined, phrase_of, phrases, read_plain_names
 
 pc = load_script("pr-comments.py")
 

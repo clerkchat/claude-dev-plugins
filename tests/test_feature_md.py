@@ -23,7 +23,9 @@ from helpers import (
 )
 import config
 import ids
+import markdown_text
 import paths
+import record_files
 
 
 def headings(text, level=2):
@@ -69,10 +71,10 @@ class WhenTheFeatureStartsTests(FeatureCase):
             self.assertEqual(re.findall(r"^#+ .*$", f.read(), re.M), ["# Feature: Phone digits", "## Summary"])
 
     def test_the_name_reads_from_the_ledger_file(self):
-        self.assertEqual(records.feature_name(self.root), "Phone digits")
+        self.assertEqual(record_files.feature_name(self.root), "Phone digits")
 
     def test_the_summary_reads_from_the_ledger_file(self):
-        self.assertEqual(records.feature_summary(self.root), "Faster lookups.")
+        self.assertEqual(record_files.feature_summary(self.root), "Faster lookups.")
 
     def test_status_names_the_feature(self):
         self.assertIn("**Feature:** Phone digits: 0 records", run_ok("status", self.root, "--no-mark"))
@@ -98,7 +100,7 @@ class InAWorktreeOfARegisteredRepositoryTests(InAWorktreeOfARegisteredRepository
     def test_a_new_record_takes_its_repo_from_the_config_row(self):
         self.start()
         path = run_ok("records", "new", self.wt, "decision", "Poll").split()[1]
-        self.assertEqual(records.parse(path)[0]["repo"], "web-app")
+        self.assertEqual(markdown_text.parse(path)[0]["repo"], "web-app")
 
     def test_a_new_record_is_refused_when_its_file_exists(self):
         self.start()
@@ -188,7 +190,7 @@ class WhenARecordFileIsBrokenTests(FeatureCase):
     def test_a_file_indexing_names_is_left_out_of_the_records(self):
         plan = write_record(self.root, 1, "plan", "Plain", body="1. Piece one. Done: when it is.")
         self.write_raw("other.md", f"---\nid: {record_id('decision', 2)}\ntype: decision\ntitle: Other\n---\n")
-        self.assertEqual([record["id"] for record in records.records(self.root)], [plan])
+        self.assertEqual([record["id"] for record in record_files.records(self.root)], [plan])
 
 
 class ConcatenationTests(WithRecordsCase):
@@ -298,7 +300,7 @@ class RefOrderTests(TempCase):
         super().setUp()
         self.plan = write_record(self.tmp, 2, "plan", "Plan")
         self.brief = write_record(self.tmp, 3, "brief", "Brief")
-        self.key = records.ref_order(records.records(self.tmp))
+        self.key = record_files.ref_order(record_files.records(self.tmp))
 
     def ordered(self, *texts):
         return sorted(texts, key=self.key)
@@ -322,7 +324,7 @@ class RefOrderTests(TempCase):
 
 class AreaDesignsCase(TempCase):
     def area_designs(self):
-        return list(records.area_designs(records.records(self.tmp)))
+        return list(records.area_designs(record_files.records(self.tmp)))
 
 
 class AreaDesignsTests(AreaDesignsCase):

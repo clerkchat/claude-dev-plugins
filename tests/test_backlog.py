@@ -32,10 +32,9 @@ from helpers import (
 import paths
 
 sys.path.insert(0, SCRIPTS)
-import backlog
+import backlog_ledger
 import config
 import ids
-import records
 import stores
 
 
@@ -428,7 +427,7 @@ class ListTests(BacklogCase):
         self.assertEqual(self.listed("--kind", "cleanup"), [f"{self.new_cleanup} cleanup owed new: Remove flag  [0 days old; from this session]"])
 
     def test_the_in_process_reader_returns_the_frontmatter_with_path_and_body(self):
-        found = backlog.read(backlog.Reader(self.feat), kind="followup", include_closed=True)
+        found = backlog_ledger.read(backlog_ledger.Reader(self.feat), kind="followup", include_closed=True)
         self.assertEqual([(it["id"], it["orphaned"]) for it in found], [(self.owed_here, False), (self.owed_elsewhere, False)])
         self.assertIn(f"# {self.owed_here}. Owed here", found[0]["body"])
         self.assertEqual(found[0]["path"], self.ok("path", self.feat, self.owed_here))
@@ -539,7 +538,7 @@ class UnreadFileTests(BacklogCase):
         self.assertEqual(
             self.stderr_of("list", self.feat),
             [
-                f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"
+                f"BL-m3f9xa2.md in {self.store} has no created time in the form {ids.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog"
             ],
         )
 
@@ -552,7 +551,7 @@ class UnreadFileTests(BacklogCase):
         self.write_without_created("m3f9xa2")
         self.assertEqual(
             self.refused("show", self.feat, "bl-m3f9"),
-            f"BL-m3f9xa2.md in {self.store} has no created time in the form {records.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog",
+            f"BL-m3f9xa2.md in {self.store} has no created time in the form {ids.CREATED_FORM}, so it has no place in the backlog; it is left out of the backlog",
         )
 
     def write_item_file(self, text):
@@ -658,7 +657,7 @@ class OrphanTests(BacklogCase):
 
     def test_a_failed_git_call_exits_rather_than_reading_as_no_branches(self):
         with self.assertRaisesRegex(SystemExit, "^git worktree list --porcelain failed in "):
-            backlog.branches(self.path("nowhere"))
+            backlog_ledger.branches(self.path("nowhere"))
 
     def test_orphans_show_whatever_the_scope_filter_says(self):
         git(self.api.path, "worktree", "remove", self.path("api/gone"))
@@ -688,7 +687,7 @@ class OwedTests(BacklogCase):
         self.assertEqual(self.ids_listed("--owed", "--all"), [self.owed_here, self.done_here])
 
     def test_the_in_process_read_is_the_same_set(self):
-        self.assertEqual([it["id"] for it in backlog.owed_followups(self.feat)], [self.owed_here])
+        self.assertEqual([it["id"] for it in backlog_ledger.owed_followups(self.feat)], [self.owed_here])
 
     def test_a_kind_or_scope_beside_it_is_refused(self):
         self.assertEqual(self.refused("list", self.feat, "--owed", "--scope", "new"), "--owed and --parked take no --kind, --scope, or --repo")
@@ -705,7 +704,7 @@ class ParkedTests(TwoRepositoryCase):
         self.assertEqual(self.ids_listed("--parked", wt=self.web_feat), [self.hub_idea])
 
     def test_matches_the_count_status_gives(self):
-        self.assertEqual(len(self.listed("--parked", wt=self.web_feat)), len(backlog.feature_ideas(self.web_feat)))
+        self.assertEqual(len(self.listed("--parked", wt=self.web_feat)), len(backlog_ledger.feature_ideas(self.web_feat)))
 
 
 class FollowUpLineTests(BacklogCase):
@@ -793,7 +792,7 @@ class SetTests(BacklogCase):
         self.ok("set", self.feat, self.idea_item, "adopted", "--ref", "DEC-x7qa")
         after = self.meta(self.idea_item)
         self.assertEqual(after["body"], before["body"])
-        self.assertEqual({k: after[k] for k in backlog.PROVENANCE}, {k: before[k] for k in backlog.PROVENANCE})
+        self.assertEqual({k: after[k] for k in backlog_ledger.PROVENANCE}, {k: before[k] for k in backlog_ledger.PROVENANCE})
 
     def test_another_kinds_status_is_refused(self):
         self.assertEqual(self.refused("set", self.feat, self.idea_item, "owed"), f"{self.idea_item} is an idea; its statuses are open, adopted, dropped")
@@ -868,7 +867,7 @@ class RescopeOntoABranchTests(BacklogCase):
         return stdout.splitlines(), stderr.splitlines()
 
     def short(self):
-        return "BL-" + backlog.ids.parse(self.item).number[:4]
+        return "BL-" + ids.parse(self.item).number[:4]
 
     def added_line(self):
         return f"- {datetime.date.today().isoformat()}. Also takes up {self.item}: Handle exportId (rescoped onto this branch)."
@@ -913,7 +912,7 @@ class RescopeOntoABranchTests(BacklogCase):
         self.assert_added(f"What this branch builds: something else.\nOut of scope: {self.short()} (filed for later).")
 
     def test_another_repositorys_item_with_the_same_number_does_not_count(self):
-        self.assert_added(f"What this branch builds: web::BL-{backlog.ids.parse(self.item).number}.")
+        self.assert_added(f"What this branch builds: web::BL-{ids.parse(self.item).number}.")
 
     def test_a_short_id_inside_a_path_does_not_count(self):
         self.assert_added(f"What this branch builds: notes/{self.short()}.md.")

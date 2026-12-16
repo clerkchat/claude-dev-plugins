@@ -74,11 +74,12 @@ plugin needs nothing beyond `python3`.
 - Every import sits at the top of its file, and a hyphenated script is loaded
   there with `load_script`, so a missing dependency fails when the module
   loads rather than on one untested path. Ruff's `PLC0415` enforces it for
-  `import` statements but not for `load_script` calls. Nothing here detects an
-  import cycle: a cycle of top-level imports loads without error, and a
-  `load_script` call inside a function hides one, so reviews trace cycles by
-  hand. Tests that patch a module attribute still work because callers read
-  the name off the module at call time (`post.rf`, `post.pc`).
+  `import` statements but not for `load_script` calls. A cycle of top-level
+  imports loads without error and a `load_script` call inside a function hides
+  one, so `tests/test_import_cycles.py` detects a cycle of the scripts'
+  imports, imports inside functions, and `load_script` calls. Tests that patch
+  a module attribute still work because callers read the name off the module
+  at call time (`post.rf`, `post.pc`).
 - Write a comment only for a non-obvious why, a constraint, or a gotcha. Names
   and small functions carry the rest, and the reason for a change goes in its
   commit message.

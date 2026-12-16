@@ -101,11 +101,13 @@ files measure-patch.py's default exclusions drop. A file is a test file by the
 """
 
 import argparse, datetime, fnmatch, os, re, sys
+from atomic_files import read_text, write_atomic
 from typing import NamedTuple
-from records import entry_with_id, find_entry, ids_of, load_script, next_id, plural, read_ledger, write_atomic
-from markdown_text import comma_list, parse, section, table_rows
+from loading import load_script
+from markdown_text import comma_list, parse, plural, section, table_rows
+from record_files import entry_with_id, find_entry, ids_of, next_id, read_ledger
 from gitutil import branch_base, git, is_ancestor
-import ids, passes, paths, records
+import ids, pass_ledger, paths, record_files
 
 measure_patch = load_script("measure-patch.py")
 
@@ -325,7 +327,7 @@ def find(entries, bid):
 def spec_requirements(hub, spec_id):
     """{number: text} of a spec's top-level numbered Requirements, or None
     when the spec is not found."""
-    record = entry_with_id(records.records(hub), spec_id)
+    record = entry_with_id(record_files.records(hub), spec_id)
     if not record:
         return None, None
     _, body = parse(record["path"])
@@ -394,7 +396,7 @@ def totals(rows):
 
 
 def hub_records(worktree):
-    return records.records(records.hub(worktree))
+    return record_files.records(record_files.hub(worktree))
 
 
 def hub_ids(worktree):
@@ -422,12 +424,14 @@ def decisions_field(record_list, text):
 
 
 def progress(worktree, entries, spec=None):
-    hub_dir = records.hub(worktree)
+    hub_dir = record_files.hub(worktree)
     entries = handoffs(entries)
     recs = hub_records(worktree)
     types = {record["id"]: record.get("type") for record in recs}
     tagged = [(spec_of(entry, types), entry) for entry in entries]
-    specs = [resolve_id(recs, spec, ids.BRIEF)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=records.ref_order(recs))
+    specs = (
+        [resolve_id(recs, spec, ids.BRIEF)] if spec else sorted({current_spec for current_spec, _ in tagged if current_spec}, key=record_files.ref_order(recs))
+    )
     out = []
     for current_spec in specs:
         record, texts = spec_requirements(hub_dir, current_spec)
@@ -568,7 +572,7 @@ def step_spec(text, known):
 
 def plan_step_of(worktree, step):
     """(step, its text) for a canonical id that names a step of an active plan in the hub; exits for any other."""
-    record, text = records.plan_step(records.hub(worktree), step)
+    record, text = record_files.plan_step(record_files.hub(worktree), step)
     if not record:
         sys.exit(
             f"{ids.top_level(step)} is not a plan record in the hub"
@@ -582,7 +586,7 @@ def plan_step_of(worktree, step):
             + "; use a step of the active plan"
         )
     if text is None:
-        sys.exit(records.misplaced_steps(record) or f"plan {record['id']} has no step {ids.step_number(step)}")
+        sys.exit(record_files.misplaced_steps(record) or f"plan {record['id']} has no step {ids.step_number(step)}")
     return step, text
 
 
@@ -663,7 +667,7 @@ def pass_states(worktree, spec):
     path = paths.passes(worktree)
     if not os.path.exists(path):
         return {}
-    return {entry["title"].split(" on ")[0].strip(): entry for entry in passes.read(path) if entry["f"].get("Piece") == spec}
+    return {entry["title"].split(" on ")[0].strip(): entry for entry in pass_ledger.read(path) if entry["f"].get("Piece") == spec}
 
 
 class MilestoneView(NamedTuple):
@@ -709,7 +713,7 @@ def milestone_view(worktree, milestone):
             waiting.append((focus, f"check pass {entry['id']} ({focus})"))
         else:
             word = f"{entry['id']} " + ("no changes" if entry["f"].get("Note") == "no commits" and status == "ended" else "checked")
-            label, open_count = (passes.check_findings(worktree, entry) or ("", 0)) if status == "checked" else ("", 0)
+            label, open_count = (pass_ledger.check_findings(worktree, entry) or ("", 0)) if status == "checked" else ("", 0)
             if open_count:
                 word += f", {plural(open_count, 'open finding')}"
             if open_count and focus in req:
@@ -729,11 +733,11 @@ def owes_next_milestone(worktree, milestone, live):
     number = ids.step_number(step) if step else None
     if number is None:
         return False
-    plan, _ = records.plan_step(records.hub(worktree), step)
+    plan, _ = record_files.plan_step(record_files.hub(worktree), step)
     if not plan or plan.get("status") != "active":
         return False
     logged = [ids.step_number(other["f"]["Plan"]) for other in live if other["f"].get("Plan") and ids.top_level(other["f"]["Plan"]) == ids.top_level(step)]
-    return number == max(other for other in logged if other is not None) and any(later > number for later in records.plan_steps(plan))
+    return number == max(other for other in logged if other is not None) and any(later > number for later in record_files.plan_steps(plan))
 
 
 def range_refusal(worktree, milestone):
@@ -756,7 +760,7 @@ def merged_in_commits(worktree, start):
 
 def test_file_terms():
     """The terms of the `tests` row of routing.md's path heuristics."""
-    with open(records.ROUTING, encoding="utf-8") as f:
+    with open(record_files.ROUTING, encoding="utf-8") as f:
         rows = table_rows(section(f.read(), "Categories and path heuristics"))
     row = next(row for row in rows if row.get("Category") == "`tests`")
     return re.findall(r"`([^`]+)`", row["Heuristic when no repo-context"])
@@ -1003,7 +1007,7 @@ def main():
     if args.cmd == "drop":
         spec = resolve_id(hub_records(args.wt), args.brief, ids.BRIEF)
         nums = parse_reqs(spec, args.reqs)
-        _, items = spec_requirements(records.hub(args.wt), spec)
+        _, items = spec_requirements(record_files.hub(args.wt), spec)
         if items is None:
             sys.exit(f"{spec} not found in the hub")
         unknown = [number for number in nums if number not in items]
@@ -1154,10 +1158,8 @@ def main():
 
 def catalogue():
     path = os.path.join(HERE, "..", "skills", "pass", "passes.md")
-    if not os.path.exists(path):
-        return {}
     lenses = {}
-    for line in open(path, encoding="utf-8"):
+    for line in read_text(path).split("\n"):
         match = re.match(r"^\|\s*([a-z][a-z-]*)\s*\|([^|]*)\|", line)
         if match and match.group(1) not in ("pass", "category"):
             lenses[match.group(1)] = comma_list(match.group(2))

@@ -38,50 +38,13 @@ instruction other than defer or ignore.
 """
 
 import argparse, datetime, os, re, sys
-import backlog
+import backlog_ledger
 from gitutil import git, is_ancestor
 import paths
 import run_files as rf
 
-CLOSED_CHOICE = {"defer", "ignore"}
 QUEUED_CHOICE = {"fix", "noted", "discuss"}
 VERDICTS = {"still", "resolved", "changed"}
-
-
-def load_findings(run):
-    return {rf.entry_id(entry): entry for entry in rf.raw_entries(rf.merged_path(run)) if rf.entry_id(entry) is not None and not rf.mf.is_credit(entry)}
-
-
-def state(run):
-    status = rf.read_status(run)
-    instr = {mid: instruction["choice"] for mid, instruction in rf.read_instructions(run).items()}
-    return status, instr, rf.read_numbers(run)
-
-
-def plain_choice(instr, mid):
-    return re.sub(r"\(.*\)$", "", instr.get(mid, ""))
-
-
-def is_open(mid, status, instr):
-    return rf.status_of(status, mid) not in rf.CLOSED_STATUSES and plain_choice(instr, mid) not in CLOSED_CHOICE
-
-
-def open_findings(findings, status, instr, finding_of):
-    """Merged ids of the findings with a row that are still open, in report order."""
-    return rf.in_number_order([mid for mid in findings if mid in finding_of and is_open(mid, status, instr)], finding_of)
-
-
-def open_count(run):
-    return len(open_findings(load_findings(run), *state(run)))
-
-
-def unmarked_findings(findings, status, instr, finding_of, sections):
-    """Merged ids of open findings with a row and no choice yet, in a report section to triage."""
-    return [mid for mid in open_findings(findings, status, instr, finding_of) if not plain_choice(instr, mid) and sections.get(mid) in rf.TRIAGE_SECTIONS]
-
-
-def unmarked(run):
-    return unmarked_findings(load_findings(run), *state(run), rf.read_sections(run))
 
 
 def fix_commits(repo, status, run=None):
@@ -100,8 +63,8 @@ def fix_commits(repo, status, run=None):
 
 def followup_labels(repo):
     """Commits that closed a follow-up, by full sha, to its id."""
-    reader = backlog.Reader(repo)
-    followups = [item for item in reader.items(reader.own) if item.get("kind") == backlog.FOLLOWUP]
+    reader = backlog_ledger.Reader(repo)
+    followups = [item for item in reader.items(reader.own) if item.get("kind") == backlog_ledger.FOLLOWUP]
     labels = {}
     for item in followups:
         match = re.search(r"\bin ([0-9a-f]{7,40})\b", item.get("outcome", ""))
@@ -158,7 +121,7 @@ def classify_since(repo, run, reviewed, head):
     kind, subject). Follow-up and fix commits were read by the builder and a
     recheck, narrow ones by a narrow review; merges bring in the main
     branch. What is left is unreviewed."""
-    status, _, _ = state(run)
+    status, _, _ = rf.review_state(run)
     fixes = fix_commits(repo, status, run)
     fups = set(followup_labels(repo))
     narrow = narrow_covered(repo)
@@ -220,16 +183,16 @@ def candidates(run, repo, queued=False):
     since the review touched, as (finding, merged_id, instruction, file,
     commits, follow-up labels). Exits when the reviewed commit is not an
     ancestor of HEAD."""
-    findings = load_findings(run)
-    status, instr, finding_of = state(run)
+    findings = rf.load_findings(run)
+    status, instr, finding_of = rf.review_state(run)
     reviewed, head = reviewed_since(run, repo, "; compare by hand or re-review")
     skip = fix_commits(repo, status, run)
     labels = followup_labels(repo)
     through = through_map(run)
     rows = []
-    for mid in open_findings(findings, status, instr, finding_of):
+    for mid in rf.open_findings(findings, status, instr, finding_of):
         choice = instr.get(mid, "")
-        if queued and plain_choice(instr, mid) not in QUEUED_CHOICE:
+        if queued and rf.plain_choice(instr, mid) not in QUEUED_CHOICE:
             continue
         file = str(findings[mid].get("file", "")).strip()
         if not file:
@@ -255,11 +218,11 @@ def cmd_candidates(args, run, repo):
 
 
 def cmd_open_in(args, run, repo):
-    findings = load_findings(run)
-    status, instr, finding_of = state(run)
+    findings = rf.load_findings(run)
+    status, instr, finding_of = rf.review_state(run)
     wanted = {os.path.normpath(path) for path in args.open_in}
     print("finding\tmerged_id\tinstruction\tfile\tline\tclaim")
-    for mid in open_findings(findings, status, instr, finding_of):
+    for mid in rf.open_findings(findings, status, instr, finding_of):
         entry = findings[mid]
         file = os.path.normpath(str(entry.get("file", "")).strip() or ".")
         if file not in wanted:

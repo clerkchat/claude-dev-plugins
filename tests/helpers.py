@@ -26,6 +26,7 @@ import gh_api
 import gitutil
 import ids
 import paths
+import record_files
 import records
 import run_files
 
@@ -361,7 +362,7 @@ def ledger_entry(entry_id, title, at, box=" ", **fields):
 
 
 def record_path(root, target_id):
-    return records.find(root, target_id)["path"]
+    return record_files.find(root, target_id)["path"]
 
 
 def write_feature_md(root):

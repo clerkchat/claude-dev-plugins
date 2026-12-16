@@ -65,361 +65,55 @@ Record frontmatter:
   ---
 """
 
-import argparse, datetime, hashlib, json, os, re, sys, time
+import argparse, datetime, hashlib, os, re, sys
 from typing import NamedTuple
-from atomic_files import write_atomic
-import config, gitutil, ids, markdown_text, paths, run_files, stores
-from ids import CREATED_FORM, order
-from loading import load_script, readable
-from markdown_text import LIST_RE, body_section, comma_list, headings, parse, section, table, table_cells, table_rows
-
-TYPES = ids.RECORD_TYPES
-RECORD_KINDS = tuple(ids.KIND_OF_TYPE.values())
-STATUSES = ("active", "superseded", "discarded")
-FIELDS = ("id", "created", "type", "title", "date", "repo", "branch", "area", "status", "from", "supersedes", "superseded_by", "note")
-
-
-class Scope(NamedTuple):
-    """Where a guidance record holds and is stored: the word --scope takes, the
-    scope's name, and the home of its rules' ids."""
-
-    word: str
-    name: str
-    home: str
-
-
-# Narrowest first: the order rules are listed in.
-SCOPES = (Scope("branch", "branch", ids.WORKTREE), Scope("feature", "feature", ids.FEATURE), Scope("repo", "repository", ids.REPOSITORY))
-SCOPE_OF_WORD = {scope.word: scope for scope in SCOPES}
-SCOPE_OF_HOME = {scope.home: scope for scope in SCOPES}
-FEATURE_SCOPE = SCOPE_OF_HOME[ids.FEATURE]
-
-
-def workspace(worktree):
-    """(hub worktree or None, {repo: worktree}) from the workspace manifest."""
-    path = paths.workspace(worktree)
-    if not os.path.exists(path):
-        return None, {}
-    text = open(path, encoding="utf-8").read()
-    repos = {row["Repo"]: row.get("Worktree", "") for row in table_rows(text) if row.get("Repo")}
-    match = re.search(r"^Hub:\s*(\S+)", text, re.M)
-    hub = None
-    if match:
-        hub = repos.get(match.group(1), match.group(1))
-    return hub, repos
-
-
-def workspace_rows(worktree):
-    return {name: os.path.realpath(os.path.expanduser(path)) for name, path in workspace(worktree)[1].items()}
-
-
-def row_named(rows, worktree):
-    real = os.path.realpath(worktree)
-    return next((name for name, path in rows.items() if path == real), None)
-
-
-def count_of(amount):
-    return amount if isinstance(amount, int) else len(amount)
-
-
-def plural_s(amount):
-    return "" if count_of(amount) == 1 else "s"
-
-
-def plural(amount, word, say=str, form=None):
-    """'3 words' for a count or a sized value; form is the irregular plural."""
-    count = count_of(amount)
-    return f"{say(count)} {word if count == 1 else form or word + 's'}"
-
-
-def age(seconds):
-    if seconds < 3600:
-        return f"{int(seconds // 60)} minutes ago"
-    if seconds < 2 * 86400:
-        return f"{int(seconds // 3600)} hours ago"
-    return f"{int(seconds // 86400)} days ago"
-
-
-def last_fetch(common):
-    fetch_head = os.path.join(common, "FETCH_HEAD")
-    if not os.path.exists(fetch_head):
-        return None
-    mtime = os.path.getmtime(fetch_head)
-    return datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"), age(time.time() - mtime)
-
-
-PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-
-
-def plugin_version():
-    try:
-        with open(os.path.join(PLUGIN_ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
-            return json.load(f)["version"]
-    except Exception:
-        return None
-
-
-def hub(worktree):
-    hub_dir, _ = workspace(worktree)
-    if hub_dir and not os.path.isdir(hub_dir):
-        sys.exit(f"hub worktree {hub_dir} (from {paths.workspace(worktree)}) does not exist")
-    return os.path.abspath(hub_dir or worktree)
-
-
-def started(hub_dir):
-    return os.path.exists(paths.feature_meta(hub_dir))
-
-
-def feature_name(hub):
-    with open(paths.feature_meta(hub), encoding="utf-8") as f:
-        first = f.readline()
-    return (first.strip().split(":", 1) + [""])[1].strip()
-
-
-def feature_summary(hub):
-    with open(paths.feature_meta(hub), encoding="utf-8") as f:
-        return body_section(f.read(), "Summary")
-
-
-def record_file_metas(hub_dir):
-    records_dir = paths.records_dir(hub_dir)
-    return [parse(os.path.join(records_dir, filename))[0] for filename in stores.md_files(records_dir)]
-
-
-def record_problem(meta):
-    """Why a record file is not read as a record, or None when it is."""
-    filename = os.path.basename(meta["path"])
-    if not meta.get("id"):
-        return f"{filename} has no record header with an id: the body replaced the header records.py new wrote; the body belongs below the header, and this record is left out of the index"
-    parsed, rtype = ids.parse(meta["id"]), meta.get("type")
-    if not parsed or parsed.parts or rtype not in TYPES or parsed.kind != ids.KIND_OF_TYPE[rtype]:
-        return f"{filename} has the id {meta['id']} and the type {rtype or 'none'}: not the id records.py new writes for a record of a type it knows, such as :<branch>:{ids.DEC}-<number> for a decision; this record is left out of the index"
-    if not ids.is_created(meta.get("created")):
-        return f"{ids.no_created_time(filename, 'among the records')}; this record is left out of the index"
-    return None
-
-
-def records(hub_dir):
-    return sorted((meta for meta in record_file_metas(hub_dir) if record_problem(meta) is None), key=order_key)
-
-
-def order_key(record):
-    """The sort key of a record. records() is the one sort by it; every other
-    view of the records keeps the order records() returns them in."""
-    return order(record["created"], record["id"])
-
-
-def newer(record, than):
-    return order_key(record) > order_key(than)
-
-
-def made_after(record, time):
-    return order_key(record) > order(time, record["id"])
-
-
-def in_order(path, entries, created_of):
-    """A ledger's entries in order, whatever their place in the file at path. An
-    entry with no created time has no order, so the read stops there."""
-    for entry in entries:
-        if not ids.is_created(created_of(entry)):
-            sys.exit(f"{path}: {entry['id']} has no Created time in the form {CREATED_FORM}; fix it by hand, nothing was written")
-    repeated = next((entry["id"] for i, entry in enumerate(entries) if entry["id"] in ids_of(entries[:i])), None)
-    if repeated:
-        sys.exit(f"{path}: {repeated} is the id of more than one entry; give each entry its own id by hand, nothing was written")
-    return sorted(entries, key=lambda entry: order(created_of(entry), entry["id"]))
-
-
-def read_ledger(path, entry_re, new_entry, read_line, noun="entry"):
-    """The entries of a ledger file in order, read strictly: new_entry makes an
-    entry from an entry_re match, and read_line(entry, line) reads a line under
-    it, returning False for a line it does not recognize, which stops the read.
-    Prose before the first entry is the header."""
-    if not os.path.exists(path):
-        return []
-    entries, cur = [], None
-    with open(path, encoding="utf-8") as f:
-        lines = f.readlines()
-    for number, raw in enumerate(lines, 1):
-        line = raw.rstrip("\n")
-        if not line.strip():
-            continue
-        match = entry_re.match(line)
-        if match:
-            cur = new_entry(match)
-            entries.append(cur)
-            continue
-        if cur is None:
-            if line.startswith("#") or not line.startswith((" ", "-")):
-                continue
-            sys.exit(f"{path}:{number}: unrecognized line before the first {noun}: {line!r}")
-        if not read_line(cur, line):
-            sys.exit(f"{path}:{number}: unrecognized line in {cur['id']}: {line!r}; fix it by hand, nothing was written")
-    return in_order(path, entries, lambda entry: entry["f"].get("Created"))
-
-
-def ids_of(entries):
-    return [entry["id"] for entry in entries]
-
-
-def ref_order(record_list):
-    """A sort key over a canonical id that names a record or one of its parts:
-    its record's place in record_list, a record before its parts, and an id whose
-    record the list does not hold last, by its text."""
-    position = {record["id"]: i for i, record in enumerate(record_list)}
-
-    def key(canonical):
-        record = record_for(record_list, canonical)
-        if record is None:
-            return (1, canonical)
-        return (0, position[record["id"]], [int(part.number) for part in ids.parse(canonical).parts])
-
-    return key
-
-
-def record_file_problems(hub_dir):
-    """Why files go unread: a record file with no header, with an id or a created
-    time records.py does not write, or with an id another file also uses; and a
-    file of the checks directory that is neither a check nor a survey. One message
-    per problem."""
-    problems, owners = [], []
-    for meta in record_file_metas(hub_dir):
-        problem = record_problem(meta)
-        if problem:
-            problems.append(problem)
-            continue
-        filename = os.path.basename(meta["path"])
-        owner = entry_with_id(owners, meta["id"])
-        if owner:
-            owner["files"].append(filename)
-        else:
-            owners.append({"id": meta["id"], "files": [filename]})
-    problems += [f"{owner['id']} is used by both {' and '.join(owner['files'])}; each record needs its own id" for owner in owners if len(owner["files"]) > 1]
-    strays = check_files(hub_dir, records(hub_dir)).strays
-    return problems + [
-        f"{filename} in the checks directory is neither a check named <record>.{ids.CHECK}-<n>.md for a record of this feature nor a survey whose header holds its {ids.SURVEY} id and created time; it is left out of the checks"
-        for filename in strays
-    ]
-
-
-def record_for(record_list, canonical):
-    """The record a canonical id names, itself or through one of its parts, or None."""
-    return entry_with_id(record_list, ids.top_level(canonical))
-
-
-def entry_with_id(entries, entry_id):
-    return next((entry for entry in entries if entry["id"] == entry_id), None)
-
-
-def find_entry(entries, text, *kinds):
-    """The entry typed text names, read as an id of one of the kinds; exits when
-    it names none of the entries or more than one."""
-    entry_id = ids.only(text, ids_of(entries), *kinds)
-    entry = entry_with_id(entries, entry_id)
-    if not entry:
-        sys.exit(f"{entry_id} not found")
-    if ids_of(entries).count(entry_id) > 1:
-        sys.exit(f"{entry_id} is the id of more than one entry; give each its own id by hand")
-    return entry
-
-
-def next_id(worktree, kind):
-    """A new id for an entry of a worktree's ledger. It exits when the worktree
-    has no row in the config or no branch, so call it before anything is written."""
-    return ids.worktree_id(config.repo_of(worktree).name, gitutil.branch_of(worktree), kind, ids.new_number())
-
-
-def next_feature_id(hub_dir, kind):
-    """A new id for an entry of a feature's ledger, under the hub's branch. It
-    exits when the hub has no branch, so call it before anything is written."""
-    return ids.feature_id(gitutil.branch_of(hub_dir), kind, ids.new_number())
-
-
-def find(hub_dir, text):
-    return find_entry(records(hub_dir), text, *RECORD_KINDS)
-
-
-RULE_DIRS = {ids.WORKTREE: paths.guidance_dir, ids.REPOSITORY: paths.repo_guidance_dir}
-
-
-def rule_item_files(worktree, home, repo="", branch=""):
-    """The item files of this worktree's branch rules or of its repository's. With
-    no slots given, reading them needs no config row and no git repository."""
-    return stores.item_files(ids.GUIDE, RULE_DIRS[home](worktree), f"the {SCOPE_OF_HOME[home].name} rules", home, repo, branch)
-
-
-def feature_rules(hub_dir):
-    return [record for record in records(hub_dir) if record.get("type") == "guidance"]
-
-
-def read_rules(worktree, home):
-    """A scope's rules of every status in the order they were made, and one line
-    for each other file of its store saying what is wrong with it."""
-    if home == ids.FEATURE:
-        return stores.Read(feature_rules(hub(worktree)), [])
-    return stores.read(rule_item_files(worktree, home))
-
-
-def read_scopes(worktree, homes=tuple(SCOPE_OF_HOME)):
-    """The rules of several scopes as one read, in the order of homes: every scope, narrowest first, when none are given."""
-    reads = [read_rules(worktree, home) for home in homes]
-    return stores.Read([rule for scope in reads for rule in scope.items], [problem for scope in reads for problem in scope.problems])
-
-
-def warned_rules(worktree, homes=tuple(SCOPE_OF_HOME)):
-    """The rules of read_scopes, with a warning on stderr for each file left out."""
-    rules, problems = read_scopes(worktree, homes)
-    for problem in problems:
-        print(f"warning: {problem}", file=sys.stderr)
-    return rules
-
-
-def branch_and_repository_rules(worktree):
-    """The rules of every status that this worktree keeps outside the feature."""
-    return warned_rules(worktree, tuple(RULE_DIRS))
-
-
-def find_with_rules(worktree, text):
-    """The record of the feature or the branch or repository rule of this
-    worktree that typed text names, with no scope searched first."""
-    return find_entry(records(hub(worktree)) + branch_and_repository_rules(worktree), text, *RECORD_KINDS)
-
-
-def set_fields(record, **fields):
-    meta, body = parse(record["path"])
-    for key, value in fields.items():
-        if value is None:
-            meta.pop(key, None)
-        else:
-            meta[key] = value
-    write_atomic(record["path"], markdown_text.render(meta, body, FIELDS))
-
-
-DESIGN_CHECK, SURVEY = "design check", "survey"
-OPEN_ITEMS = {DESIGN_CHECK: "design questions", SURVEY: "survey items"}
-BLANK_LINE = r"\n[ \t\r]*\n"
-SENTENCE_END = rf"(?:\.\s|\.$|{BLANK_LINE}|\Z)"
-IN_PARAGRAPH = r"(?:.|\n(?![ \t\r]*\n))*?"
-HEADER_LINES = (
-    (SURVEY, rf"^Surveyed [^:]*:{IN_PARAGRAPH}\bFor:\s*({IN_PARAGRAPH}){SENTENCE_END}"),
-    (DESIGN_CHECK, rf"^Checked [^:]*:\s*({IN_PARAGRAPH}){SENTENCE_END}"),
+from atomic_files import read_text, write_atomic, write_text
+import backlog_ledger, build, config, deferred_ledger, gitutil, ids, items, markdown_text, pass_ledger, paths, run_files, stores
+from loading import readable
+from markdown_text import LIST_RE, body_section, comma_list, headings, parse, plural, section, table, table_cells, table_rows
+from record_files import (
+    branch_and_repository_rules,
+    check_files,
+    check_header,
+    check_path,
+    entry_with_id,
+    feature_name,
+    FEATURE_SCOPE,
+    feature_summary,
+    FIELDS,
+    find,
+    find_with_rules,
+    hub,
+    ids_of,
+    made_after,
+    misplaced_steps,
+    newer,
+    next_feature_id,
+    OPEN_ITEMS,
+    plan_step,
+    plan_steps,
+    question_id,
+    question_ref,
+    read_rules,
+    record_file_problems,
+    record_for,
+    RECORD_KINDS,
+    records,
+    ref_order,
+    row_named,
+    RULE_DIRS,
+    rule_item_files,
+    SCOPE_OF_HOME,
+    SCOPE_OF_WORD,
+    SCOPES,
+    set_fields,
+    started,
+    SURVEY,
+    survey_target,
+    TYPES,
+    warned_rules,
+    workspace_rows,
 )
-
-
-def check_header(text, check_id="", known=()):
-    parsed = ids.parse(check_id)
-    named_kind = SURVEY if parsed and parsed.kind == ids.SURVEY else None
-    for kind, line in HEADER_LINES:
-        if named_kind and kind != named_kind:
-            continue
-        match = re.search(line, text, re.M)
-        if match:
-            return kind, ids.cited(match.group(1), known, *RECORD_KINDS)
-    return named_kind or DESIGN_CHECK, []
-
-
-def survey_target(text):
-    match = re.search(r"^# Survey:\s*(.+)$", text, re.M)
-    return match.group(1).strip() if match else "unnamed target"
 
 
 def check_gloss(hub_dir, check_id, number, whole, item):
@@ -436,71 +130,8 @@ def records_cell(check):
     return ", ".join(check["records"]) or ("paths" if check["kind"] == SURVEY else "")
 
 
-QUESTION = rf"{ids.Q}-\d+"
-
-
-def question_id(number):
-    return f"{ids.Q}-{number}"
-
-
-def question_number(text):
-    """The number of a question typed as Q-3, q3, or 3, or None for any other text."""
-    match = re.fullmatch(rf"(?:{ids.Q}-?)?(\d+)", text, re.I)
-    return int(match.group(1)) if match else None
-
-
-def question_ref(check_id, question):
-    return ids.part(check_id, question_number(question), ids.Q)
-
-
 def question_in(path, number):
-    return entry_with_id(items_mod().read(path), question_id(number))
-
-
-def check_of_file(filename, record_ids):
-    """The id of the check a file of the checks directory holds: the record of
-    record_ids with the local name the file starts with, and the check's number.
-    None for any other file."""
-    local_name = ids.check_from_file(filename)
-    found = ids.resolve(local_name, record_ids) if local_name else []
-    return found[0] if len(found) == 1 and ids.part_kinds(ids.parse(found[0])) == ids.CHECK_PARTS else None
-
-
-def is_survey(meta):
-    """Whether a file of the checks directory is a survey: its header holds a
-    SURVEY id and a created time, and the file is named after the id."""
-    parsed = ids.parse(meta.get("id", ""))
-    return (
-        bool(parsed)
-        and parsed.kind == ids.SURVEY
-        and not parsed.parts
-        and ids.is_created(meta.get("created"))
-        and os.path.basename(meta["path"]) == ids.check_file(ids.local(meta["id"]))
-    )
-
-
-class CheckFiles(NamedTuple):
-    ids: list
-    strays: list
-
-
-def check_files(hub_dir, record_list):
-    """The ids of the checks directory's files, the checks of records first by
-    ref_order and the surveys after them in their own order, and the names of
-    the .md files that are neither."""
-    checks_dir = paths.checks_dir(hub_dir)
-    known = ids_of(record_list)
-    of_records, surveys, strays = [], [], []
-    for filename in stores.md_files(checks_dir):
-        check_id = check_of_file(filename, known)
-        meta = parse(os.path.join(checks_dir, filename))[0]
-        if check_id:
-            of_records.append(check_id)
-        elif is_survey(meta):
-            surveys.append(meta)
-        else:
-            strays.append(filename)
-    return CheckFiles(sorted(of_records, key=ref_order(record_list)) + ids_of(sorted(surveys, key=order_key)), strays)
+    return entry_with_id(items.read(path), question_id(number))
 
 
 def checks(hub_dir):
@@ -509,20 +140,20 @@ def checks(hub_dir):
     out = []
     for check_id in check_files(hub_dir, record_list).ids:
         path = check_path(hub_dir, check_id)
-        kind, named = check_header(open(path, encoding="utf-8").read(), check_id, known)
-        every = items_mod().read(path)
-        n_open = len(items_mod().not_done(every))
+        kind, named = check_header(read_text(path), check_id, known)
+        every = items.read(path)
+        n_open = len(items.not_done(every))
         out.append({"name": check_id, "kind": kind, "records": named, "open": n_open, "closed": len(every) - n_open})
     return out
 
 
 def open_check_items(hub_dir, name):
-    return items_mod().not_done(items_mod().read(check_path(hub_dir, name)))
+    return items.not_done(items.read(check_path(hub_dir, name)))
 
 
 def open_questions(hub_dir, name):
     questions = open_check_items(hub_dir, name)
-    first = items_mod().DESIGN_WEIGHTS[0]
+    first = items.DESIGN_WEIGHTS[0]
     return questions, [question["id"] for question in questions if question["fields"].get("Weight", "").startswith(first)]
 
 
@@ -536,10 +167,6 @@ def open_checks(hub_dir, keep=None):
 
 def settle_refs(check, question_ids):
     return [question_ref(check["name"], question) for question in question_ids]
-
-
-def check_path(hub_dir, check_id):
-    return os.path.join(paths.checks_dir(hub_dir), ids.check_file(ids.local(check_id)))
 
 
 def slug(text):
@@ -629,7 +256,7 @@ def overview_state(hub_dir):
     record_list = records(hub_dir)
     basis = basis_of(record_list)
     path = paths.overview(hub_dir)
-    match = STAMP.search(open(path, encoding="utf-8").read(600)) if os.path.exists(path) else None
+    match = STAMP.search(read_text(path, missing="")[:600])
     if not match or not ids.is_created(match.group(1)):
         return None, None, basis, ids_of(record_list)
     stamped = match.group(1)
@@ -703,7 +330,7 @@ def concatenate(hub_dir, worktree):
         rows += [overview_line(hub_dir), ""]
     rows += [f"- {record['id']}: {record.get('title', '')}" for record in current] or ["No active records." if record_list else "None yet."]
     rows.append("")
-    parked = backlog_mod().feature_ideas(worktree)
+    parked = backlog_ledger.feature_ideas(worktree)
     if parked:
         rows += ["## Ideas", "", f"Parked, {len(parked)}, in the backlog; `backlog.py list <worktree> --parked --full` shows them with why and when.", ""]
         rows += [f"- **{item['id']}**{' (' + item['area'] + ')' if item.get('area') else ''}: {item.get('title', '')}" for item in parked] + [""]
@@ -754,7 +381,7 @@ def read_branch_notes(worktree):
     path = paths.notes(worktree)
     if not os.path.exists(path):
         return None
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     return BranchNotes(preamble_of(text).strip(), dict(headings(text, "##")))
 
 
@@ -824,20 +451,13 @@ def leftover_guidance(worktree, notes):
     )
 
 
-REVIEW_SKILL = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "skills", "review")
-TRACKING = os.path.join(REVIEW_SKILL, "tracking.md")
-ROUTING = os.path.join(REVIEW_SKILL, "routing.md")
-
-
 class PlainName(NamedTuple):
     phrase: str
     description: str
 
 
 def read_plain_names(path):
-    if not path or not os.path.exists(path):
-        return {}
-    rows = table_rows(section(open(path, encoding="utf-8").read(), "Plain names"))
+    rows = table_rows(section(read_text(path, missing=""), "Plain names"))
     return {row["Lens"].strip("`"): PlainName(row.get("Say it as", ""), row.get("Described as", "")) for row in rows if row.get("Lens")}
 
 
@@ -853,40 +473,11 @@ def joined(words):
     return " and ".join(words) if len(words) < 3 else ", ".join(words[:-1]) + ", and " + words[-1]
 
 
-def numbered(body):
-    return {int(re.match(r"\d+", text).group(0)): text.strip() for text in re.split(r"^(?=\d+\.\s)", body, flags=re.M)[1:]}
-
-
-def plan_steps(record):
-    return numbered(parse(record["path"])[1].split("\n## ", 1)[0])
-
-
-def misplaced_steps(record):
-    """Why a plan with no readable steps has none: its numbered steps sit under a
-    `## ` heading, which plan_steps does not read. None when the plan has steps or none at all."""
-    if plan_steps(record):
-        return None
-    under_heading = parse(record["path"])[1].partition("\n## ")[2]
-    if not numbered(under_heading):
-        return None
-    return f"plan {record['id']} has numbered steps under a '## ' heading; steps are read only directly under the title, before the first '## ' heading"
-
-
-def plan_step(hub_dir, step):
-    """(the plan a canonical step id names, the step's text), each None when the hub has none."""
-    record = record_for(records(hub_dir), step) if ids.step_number(step) is not None else None
-    plan = record if record and record.get("type") == "plan" else None
-    return plan, plan_steps(plan).get(ids.step_number(step)) if plan else None
-
-
 def plan_pieces(hub_dir):
     """{code: name} of the plan's pieces, from the overview's Plan table, whose
     first column starts with the piece's code ("C core harness")."""
-    path = paths.overview(hub_dir)
-    if not os.path.exists(path):
-        return {}
     out = {}
-    for line in section(open(path, encoding="utf-8").read(), "Plan").splitlines():
+    for line in section(read_text(paths.overview(hub_dir), missing=""), "Plan").splitlines():
         cells = table_cells(line) if line.strip().startswith("|") else []
         match = re.match(r"^([A-Z][A-Z0-9]{0,3})\s+(.+)$", cells[0]) if cells else None
         if match and match.group(1) != "Piece":
@@ -912,14 +503,13 @@ def gloss_record(lookup, canonical, parsed):
 
 
 def gloss_ref(lookup, canonical, parsed):
-    build_script = load_script("build.py")
     rid, number = ids.top_level(canonical), ids.last_number(parsed)
-    _, items = build_script.spec_requirements(lookup.hub_dir, rid)
+    _, items = build.spec_requirements(lookup.hub_dir, rid)
     _, step = plan_step(lookup.hub_dir, canonical)
     if items and number in items:
-        return f"requirement of {rid}: {build_script.label(items[number])}"
+        return f"requirement of {rid}: {build.label(items[number])}"
     if step is not None:
-        return f"step {number} of plan {rid}: {build_script.step_piece(step)}"
+        return f"step {number} of plan {rid}: {build.step_piece(step)}"
 
 
 def gloss_check(lookup, canonical, parsed):
@@ -946,7 +536,7 @@ def gloss_survey(lookup, canonical, parsed):
     if ids.part_kinds(parsed) not in ((), ids.SURVEY_QUESTION_PARTS):
         return None
     question = ids.last_number(parsed) if parsed.parts else None
-    survey_of = lambda file_path: f"survey of {survey_target(open(file_path, encoding='utf-8').read())}"
+    survey_of = lambda file_path: f"survey of {survey_target(read_text(file_path))}"
     return check_gloss(
         lookup.hub_dir, ids.top_level(canonical), question, survey_of, lambda file_path, text: f"item {question} of {survey_of(file_path)}: {text}"
     )
@@ -980,7 +570,7 @@ def ledger_entry(lookup, canonical, parsed, read, path_of=lambda worktree: workt
 
 
 def gloss_build(lookup, canonical, parsed):
-    entry = ledger_entry(lookup, canonical, parsed, load_script("build.py").log_entries)
+    entry = ledger_entry(lookup, canonical, parsed, build.log_entries)
     if not entry:
         return None
     if parsed.kind == ids.MILE:
@@ -993,13 +583,13 @@ def gloss_build(lookup, canonical, parsed):
 
 
 def gloss_pass(lookup, canonical, parsed):
-    entry = ledger_entry(lookup, canonical, parsed, load_script("passes.py").read, paths.passes)
+    entry = ledger_entry(lookup, canonical, parsed, pass_ledger.read, paths.passes)
     if entry:
         return f"pass: {entry['title']}"
 
 
 def gloss_deferred(lookup, canonical, parsed):
-    entry = ledger_entry(lookup, canonical, parsed, load_script("deferred.py").read, paths.deferred)
+    entry = ledger_entry(lookup, canonical, parsed, deferred_ledger.read, paths.deferred)
     if entry:
         return f"deferred item: {entry['text']}"
 
@@ -1014,9 +604,8 @@ def gloss_finding(lookup, canonical, parsed):
 def gloss_backlog(lookup, canonical, parsed):
     if parsed.parts:
         return None
-    backlog_script = backlog_mod()
-    _, item = backlog_script.load(lookup.here, canonical)
-    return f"{backlog_script.kind_name(item)} ({item.get('status', '')}): {item.get('title', '')}"
+    _, item = backlog_ledger.load(lookup.here, canonical)
+    return f"{backlog_ledger.kind_name(item)} ({item.get('status', '')}): {item.get('title', '')}"
 
 
 GLOSS_BY_KIND = {
@@ -1070,9 +659,6 @@ def title_in(name):
     return name.partition(": ")[2] or name
 
 
-LEDGERS = (("build.py", paths.build_log), ("passes.py", paths.passes), ("deferred.py", paths.deferred))
-
-
 def feature_worktrees(worktree):
     """This worktree, then the hub and each worktree the workspace's rows name, once each."""
     here = os.path.realpath(worktree)
@@ -1089,14 +675,13 @@ def feature_ids(worktree):
     hub_dir = hub(worktree)
     record_list = records(hub_dir)
     surveys = [check_id for check_id in check_files(hub_dir, record_list).ids if not ids.parse(check_id).parts]
-    readers = [(load_script(script).read, path_of) for script, path_of in LEDGERS]
+    readers = [(build.read, paths.build_log), (pass_ledger.read, paths.passes), (deferred_ledger.read, paths.deferred)]
     here, *others = feature_worktrees(worktree)
     entries = [entry for read, path_of in readers for entry in read(path_of(worktree))]
     entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
     findings = [finding for path in (here, *others) for finding in readable(run_files.finding_ids_in_runs, path)]
-    backlog_script = backlog_mod()
     rules = branch_and_repository_rules(worktree)
-    return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree)) + findings + ids_of(rules)
+    return ids_of(record_list) + surveys + ids_of(entries) + backlog_ledger.known_ids(backlog_ledger.feature_stores(worktree)) + findings + ids_of(rules)
 
 
 def report_shortener(worktree, finding_ids):
@@ -1334,9 +919,9 @@ class Built(NamedTuple):
     unread: list
 
 
-def commits_by_record(build_script, entries, record_list):
-    found = build_script.built_records(entries)
-    return {ref: [build_script.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=ref_order(record_list))}
+def commits_by_record(entries, record_list):
+    found = build.built_records(entries)
+    return {ref: [build.commit_of(entry) for entry in found[ref]] for ref in sorted(found, key=ref_order(record_list))}
 
 
 def cited(refs):
@@ -1344,7 +929,6 @@ def cited(refs):
 
 
 def build_log(hub_dir):
-    build_script = load_script("build.py")
     repos = workspace_rows(hub_dir)
     lines, direct, built = [], [], Built(set(), {}, [])
     record_list = records(hub_dir)
@@ -1360,15 +944,15 @@ def build_log(hub_dir):
         if not os.path.exists(paths.build_log(worktree)):
             continue
         try:
-            entries = build_script.log_entries(worktree)
-            rows = build_script.progress(worktree, entries)
+            entries = build.log_entries(worktree)
+            rows = build.progress(worktree, entries)
         except (SystemExit, OSError) as e:
             built.unread.append(repo)
             lines.append(f"{repo}: (build log unreadable: {e})")
             continue
-        lines += [f"{repo}: {line}" for line in build_script.progress_lines(rows)]
+        lines += [f"{repo}: {line}" for line in build.progress_lines(rows)]
         built.specs.update(built_specs(rows))
-        mine = commits_by_record(build_script, entries, record_list)
+        mine = commits_by_record(entries, record_list)
         if mine:
             direct.append(f"{repo}: records built directly: {cited(mine)}")
         for ref, commits in mine.items():
@@ -1385,17 +969,16 @@ def successor(recs, rid):
     return rid
 
 
-def step_built(build_script, ref, text, built, recs, known):
-    named = [successor(recs, mention) for mention in ids.cited(build_script.step_piece(text), known, *RECORD_KINDS) if mention == ids.top_level(mention)]
+def step_built(ref, text, built, recs, known):
+    named = [successor(recs, mention) for mention in ids.cited(build.step_piece(text), known, *RECORD_KINDS) if mention == ids.top_level(mention)]
     return ref in built.records or (bool(named) and all(named_ref in built.specs or named_ref in built.records for named_ref in named))
 
 
 def steps_built(hub_dir, record, built):
-    build_script = load_script("build.py")
     recs = {record["id"]: record for record in records(hub_dir)}
     steps = plan_steps(record)
     known = list(recs)
-    return [number for number, text in steps.items() if step_built(build_script, ids.part(record["id"], number), text, built, recs, known)], len(steps)
+    return [number for number, text in steps.items() if step_built(ids.part(record["id"], number), text, built, recs, known)], len(steps)
 
 
 def plan_lines(hub_dir, built, repo):
@@ -1410,7 +993,7 @@ def plan_lines(hub_dir, built, repo):
 
 
 def built_mark(hub_dir, record, built):
-    if record["type"] not in load_script("build.py").BUILDABLE:
+    if record["type"] not in build.BUILDABLE:
         return ""
     unproven = "unknown" if built.unread else "no"
     if record["type"] == "brief":
@@ -1426,8 +1009,7 @@ def built_mark(hub_dir, record, built):
 
 
 def idea_line(item):
-    backlog_script = backlog_mod()
-    state = item.get("outcome") or f"parked. Why: {backlog_script.prose(item, 'why') or '-'}. When: {backlog_script.prose(item, 'when') or '-'}"
+    state = item.get("outcome") or f"parked. Why: {backlog_ledger.prose(item, 'why') or '-'}. When: {backlog_ledger.prose(item, 'when') or '-'}"
     return f"- {item['id']} ({item.get('area') or 'feature-wide'}): {item.get('title', '')}. Status: {state}."
 
 
@@ -1482,7 +1064,7 @@ def digest(hub_dir, worktree):
         out += [f"# Open {words}", ""] + [line for check in check_list if check["kind"] == kind for line in open_item_lines(hub_dir, check)] + [""]
     out += ["# Build progress", ""] + lines
     out += ["", "# Ideas", ""]
-    out += [idea_line(idea) for idea in backlog_mod().feature_ideas(worktree, include_closed=True)] or ["none"]
+    out += [idea_line(idea) for idea in backlog_ledger.feature_ideas(worktree, include_closed=True)] or ["none"]
     out += ["", "# Open items in active briefs", ""]
     for record in live:
         if record["type"] != "brief":
@@ -1497,7 +1079,7 @@ def stamp_overview(hub_dir, worktree):
     if not os.path.exists(path):
         sys.exit(f"{path} does not exist; write it first")
     stamped = ids.created()
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     text = re.sub(r"^Generated .* \(basis [0-9a-f]+\)\..*\n+", "", text, flags=re.M)
     lines = text.split("\n", 1)
     stamp = (
@@ -1505,17 +1087,9 @@ def stamp_overview(hub_dir, worktree):
         ' regenerate it by saying "refresh the overview"; a change of substance is a new record.\n\n'
     )
     text = lines[0] + "\n\n" + stamp + (lines[1].lstrip("\n") if len(lines) > 1 else "")
-    open(path, "w", encoding="utf-8").write(text)
+    write_text(path, text)
     concatenate(hub_dir, worktree)
     return stamped
-
-
-def items_mod():
-    return load_script("items.py")
-
-
-def backlog_mod():
-    return load_script("backlog.py")
 
 
 def area_for(worktree, text):
@@ -1552,9 +1126,10 @@ def start_feature(worktree, name, summary=""):
     path = paths.feature_meta(hub_dir)
     if os.path.exists(path):
         sys.exit(f"{path} already exists")
-    open(path, "w", encoding="utf-8").write(
+    write_text(
+        path,
         f"# Feature: {name}\n\nStarted {datetime.date.today().isoformat()} in {repo_name} ({hub_dir}). Edit freely.\n\n"
-        f"## Summary\n\n{summary or 'One paragraph: what the feature is for and who it serves.'}\n"
+        f"## Summary\n\n{summary or 'One paragraph: what the feature is for and who it serves.'}\n",
     )
     concatenate(hub_dir, worktree)
     return path

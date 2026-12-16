@@ -22,8 +22,9 @@ Other scripts import read(), write(), and the constants.
 """
 
 import argparse, datetime, os, re, sys
+from atomic_files import read_text, write_atomic
 from markdown_text import parse
-from records import QUESTION, SURVEY, check_header, entry_with_id, find_entry, question_id, question_number, write_atomic
+from record_files import QUESTION, SURVEY, check_header, entry_with_id, find_entry, question_id, question_number
 import ids
 
 INSTRUCTIONS = ("Fix as recommended", "Fix as noted", "Discuss", "Defer", "Ignore", "Refine")
@@ -47,10 +48,8 @@ ITEM_RE = re.compile(rf"^{CHECKBOX}({ITEM_ID})\.(?:\s+(.*))?$")
 
 def labels_in(path):
     """Field labels used in a file: every `  - Label:` under an item."""
-    if not os.path.exists(path):
-        return []
     seen = []
-    for line in open(path, encoding="utf-8"):
+    for line in read_text(path, missing="").split("\n"):
         match = re.match(r"^\s+[-*+]\s+([A-Z][A-Za-z ]{1,24}):\s", line)
         if match and match.group(1) not in seen:
             seen.append(match.group(1))
@@ -71,7 +70,7 @@ def read(path, labels=None):
             labels.append(label)
     split = re.compile(r"(?:^|\s)(" + "|".join(re.escape(label) for label in sorted(labels, key=len, reverse=True)) + r"):(?=\s|$)")
     items, cur = [], None
-    for number, raw in enumerate(open(path, encoding="utf-8"), 1):
+    for number, raw in enumerate(read_text(path).split("\n"), 1):
         line = raw.rstrip("\n")
         match = ITEM_RE.match(line)
         if match:
@@ -116,7 +115,7 @@ def write(path, items, header, order=()):
 
 def header_of(path):
     """Everything before the first item, kept as it is on rewrite."""
-    text = open(path, encoding="utf-8").read()
+    text = read_text(path)
     match = re.search(rf"^{CHECKBOX}{ITEM_ID}\.", text, re.M)
     return text[: match.start()] if match else text.rstrip("\n") + "\n\n"
 
@@ -164,7 +163,7 @@ def first_token(value):
 
 
 def check_problems(path, items):
-    kind, _ = check_header(open(path, encoding="utf-8").read(), parse(path)[0].get("id", ""))
+    kind, _ = check_header(read_text(path), parse(path)[0].get("id", ""))
     survey = kind == SURVEY
     weights = SURVEY_WEIGHTS if survey else DESIGN_WEIGHTS
     bad = []

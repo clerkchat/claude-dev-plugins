@@ -4,9 +4,9 @@ import unittest
 
 from helpers import TempCase, exit_message, run_in_subprocess, run_ok
 import paths
-import records
+import loading
 
-pr_posted = records.load_script("pr-posted.py")
+pr_posted = loading.load_script("pr-posted.py")
 
 URL = "https://github.com/clerk/api/pull/42"
 COMMENT_URL = f"{URL}#issuecomment-1"

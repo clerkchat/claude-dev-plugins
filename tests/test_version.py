@@ -5,7 +5,8 @@ import unittest
 from unittest import mock
 
 from helpers import GIT_ENV, ROOT, TempCase, git, init_repo
-import records
+from loading import load_script
+import record_files
 
 BUMP = os.path.join(ROOT, "scripts", "bump-version.py")
 HOOKS = os.path.join(ROOT, ".githooks")
@@ -37,7 +38,7 @@ class BumpScriptTest(TempCase):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             write(dst, read(src))
         self.original = read(self.manifest)
-        self.current = records.plugin_version()
+        self.current = record_files.plugin_version()
 
     def bump(self, *args):
         return bump(*args, script=self.script)
@@ -156,16 +157,16 @@ class ConflictedMergeHookTest(HookCase):
 class PluginVersionTest(unittest.TestCase):
     def test_reads_the_manifest_version(self):
         with open(os.path.join(ROOT, PLUGIN_JSON)) as f:
-            self.assertEqual(records.plugin_version(), json.load(f)["version"])
+            self.assertEqual(record_files.plugin_version(), json.load(f)["version"])
 
     def test_is_none_when_the_manifest_is_unreadable(self):
-        with mock.patch.object(records, "PLUGIN_ROOT", "/nonexistent"):
-            self.assertIsNone(records.plugin_version())
+        with mock.patch.object(record_files, "PLUGIN_ROOT", "/nonexistent"):
+            self.assertIsNone(record_files.plugin_version())
 
 
 class PluginVersionIsBumpedTest(unittest.TestCase):
     def test_is_at_least_the_version_this_branch_bumped_to(self):
-        self.assertGreaterEqual(tuple(map(int, records.plugin_version().split("."))), (1, 2, 0))
+        self.assertGreaterEqual(tuple(map(int, record_files.plugin_version().split("."))), (1, 2, 0))
 
 
 class PluginStampTest(TempCase):
@@ -173,6 +174,6 @@ class PluginStampTest(TempCase):
         plugin = self.path("plugin")
         os.makedirs(os.path.join(plugin, ".claude-plugin"))
         write(os.path.join(plugin, ".claude-plugin", "plugin.json"), '{"version": "4.5.6"}')
-        passes = records.load_script("passes.py")
-        with mock.patch.object(records, "PLUGIN_ROOT", plugin), mock.patch.object(passes, "PLUGIN_ROOT", plugin):
+        passes = load_script("passes.py")
+        with mock.patch.object(record_files, "PLUGIN_ROOT", plugin), mock.patch.object(passes, "PLUGIN_ROOT", plugin):
             self.assertEqual(passes.plugin_stamp(), "v4.5.6")

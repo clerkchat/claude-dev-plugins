@@ -6,9 +6,9 @@ import unittest
 from helpers import PLUGIN, SCRIPTS, TempCase, run_ok, write_file
 
 sys.path.insert(0, SCRIPTS)
-import records
+import loading
 
-mf = records.load_script("merge-findings.py")
+mf = loading.load_script("merge-findings.py")
 
 
 def entry(line, end_line=None, file="a.py", debt="", lens="correctness", title="Retries the request twice"):

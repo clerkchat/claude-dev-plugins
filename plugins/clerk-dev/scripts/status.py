@@ -109,12 +109,15 @@ here and no other worktrees. The default view shows the same map first.
 """
 
 import argparse, os, re, sys
+from atomic_files import read_text, write_atomic
 from typing import NamedTuple
-from records import DESIGN_CHECK, OPEN_ITEMS, brief_open_items, load_script, open_checks, open_questions, plural, plural_s, settle_refs, started, workspace_rows
+from loading import load_script
+from markdown_text import body_section, parse, plural, plural_s, section, table, table_rows
+from record_files import DESIGN_CHECK, OPEN_ITEMS, started, workspace_rows
+from records import brief_open_items, open_checks, open_questions, settle_refs
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
-from markdown_text import body_section, parse, section, table, table_rows
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, records, stores
+import backlog_ledger, build, config, guidance, ids, items, lifecycle, pass_ledger, paths, record_files, records, stores
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -168,13 +171,13 @@ class Here(NamedTuple):
 def here_of(worktree):
     own, name_problem = config.repo_or_problem(worktree)
     try:
-        hub_dir, hub_error = records.hub(worktree), None
+        hub_dir, hub_error = record_files.hub(worktree), None
     except SystemExit as e:
         hub_dir, hub_error = None, str(e)
     hub_problem = "" if name_problem or not hub_dir or same_path(hub_dir, worktree) else config.repo_or_problem(hub_dir)[1]
     featured = bool(hub_dir) and started(hub_dir)
-    recs = records.records(hub_dir) if featured else []
-    on_main = backlog.on_main(worktree)
+    recs = record_files.records(hub_dir) if featured else []
+    on_main = backlog_ledger.on_main(worktree)
     return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error, hub_problem, featured, recs, on_main)
 
 
@@ -193,7 +196,7 @@ def other_repos(here):
     """Repositories other than this one that its active records name, and the
     source repositories of its open follow-ups whose origin is a commit there."""
     named = {record.get("repo") for record in here.recs if record.get("type") != "brainstorm" and record.get("status") == "active"}
-    named |= {repo for repo, sha in map(origin_parts, backlog.owed_followups(here.worktree)) if sha}
+    named |= {repo for repo, sha in map(origin_parts, backlog_ledger.owed_followups(here.worktree)) if sha}
     return sorted(name for name in named if name and name != here.own_repo)
 
 
@@ -205,7 +208,7 @@ def plan_gaps(recs):
         return ["no active plan: propose the milestones to the user and record them as a plan (the feature skill)"]
     out = []
     for record in plans:
-        steps = records.plan_steps(record)
+        steps = record_files.plan_steps(record)
         if not steps:
             out.append(f"plan {record['id']} has no numbered steps: add the milestones in a new plan superseding it (the feature skill)")
             continue
@@ -224,7 +227,7 @@ def milestone_drift(worktree, hub_dir, entries):
             ref = milestone["f"].get("Plan")
             if not ref or milestone["f"].get("Status") == "abandoned" or build.milestone_view(worktree, milestone).ready:
                 continue
-            record, text = records.plan_step(hub_dir, ref)
+            record, text = record_files.plan_step(hub_dir, ref)
             who, fix = (
                 f"{milestone['id']} points at plan step {ref}",
                 "; point its Plan line in the build log at the current plan's step, or abandon it (build.py abandon)",
@@ -300,7 +303,7 @@ def workspace_gaps(here):
     manifest = manifest_name(here.worktree)
     rows = [(name, path) for name, path in here.rows.items() if not reported_elsewhere(here, path)]
     gaps = [gap for name, path in rows if (gap := row_gap(name, path, manifest))]
-    declared, _ = records.workspace(here.worktree)
+    declared, _ = record_files.workspace(here.worktree)
     if declared and os.path.realpath(os.path.expanduser(declared)) not in here.rows.values() and not os.path.isdir(os.path.expanduser(declared)):
         gaps.append(f"hub {declared} (the Hub line of {manifest}) does not exist; fix the line")
     return gaps
@@ -351,7 +354,7 @@ def name_gaps(here):
 
 
 def store_gaps(here):
-    return stores.read(backlog.store_of(here.worktree, here.own_repo).item_files).problems if here.own_repo else []
+    return stores.read(backlog_ledger.store_of(here.worktree, here.own_repo).item_files).problems if here.own_repo else []
 
 
 def setup_gaps(here, built):
@@ -390,7 +393,7 @@ REROUTED_RE = re.compile(r"^\s*(?:[-*]\s+)?(?:\d{4}-\d{2}-\d{2}\.?\s+)?rerouted:
 def rerouted_lines(here):
     rerouted = [
         record["id"]
-        for record in here.recs + records.branch_and_repository_rules(here.worktree)
+        for record in here.recs + record_files.branch_and_repository_rules(here.worktree)
         if REROUTED_RE.match(record.get("note", "")) or any(REROUTED_RE.match(line) for line in parse(record["path"])[1].splitlines())
     ]
     if not rerouted:
@@ -407,11 +410,11 @@ def pass_word(entry):
     if status != "checked":
         return status
     check = fields.get("Check") or ""
-    check_counts = passes.counts(check)
+    check_counts = pass_ledger.counts(check)
     if check_counts is None:
         return "checked, " + check.split(";")[-1].strip()
     total = sum(check_counts.values())
-    return "checked, clean" if total == 0 else f"checked, {plural(total, 'finding')} in `{passes.check_label(entry)}`"
+    return "checked, clean" if total == 0 else f"checked, {plural(total, 'finding')} in `{pass_ledger.check_label(entry)}`"
 
 
 def pass_line(entry):
@@ -431,7 +434,7 @@ def read_seen(worktree):
 def write_seen(worktree, store_name, seen_at):
     kept = [line for line in seen_lines(worktree) if line.split()[0] != store_name]
     try:
-        open(paths.seen_backlog(worktree), "w", encoding="utf-8").write("".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]))
+        write_atomic(paths.seen_backlog(worktree), "".join(f"{line}\n" for line in [*kept, f"{store_name} {seen_at}"]), mode=0o666)
     except OSError:
         pass
 
@@ -443,8 +446,8 @@ def seen_mark_and_items(reader, marking):
 
 
 def is_new(item, seen):
-    store_name = backlog.owner(item)
-    return store_name in seen and records.made_after(item, seen[store_name])
+    store_name = backlog_ledger.owner(item)
+    return store_name in seen and record_files.made_after(item, seen[store_name])
 
 
 DETACHED_NOTE = "HEAD is detached; follow-ups owed here not shown."
@@ -483,7 +486,7 @@ def followup_lines(open_items, seen):
 
 
 def item_line(item, *notes):
-    return f"{item['id']}: {short(item.get('title', ''), 80)} ({', '.join([backlog.kind_name(item), *notes])})"
+    return f"{item['id']}: {short(item.get('title', ''), 80)} ({', '.join([backlog_ledger.kind_name(item), *notes])})"
 
 
 def owed_cleanup_lines(cleanups):
@@ -497,7 +500,7 @@ def them(subjects):
 
 
 def kind_counts(backlog_items):
-    counts = [(backlog.NAMES[kind], sum(1 for item in backlog_items if item.get("kind") == kind)) for kind in backlog.KINDS]
+    counts = [(backlog_ledger.NAMES[kind], sum(1 for item in backlog_items if item.get("kind") == kind)) for kind in backlog_ledger.KINDS]
     return ", ".join(plural(count, name) for name, count in counts if count)
 
 
@@ -514,10 +517,10 @@ class GoneCheck(NamedTuple):
 
 def gone_check(reader):
     try:
-        ref, checked = backlog.cleanup_fates(reader)
+        ref, checked = backlog_ledger.cleanup_fates(reader)
     except SystemExit as e:
         return GoneCheck("", [], {}, str(e))
-    gone = [item for item, fate in checked if fate == backlog.GONE]
+    gone = [item for item, fate in checked if fate == backlog_ledger.GONE]
     return GoneCheck(ref, gone, {item["id"]: fate for item, fate in checked}, "")
 
 
@@ -531,7 +534,7 @@ def cleanup_lines(reader, check):
     gone = check.gone
     if not gone:
         return [], []
-    return [f"- {backlog.fetch_line(reader.own)}"], [
+    return [f"- {backlog_ledger.fetch_line(reader.own)}"], [
         with_item_ids(f"Mark the cleanup{plural_s(gone)} done: {'its' if len(gone) == 1 else 'their'} code is gone from {check.ref}.", gone)
     ]
 
@@ -544,12 +547,12 @@ def oldest_lines(open_items):
     return [f"- oldest: {item_line(item, since_label(item))}" for item in open_items[:3]]
 
 
-TABLE_KINDS = (backlog.IDEA, backlog.FOLLOWUP, backlog.CLEANUP)
+TABLE_KINDS = (backlog_ledger.IDEA, backlog_ledger.FOLLOWUP, backlog_ledger.CLEANUP)
 ITEM_TABLE_HEAD = ["Item", "What it is", "Scope", "Age"]
 
 
 def item_row(item):
-    return [item["id"], item.get("title", ""), backlog.scope_text(item), backlog.age_text(item) or "unknown"]
+    return [item["id"], item.get("title", ""), backlog_ledger.scope_text(item), backlog_ledger.age_text(item) or "unknown"]
 
 
 def item_table(items):
@@ -557,7 +560,7 @@ def item_table(items):
 
 
 def cleanup_status(check, item):
-    return "not checked" if check.problem else backlog.fate_text(item, check.fates)
+    return "not checked" if check.problem else backlog_ledger.fate_text(item, check.fates)
 
 
 def cleanup_table(items, check):
@@ -567,8 +570,8 @@ def cleanup_table(items, check):
 
 
 def kind_table(kind, items, check):
-    body = cleanup_table(items, check) if kind == backlog.CLEANUP else item_table(items)
-    return [f"{backlog.NAMES[kind].capitalize()}s:", "", *body]
+    body = cleanup_table(items, check) if kind == backlog_ledger.CLEANUP else item_table(items)
+    return [f"{backlog_ledger.NAMES[kind].capitalize()}s:", "", *body]
 
 
 def kind_table_lines(open_items, check):
@@ -580,11 +583,11 @@ def kind_table_lines(open_items, check):
 
 
 def orphan_lines(orphans):
-    return [f"- orphaned: {item_line(item, backlog.scope_text(item))}" for item in orphans]
+    return [f"- orphaned: {item_line(item, backlog_ledger.scope_text(item))}" for item in orphans]
 
 
 def unowned(item):
-    return item.get("scope") == backlog.NEW or item["orphaned"]
+    return item.get("scope") == backlog_ledger.NEW or item["orphaned"]
 
 
 def spin_up_step(open_items, main):
@@ -596,7 +599,7 @@ def spin_up_step(open_items, main):
 
 
 def takeable(backlog_items):
-    return [item for item in backlog_items if item.get("kind") == backlog.FOLLOWUP and unowned(item)]
+    return [item for item in backlog_items if item.get("kind") == backlog_ledger.FOLLOWUP and unowned(item)]
 
 
 def optional(chores):
@@ -615,7 +618,7 @@ def backlog_section(here, reader, open_items, check, out):
     steps += csteps
     branch = branch_of(here.worktree)
     takeable_items = takeable(open_items) if branch and not here.on_main else []
-    lines += [f"- could take up here: {item_line(item, backlog.scope_text(item), item.get('origin') or 'source unknown')}" for item in takeable_items]
+    lines += [f"- could take up here: {item_line(item, backlog_ledger.scope_text(item), item.get('origin') or 'source unknown')}" for item in takeable_items]
     if takeable_items:
         steps.append(
             with_item_ids(
@@ -651,7 +654,7 @@ def with_ids(text, found):
 
 
 def with_item_ids(text, items):
-    return with_ids(text, records.ids_of(items))
+    return with_ids(text, record_files.ids_of(items))
 
 
 def as_bullets(lines, suffix=""):
@@ -776,7 +779,7 @@ def feature_block(here, out, not_started):
     if not here.featured:
         return first, later
     worktree, hub_dir = here.worktree, here.hub_dir
-    name = records.feature_name(hub_dir) or "feature"
+    name = record_files.feature_name(hub_dir) or "feature"
     recs = here.recs
     active = {}
     for record in recs:
@@ -803,7 +806,7 @@ def feature_block(here, out, not_started):
         settle += settle_refs(check, settle_first_questions)
     for record in recs:
         if record.get("type") == "brief" and record.get("status") == "active":
-            body = open(record["path"], encoding="utf-8").read()
+            body = read_text(record["path"])
             open_count = len(brief_open_items(body))
             if open_count:
                 out.append(
@@ -881,14 +884,14 @@ def work_items(recs, repos, home):
         return "step", [
             WorkItem(plain_words(text), repo, ids.part(record["id"], number))
             for record in plans
-            for number, step in records.plan_steps(record).items()
+            for number, step in record_files.plan_steps(record).items()
             for repo, text in [owned(build.step_piece(step), repos, record.get("repo") or home)]
         ]
     return "piece", [
         piece_item(re.sub(r"^\d+\.\s+", "", step), repos, record.get("repo") or home)
         for record in live
         if record.get("type") == "pieces"
-        for step in records.plan_steps(record).values()
+        for step in record_files.plan_steps(record).values()
     ]
 
 
@@ -934,7 +937,7 @@ def worktree_progress(log, kind, marked):
 
 
 def counts_line(worktree):
-    owed, parked = len(backlog.owed_followups(worktree)), len(backlog.feature_ideas(worktree))
+    owed, parked = len(backlog_ledger.owed_followups(worktree)), len(backlog_ledger.feature_ideas(worktree))
     parts = ([f"owed here: {plural(owed, 'follow-up')}"] if owed else []) + ([f"parked: {plural(parked, 'idea')}"] if parked else [])
     return [f"  {' · '.join(parts)}"] if parts else []
 
@@ -950,7 +953,7 @@ def map_lines(here, mine, theirs):
     marked = marks(mine, planned, here.own_repo)
     if not marked and not theirs:
         return []
-    lines = [f"{records.feature_name(hub_dir) or 'feature'} · {here.own_repo} ({branch_or_head(here.worktree)})"]
+    lines = [f"{record_files.feature_name(hub_dir) or 'feature'} · {here.own_repo} ({branch_or_head(here.worktree)})"]
     lines += [f"  {marker} {words}" + (f"  <- {note}" if note else "") for words, marker, note in marked]
     for log in theirs:
         lines.append(f"  {log.repo} ({branch_or_head(log.path)}): {worktree_progress(log, kind, marks(log, planned, log.repo))}")
@@ -1042,7 +1045,7 @@ def implementation_view(here, out, unreviewed, pass_steps, pass_entries, mine, p
         out += open_in_check(f"- {OPEN_ITEMS[check['kind']].capitalize()} open in {check['name']}: {len(questions)}", check, settle_first_questions)
         settle += settle_refs(check, settle_first_questions)
     for record in briefs:
-        body = open(record["path"], encoding="utf-8").read()
+        body = read_text(record["path"])
         open_count = len(brief_open_items(body))
         if open_count:
             out.append(f"- {record['id']} open items: {open_count}")
@@ -1083,11 +1086,8 @@ def overview_parts(hub_dir):
     """From overview.md: the Plan table's rows, the Open subsections, and each
     area's summary under By area. Older overviews without the Open subsections
     are read for a paragraph about disagreement."""
-    path = paths.overview(hub_dir)
     parts = {"plan": [], "gaps": [], "disagreements": [], "areas": {}}
-    if not os.path.exists(path):
-        return parts
-    text = open(path, encoding="utf-8").read()
+    text = read_text(paths.overview(hub_dir), missing="")
     parts["plan"] = [{k.lower(): v for k, v in row.items()} for row in table_rows(section(text, "Plan"))]
     open_text = section(text, "Open")
     if "### Disagreements" in open_text:
@@ -1107,7 +1107,7 @@ def overview_parts(hub_dir):
 
 
 def spec_facts(hub_dir, record, check_list):
-    body = open(record["path"], encoding="utf-8").read()
+    body = read_text(record["path"])
     mine = [check for check in check_list if is_design_check(check) and record["id"] in check["records"]]
     settle = [ref for check in mine for ref in settle_refs(check, open_questions(hub_dir, check["name"])[1])]
     base = body_section(body, "Baseline")
@@ -1146,7 +1146,7 @@ def design_view(here, out, logs):
     recs = here.recs
     check_list = records.checks(hub_dir)
     overview = overview_parts(hub_dir)
-    record_ids = records.ids_of(recs)
+    record_ids = record_files.ids_of(recs)
     specs = {record["id"]: record for record in recs if record.get("type") == "brief" and record.get("status") == "active"}
     built = {}
     for log in logs:
@@ -1227,10 +1227,10 @@ def design_view(here, out, logs):
                 out += [f"  - {short(text, 110)}" for text in texts[:6]] + ([f"  - and {len(texts) - 6} more"] if len(texts) > 6 else [])
     else:
         out += ["", "- " + re.sub(r"\[overview.md\]\(overview.md\)", "`overview.md`", records.overview_line(hub_dir))]
-    active_rules = [rule for rule in records.read_scopes(here.worktree).items if rule.get("status") == "active"]
+    active_rules = [rule for rule in record_files.read_scopes(here.worktree).items if rule.get("status") == "active"]
     if active_rules:
         out += ["", f'**Guidance:** {plural(active_rules, "active rule")}; say "what guidance have I given" to list them.']
-    parked = backlog.feature_ideas(here.worktree)
+    parked = backlog_ledger.feature_ideas(here.worktree)
     if parked:
         ideas_by_area = {}
         for idea in parked:
@@ -1264,9 +1264,9 @@ def area_or_record(recs, name):
         return "", None
     if area in known:
         return area, None
-    if not ids.resolve(name, records.ids_of(recs), *records.RECORD_KINDS):
+    if not ids.resolve(name, record_files.ids_of(recs), *record_files.RECORD_KINDS):
         sys.exit(f"no area {name}; the areas are: {', '.join(known) or 'none'}")
-    record = records.find_entry(recs, name, *records.RECORD_KINDS)
+    record = record_files.find_entry(recs, name, *record_files.RECORD_KINDS)
     return record.get("area", ""), record
 
 
@@ -1276,7 +1276,7 @@ def area_view(here, out, name, logs):
     hub_dir = here.hub_dir
     recs = here.recs
     area, spec = area_or_record(recs, name)
-    record_ids = records.ids_of(recs)
+    record_ids = record_files.ids_of(recs)
     label = (f"{spec['id']} {spec.get('title', '')}" if spec else "") + (f" (area {area or 'feature-wide'})" if spec else area or "feature-wide")
     out[0] = f"## Where {label} stands\n"
     mine = [record for record in recs if record.get("area", "") == area]
@@ -1297,7 +1297,7 @@ def area_view(here, out, name, logs):
         out.append(f"- {record['id']} {record['type']}: {short(record.get('title', ''), 70)}")
     decs = [record for record in live if record.get("type") == "decision"]
     if decs:
-        out += [f"- decisions: {len(decs)}", *id_lines(records.ids_of(decs))]
+        out += [f"- decisions: {len(decs)}", *id_lines(record_files.ids_of(decs))]
     steps, settle = [], []
     qs_lines = []
     for check, questions, settle_first_questions in open_checks(hub_dir, lambda check: set(check["records"]) & mine_ids):
@@ -1306,17 +1306,18 @@ def area_view(here, out, name, logs):
     if qs_lines:
         out += ["", "**Open questions:**"] + qs_lines
     disagreements = [
-        text for text in overview["disagreements"] + overview.get("mixed", []) if set(ids.cited(text, record_ids, *records.RECORD_KINDS)) & mine_ids
+        text for text in overview["disagreements"] + overview.get("mixed", []) if set(ids.cited(text, record_ids, *record_files.RECORD_KINDS)) & mine_ids
     ]
     if disagreements:
         out += ["", f"**Disagreements touching it:** {len(disagreements)}"] + [f"- {short(text, 110)}" for text in disagreements]
-    guidance_rules = [rule for rule in guidance.active(records.feature_rules(hub_dir)) if (rule.get("area") or "") == area]
+    guidance_rules = [rule for rule in guidance.active(record_files.feature_rules(hub_dir)) if (rule.get("area") or "") == area]
     if guidance_rules:
         out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {rule['id']}: {short(rule['rule'], 110)}" for rule in guidance_rules]
-    parked = [item for item in backlog.feature_ideas(here.worktree) if (item.get("area") or "") == area]
+    parked = [item for item in backlog_ledger.feature_ideas(here.worktree) if (item.get("area") or "") == area]
     if parked:
         out += ["", f"**Parked ideas:** {len(parked)}"] + [
-            f"- {item['id']}: {short(item.get('title', ''), 90)}" + (f" When: {backlog.prose(item, 'when')}." if backlog.prose(item, "when") else "")
+            f"- {item['id']}: {short(item.get('title', ''), 90)}"
+            + (f" When: {backlog_ledger.prose(item, 'when')}." if backlog_ledger.prose(item, "when") else "")
             for item in parked
         ]
     specs = [spec] if spec else [record for record in live if record.get("type") == "brief"]
@@ -1375,7 +1376,7 @@ def post_queue(run, instr, numbers, findings, sections):
             for mid in (*findings, *credits)
             if mid in numbers
             and mid not in groups
-            and stale_findings_script.plain_choice(instr, mid) == "post"
+            and rf.plain_choice(instr, mid) == "post"
             and awaits_posting(posted.get(mid, {}), marks.get(mid, {}).get("note", ""))
         ),
         numbers,
@@ -1393,14 +1394,14 @@ class FindingGroups(NamedTuple):
 
 
 def finding_groups(run, status, instr, numbers):
-    sections, findings = rf.read_sections(run), stale_findings_script.load_findings(run)
+    sections, findings = rf.read_sections(run), rf.load_findings(run)
     unmarked, queue, discuss, inprog, new, by_section = {}, [], [], [], [], {}
     appended = rf.read_appended(run)
     post = post_queue(run, instr, numbers, findings, sections)
-    for mid in stale_findings_script.unmarked_findings(findings, status, instr, numbers, sections):
+    for mid in rf.unmarked_findings(findings, status, instr, numbers, sections):
         unmarked.setdefault(sections[mid], []).append(numbers[mid])
-    for mid in stale_findings_script.open_findings(findings, status, instr, numbers):
-        choice, finding_status = stale_findings_script.plain_choice(instr, mid), rf.status_of(status, mid)
+    for mid in rf.open_findings(findings, status, instr, numbers):
+        choice, finding_status = rf.plain_choice(instr, mid), rf.status_of(status, mid)
         sec = sections.get(mid, "")
         if sec in SECTION_NAMES:
             by_section.setdefault(sec, []).append(numbers[mid])
@@ -1428,11 +1429,11 @@ def blockers_view(here, out, logs, run):
         for check, _, settle_first_questions in (open_checks(hub_dir) if hub_dir else [])
         if settle_first_questions
     ]
-    open_items = backlog.owed_followups(worktree)
+    open_items = backlog_ledger.owed_followups(worktree)
     hidden = detached(worktree)
     fix = []
     if run:
-        status, instr, numbers = stale_findings_script.state(run)
+        status, instr, numbers = rf.review_state(run)
         fix = finding_groups(run, status, instr, numbers).by_section.get("fix", [])
     steps = []
     if stopped:
@@ -1503,7 +1504,7 @@ def unbuilt(reader):
     try:
         if not build.branch_commits(reader.wt):
             return True
-        main = backlog.main_of(reader.own)
+        main = backlog_ledger.main_of(reader.own)
     except SystemExit:
         return False
     return is_ancestor(reader.wt, "HEAD", main)
@@ -1517,11 +1518,11 @@ class OwnWork(NamedTuple):
 
 
 def own_work_of(here, reader, check, mine, progress, pass_entries):
-    gone = set(records.ids_of(check.gone))
+    gone = set(record_files.ids_of(check.gone))
     briefs = briefs_in_scope(here.recs, here.own_repo, mine.entries, pass_entries)
     return OwnWork(
-        backlog.owed_here(reader, backlog.FOLLOWUP),
-        [item for item in backlog.owed_here(reader, backlog.CLEANUP) if item["id"] not in gone],
+        backlog_ledger.owed_here(reader, backlog_ledger.FOLLOWUP),
+        [item for item in backlog_ledger.owed_here(reader, backlog_ledger.CLEANUP) if item["id"] not in gone],
         unlogged_briefs(briefs, mine.entries, progress),
         briefs,
     )
@@ -1544,7 +1545,7 @@ def review_section(worktree, reader, run, head, out, not_started, entries):
     if run:
         target = rf.read_target(run)
         reviewed = target.head
-        status, instr, numbers = stale_findings_script.state(run)
+        status, instr, numbers = rf.review_state(run)
         report_time = rf.report_time(run)
         when = report_time.strftime("%Y-%m-%d %H:%M") if report_time else "not finished"
         out.append(f"**Review:** `{paths.run_name(worktree, run)}` of {target.target or '?'}, reviewed up to `{reviewed[:9]}`, report from {when}.")
@@ -1572,7 +1573,7 @@ def followups_here(worktree, reader, own, seen_at, own_work, out):
     if own_work.followups:
         out += followup_lines(own_work.followups, read_seen(worktree))
     else:
-        done = len(backlog.owed_here(reader, backlog.FOLLOWUP, include_closed=True))
+        done = len(backlog_ledger.owed_here(reader, backlog_ledger.FOLLOWUP, include_closed=True))
         out.append(f"**Follow-ups owed here:** none open ({done} done)." if done else "**Follow-ups owed here:** none.")
     out += owed_cleanup_lines(own_work.cleanups)
     if own and seen_at:
@@ -1586,7 +1587,7 @@ def related_followups(here):
         if detached(other):
             rel.append(f"{name} not shown (HEAD is detached)")
             continue
-        followups = backlog.owed_followups(other)
+        followups = backlog_ledger.owed_followups(other)
         from_me = [followup for followup in followups if origin_parts(followup)[0] == own_repo]
         rel.append(f"{name} {len(followups)} open" + (f" ({len(from_me)} from {own_repo})" if followups else ""))
     return rel
@@ -1609,7 +1610,7 @@ def pass_step(worktree, entry):
         return f'Check pass {entry["id"]}: "check the pass".'
     if status != "checked":
         return None
-    label, left = passes.check_findings(worktree, entry) or ("", 0)
+    label, left = pass_ledger.check_findings(worktree, entry) or ("", 0)
     return f'Triage pass {entry["id"]}\'s {plural(left, "open finding")}: "work the queue {label}", or `fix <finding> {label}`.' if left else None
 
 
@@ -1625,7 +1626,7 @@ def passes_section(worktree, pass_log, out):
 
 def findings_section(worktree, run, review, followups, head, out):
     status, instr, numbers, unreviewed = review.status, review.instr, review.numbers, review.unreviewed
-    findings = stale_findings_script.load_findings(run)
+    findings = rf.load_findings(run)
     groups = finding_groups(run, status, instr, numbers)
     unmarked, queue, discuss, post, inprog, new = groups.unmarked, groups.queue, groups.discuss, groups.post, groups.inprog, groups.new
     try:
@@ -1633,7 +1634,7 @@ def findings_section(worktree, run, review, followups, head, out):
     except SystemExit:
         moved = []
     numbered = sum(1 for mid in findings if mid in numbers)
-    open_numbered = len(stale_findings_script.open_findings(findings, status, instr, numbers))
+    open_numbered = len(rf.open_findings(findings, status, instr, numbers))
     out.append("")
     out.append(f"**Findings:** {numbered} in the report, {numbered - open_numbered} closed (fixed, won't fix, deferred, ignored).")
     for sec, nums in unmarked.items():
@@ -1765,7 +1766,7 @@ def main():
         emit_view(worktree, out, strip)
         return
     progress = builders_progress(theirs)
-    reader = backlog.Reader(worktree)
+    reader = backlog_ledger.Reader(worktree)
     seen_at, own = seen_mark_and_items(reader, not args.no_mark)
     check = gone_check(reader)
     pass_log = read_passes(worktree)
@@ -1782,7 +1783,7 @@ def main():
 
     review, review_steps = review_section(worktree, reader, run, head, out, not_started, mine.entries)
     followups_section(here, reader, own, seen_at, own_work, out)
-    open_items = list(filter(backlog.is_open, own))
+    open_items = list(filter(backlog_ledger.is_open, own))
     chores = backlog_section(here, reader, open_items, check, out)
     pass_entries, pass_steps = passes_section(worktree, pass_log, out)
     notes = next_step_lines(pass_entries, mine.entries)

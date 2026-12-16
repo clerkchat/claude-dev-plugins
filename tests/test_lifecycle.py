@@ -12,7 +12,6 @@ from helpers import (
     pass_id,
     ref_id,
     record_path,
-    records,
     run_files,
     run_ok,
     run_script,
@@ -21,10 +20,11 @@ from helpers import (
     write_record,
 )
 import lifecycle
+import loading
 import paths
 
-link = records.load_script("link-latest.py")
-pr_posted = records.load_script("pr-posted.py")
+link = loading.load_script("link-latest.py")
+pr_posted = loading.load_script("pr-posted.py")
 
 BRIEF_BODY = "## Requirements\n\n1. One.\n2. Two.\n"
 FINDING = "- id: {n}\n  lens: tests\n  severity: minor\n  file: a.py\n  line: 1\n  title: Finding {n}\n"

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 import argparse, collections, datetime, os, re, shlex, subprocess, sys
+from atomic_files import write_atomic
 from typing import NamedTuple
-import backlog, config, gitutil, paths, records
+import backlog, backlog_ledger, config, gitutil, paths, records
 
 BRAINSTORM = "brainstorm"
 NONE = "none"
-TAKES = (backlog.OPEN_STATUS, backlog.OWED)
+TAKES = (backlog_ledger.OPEN_STATUS, backlog_ledger.OWED)
 
 
 class Target(NamedTuple):
@@ -26,7 +27,7 @@ class Plan(NamedTuple):
 class Taken(NamedTuple):
     item: dict
     live_branch: str
-    store: backlog.Store
+    store: backlog_ledger.Store
 
     @property
     def id(self):
@@ -76,12 +77,12 @@ def warn_moved_main(target, configured):
 
 
 def base_of(target):
-    store = backlog.store_of(target.wt, target.name)
-    local = backlog.main_of(store)
-    remote = backlog.remote_ref(local)
+    store = backlog_ledger.store_of(target.wt, target.name)
+    local = backlog_ledger.main_of(store)
+    remote = backlog_ledger.remote_ref(local)
     if not has_ref(target, f"refs/remotes/{remote}"):
         sys.exit(f"{remote} does not exist in {target.wt}; fix the {config.MAIN} cell of {target.name} in {config.path()}")
-    warn_moved_main(target, backlog.configured_main(target.wt))
+    warn_moved_main(target, backlog_ledger.configured_main(target.wt))
     if not has_ref(target, f"refs/heads/{local}"):
         return remote, f"{remote} (no local {local})"
     return local, f"{local} (local; {drift(target, local, remote)})"
@@ -150,7 +151,7 @@ def item_text(item):
 
 
 def is_idea(item):
-    return item["kind"] == backlog.IDEA
+    return item["kind"] == backlog_ledger.IDEA
 
 
 class Group(NamedTuple):
@@ -200,7 +201,7 @@ def from_the_item(group):
 def write_notes(worktree, group):
     notes_path = paths.notes(worktree)
     extra = f"\n{from_the_item(group)}" if group.owed() else ""
-    records.write_atomic(notes_path, records.with_role(f"{records.NOTES_TITLE}\n## Purpose\n{purpose(group)}\n{extra}", records.AUTHOR))
+    write_atomic(notes_path, records.with_role(f"{records.NOTES_TITLE}\n## Purpose\n{purpose(group)}\n{extra}", records.AUTHOR))
     return f"seeded: {notes_path}"
 
 
@@ -216,13 +217,13 @@ def context(group, idea):
 
 
 def summary(taken):
-    why = backlog.prose(taken.item, "why")
+    why = backlog_ledger.prose(taken.item, "why")
     return quote(f"{why}.") if why else taken.title
 
 
 def adopt(worktree, taken, brainstorm_id, undo):
-    adopted = backlog.set_status(worktree, taken.id, backlog.ADOPTED, brainstorm_id)
-    undo.append(("set", taken.id, backlog.OPEN_STATUS))
+    adopted = backlog.set_status(worktree, taken.id, backlog_ledger.ADOPTED, brainstorm_id)
+    undo.append(("set", taken.id, backlog_ledger.OPEN_STATUS))
     return [f"backlog: {taken.id} {adopted['outcome']}"]
 
 
@@ -243,11 +244,11 @@ def seed_ideas(worktree, group, undo):
 
 def seed_owed(worktree, taken, undo):
     branch, item, lines = gitutil.branch_of(worktree), taken.item, []
-    if item.get("status") == backlog.IN_PROGRESS:
-        lines.append(f"backlog: {backlog.set_status(worktree, taken.id, backlog.OWED)['id']} owed again")
-        undo.append(("set", taken.id, backlog.IN_PROGRESS, "--ref", item.get("ref", "")))
-    moved = f"; moved from {taken.live_branch}, which still exists" if taken.live_branch and taken.live_branch != backlog.main_of(taken.store) else ""
-    lines.append(f"backlog: {backlog.rescope(worktree, taken.id, branch)} scoped to {branch}{moved}")
+    if item.get("status") == backlog_ledger.IN_PROGRESS:
+        lines.append(f"backlog: {backlog.set_status(worktree, taken.id, backlog_ledger.OWED)['id']} owed again")
+        undo.append(("set", taken.id, backlog_ledger.IN_PROGRESS, "--ref", item.get("ref", "")))
+    moved = f"; moved from {taken.live_branch}, which still exists" if taken.live_branch and taken.live_branch != backlog_ledger.main_of(taken.store) else ""
+    lines.append(f"backlog: {backlog_ledger.rescope(worktree, taken.id, branch)} scoped to {branch}{moved}")
     undo.append(("rescope", taken.id, item.get("scope", "")))
     return lines
 
@@ -266,19 +267,19 @@ def seed(worktree, group, undo):
 
 
 def live_branch(store, item):
-    named = [branch for branch in (item.get("ref", ""), item.get("scope", "")) if branch and branch != backlog.NEW]
-    live = backlog.branches(store.wt) if named else set()
+    named = [branch for branch in (item.get("ref", ""), item.get("scope", "")) if branch and branch != backlog_ledger.NEW]
+    live = backlog_ledger.branches(store.wt) if named else set()
     return next((branch for branch in named if branch in live), "")
 
 
 def open_item(worktree, text):
-    store, item = backlog.load(worktree, text)
+    store, item = backlog_ledger.load(worktree, text)
     status, live = item.get("status"), live_branch(store, item)
-    if status in TAKES or (status == backlog.IN_PROGRESS and not live):
+    if status in TAKES or (status == backlog_ledger.IN_PROGRESS and not live):
         return Taken(item, live, store)
     sys.exit(
         f"{item['id']} is {status}"
-        + (f" on {live}" if status == backlog.IN_PROGRESS else "")
+        + (f" on {live}" if status == backlog_ledger.IN_PROGRESS else "")
         + "; spin-up takes up open and owed items, and in-progress ones whose branch is gone"
     )
 
@@ -290,7 +291,7 @@ def take(worktree, texts):
     if twice:
         sys.exit(f"{', '.join(twice)} given more than once")
     first = items[0]
-    apart = [taken.id for taken in items if backlog.owner(taken.item) != backlog.owner(first.item)]
+    apart = [taken.id for taken in items if backlog_ledger.owner(taken.item) != backlog_ledger.owner(first.item)]
     if apart:
         sys.exit(f"{', '.join(apart)} not in the same repository's backlog as {first.id}")
     return Group(items, [taken for taken in items if is_idea(taken.item)])
@@ -331,7 +332,7 @@ def seed_created(spin_plan, origin, group):
 
 def create(worktree, branch, texts):
     group = take(worktree, texts)
-    spin_plan = plan(target_named(worktree, backlog.owner(group.items[0].item)), branch)
+    spin_plan = plan(target_named(worktree, backlog_ledger.owner(group.items[0].item)), branch)
     refuse_taken(spin_plan)
     add_worktree(spin_plan)
     for line in (f"worktree: {spin_plan.path}", f"branch: {branch}", f"base: {spin_plan.base_line}"):
