@@ -38,7 +38,7 @@ instruction other than defer or ignore.
 """
 
 import argparse, datetime, os, re, sys
-import backlog
+import backlog_ledger
 from gitutil import git, is_ancestor
 import paths
 import run_files as rf
@@ -100,8 +100,8 @@ def fix_commits(repo, status, run=None):
 
 def followup_labels(repo):
     """Commits that closed a follow-up, by full sha, to its id."""
-    reader = backlog.Reader(repo)
-    followups = [item for item in reader.items(reader.own) if item.get("kind") == backlog.FOLLOWUP]
+    reader = backlog_ledger.Reader(repo)
+    followups = [item for item in reader.items(reader.own) if item.get("kind") == backlog_ledger.FOLLOWUP]
     labels = {}
     for item in followups:
         match = re.search(r"\bin ([0-9a-f]{7,40})\b", item.get("outcome", ""))

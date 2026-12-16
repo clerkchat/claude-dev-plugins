@@ -29,7 +29,7 @@ from record_files import workspace_rows
 from records import ROLES, last_fetch, purpose_of, read_branch_notes, role_problem, stated_role
 from gitutil import branch_base, branch_or_head, common_dir, git, git_run, remote_main
 from loading import load_script
-import backlog, config, gh_api, paths
+import backlog_ledger, config, gh_api, paths
 import run_files as rf
 
 pr_posted = load_script("pr-posted.py")
@@ -152,7 +152,7 @@ def branch_lines(worktree, head, common, main, base):
         )
     else:
         out.append("- Workspace: none")
-    out.append(f"- Open follow-ups: {len(backlog.owed_followups(worktree))}")
+    out.append(f"- Open follow-ups: {len(backlog_ledger.owed_followups(worktree))}")
     out.append(f"- Latest run: {latest_run(worktree, head)}")
     return out
 

@@ -117,7 +117,7 @@ from record_files import DESIGN_CHECK, OPEN_ITEMS, started, workspace_rows
 from records import brief_open_items, open_checks, open_questions, settle_refs
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, config, guidance, ids, items, lifecycle, pass_ledger, paths, record_files, records, stores
+import backlog, backlog_ledger, build, config, guidance, ids, items, lifecycle, pass_ledger, paths, record_files, records, stores
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -177,7 +177,7 @@ def here_of(worktree):
     hub_problem = "" if name_problem or not hub_dir or same_path(hub_dir, worktree) else config.repo_or_problem(hub_dir)[1]
     featured = bool(hub_dir) and started(hub_dir)
     recs = record_files.records(hub_dir) if featured else []
-    on_main = backlog.on_main(worktree)
+    on_main = backlog_ledger.on_main(worktree)
     return Here(worktree, workspace_rows(worktree), own.name if own else "", name_problem, hub_dir, hub_error, hub_problem, featured, recs, on_main)
 
 
@@ -196,7 +196,7 @@ def other_repos(here):
     """Repositories other than this one that its active records name, and the
     source repositories of its open follow-ups whose origin is a commit there."""
     named = {record.get("repo") for record in here.recs if record.get("type") != "brainstorm" and record.get("status") == "active"}
-    named |= {repo for repo, sha in map(origin_parts, backlog.owed_followups(here.worktree)) if sha}
+    named |= {repo for repo, sha in map(origin_parts, backlog_ledger.owed_followups(here.worktree)) if sha}
     return sorted(name for name in named if name and name != here.own_repo)
 
 
@@ -354,7 +354,7 @@ def name_gaps(here):
 
 
 def store_gaps(here):
-    return stores.read(backlog.store_of(here.worktree, here.own_repo).item_files).problems if here.own_repo else []
+    return stores.read(backlog_ledger.store_of(here.worktree, here.own_repo).item_files).problems if here.own_repo else []
 
 
 def setup_gaps(here, built):
@@ -446,7 +446,7 @@ def seen_mark_and_items(reader, marking):
 
 
 def is_new(item, seen):
-    store_name = backlog.owner(item)
+    store_name = backlog_ledger.owner(item)
     return store_name in seen and record_files.made_after(item, seen[store_name])
 
 
@@ -486,7 +486,7 @@ def followup_lines(open_items, seen):
 
 
 def item_line(item, *notes):
-    return f"{item['id']}: {short(item.get('title', ''), 80)} ({', '.join([backlog.kind_name(item), *notes])})"
+    return f"{item['id']}: {short(item.get('title', ''), 80)} ({', '.join([backlog_ledger.kind_name(item), *notes])})"
 
 
 def owed_cleanup_lines(cleanups):
@@ -500,7 +500,7 @@ def them(subjects):
 
 
 def kind_counts(backlog_items):
-    counts = [(backlog.NAMES[kind], sum(1 for item in backlog_items if item.get("kind") == kind)) for kind in backlog.KINDS]
+    counts = [(backlog_ledger.NAMES[kind], sum(1 for item in backlog_items if item.get("kind") == kind)) for kind in backlog_ledger.KINDS]
     return ", ".join(plural(count, name) for name, count in counts if count)
 
 
@@ -517,10 +517,10 @@ class GoneCheck(NamedTuple):
 
 def gone_check(reader):
     try:
-        ref, checked = backlog.cleanup_fates(reader)
+        ref, checked = backlog_ledger.cleanup_fates(reader)
     except SystemExit as e:
         return GoneCheck("", [], {}, str(e))
-    gone = [item for item, fate in checked if fate == backlog.GONE]
+    gone = [item for item, fate in checked if fate == backlog_ledger.GONE]
     return GoneCheck(ref, gone, {item["id"]: fate for item, fate in checked}, "")
 
 
@@ -547,12 +547,12 @@ def oldest_lines(open_items):
     return [f"- oldest: {item_line(item, since_label(item))}" for item in open_items[:3]]
 
 
-TABLE_KINDS = (backlog.IDEA, backlog.FOLLOWUP, backlog.CLEANUP)
+TABLE_KINDS = (backlog_ledger.IDEA, backlog_ledger.FOLLOWUP, backlog_ledger.CLEANUP)
 ITEM_TABLE_HEAD = ["Item", "What it is", "Scope", "Age"]
 
 
 def item_row(item):
-    return [item["id"], item.get("title", ""), backlog.scope_text(item), backlog.age_text(item) or "unknown"]
+    return [item["id"], item.get("title", ""), backlog_ledger.scope_text(item), backlog_ledger.age_text(item) or "unknown"]
 
 
 def item_table(items):
@@ -560,7 +560,7 @@ def item_table(items):
 
 
 def cleanup_status(check, item):
-    return "not checked" if check.problem else backlog.fate_text(item, check.fates)
+    return "not checked" if check.problem else backlog_ledger.fate_text(item, check.fates)
 
 
 def cleanup_table(items, check):
@@ -570,8 +570,8 @@ def cleanup_table(items, check):
 
 
 def kind_table(kind, items, check):
-    body = cleanup_table(items, check) if kind == backlog.CLEANUP else item_table(items)
-    return [f"{backlog.NAMES[kind].capitalize()}s:", "", *body]
+    body = cleanup_table(items, check) if kind == backlog_ledger.CLEANUP else item_table(items)
+    return [f"{backlog_ledger.NAMES[kind].capitalize()}s:", "", *body]
 
 
 def kind_table_lines(open_items, check):
@@ -583,11 +583,11 @@ def kind_table_lines(open_items, check):
 
 
 def orphan_lines(orphans):
-    return [f"- orphaned: {item_line(item, backlog.scope_text(item))}" for item in orphans]
+    return [f"- orphaned: {item_line(item, backlog_ledger.scope_text(item))}" for item in orphans]
 
 
 def unowned(item):
-    return item.get("scope") == backlog.NEW or item["orphaned"]
+    return item.get("scope") == backlog_ledger.NEW or item["orphaned"]
 
 
 def spin_up_step(open_items, main):
@@ -599,7 +599,7 @@ def spin_up_step(open_items, main):
 
 
 def takeable(backlog_items):
-    return [item for item in backlog_items if item.get("kind") == backlog.FOLLOWUP and unowned(item)]
+    return [item for item in backlog_items if item.get("kind") == backlog_ledger.FOLLOWUP and unowned(item)]
 
 
 def optional(chores):
@@ -618,7 +618,7 @@ def backlog_section(here, reader, open_items, check, out):
     steps += csteps
     branch = branch_of(here.worktree)
     takeable_items = takeable(open_items) if branch and not here.on_main else []
-    lines += [f"- could take up here: {item_line(item, backlog.scope_text(item), item.get('origin') or 'source unknown')}" for item in takeable_items]
+    lines += [f"- could take up here: {item_line(item, backlog_ledger.scope_text(item), item.get('origin') or 'source unknown')}" for item in takeable_items]
     if takeable_items:
         steps.append(
             with_item_ids(
@@ -937,7 +937,7 @@ def worktree_progress(log, kind, marked):
 
 
 def counts_line(worktree):
-    owed, parked = len(backlog.owed_followups(worktree)), len(backlog.feature_ideas(worktree))
+    owed, parked = len(backlog_ledger.owed_followups(worktree)), len(backlog_ledger.feature_ideas(worktree))
     parts = ([f"owed here: {plural(owed, 'follow-up')}"] if owed else []) + ([f"parked: {plural(parked, 'idea')}"] if parked else [])
     return [f"  {' · '.join(parts)}"] if parts else []
 
@@ -1230,7 +1230,7 @@ def design_view(here, out, logs):
     active_rules = [rule for rule in record_files.read_scopes(here.worktree).items if rule.get("status") == "active"]
     if active_rules:
         out += ["", f'**Guidance:** {plural(active_rules, "active rule")}; say "what guidance have I given" to list them.']
-    parked = backlog.feature_ideas(here.worktree)
+    parked = backlog_ledger.feature_ideas(here.worktree)
     if parked:
         ideas_by_area = {}
         for idea in parked:
@@ -1313,10 +1313,11 @@ def area_view(here, out, name, logs):
     guidance_rules = [rule for rule in guidance.active(record_files.feature_rules(hub_dir)) if (rule.get("area") or "") == area]
     if guidance_rules:
         out += ["", f"**Guidance:** {len(guidance_rules)}"] + [f"- {rule['id']}: {short(rule['rule'], 110)}" for rule in guidance_rules]
-    parked = [item for item in backlog.feature_ideas(here.worktree) if (item.get("area") or "") == area]
+    parked = [item for item in backlog_ledger.feature_ideas(here.worktree) if (item.get("area") or "") == area]
     if parked:
         out += ["", f"**Parked ideas:** {len(parked)}"] + [
-            f"- {item['id']}: {short(item.get('title', ''), 90)}" + (f" When: {backlog.prose(item, 'when')}." if backlog.prose(item, "when") else "")
+            f"- {item['id']}: {short(item.get('title', ''), 90)}"
+            + (f" When: {backlog_ledger.prose(item, 'when')}." if backlog_ledger.prose(item, "when") else "")
             for item in parked
         ]
     specs = [spec] if spec else [record for record in live if record.get("type") == "brief"]
@@ -1428,7 +1429,7 @@ def blockers_view(here, out, logs, run):
         for check, _, settle_first_questions in (open_checks(hub_dir) if hub_dir else [])
         if settle_first_questions
     ]
-    open_items = backlog.owed_followups(worktree)
+    open_items = backlog_ledger.owed_followups(worktree)
     hidden = detached(worktree)
     fix = []
     if run:
@@ -1503,7 +1504,7 @@ def unbuilt(reader):
     try:
         if not build.branch_commits(reader.wt):
             return True
-        main = backlog.main_of(reader.own)
+        main = backlog_ledger.main_of(reader.own)
     except SystemExit:
         return False
     return is_ancestor(reader.wt, "HEAD", main)
@@ -1520,8 +1521,8 @@ def own_work_of(here, reader, check, mine, progress, pass_entries):
     gone = set(record_files.ids_of(check.gone))
     briefs = briefs_in_scope(here.recs, here.own_repo, mine.entries, pass_entries)
     return OwnWork(
-        backlog.owed_here(reader, backlog.FOLLOWUP),
-        [item for item in backlog.owed_here(reader, backlog.CLEANUP) if item["id"] not in gone],
+        backlog_ledger.owed_here(reader, backlog_ledger.FOLLOWUP),
+        [item for item in backlog_ledger.owed_here(reader, backlog_ledger.CLEANUP) if item["id"] not in gone],
         unlogged_briefs(briefs, mine.entries, progress),
         briefs,
     )
@@ -1572,7 +1573,7 @@ def followups_here(worktree, reader, own, seen_at, own_work, out):
     if own_work.followups:
         out += followup_lines(own_work.followups, read_seen(worktree))
     else:
-        done = len(backlog.owed_here(reader, backlog.FOLLOWUP, include_closed=True))
+        done = len(backlog_ledger.owed_here(reader, backlog_ledger.FOLLOWUP, include_closed=True))
         out.append(f"**Follow-ups owed here:** none open ({done} done)." if done else "**Follow-ups owed here:** none.")
     out += owed_cleanup_lines(own_work.cleanups)
     if own and seen_at:
@@ -1586,7 +1587,7 @@ def related_followups(here):
         if detached(other):
             rel.append(f"{name} not shown (HEAD is detached)")
             continue
-        followups = backlog.owed_followups(other)
+        followups = backlog_ledger.owed_followups(other)
         from_me = [followup for followup in followups if origin_parts(followup)[0] == own_repo]
         rel.append(f"{name} {len(followups)} open" + (f" ({len(from_me)} from {own_repo})" if followups else ""))
     return rel
@@ -1765,7 +1766,7 @@ def main():
         emit_view(worktree, out, strip)
         return
     progress = builders_progress(theirs)
-    reader = backlog.Reader(worktree)
+    reader = backlog_ledger.Reader(worktree)
     seen_at, own = seen_mark_and_items(reader, not args.no_mark)
     check = gone_check(reader)
     pass_log = read_passes(worktree)
@@ -1782,7 +1783,7 @@ def main():
 
     review, review_steps = review_section(worktree, reader, run, head, out, not_started, mine.entries)
     followups_section(here, reader, own, seen_at, own_work, out)
-    open_items = list(filter(backlog.is_open, own))
+    open_items = list(filter(backlog_ledger.is_open, own))
     chores = backlog_section(here, reader, open_items, check, out)
     pass_entries, pass_steps = passes_section(worktree, pass_log, out)
     notes = next_step_lines(pass_entries, mine.entries)

@@ -68,7 +68,7 @@ Record frontmatter:
 import argparse, datetime, hashlib, os, re, sys, time
 from typing import NamedTuple
 from atomic_files import read_text, write_atomic, write_text
-import config, deferred_ledger, gitutil, ids, markdown_text, pass_ledger, paths, run_files, stores
+import backlog_ledger, config, deferred_ledger, gitutil, ids, items, markdown_text, pass_ledger, paths, run_files, stores
 from loading import load_script, readable
 from markdown_text import LIST_RE, body_section, comma_list, headings, parse, plural, section, table, table_cells, table_rows
 from record_files import (
@@ -147,7 +147,7 @@ def records_cell(check):
 
 
 def question_in(path, number):
-    return entry_with_id(items_mod().read(path), question_id(number))
+    return entry_with_id(items.read(path), question_id(number))
 
 
 def checks(hub_dir):
@@ -157,19 +157,19 @@ def checks(hub_dir):
     for check_id in check_files(hub_dir, record_list).ids:
         path = check_path(hub_dir, check_id)
         kind, named = check_header(read_text(path), check_id, known)
-        every = items_mod().read(path)
-        n_open = len(items_mod().not_done(every))
+        every = items.read(path)
+        n_open = len(items.not_done(every))
         out.append({"name": check_id, "kind": kind, "records": named, "open": n_open, "closed": len(every) - n_open})
     return out
 
 
 def open_check_items(hub_dir, name):
-    return items_mod().not_done(items_mod().read(check_path(hub_dir, name)))
+    return items.not_done(items.read(check_path(hub_dir, name)))
 
 
 def open_questions(hub_dir, name):
     questions = open_check_items(hub_dir, name)
-    first = items_mod().DESIGN_WEIGHTS[0]
+    first = items.DESIGN_WEIGHTS[0]
     return questions, [question["id"] for question in questions if question["fields"].get("Weight", "").startswith(first)]
 
 
@@ -346,7 +346,7 @@ def concatenate(hub_dir, worktree):
         rows += [overview_line(hub_dir), ""]
     rows += [f"- {record['id']}: {record.get('title', '')}" for record in current] or ["No active records." if record_list else "None yet."]
     rows.append("")
-    parked = backlog_mod().feature_ideas(worktree)
+    parked = backlog_ledger.feature_ideas(worktree)
     if parked:
         rows += ["## Ideas", "", f"Parked, {len(parked)}, in the backlog; `backlog.py list <worktree> --parked --full` shows them with why and when.", ""]
         rows += [f"- **{item['id']}**{' (' + item['area'] + ')' if item.get('area') else ''}: {item.get('title', '')}" for item in parked] + [""]
@@ -621,9 +621,8 @@ def gloss_finding(lookup, canonical, parsed):
 def gloss_backlog(lookup, canonical, parsed):
     if parsed.parts:
         return None
-    backlog_script = backlog_mod()
-    _, item = backlog_script.load(lookup.here, canonical)
-    return f"{backlog_script.kind_name(item)} ({item.get('status', '')}): {item.get('title', '')}"
+    _, item = backlog_ledger.load(lookup.here, canonical)
+    return f"{backlog_ledger.kind_name(item)} ({item.get('status', '')}): {item.get('title', '')}"
 
 
 GLOSS_BY_KIND = {
@@ -698,9 +697,8 @@ def feature_ids(worktree):
     entries = [entry for read, path_of in readers for entry in read(path_of(worktree))]
     entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]
     findings = [finding for path in (here, *others) for finding in readable(run_files.finding_ids_in_runs, path)]
-    backlog_script = backlog_mod()
     rules = branch_and_repository_rules(worktree)
-    return ids_of(record_list) + surveys + ids_of(entries) + backlog_script.known_ids(backlog_script.feature_stores(worktree)) + findings + ids_of(rules)
+    return ids_of(record_list) + surveys + ids_of(entries) + backlog_ledger.known_ids(backlog_ledger.feature_stores(worktree)) + findings + ids_of(rules)
 
 
 def report_shortener(worktree, finding_ids):
@@ -1030,8 +1028,7 @@ def built_mark(hub_dir, record, built):
 
 
 def idea_line(item):
-    backlog_script = backlog_mod()
-    state = item.get("outcome") or f"parked. Why: {backlog_script.prose(item, 'why') or '-'}. When: {backlog_script.prose(item, 'when') or '-'}"
+    state = item.get("outcome") or f"parked. Why: {backlog_ledger.prose(item, 'why') or '-'}. When: {backlog_ledger.prose(item, 'when') or '-'}"
     return f"- {item['id']} ({item.get('area') or 'feature-wide'}): {item.get('title', '')}. Status: {state}."
 
 
@@ -1086,7 +1083,7 @@ def digest(hub_dir, worktree):
         out += [f"# Open {words}", ""] + [line for check in check_list if check["kind"] == kind for line in open_item_lines(hub_dir, check)] + [""]
     out += ["# Build progress", ""] + lines
     out += ["", "# Ideas", ""]
-    out += [idea_line(idea) for idea in backlog_mod().feature_ideas(worktree, include_closed=True)] or ["none"]
+    out += [idea_line(idea) for idea in backlog_ledger.feature_ideas(worktree, include_closed=True)] or ["none"]
     out += ["", "# Open items in active briefs", ""]
     for record in live:
         if record["type"] != "brief":
@@ -1112,14 +1109,6 @@ def stamp_overview(hub_dir, worktree):
     write_text(path, text)
     concatenate(hub_dir, worktree)
     return stamped
-
-
-def items_mod():
-    return load_script("items.py")
-
-
-def backlog_mod():
-    return load_script("backlog.py")
 
 
 def area_for(worktree, text):
