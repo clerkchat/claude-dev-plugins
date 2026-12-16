@@ -6,10 +6,10 @@ import unittest
 from helpers import PLUGIN, ROOT, SCRIPTS, TempCase, plugin_text_files, run_ok, run_script, write_file
 
 sys.path.insert(0, SCRIPTS)
-import markdown_text, records
+import loading, markdown_text, records
 
-lens_mode = records.load_script("lens-mode.py")
-build = records.load_script("build.py")
+lens_mode = loading.load_script("lens-mode.py")
+build = loading.load_script("build.py")
 
 SKILLS = os.path.join(PLUGIN, "skills")
 PROTOCOL = os.path.join(SKILLS, "review-protocol", "SKILL.md")

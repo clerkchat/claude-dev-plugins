@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
-from atomic_files import read_text
+from atomic_files import read_text, write_atomic
 from typing import NamedTuple
 import gitutil, ids, items, markdown_text, paths, record_files, records, stores
 import config
@@ -116,7 +116,7 @@ def kind_name(item):
 
 
 def write_item(item):
-    records.write_atomic(item["path"], markdown_text.render(item, item["body"], FIELDS))
+    write_atomic(item["path"], markdown_text.render(item, item["body"], FIELDS))
 
 
 def branches(worktree):
@@ -407,7 +407,7 @@ def name_in_purpose(worktree, store, item, branch):
         return warn(f"{path} has no Purpose section, so it does not name {item['id']}; draft one that does")
     if purpose_takes_up(markdown_text.section(notes, PURPOSE), item["id"], known_ids(feature_stores(worktree))):
         return None
-    records.write_atomic(path, markdown_text.append_to_section(notes, PURPOSE, purpose_line(item)))
+    write_atomic(path, markdown_text.append_to_section(notes, PURPOSE, purpose_line(item)))
     return f"Purpose: added {item['id']} to {path}"
 
 
@@ -420,7 +420,7 @@ def drop_from_purpose(store, item, branch):
     kept = purpose_line_pattern(item["id"]).sub("", notes)
     if kept == notes:
         return None
-    records.write_atomic(path, kept)
+    write_atomic(path, kept)
     return f"Purpose: removed {item['id']} from {path}"
 
 

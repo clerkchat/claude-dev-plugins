@@ -37,6 +37,8 @@ import build
 import guidance
 import ids
 import items
+import loading
+import markdown_text
 import passes
 import paths
 import record_files, records
@@ -64,17 +66,17 @@ class HubCase(StartsFromTemplate, TempCase):
         return out
 
     def listed(self):
-        return [record["id"] for record in records.records(self.root)]
+        return [record["id"] for record in record_files.records(self.root)]
 
     def field(self, record, name):
-        return records.find(self.root, record).get(name)
+        return record_files.find(self.root, record).get(name)
 
 
 class NewRecordTests(HubCase):
     def setUp(self):
         super().setUp()
         self.new_id, self.file = self.records("new", "decision", "Poll export status").split()[:2]
-        self.meta, self.body = records.parse(self.file)
+        self.meta, self.body = markdown_text.parse(self.file)
 
     def test_its_id_is_the_hubs_branch_the_kind_and_a_number(self):
         self.assertRegex(self.new_id, rf"^:feat/x:DEC-{ids.NUMBER}$")
@@ -289,7 +291,7 @@ class FromTests(TypedIdCase):
         self.plan = write_record(self.root, "k3f9xa2", "plan", "The plan", body="1. One. Done: when built.\n2. Two. Done: when built.", at=4)
 
     def stored_from(self, text):
-        return records.parse(self.records("new", "design", "Shape", "--from", text).split()[1])[0]["from"]
+        return markdown_text.parse(self.records("new", "design", "Shape", "--from", text).split()[1])[0]["from"]
 
     def test_text_that_names_one_id_is_stored_as_that_id(self):
         self.assertEqual(self.stored_from("dec-x7qa"), self.poll)
@@ -455,13 +457,13 @@ class WhenAnotherWorktreesLedgerCannotBeReadTests(AnotherWorktreesLedgerCase):
 class StoredCitationTests(AnotherWorktreesLedgerCase):
     def test_a_record_stores_another_worktrees_id_with_its_title(self):
         path = self.records("new", "design", "Shape", "--from", "BUILD-2c8v").split()[1]
-        self.assertEqual(records.parse(path)[0]["from"], f"{self.handoff} (Export dialog)")
+        self.assertEqual(markdown_text.parse(path)[0]["from"], f"{self.handoff} (Export dialog)")
 
     def test_a_record_stores_this_worktrees_id_alone(self):
         handoff = build_id("9bz3e1w")
         write_log(self.root, ledger_entry(handoff, "Wire it", 2))
         path = self.records("new", "design", "Shape", "--from", "BUILD-9bz3").split()[1]
-        self.assertEqual(records.parse(path)[0]["from"], handoff)
+        self.assertEqual(markdown_text.parse(path)[0]["from"], handoff)
 
     def test_a_deferred_item_stores_another_worktrees_id_with_its_title(self):
         run_ok("deferred", "add", self.root, "No backoff.", "--from", "BUILD-2c8v", "--path", "none", "--open", "all")
@@ -469,13 +471,13 @@ class StoredCitationTests(AnotherWorktreesLedgerCase):
 
     def test_a_backlog_item_stores_another_worktrees_id_with_its_title(self):
         item = run_ok("backlog", "add", self.root, "Streaming", "--kind", "idea", "--from", "BUILD-2c8v").split()[0]
-        self.assertEqual(records.parse(run_ok("backlog", "path", self.root, item))[0]["from"], f"{self.handoff} (Export dialog)")
+        self.assertEqual(markdown_text.parse(run_ok("backlog", "path", self.root, item))[0]["from"], f"{self.handoff} (Export dialog)")
 
     def backlog_item_after(self, kind, status):
         extra = ("--origin", "web 7c1e2ab") if kind == "followup" else ()
         item = run_ok("backlog", "add", self.root, "Streaming", "--kind", kind, *extra).split()[0]
         run_ok("backlog", "set", self.root, item, status, "--ref", "BUILD-2c8v")
-        return records.parse(run_ok("backlog", "path", self.root, item))[0]
+        return markdown_text.parse(run_ok("backlog", "path", self.root, item))[0]
 
     def test_an_adopted_backlog_item_stores_another_worktrees_id_with_its_title(self):
         self.assertEqual(self.backlog_item_after("idea", "adopted")["outcome"], f"adopted as {self.handoff} (Export dialog)")
@@ -653,18 +655,18 @@ class RecordOrderTests(TempCase):
     def test_records_come_in_the_order_they_were_made_whatever_their_numbers(self):
         write_record(self.tmp, "zzzzzzz", "decision", "Made first", at=1)
         write_record(self.tmp, "0000000", "decision", "Made second", at=2)
-        self.assertEqual(self.titles(records.records(self.tmp)), ["Made first", "Made second"])
+        self.assertEqual(self.titles(record_files.records(self.tmp)), ["Made first", "Made second"])
 
     def test_records_made_in_the_same_millisecond_come_by_id(self):
         write_record(self.tmp, "bbbbbbb", "decision", "Later id", at=1)
         write_record(self.tmp, "aaaaaaa", "decision", "Earlier id", at=1)
-        self.assertEqual(self.titles(records.records(self.tmp)), ["Earlier id", "Later id"])
+        self.assertEqual(self.titles(record_files.records(self.tmp)), ["Earlier id", "Later id"])
 
     def test_ordered_puts_the_type_first_then_the_order(self):
         write_record(self.tmp, "zzzzzzz", "decision", "First decision", at=1)
         write_record(self.tmp, "0000000", "decision", "Second decision", at=2)
         write_record(self.tmp, "1111111", "design", "Design", at=3)
-        self.assertEqual(self.titles(records.ordered(records.records(self.tmp))), ["Design", "First decision", "Second decision"])
+        self.assertEqual(self.titles(records.ordered(record_files.records(self.tmp))), ["Design", "First decision", "Second decision"])
 
     def test_rules_put_the_feature_wide_ones_first_then_the_area_then_the_order(self):
         write_record(self.tmp, "0000000", "guidance", "Billing", extra="area: billing\n", at=1)
@@ -781,7 +783,7 @@ class OverviewStampCase(HubCase):
         write_file(paths.overview(self.root), f"# Overview\n\n{stamp_line}\n\nBody.\n")
 
     def stamp(self, at):
-        self.write_overview(f"Generated {created(at)} (basis {records.basis_of(records.records(self.root))}). Do not edit.")
+        self.write_overview(f"Generated {created(at)} (basis {records.basis_of(record_files.records(self.root))}). Do not edit.")
 
     def line(self):
         return records.overview_line(self.root)
@@ -977,7 +979,7 @@ class GlossTests(TypedIdCase):
 
 class ShortFormsInProseTests(TypedIdCase):
     def test_a_checks_header_cites_a_record_by_its_short_form(self):
-        self.assertEqual(records.check_header("Checked 2026-12-01: BRIEF-4tn8.", known=[self.poll, self.brief]), (record_files.DESIGN_CHECK, [self.brief]))
+        self.assertEqual(record_files.check_header("Checked 2026-12-01: BRIEF-4tn8.", known=[self.poll, self.brief]), (record_files.DESIGN_CHECK, [self.brief]))
 
     def test_a_design_that_cites_decisions_by_their_short_forms_is_not_stale(self):
         design = write_record(self.root, "d3s1gn0", "design", "Shape", at=10, body="## Shape\n\nOne.")
@@ -994,7 +996,7 @@ class ShortFormsInProseTests(TypedIdCase):
 
     def finds(self, typed):
         return (
-            (records.find, self.root, typed(record_id("decision", 9))),
+            (record_files.find, self.root, typed(record_id("decision", 9))),
             (build.find, [], typed(build_id(9))),
             (passes.find, [], typed(pass_id(9))),
             (items.find, [], typed(deferred_id(9))),
@@ -1028,7 +1030,7 @@ class ShortenTests(unittest.TestCase):
 
 class BoundaryTests(unittest.TestCase):
     def test_status_still_loads(self):
-        self.assertTrue(hasattr(records.load_script("status.py"), "main"))
+        self.assertTrue(hasattr(loading.load_script("status.py"), "main"))
 
 
 if __name__ == "__main__":

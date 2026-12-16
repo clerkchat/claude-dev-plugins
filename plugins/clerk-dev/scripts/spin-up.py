@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse, collections, datetime, os, re, shlex, subprocess, sys
+from atomic_files import write_atomic
 from typing import NamedTuple
 import backlog, config, gitutil, paths, records
 
@@ -200,7 +201,7 @@ def from_the_item(group):
 def write_notes(worktree, group):
     notes_path = paths.notes(worktree)
     extra = f"\n{from_the_item(group)}" if group.owed() else ""
-    records.write_atomic(notes_path, records.with_role(f"{records.NOTES_TITLE}\n## Purpose\n{purpose(group)}\n{extra}", records.AUTHOR))
+    write_atomic(notes_path, records.with_role(f"{records.NOTES_TITLE}\n## Purpose\n{purpose(group)}\n{extra}", records.AUTHOR))
     return f"seeded: {notes_path}"
 
 

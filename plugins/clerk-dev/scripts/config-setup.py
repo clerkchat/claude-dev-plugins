@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime, os, re, sys
-from atomic_files import read_text
-import config, gitutil, paths, record_files, records
+from atomic_files import read_text, write_atomic
+import config, gitutil, paths, record_files
 
 DEPTH = 3
 WORKSPACE_SOURCE = "workspace.md"
@@ -198,7 +198,7 @@ def scan(worktree, roots, paths, out):
     )
     scanner.notes += config.name_problems(cfg.repos, out)
     header = f"Proposed {datetime.date.today().isoformat()} from {worktree}. Edit freely."
-    records.write_atomic(out, config.render(cfg, header))
+    write_atomic(out, config.render(cfg, header))
     for line in [out, *unique(scanner.notes)]:
         print(line)
 
@@ -223,7 +223,7 @@ def write(config_path):
         sys.exit("; ".join(bad) + f"; fix or remove its row in {config_path}")
     dest = config.path()
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    records.write_atomic(dest, text)
+    write_atomic(dest, text)
     print(dest)
 
 

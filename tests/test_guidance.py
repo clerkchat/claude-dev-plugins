@@ -9,7 +9,9 @@ from helpers import SCRIPTS, StartsFromTemplate, TempCase, git, run_in_process, 
 
 sys.path.insert(0, SCRIPTS)
 import ids
+import markdown_text
 import paths
+import record_files
 import records
 
 TITLE = "Keep handlers small"
@@ -66,10 +68,10 @@ class RuleCase(StartsFromTemplate, TempCase):
         return self.records("path", rule)
 
     def header(self, rule):
-        return records.parse(self.file(rule))[0]
+        return markdown_text.parse(self.file(rule))[0]
 
     def undo_supersede(self, rule):
-        records.set_fields({"path": self.file(rule)}, status="active", superseded_by=None)
+        record_files.set_fields({"path": self.file(rule)}, status="active", superseded_by=None)
 
     def listed(self, *args, wt=None):
         return [line.split()[0] for line in self.records("list", "--type", "guidance", *args, wt=wt).splitlines()]
@@ -97,7 +99,7 @@ class NewBranchRuleTests(RuleCase):
         self.assertNotIn("area", self.header(self.rule))
 
     def test_the_heading_cites_the_id(self):
-        _, body = records.parse(self.file(self.rule))
+        _, body = markdown_text.parse(self.file(self.rule))
         self.assertEqual(body, f"\n# {self.rule}. {TITLE}\n\n")
 
     def test_another_worktree_of_the_repository_does_not_list_it(self):

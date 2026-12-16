@@ -5,7 +5,7 @@ from helpers import SCRIPTS, FeatureRepoCase, TempCase, init_repo, record_id, wr
 
 sys.path.insert(0, SCRIPTS)
 import build
-import gitutil, markdown_text, records
+import gitutil, loading, markdown_text, record_files, records
 
 TEXT = "## Open items\n- [ ] one\n```\n# not a heading\n```\n- [x] two\n\n## Next\ntext\n"
 
@@ -61,7 +61,7 @@ class AppendToSectionTests(unittest.TestCase):
 class GistTests(TempCase):
     def gist_of(self, body):
         write_record(self.tmp, 1, "decision", "One", body=body)
-        return records.gist(records.records(self.tmp)[0])
+        return records.gist(record_files.records(self.tmp)[0])
 
     def test_reads_the_decision_section(self):
         self.assertEqual(self.gist_of("Context.\n\n## Decision\n\nWe do this.\n"), "We do this.")
@@ -113,7 +113,7 @@ text
 class LensModeTests(TempCase):
     def setUp(self):
         super().setUp()
-        self.lens = records.load_script("lens-mode.py")
+        self.lens = loading.load_script("lens-mode.py")
         self.lens.AGENTS = self.tmp
         self.write("x", LENS)
 
@@ -238,7 +238,7 @@ class RenderTests(unittest.TestCase):
     META = {"id": ID, "title": "T", "kind": "idea", "path": "/x"}
 
     def test_writes_the_record_fields_in_order_and_skips_the_rest(self):
-        self.assertEqual(markdown_text.render(self.META, "body", records.FIELDS), f"---\nid: {self.ID}\ntitle: T\n---\nbody")
+        self.assertEqual(markdown_text.render(self.META, "body", record_files.FIELDS), f"---\nid: {self.ID}\ntitle: T\n---\nbody")
 
     def test_writes_the_given_fields_in_their_order(self):
         self.assertEqual(markdown_text.render(self.META, "body", ("kind", "id")), f"---\nkind: idea\nid: {self.ID}\n---\nbody")
@@ -256,12 +256,12 @@ class SetFieldsTests(TempCase):
 
     def test_a_reader_that_opened_the_file_before_reads_it_whole(self):
         with open(self.record["path"], encoding="utf-8") as reader:
-            records.set_fields(self.record, status="discarded")
+            record_files.set_fields(self.record, status="discarded")
             self.assertIn("status: active", reader.read())
 
     def test_writes_the_new_fields(self):
-        records.set_fields(self.record, status="discarded")
-        self.assertEqual(records.parse(self.record["path"])[0]["status"], "discarded")
+        record_files.set_fields(self.record, status="discarded")
+        self.assertEqual(markdown_text.parse(self.record["path"])[0]["status"], "discarded")
 
 
 class RepoHelpersTests(FeatureRepoCase):

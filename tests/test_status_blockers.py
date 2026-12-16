@@ -21,7 +21,6 @@ from helpers import (
     ledger_entry,
     orphan_idea,
     pass_id,
-    records,
     run_ok,
     short_id,
     typed_id,
@@ -35,12 +34,13 @@ from helpers import (
 import config
 import gh_api
 import gitutil
+import loading
 import markdown_text
 import paths
 import run_files
 import status
 
-link = records.load_script("link-latest.py")
+link = loading.load_script("link-latest.py")
 
 AREA_NEEDS_TEXT = "--area needs the name of an area or the id of a record"
 
