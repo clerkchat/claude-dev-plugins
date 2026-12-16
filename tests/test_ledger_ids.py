@@ -24,10 +24,10 @@ from helpers import (
 )
 import build
 import config
-import deferred
+import deferred_ledger
 import ids
 import items
-import passes
+import pass_ledger
 import paths
 
 BRIEF_BODY = "## Requirements\n\n1. One thing.\n2. Two things.\n3. Three things.\n4. Four things.\n5. Five things.\n"
@@ -481,7 +481,7 @@ class PassCase(LedgerCase):
             return f.read()
 
     def only_pass(self):
-        [entry] = passes.read(paths.passes(self.root))
+        [entry] = pass_ledger.read(paths.passes(self.root))
         return entry
 
 
@@ -617,7 +617,7 @@ class DeferredCase(LedgerCase):
             return f.read()
 
     def only_item(self):
-        [item] = deferred.read(paths.deferred(self.root))
+        [item] = deferred_ledger.read(paths.deferred(self.root))
         return item
 
     def write_passes(self, *numbers):
@@ -696,7 +696,7 @@ class TypedDeferredItemTests(TypedDeferredItemCase):
         self.assertEqual(run_ok("items", "set", paths.deferred(self.root), "defer-5s2p", "Defer"), f"{self.made_second}: Defer; open")
 
     def test_the_items_read_in_the_order_they_were_made(self):
-        self.assertEqual([item["id"] for item in deferred.read(paths.deferred(self.root))], [self.made_first, self.made_second])
+        self.assertEqual([item["id"] for item in deferred_ledger.read(paths.deferred(self.root))], [self.made_first, self.made_second])
 
     def test_a_write_keeps_that_order(self):
         self.deferred("close", self.made_second)

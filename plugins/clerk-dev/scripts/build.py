@@ -107,7 +107,7 @@ from loading import load_script
 from markdown_text import comma_list, parse, plural, section, table_rows
 from record_files import entry_with_id, find_entry, ids_of, next_id, read_ledger
 from gitutil import branch_base, git, is_ancestor
-import ids, passes, paths, record_files
+import ids, pass_ledger, paths, record_files
 
 measure_patch = load_script("measure-patch.py")
 
@@ -667,7 +667,7 @@ def pass_states(worktree, spec):
     path = paths.passes(worktree)
     if not os.path.exists(path):
         return {}
-    return {entry["title"].split(" on ")[0].strip(): entry for entry in passes.read(path) if entry["f"].get("Piece") == spec}
+    return {entry["title"].split(" on ")[0].strip(): entry for entry in pass_ledger.read(path) if entry["f"].get("Piece") == spec}
 
 
 class MilestoneView(NamedTuple):
@@ -713,7 +713,7 @@ def milestone_view(worktree, milestone):
             waiting.append((focus, f"check pass {entry['id']} ({focus})"))
         else:
             word = f"{entry['id']} " + ("no changes" if entry["f"].get("Note") == "no commits" and status == "ended" else "checked")
-            label, open_count = (passes.check_findings(worktree, entry) or ("", 0)) if status == "checked" else ("", 0)
+            label, open_count = (pass_ledger.check_findings(worktree, entry) or ("", 0)) if status == "checked" else ("", 0)
             if open_count:
                 word += f", {plural(open_count, 'open finding')}"
             if open_count and focus in req:

@@ -117,7 +117,7 @@ from record_files import DESIGN_CHECK, OPEN_ITEMS, started, workspace_rows
 from records import brief_open_items, open_checks, open_questions, settle_refs
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog, build, config, guidance, ids, items, lifecycle, passes, paths, record_files, records, stores
+import backlog, build, config, guidance, ids, items, lifecycle, pass_ledger, paths, record_files, records, stores
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -410,11 +410,11 @@ def pass_word(entry):
     if status != "checked":
         return status
     check = fields.get("Check") or ""
-    check_counts = passes.counts(check)
+    check_counts = pass_ledger.counts(check)
     if check_counts is None:
         return "checked, " + check.split(";")[-1].strip()
     total = sum(check_counts.values())
-    return "checked, clean" if total == 0 else f"checked, {plural(total, 'finding')} in `{passes.check_label(entry)}`"
+    return "checked, clean" if total == 0 else f"checked, {plural(total, 'finding')} in `{pass_ledger.check_label(entry)}`"
 
 
 def pass_line(entry):
@@ -1609,7 +1609,7 @@ def pass_step(worktree, entry):
         return f'Check pass {entry["id"]}: "check the pass".'
     if status != "checked":
         return None
-    label, left = passes.check_findings(worktree, entry) or ("", 0)
+    label, left = pass_ledger.check_findings(worktree, entry) or ("", 0)
     return f'Triage pass {entry["id"]}\'s {plural(left, "open finding")}: "work the queue {label}", or `fix <finding> {label}`.' if left else None
 
 

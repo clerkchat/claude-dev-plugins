@@ -68,7 +68,7 @@ Record frontmatter:
 import argparse, datetime, hashlib, os, re, sys, time
 from typing import NamedTuple
 from atomic_files import read_text, write_atomic, write_text
-import config, gitutil, ids, markdown_text, paths, run_files, stores
+import config, deferred_ledger, gitutil, ids, markdown_text, pass_ledger, paths, run_files, stores
 from loading import load_script, readable
 from markdown_text import LIST_RE, body_section, comma_list, headings, parse, plural, section, table, table_cells, table_rows
 from record_files import (
@@ -600,13 +600,13 @@ def gloss_build(lookup, canonical, parsed):
 
 
 def gloss_pass(lookup, canonical, parsed):
-    entry = ledger_entry(lookup, canonical, parsed, load_script("passes.py").read, paths.passes)
+    entry = ledger_entry(lookup, canonical, parsed, pass_ledger.read, paths.passes)
     if entry:
         return f"pass: {entry['title']}"
 
 
 def gloss_deferred(lookup, canonical, parsed):
-    entry = ledger_entry(lookup, canonical, parsed, load_script("deferred.py").read, paths.deferred)
+    entry = ledger_entry(lookup, canonical, parsed, deferred_ledger.read, paths.deferred)
     if entry:
         return f"deferred item: {entry['text']}"
 
@@ -677,9 +677,6 @@ def title_in(name):
     return name.partition(": ")[2] or name
 
 
-LEDGERS = (("build.py", paths.build_log), ("passes.py", paths.passes), ("deferred.py", paths.deferred))
-
-
 def feature_worktrees(worktree):
     """This worktree, then the hub and each worktree the workspace's rows name, once each."""
     here = os.path.realpath(worktree)
@@ -696,7 +693,7 @@ def feature_ids(worktree):
     hub_dir = hub(worktree)
     record_list = records(hub_dir)
     surveys = [check_id for check_id in check_files(hub_dir, record_list).ids if not ids.parse(check_id).parts]
-    readers = [(load_script(script).read, path_of) for script, path_of in LEDGERS]
+    readers = [(load_script("build.py").read, paths.build_log), (pass_ledger.read, paths.passes), (deferred_ledger.read, paths.deferred)]
     here, *others = feature_worktrees(worktree)
     entries = [entry for read, path_of in readers for entry in read(path_of(worktree))]
     entries += [entry for other in others for read, path_of in readers for entry in readable(read, path_of(other))]

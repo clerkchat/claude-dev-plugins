@@ -30,7 +30,7 @@ from markdown_text import plural
 from records import checks, open_checks
 from gitutil import git
 from ledgers import builder_logs, read_build, read_passes
-import build as build_script, ids, passes as passes_script, paths
+import build as build_script, ids, pass_ledger, paths
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -127,7 +127,7 @@ def passes_segment(logs):
     if not counted:
         return None
     checked = [(worktree, entry) for worktree, entry in counted if entry["f"].get("Status") == "checked"]
-    left = sum((passes_script.check_findings(worktree, entry) or ("", 0))[1] for worktree, entry in checked)
+    left = sum((pass_ledger.check_findings(worktree, entry) or ("", 0))[1] for worktree, entry in checked)
     return segment("passes", len(checked) == len(counted) and not left, f"{len(checked)}/{len(counted)} checked", f"{left} open" if left else "")
 
 

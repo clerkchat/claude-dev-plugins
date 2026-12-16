@@ -39,7 +39,7 @@ import ids
 import items
 import loading
 import markdown_text
-import passes
+import pass_ledger
 import paths
 import record_files, records
 from markdown_text import table_rows
@@ -487,7 +487,7 @@ class StoredCitationTests(AnotherWorktreesLedgerCase):
 
     def test_a_pass_stores_another_worktrees_id_as_its_piece_with_its_title(self):
         run_ok("passes", "start", self.root, "edge-cases", "--lenses", "tests", "--piece", "BUILD-2c8v")
-        self.assertEqual(passes.read(paths.passes(self.root))[0]["f"]["Piece"], f"{self.handoff} (Export dialog)")
+        self.assertEqual(pass_ledger.read(paths.passes(self.root))[0]["f"]["Piece"], f"{self.handoff} (Export dialog)")
 
 
 class ElsewhereTests(unittest.TestCase):
@@ -998,7 +998,7 @@ class ShortFormsInProseTests(TypedIdCase):
         return (
             (record_files.find, self.root, typed(record_id("decision", 9))),
             (build.find, [], typed(build_id(9))),
-            (passes.find, [], typed(pass_id(9))),
+            (pass_ledger.find, [], typed(pass_id(9))),
             (items.find, [], typed(deferred_id(9))),
         )
 

@@ -2,7 +2,7 @@ import os
 from typing import NamedTuple
 from record_files import hub
 from gitutil import worktrees
-import build, config, passes, paths
+import build, config, pass_ledger, paths
 
 
 def related_worktrees(worktree, rows):
@@ -63,6 +63,6 @@ def read_passes(worktree):
     if not os.path.exists(path):
         return [], None
     try:
-        return passes.read(path), None
+        return pass_ledger.read(path), None
     except SystemExit as e:
         return [], str(e)
