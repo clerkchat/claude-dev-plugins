@@ -62,10 +62,6 @@ def drift(target, local, remote):
     return f"even with {remote}" if ahead == behind == "0" else f"{ahead} ahead of and {behind} behind {remote}"
 
 
-def has_ref(target, ref):
-    return bool(gitutil.git(target.wt, "rev-parse", "--verify", "-q", ref))
-
-
 def warn_moved_main(target, configured):
     head = gitutil.origin_head(target.wt) if configured else ""
     if head and head != configured:
@@ -76,16 +72,21 @@ def warn_moved_main(target, configured):
         )
 
 
+def start_point(target, branch):
+    ref = gitutil.branch_ref(target.wt, branch)
+    if ref == branch:
+        return branch, f"{branch} (local; {drift(target, branch, backlog_ledger.remote_ref(branch))})"
+    return ref, f"{ref} (no local {branch})"
+
+
 def base_of(target):
     store = backlog_ledger.store_of(target.wt, target.name)
-    local = backlog_ledger.main_of(store)
-    remote = backlog_ledger.remote_ref(local)
-    if not has_ref(target, f"refs/remotes/{remote}"):
+    main = backlog_ledger.main_of(store)
+    remote = backlog_ledger.remote_ref(main)
+    if not gitutil.has_ref(target.wt, f"refs/remotes/{remote}"):
         sys.exit(f"{remote} does not exist in {target.wt}; fix the {config.MAIN} cell of {target.name} in {config.path()}")
     warn_moved_main(target, backlog_ledger.configured_main(target.wt))
-    if not has_ref(target, f"refs/heads/{local}"):
-        return remote, f"{remote} (no local {local})"
-    return local, f"{local} (local; {drift(target, local, remote)})"
+    return start_point(target, main)
 
 
 def target_named(worktree, name):
@@ -110,9 +111,9 @@ def where_lines(spin_plan):
 
 def refuse_taken(spin_plan):
     target = spin_plan.target
-    if has_ref(target, f"refs/heads/{spin_plan.branch}"):
+    if gitutil.has_ref(target.wt, f"refs/heads/{spin_plan.branch}"):
         sys.exit(f"branch {spin_plan.branch} already exists in {target.name}; give another name")
-    if has_ref(target, f"refs/remotes/origin/{spin_plan.branch}"):
+    if gitutil.has_ref(target.wt, f"refs/remotes/origin/{spin_plan.branch}"):
         sys.exit(f"branch {spin_plan.branch} already exists on origin in {target.name}; give another name")
     if os.path.lexists(spin_plan.path):
         sys.exit(f"{spin_plan.path} already exists; give another branch name or move it")
@@ -306,7 +307,7 @@ def add_worktree(spin_plan):
     result = gitutil.git_run(spin_plan.target.wt, *args)
     if result.returncode == 0:
         return
-    if has_ref(spin_plan.target, f"refs/heads/{spin_plan.branch}"):
+    if gitutil.has_ref(spin_plan.target.wt, f"refs/heads/{spin_plan.branch}"):
         gitutil.git(spin_plan.target.wt, "branch", "-D", spin_plan.branch)
     sys.exit(gitutil.git_failure(spin_plan.target.wt, args, result))
 

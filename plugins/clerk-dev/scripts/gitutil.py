@@ -96,6 +96,17 @@ def remote_main(worktree):
     )
 
 
+def has_ref(worktree, ref):
+    return bool(git(worktree, "rev-parse", "--verify", "-q", ref))
+
+
+def branch_ref(worktree, branch):
+    """The local branch, else its origin ref, else "": the ref that names where the branch is."""
+    if has_ref(worktree, f"refs/heads/{branch}"):
+        return branch
+    return f"origin/{branch}" if has_ref(worktree, f"refs/remotes/origin/{branch}") else ""
+
+
 def is_ancestor(worktree, ancestor, descendant="HEAD"):
     return git_run(worktree, "merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
 
