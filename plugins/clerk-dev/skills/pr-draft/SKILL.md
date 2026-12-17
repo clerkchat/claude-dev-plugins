@@ -201,9 +201,6 @@ Before writing, choose the draft's shape from the change's kind and its parts,
 as `style.md` Shapes says. The report names it (step 11), so the user can
 redirect it.
 
-An operational change has no parts, however many its diff has: its supporting
-code is named only where a Rollout step uses it.
-
 For a feature or a multi-part change, list its parts, in the order
 `style.md` gives under Walkthrough for a multi-part change, and assign the
 diff's files to them. Then list the non-test files no part holds (`git diff

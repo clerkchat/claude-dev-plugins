@@ -519,8 +519,8 @@ hasMore
 
 ### Operational
 
-The copier and the startup check this change ships get no section: the
-Rollout names the copier where it runs, and the check is code the diff shows.
+The change also ships a one-time copier and a startup check that refuses to
+run without the new topics.
 
 ````markdown
 ## Title
