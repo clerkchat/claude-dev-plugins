@@ -213,6 +213,12 @@ class SignBodyTest(PrPostedCase):
         once = self.sign("Adds retries.\n", version="1.0.0")
         self.assertEqual(self.sign(once, version="2.0.0"), "Adds retries.\n\n<sub>Description assisted by Matthias' clerk-dev 2.0.0</sub>\n")
 
+    def test_keeps_a_quoted_line_above_the_end_of_the_body(self):
+        quoted = "```\n<sub>Description assisted by Matthias' clerk-dev 1.0.0</sub>\n```\n"
+        self.assertEqual(
+            self.sign(f"Adds the line:\n\n{quoted}"), f"Adds the line:\n\n{quoted}\n<sub>Description assisted by Matthias' clerk-dev 9.8.7</sub>\n"
+        )
+
     def test_the_command_signs_the_body_in_place(self):
         self.write_raw(paths.pr_body, "Adds retries.\n")
         run_ok("pr-posted", "sign-body", self.wt)

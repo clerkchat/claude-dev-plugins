@@ -106,8 +106,10 @@ def reconcile_discussion(worktree, github_comments):
 
 def signed(body):
     earlier_line = assisted_by("Description", None).removesuffix("</sub>")
-    kept = [line for line in body.rstrip("\n").split("\n") if not line.startswith(earlier_line)]
-    return "\n".join(kept).rstrip("\n") + "\n\n" + assisted_by("Description", plugin_version()) + "\n"
+    lines = body.split("\n")
+    while lines and (not lines[-1].strip() or lines[-1].startswith(earlier_line)):
+        lines.pop()
+    return "\n".join(lines) + "\n\n" + assisted_by("Description", plugin_version()) + "\n"
 
 
 def sign_body(worktree):
