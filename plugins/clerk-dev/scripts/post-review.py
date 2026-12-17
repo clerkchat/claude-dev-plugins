@@ -625,10 +625,6 @@ def not_run_line(run, names):
     return "Not run: " + ", ".join(f"{phrase_of(names, lens)} ({cut[lens]})" for lens in in_name_order(names, cut)) + "." if cut else ""
 
 
-def assisted_by_line():
-    return assisted_by("Review", plugin_version())
-
-
 def how_reviewed(run, names, slices):
     instances = rf.read_instances(run)
     if instances is None:
@@ -641,7 +637,7 @@ def how_reviewed(run, names, slices):
             *entries,
             *filter(None, [legend(names, instances), not_run_line(run, names)]),
             SUMMARY_FOLD[1],
-            assisted_by_line(),
+            assisted_by("Review", plugin_version()),
             HOW_REVIEWED[1],
         ]
     )
