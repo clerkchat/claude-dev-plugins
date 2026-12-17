@@ -106,7 +106,8 @@ from typing import NamedTuple
 from loading import load_script
 from markdown_text import comma_list, parse, plural, section, table_rows
 from record_files import entry_with_id, find_entry, ids_of, next_id, read_ledger
-from gitutil import branch_base, git, is_ancestor
+from branch_notes import branch_base
+from gitutil import git, is_ancestor
 import ids, pass_ledger, paths, record_files
 
 measure_patch = load_script("measure-patch.py")

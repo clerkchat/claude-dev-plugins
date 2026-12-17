@@ -4,7 +4,7 @@ import os, re, sys
 from typing import NamedTuple
 from atomic_files import read_text, write_atomic
 from markdown_text import headings, plural
-import paths
+import gitutil, paths
 
 
 class StatedLine(NamedTuple):
@@ -115,3 +115,18 @@ def leftover_guidance(worktree, notes):
         f"{os.path.relpath(paths.notes(worktree), worktree)} has a Guidance section with {plural(len(leftover), 'rule')}. Agents no longer read it;"
         f' record each as a branch rule (records.py new <worktree> guidance "<rule>" --scope branch) and delete the section'
     )
+
+
+def branch_base(worktree):
+    """The merge base with the remote main branch, or "" when there is none."""
+    main = gitutil.remote_main(worktree)
+    if not main:
+        gitutil.git(worktree, "rev-parse", "--git-dir", check=True)
+        return ""
+    args = ("merge-base", "HEAD", main)
+    result = gitutil.git_run(worktree, *args)
+    if result.returncode > 1:
+        if not gitutil.git(worktree, "rev-parse", "--verify", "-q", "HEAD"):
+            return ""
+        sys.exit(gitutil.git_failure(worktree, args, result))
+    return result.stdout.strip()
