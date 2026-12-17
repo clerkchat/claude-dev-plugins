@@ -458,8 +458,9 @@ several parts lean on with the part that explains it, the notes that bear on
 the parts, and the path of `style.md`. Each writer reads its files' diff in
 full, writes about no other file, checks its claims as step 6 does, writes no
 file, and answers with three headings, `## Section`, `## Contents row`, and
-`## Left out`, the last holding "none" when it left out no claim. An answer
-missing its section is asked for once more, told what was wrong; when that
+`## Left out`, the last holding "none" when it left out no claim; a writer
+of several parts repeats the three headings once per part. An answer missing
+the section of any part it was given is asked for once more, told what was wrong; when that
 answer fails too, write that part yourself. With a diff that is not large,
 write the parts yourself. Either way,
 check that a contents table names the parts in their sections' order and that
