@@ -167,7 +167,7 @@ For each repository, read:
   in plain words, and never a credential, hostname, command line, or a
   customer's or person's name, because the draft is posted;
 - what is open, which stays out of the draft and goes to the report (step
-  10): the open items in briefs (`records.py digest <worktree>`), the open
+  11): the open items in briefs (`records.py digest <worktree>`), the open
   deferred items (`paths.py <worktree> deferred`), the worktree's open
   backlog follow-ups this branch owes (`python3
   ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py list <worktree> --owed`), and the
@@ -212,7 +212,7 @@ every opt-in section a note added or the user edited, and leaves off the
 held-back list every item an open note records the user removing. An edit or a
 repository note in a section `style.md` no longer has (Left out on purpose,
 Gaps, sizes, a stage's Key idea, The problem, The fix, Improvements, "This PR"
-bullets, a `## Discussion` section in the body) is not carried, and
+bullets) is not carried, and
 its open items go to the report. An earlier draft's `## Discussion` section,
 edited or not, is not dropped: each of its items is written to its own file in
 the pr-discussion directory, as Discussion items says, and the report says which
