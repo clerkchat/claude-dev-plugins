@@ -27,8 +27,9 @@ behavior, else the feature shape. Otherwise the smallest shape that fits wins,
 so a refactor gets a "This PR" sentence and no part section.
 
 A change whose point is an operational step takes the operational shape
-however many parts its diff has, because a reviewer weighs the step and its
-order, not the code that serves it. The code that only supports the step (a
+however many parts its diff has, and even when it corrects behavior or changes
+what callers see, because a reviewer weighs the step and its order, not the
+code that serves it; what callers see goes in its Client-facing changes. The code that only supports the step (a
 startup check, a one-time copier, a workflow option) gets no section; the
 Rollout step that uses it names it.
 
