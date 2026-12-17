@@ -45,7 +45,24 @@ Hub: api
 
 - `Hub:`: optional, the repository whose worktree holds the feature's records
   (see `skills/feature/records.md`), usually the one the engineer started in.
-  Without it, each worktree keeps its own.
+  Without it, each worktree keeps its own. It may also be the path of a
+  worktree, which is how a stacked worktree names the worktree of the branch it
+  was created from.
+
+A stacked worktree (one whose branch notes carry a Base line) gets a workspace
+file of its own from `spin-up`, never a link to another job's file. It holds
+`Hub:` with the hub's path and one row, for the stacked worktree itself with an
+empty `Main` cell, so it does not list the hub's other worktrees:
+
+```markdown
+# Review workspace: feat/drop-projections
+
+Hub: /Users/me/src/api/feat/arrival-table
+
+| Repo | Worktree                                | Main |
+| ---- | --------------------------------------- | ---- |
+| api  | /Users/me/src/api/feat/drop-projections |      |
+```
 
 Reading it: the row whose `Worktree` is the current worktree (compare real
 paths) is this repository, and the other rows are the related worktrees. A row

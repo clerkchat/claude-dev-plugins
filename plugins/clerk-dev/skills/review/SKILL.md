@@ -505,8 +505,8 @@ When the earlier target is narrower, this run widens it:
 - Inside the earlier target, review only the commits since the earlier run's
   `HEAD`, as below.
 - Outside it, review the whole branch:
-  `git diff <merge base with the remote
-  main>...HEAD -- <this run's target> ':!<earlier target>'`,
+  `git diff <BASE>...HEAD -- <this run's target> ':!<earlier target>'`, with
+  `BASE` the `commit:` line of `records.py base <worktree>`,
   plus uncommitted work there.
 - Say so in the plan in one plain line: "Builds on the review of
   <earlier target> from <date>: changes there since then, and the rest of
@@ -782,10 +782,15 @@ it with the shipped script. Give it the target and the script path and have it:
 1. Resolve `BASE` and `HEAD`. The main branch is the remote-tracking ref, never
    the local branch: read `git rev-parse --abbrev-ref origin/HEAD` (for example
    `origin/master`) and use that ref. Default `BASE` is
-   `git merge-base HEAD origin/<main>`; a range, `since`, or an incremental run
-   sets it explicitly. Do not fetch; the user fetches. Record in `scope.md` the
-   `origin/<main>` commit and when it was last fetched (modification time of
-   `FETCH_HEAD` in the git common directory), so a stale base is visible. Note
+   the `commit:` line of `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py base
+   <worktree>`, the merge base with the branch's base ref, which is the branch
+   it was stacked on or else `origin/<main>`; a range, `since`, or an incremental
+   run sets it explicitly. Do not fetch; the user fetches. Record in `scope.md`
+   the base ref (its `ref:` line) with its commit, and the `origin/<main>`
+   commit with when it was last fetched (modification time of `FETCH_HEAD` in
+   the git common directory), so a stale base is visible. When `stacked on:`
+   reports that the Base line names a branch that no longer holds, say so in
+   one line, since the review then measures against `origin/<main>`. Note
    whether uncommitted work is included.
 2. Write the full patch once to `<run>/patch/all.patch`
    (`git diff BASE...HEAD
@@ -1776,9 +1781,10 @@ skills, and repo context, and writes its run and report under that worktree's
    its `RUN_DIR:` line and its run's `numbers.tsv` and `status.tsv`. A child that fails is named with the last lines of its log; the
    others continue.
 5. Cross-repository lens: build each repository's whole-branch patch from its
-   own merge base with its own remote main (the row's `Main`, else its
-   `origin/HEAD`; `git -C <worktree> diff
-   <base>...HEAD`), even when that repository's review was incremental,
+   own base commit (`git -C <worktree> diff <base>...HEAD`): the `commit:` line
+   of `records.py base <worktree>` for that worktree, unless the row's `Main`
+   cell is filled, which then wins and gives the merge base with that ref,
+   even when that repository's review was incremental,
    because contract mismatches do not care when a change was made. Run
    `clerk-dev:lens-cross-repo` with `model: fable` (see Model fallback) and
    repeated `REPO`, `DIFF`, `BASE`, `HEAD`,

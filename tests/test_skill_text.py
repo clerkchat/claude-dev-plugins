@@ -578,3 +578,69 @@ class ScratchEditSizingTest(unittest.TestCase):
     def test_reverses_the_scratch_edit_by_hand(self):
         self.assertIn("by hand", self.sizing)
         self.assertIn("never with a git command", self.sizing)
+
+
+class StackedBranchSkillTextTest(unittest.TestCase):
+    def setUp(self):
+        self.review = skill_words("review")
+        self.tracking = text_of(PLUGIN, "skills", "review", "tracking.md")
+        self.manifest = text_of(PLUGIN, "skills", "review", "workspace-manifest.md")
+        self.spin_up = skill_words("spin-up")
+        self.pr_draft = skill_words("pr-draft")
+
+    def test_no_skill_text_computes_the_merge_base_with_main(self):
+        for name, text in (("review", self.review), ("tracking", self.tracking)):
+            with self.subTest(name=name):
+                self.assertNotIn("git merge-base HEAD origin/<main>", text)
+
+    def test_review_and_tracking_take_base_from_records_base(self):
+        self.assertEqual(self.review.count("records.py base <worktree>"), 3)
+        self.assertIn("scripts/records.py base <worktree>", self.tracking)
+
+    def test_cross_repository_lens_lets_a_filled_main_cell_win(self):
+        self.assertIn("unless the row's `Main` cell is filled, which then wins", self.review)
+
+    def test_review_reports_a_lapsed_base_line_and_records_the_base_ref(self):
+        self.assertIn("reports that the Base line names a branch that no longer holds", self.review)
+        self.assertIn("Record in `scope.md` the base ref", self.review)
+
+    def test_tracking_describes_the_base_line_beside_the_role_line(self):
+        self.assertIn("Base: feat/arrival-table", self.tracking)
+        self.assertIn("`records.py base <worktree> --set <branch>`", self.tracking)
+        self.assertIn("a session that edits the notes keeps it", self.tracking)
+
+    def test_manifest_allows_a_worktree_path_as_hub_and_a_file_of_its_own(self):
+        self.assertIn("It may also be the path of a worktree", self.manifest)
+        self.assertIn("never a link to another job's file", self.manifest)
+
+    def test_spin_up_names_stacking_in_its_header(self):
+        self.assertIn("[--stack | --base <branch>]", self.spin_up)
+        self.assertIn("stacked on a feature branch", self.spin_up)
+
+    def test_spin_up_passes_stack_or_base_only_when_asked(self):
+        self.assertIn("never add either on your own", self.spin_up)
+
+    def test_spin_up_shows_base_and_hub_lines_before_creating(self):
+        self.assertIn("Show both lines before creating", self.spin_up)
+
+    def test_spin_up_lists_the_base_line_and_workspace_file_under_seeding(self):
+        self.assertIn("`Base: <base branch>`", self.spin_up)
+        self.assertIn("its workspace file", self.spin_up)
+
+    def test_spin_up_says_the_new_worktree_leaves_out_uncommitted_work(self):
+        self.assertIn("without any uncommitted work in the base worktree", self.spin_up)
+
+    def test_spin_up_still_names_no_worktree_tooling(self):
+        self.assertNotIn("git work ", self.spin_up)
+
+    def test_pr_draft_reads_the_base_line_between_the_pull_request_and_the_reflog(self):
+        section = self.pr_draft.split("## 2. The base")[1].split("## 3.")[0]
+        pull_request = section.index("else the open pull request's base")
+        base_line = section.index("`stacked on:`")
+        reflog = section.index("git reflog show")
+        closest = section.index("closest branch")
+        self.assertLess(pull_request, base_line)
+        self.assertLess(base_line, reflog)
+        self.assertLess(reflog, closest)
+        self.assertIn("origin/<that branch>", section)
+        self.assertIn("say so in one line in the report", section)
