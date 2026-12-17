@@ -1,13 +1,13 @@
 # Pull request description style
 
 How a draft looks. One style for every team: the shape a draft takes, the
-rules for each of its sections, tables, diagrams, and words, the default
-template, and a worked example per shape. `SKILL.md` says how the content is
+rules for each of its sections, tables, diagrams, and words, how a template
+is filled, and a worked example per shape. `SKILL.md` says how the content is
 gathered and checked.
 
 ## Shapes
 
-A draft takes one of four shapes, chosen by the change's kind and its parts. A
+A draft takes one of five shapes, chosen by the change's kind and its parts. A
 part is a piece of the change a reviewer judges on its own: a new route, a
 table and what writes it, a DSL, a fix to one code path. A piece too small to
 judge alone belongs to the part it serves.
@@ -18,12 +18,19 @@ judge alone belongs to the part it serves.
 | Fix | it corrects wrong or slow behavior whose cause needs explaining | The problem, then The cause and The fix, or Improvements |
 | Feature | it adds or changes one or two parts | a paragraph, then one `###` section per part |
 | Multi-part | it has three or more parts | a paragraph and "This PR" bullets, then a Walkthrough of the parts |
+| Operational | its point is an operational step: rebuilding topics or tables, moving data, a cutover between versions | the background, the change in a paragraph, then a Rollout |
 
 A fix whose cause needs explaining takes the fix shape however many places it
 touches. A change to a request or response field, or to deployed behavior
 callers see, is never small: it takes the fix shape when it corrects that
 behavior, else the feature shape. Otherwise the smallest shape that fits wins,
 so a refactor gets a "This PR" sentence and no part section.
+
+A change whose point is an operational step takes the operational shape
+however many parts its diff has, because a reviewer weighs the step and its
+order, not the code that serves it. The code that only supports the step (a
+startup check, a one-time copier, a workflow option) gets no section; the
+Rollout step that uses it names it.
 
 The table is everything a shape always has, and the worked examples at the
 end show each. Anything else (a TLDR, a snippet, Client-facing changes, a
@@ -100,6 +107,11 @@ plain words, and it stays short: a reviewer reads the details in the diff.
   route serves) belongs; prose about what was missing before does not. A fix
   is the one exception: its problem (and cause) describe the wrong behavior, and
   say plainly that it is the behavior before the PR.
+- **Background.** An operational change opens with what forced it, in a
+  sentence or two: the incident, the limit reached, or the rollback, with the
+  pull request or incident it concerns linked. Work done outside the code to
+  make the step possible (a cluster scaled up, a topic created by hand) is
+  stated where the change's paragraph needs it, since the diff cannot show it.
 - **What it answers.** When the change answers a review comment or an issue,
   the Description links it after the problem, or after the opening paragraph
   when there is no problem: "This was raised in the review of #3004, in [this
@@ -150,6 +162,17 @@ not derive from the change itself: ten times the page size for a tenth of the
 requests is arithmetic, not evidence. Each row measures one quantity in one
 unit, the same on both sides, and a measurement with no counterpart on the
 other side is left out.
+
+### Rollout
+
+An operational change's `###` Rollout, after the change's paragraph, is a
+numbered list of the steps at the highest level an operator would say them:
+"Stop the clickhouse-sync workers", not the command or its flags. Each step is
+one action in one line, with no sub-bullets; a step that runs a sibling pull
+request's code links it. After the list, one sentence may say what stays
+available as a fallback and until when. How to roll back is left out, because
+the author can answer it when asked, unless rolling back is the risk the
+change raises.
 
 ### Client-facing changes
 
@@ -288,6 +311,10 @@ part's heading) and What changes (a short phrase).
   are in backticks, prose included.
 - **Full paths.** File paths are written in full, unless a sentence before
   them says which root they are under.
+- **What operators see, by name.** Name the topics, tables, queues, and
+  routes callers and operators see; give the internal ones a framework
+  derives from them (Kafka Streams changelog and repartition topics, state
+  stores) as a count or a total, never as a list.
 - **Precise nouns.** Qualify a generic noun on first use (a *background*
   job, an *HTTP* request, a *database* transaction); a reviewer outside the work
   cannot tell which one is meant.
@@ -370,30 +397,16 @@ content; replace its sample text, keep its links.
   says (the steps, and what to look for). Without an answer it stays empty.
   Never a list of test files, and no pass counts.
 
-### Default template
+### No template
 
-For a repository with no template:
-
-```
-## Type of change
-
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Refactor, behavior unchanged
-- [ ] Breaking change
-
-## Deployment
-
-- [ ] New environment variables
-- [ ] Migrations
-- [ ] Other services must deploy first
-
-## How to test manually
-```
-
-Under Deployment: each environment variable with what it sets; one line per
-migration per store; the other services and the order between them. Under
-How to test manually: as Testing above.
+A repository with no template gets no template sections: no checkboxes for
+the kind of change, and no empty Testing heading, because a reviewer reads
+the kind from the Description and an empty heading carries nothing. What a
+deployer must know goes in a `### Deployment` section of the Description, only
+when there is something to say: each new environment variable with what it
+sets, one line per migration per store, and the services that must deploy
+first with the order between them. An operational change says it in its
+Rollout instead.
 
 ## Worked examples
 
@@ -502,6 +515,34 @@ links
   self, next
 hasMore
 ```
+````
+
+### Operational
+
+The copier and the startup check this change ships get no section: the
+Rollout names the copier where it runs, and the check is code the diff shows.
+
+````markdown
+## Title
+
+clickhouse-sync: free broker partitions by rebuilding two topic families at 24
+
+## Description
+
+The call sync from #25 was rolled back after its rollout hit the MSK brokers' partition limit.
+
+This PR moves clickhouse-sync's eight 96-partition topics to 24 partitions: the `conversation` and `pipeline_execution` lookup topics and the internal topics of the joins against them. That is 576 fewer partitions per broker once the old topics are deleted. Kafka cannot lower a partition count in place, so the rebuilt topics get new names ending in `-p24`. The old and new topics exist side by side until the old ones are deleted, so the MSK brokers were first scaled up for the partition capacity that takes.
+
+Stacked on this: [#28](<url>), the one-time copier for the rollout, not meant to be merged.
+
+### Rollout
+
+1. Create the new `-p24` topics.
+2. Pre-copy the old topics into the new ones with the copier from [#28](<url>), while the workers run.
+3. Stop the clickhouse-sync workers and run the copier again, which copies only what arrived since.
+4. Start this new version.
+
+The old image keeps working as a fallback until the 96-partition topics are deleted.
 ````
 
 ### Multi-part
