@@ -76,6 +76,10 @@ def pr_proposals(worktree):
     return os.path.join(ledger(worktree), "pr-draft-proposals.md")
 
 
+def pr_held_back(worktree):
+    return os.path.join(ledger(worktree), "pr-draft-held-back.md")
+
+
 def pr_posted(worktree):
     return os.path.join(ledger(worktree), "pr-posted.tsv")
 
@@ -190,6 +194,7 @@ PRINTABLE = {
         pr_body,
         pr_notes,
         pr_proposals,
+        pr_held_back,
         pr_posted,
         pr_discussion,
         pr_discussion_posted,

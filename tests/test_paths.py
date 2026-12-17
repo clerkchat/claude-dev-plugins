@@ -18,6 +18,7 @@ WORKTREE_PATHS = {
     "pr-body": ".clerk-dev/.ledger/pr-body.md",
     "pr-notes": ".clerk-dev/.ledger/pr-draft-notes.md",
     "pr-proposals": ".clerk-dev/.ledger/pr-draft-proposals.md",
+    "pr-held-back": ".clerk-dev/.ledger/pr-draft-held-back.md",
     "pr-posted": ".clerk-dev/.ledger/pr-posted.tsv",
     "pr-discussion": ".clerk-dev/pr-discussion",
     "pr-discussion-posted": ".clerk-dev/.ledger/pr-discussion-posted.tsv",
