@@ -76,7 +76,7 @@ from branch_notes import (  # noqa
     ROLES,
     UNSET,
     BranchNotes,
-    StatedRole,
+    StatedLine,
     branch_purpose,
     leftover_guidance,
     preamble_of,

@@ -7,7 +7,7 @@ from markdown_text import headings, plural
 import paths
 
 
-class StatedRole(NamedTuple):
+class StatedLine(NamedTuple):
     lines: tuple
     value: str
 
@@ -19,9 +19,7 @@ class BranchNotes(NamedTuple):
 
 NOTES_TITLE = "# Branch notes\n"
 FIRST_SECTION = re.compile(r"^## ", re.M)
-ROLE_KEY = r"^[ \t]*(?:[-*][ \t]+)?\**role\**:\**"
-ROLE_LINE = re.compile(ROLE_KEY + r"(.*)$", re.M | re.I)
-ROLE_LINE_WITH_BREAK = re.compile(ROLE_KEY + r".*\n?", re.M | re.I)
+ROLE = "Role"
 AUTHOR, REVIEWER, UNSET = "author", "reviewer", "unset"
 DISAGREE = "disagree"
 ROLES = (AUTHOR, REVIEWER)
@@ -41,14 +39,22 @@ def read_branch_notes(worktree):
     return BranchNotes(preamble_of(text).strip(), dict(headings(text, "##")))
 
 
-def stated_role(notes):
-    """The Role lines above the notes' first section, as written; None when there are no notes or no such line. Its value is the first line's, in lower case, or DISAGREE when the lines differ."""
-    found = list(ROLE_LINE.finditer(notes.preamble)) if notes else []
+def key_line(key, rest):
+    return re.compile(r"^[ \t]*(?:[-*][ \t]+)?\**" + re.escape(key) + r"\**:\**" + rest, re.M | re.I)
+
+
+def stated_line(notes, key):
+    """The `key:` lines above the notes' first section, as written; None when there are no notes or no such line. Its value is the first line's, in lower case, or DISAGREE when the lines differ."""
+    found = list(key_line(key, r"(.*)$").finditer(notes.preamble)) if notes else []
     if not found:
         return None
     values = {match.group(1).strip().lower() for match in found}
     value = values.pop() if len(values) == 1 else DISAGREE
-    return StatedRole(tuple(match.group(0).strip() for match in found), value)
+    return StatedLine(tuple(match.group(0).strip() for match in found), value)
+
+
+def stated_role(notes):
+    return stated_line(notes, ROLE)
 
 
 def role_problem(stated):
@@ -67,16 +73,20 @@ def role(worktree):
     return stated.value
 
 
-def with_role(text, value):
-    """The notes text with exactly one Role line, saying value: the first one above the first section replaced and any others dropped, else inserted under the title."""
-    line = f"Role: {value}"
+def with_line(text, key, value):
+    """The notes text with exactly one `key:` line, saying value: the first one above the first section replaced and any others dropped, else inserted under the title."""
+    line = f"{key}: {value}"
     preamble = preamble_of(text)
-    first = ROLE_LINE.search(preamble)
+    first = key_line(key, r"(.*)$").search(preamble)
     if first:
-        return preamble[: first.start()] + line + ROLE_LINE_WITH_BREAK.sub("", preamble[first.end() :]) + text[len(preamble) :]
+        return preamble[: first.start()] + line + key_line(key, r".*\n?").sub("", preamble[first.end() :]) + text[len(preamble) :]
     title = re.match(r"# .*(?:\n|\Z)", preamble)
     head, tail = (f"{title.group(0).rstrip()}\n\n", text[title.end() :]) if title else ("", text)
     return f"{head}{line}\n" + ("\n" if tail and not tail.startswith("\n") else "") + tail
+
+
+def with_role(text, value):
+    return with_line(text, ROLE, value)
 
 
 def set_role(worktree, value):
