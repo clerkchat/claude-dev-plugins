@@ -215,10 +215,10 @@ outside tests imports it; test-only files are assigned to no part.
 Write the draft in its shape, as `style.md` says. A diff is large when its
 non-test lines run past about 1k or it has more than three parts.
 
-A small change, a fix, or an operational change has no parts: write it yourself, unless its diff is
-large. A feature or a multi-part change is written parts first, then what is
+A feature or a multi-part change is written parts first, then what is
 assembled from them (step 7): with a large diff, one subagent writes each
 part (a few small parts may share one); otherwise write the parts yourself.
+Every other shape has no parts: write it yourself, unless its diff is large.
 One subagent writes a whole draft for a shape without parts whose diff is
 large, and for each repository of a unit of several whose diff is not large.
 
