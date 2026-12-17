@@ -305,7 +305,8 @@ Launch the unit's reviewers in one message, as `general-purpose` with
 `model: opus`, each with its brief's path.
 
 Read the entries out of each answer, ignoring text and fences around them; an
-entry missing a field is rejected on its own. A proposal whose Was is not word
+entry missing a field is rejected on its own, Then being a field of a cut
+only, so a rewrite has none. A proposal whose Was is not word
 for word in the draft is rejected, since applying it would mean guessing which
 text the reviewer meant, and so is one that would remove or undo protected
 text. A cut holds when its text fails the reviewer-question test. A rewrite
@@ -456,8 +457,11 @@ with one brief in the scratchpad naming every part with its files, each term
 several parts lean on with the part that explains it, the notes that bear on
 the parts, and the path of `style.md`. Each writer reads its files' diff in
 full, writes about no other file, checks its claims as step 6 does, writes no
-file, and returns its section, its contents-table row, and the claims it left
-out. With a diff that is not large, write the parts yourself. Either way,
+file, and answers with three headings, `## Section`, `## Contents row`, and
+`## Left out`, the last holding "none" when it left out no claim. An answer
+missing its section is asked for once more, told what was wrong; when that
+answer fails too, write that part yourself. With a diff that is not large,
+write the parts yourself. Either way,
 check that a contents table names the parts in their sections' order and that
 every anchor link resolves to a heading.
 
