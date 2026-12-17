@@ -336,11 +336,10 @@ Apply each proposal that holds and reject the rest, each with a reason. A cut
 holds when the diff or another section of the draft carries what it removes,
 or a `style.md` rule backs it; a diff-details cut holds unless the text it
 removes states a deploy prerequisite or a risk, and a setting's reason is
-neither. A rewrite holds when it loses no fact and adds none: a term, figure, or claim
-its Was does not carry is checked against the diff or the base, as a writer's
-claim is (step 6), and the rewrite is rejected when it does not check. A definition holds only for a
-term the branch coins that no plain rewrite can replace, and when it checks
-against the diff or the base, as a writer's claim does (step 6). A proposal that would undo a user's edit or a note step 3
+neither. A rewrite holds when it loses no fact, and a definition only for a term the
+branch coins that no plain rewrite can replace; either is rejected when a term,
+figure, or claim its Was does not carry fails the check against the diff or
+the base that a writer's claim gets (step 6). A proposal that would undo a user's edit or a note step 3
 carries is rejected. A section-weight rewrite of the shape is applied only
 when `style.md` Shapes backs the new shape; then the draft is rewritten in it,
 and the round's other proposals on the sections it removes are rejected for
