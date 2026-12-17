@@ -7,6 +7,7 @@ Usage:
   pr-posted.py record-discussion WORKTREE --item FILE_NAME --url URL    # record the comment posted for a discussion item (paths.py pr-discussion-posted)
   pr-posted.py discussion WORKTREE                                      # print "FILE_NAME<TAB>URL" per item posted on the pull request
   pr-posted.py reconcile-discussion WORKTREE < comments.json            # record the marked comments in what gh printed (see below)
+  pr-posted.py sign-body WORKTREE                                       # end the pull request body (paths.py pr-body) with the assisted-by line
 
 The pull request file is one line, "number<TAB>url", replaced on each record.
 Readers call read(wt), which gives (number, url) or None.
@@ -32,6 +33,8 @@ prints [{"body", "html_url"}].
 import argparse, json, os, re, sys
 import paths
 import run_files as rf
+from atomic_files import read_text, write_text
+from record_files import assisted_by, plugin_version
 
 DISCUSSION_FIELDS = ("number", "url")
 ITEM_NAME = re.compile(r"\d{2}-[a-z0-9-]+\.md")
@@ -102,6 +105,19 @@ def reconcile_discussion(worktree, github_comments):
     return list(marked)
 
 
+def signed(body):
+    earlier_line = assisted_by("Description", None).removesuffix("</sub>")
+    lines = body.split("\n")
+    while lines and (not lines[-1].strip() or lines[-1].startswith(earlier_line)):
+        lines.pop()
+    return "\n".join(lines) + "\n\n" + assisted_by("Description", plugin_version()) + "\n"
+
+
+def sign_body(worktree):
+    pr_body = paths.pr_body(worktree)
+    write_text(pr_body, signed(read_text(pr_body)))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="pr-posted.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     subparsers = parser.add_subparsers(dest="cmd", required=True)
@@ -116,6 +132,7 @@ def main(argv=None):
     record_discussion_parser.add_argument("--url", required=True)
     subparsers.add_parser("discussion").add_argument("wt")
     subparsers.add_parser("reconcile-discussion").add_argument("wt")
+    subparsers.add_parser("sign-body").add_argument("wt")
     args = parser.parse_args(argv)
     worktree = os.path.abspath(args.wt)
     if args.cmd == "record":
@@ -128,6 +145,8 @@ def main(argv=None):
     elif args.cmd == "reconcile-discussion":
         for item in reconcile_discussion(worktree, json.load(sys.stdin)):
             print(item)
+    elif args.cmd == "sign-body":
+        sign_body(worktree)
     elif posted := read(worktree):
         print(*posted, sep="\t")
 

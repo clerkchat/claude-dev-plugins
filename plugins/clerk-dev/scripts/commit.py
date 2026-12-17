@@ -32,7 +32,7 @@ def subject_error(subject, types):
 
 
 def with_trailer(message, version):
-    line = "Assisted-by: Matthias' clerk-dev" + (f" {version}" if version else "")
+    line = f"Assisted-by: {record_files.signature(version)}"
     paras = message.strip().split("\n\n")
     last = [last_line for last_line in paras[-1].split("\n") if not last_line.startswith("Assisted-by:")]
     if len(paras) > 1 and all(TRAILER_LINE.match(last_line) for last_line in last):

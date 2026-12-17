@@ -59,6 +59,14 @@ def plugin_version():
         return None
 
 
+def signature(version):
+    return "Matthias' clerk-dev" + (f" {version}" if version else "")
+
+
+def assisted_by(work, version):
+    return f"<sub>{work} assisted by {signature(version)}</sub>"
+
+
 def hub(worktree):
     hub_dir, _ = workspace(worktree)
     if hub_dir and not os.path.isdir(hub_dir):
