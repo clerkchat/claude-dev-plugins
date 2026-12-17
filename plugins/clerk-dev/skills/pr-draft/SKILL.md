@@ -85,6 +85,12 @@ on its own line, then a paragraph of the context behind the question, and each
 alternative is one paragraph. It stands alone, naming what it is about rather
 than pointing at the body, since a comment is read apart from the description.
 
+The items are the user's: a re-draft keeps them, and never rewrites one whose
+file name `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py discussion
+<worktree>` lists as posted. A change to an item is made in its file, and an
+item already posted is not posted again: the report says its file now differs
+from the comment, with the comment's link.
+
 ## 1. The repositories
 
 The unit is every row of the workspace file (`paths.py <worktree> workspace`, read as
@@ -211,12 +217,6 @@ its open items go to the report. An earlier draft's `## Discussion` section,
 edited or not, is not dropped: each of its items is written to its own file in
 the pr-discussion directory, as Discussion items says, and the report says which
 items were moved there.
-
-The discussion items (Discussion items above), the files in the directory `paths.py
-<worktree> pr-discussion` prints, are the user's: a re-draft keeps them, and
-never rewrites one whose file name `python3
-${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py discussion <worktree>` lists as
-posted. An item the user asks for anew is numbered as Discussion items says.
 
 ## 4. The template
 
@@ -346,10 +346,6 @@ the same text to the path `paths.py <worktree> pr-generated` prints, the
 record of what the skill wrote, against which step 3 finds the user's edits.
 First run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py ensure <worktree>`,
 which creates `.clerk-dev/` and excludes it from git; say so once when it had to.
-
-When the user asked for discussion items, write each to its own file as
-Discussion items says. Nothing else about the draft changes: the body holds no
-discussion section.
 
 Write the held-back list to the path `paths.py <worktree> pr-held-back`
 prints, replacing an earlier file, also when the list is empty, because a stale
@@ -499,10 +495,6 @@ team:
 A note whose change a re-draft can no longer carry (the code moved) is marked
 dropped, with why. A change the user makes by hand needs no note: step 3
 finds it by comparing the files.
-
-A change to a discussion item is made in its file. An item already posted
-(`pr-posted.py discussion <worktree>`) is not posted again: the report says its file now
-differs from the comment, with the comment's link.
 
 ## 13. Post
 
