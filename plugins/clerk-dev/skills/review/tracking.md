@@ -8,8 +8,8 @@ files the user opens (`branch-notes.md`, `review.md`, `review-feature.md`,
 keeps for itself sits in a hidden directory of its own, which the scripts reach
 and the prompts never name: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py
 <worktree> <name>` prints any path below. Anything else in `.clerk-dev/`, such as
-the user's `notes/` or `logs/`, is the user's and is never read, written, or
-removed. The repository's backlog of ideas,
+the user's `notes/` or `logs/`, is the user's and is never written or removed;
+only the `pr-draft` skill reads `notes/`, as background for a description. The repository's backlog of ideas,
 cleanups, and follow-ups is the exception: it lives in
 `<git common dir>/clerk-dev/backlog/`, shared by every worktree of the
 repository and kept by `scripts/backlog.py` (Follow-ups below).
