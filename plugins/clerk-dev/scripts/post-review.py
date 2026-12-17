@@ -5,7 +5,7 @@ import ids
 import gh_api
 from gitutil import is_ancestor
 import run_files as rf
-from record_files import ROUTING, plugin_version
+from record_files import ROUTING, assisted_by, plugin_version
 from loading import load_script, readable
 from markdown_text import plural
 from records import feature_ids, joined, phrase_of, phrases, read_plain_names
@@ -626,8 +626,7 @@ def not_run_line(run, names):
 
 
 def assisted_by_line():
-    version = plugin_version()
-    return f"<sub>Review assisted by Matthias' clerk-dev{f' {version}' if version else ''}</sub>"
+    return assisted_by("Review", plugin_version())
 
 
 def how_reviewed(run, names, slices):

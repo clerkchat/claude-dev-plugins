@@ -532,7 +532,11 @@ split or expand one holding a space or a `$`.
    joined: an editor or formatter may have hard-wrapped the draft, and GitHub
    shows every newline in a body as a line break. Join each paragraph's and
    each list item's continuation lines into one line, and leave code blocks,
-   tables, headings, and `<details>` tags as they are. Run `gh pr create
+   tables, headings, and `<details>` tags as they are. Then run `python3
+   ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py sign-body '<worktree>'`, which
+   ends the body with the line saying clerk-dev assisted the description, as
+   commits and posted reviews say it, replacing any such line already there.
+   Run `gh pr create
    -R <owner>/<repo> --base <base> --head <branch> --title "<title>"
    --body-file '<pr-body>'`, adding `--draft` for a
    draft. Owner and repo come from `git -C '<worktree>' remote get-url origin`,

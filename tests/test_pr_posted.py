@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from unittest import mock
 
 from helpers import TempCase, exit_message, run_in_subprocess, run_ok
 import paths
@@ -190,6 +191,33 @@ class PostedDiscussionCommandTest(PostedDiscussionCase):
     def test_reconcile_discussion_prints_each_item_it_recorded(self):
         payload = json.dumps({"comments": [conversation_comment(marked_body("01-retries.md"))]})
         self.assertEqual(run_in_subprocess("pr-posted", "reconcile-discussion", self.wt, input=payload)[1], "01-retries.md\n")
+
+
+class SignBodyTest(PrPostedCase):
+    def sign(self, body, version="9.8.7"):
+        self.write_raw(paths.pr_body, body)
+        with mock.patch.object(pr_posted, "plugin_version", return_value=version):
+            pr_posted.sign_body(self.wt)
+        with open(paths.pr_body(self.wt)) as f:
+            return f.read()
+
+    def test_ends_the_body_with_the_assisted_by_line(self):
+        self.assertEqual(
+            self.sign("## Summary\n\nAdds retries.\n"), "## Summary\n\nAdds retries.\n\n<sub>Description assisted by Matthias' clerk-dev 9.8.7</sub>\n"
+        )
+
+    def test_leaves_the_version_out_when_none_is_readable(self):
+        self.assertTrue(self.sign("Adds retries.\n", version=None).endswith("\n\n<sub>Description assisted by Matthias' clerk-dev</sub>\n"))
+
+    def test_replaces_the_line_of_an_earlier_post(self):
+        once = self.sign("Adds retries.\n", version="1.0.0")
+        self.assertEqual(self.sign(once, version="2.0.0"), "Adds retries.\n\n<sub>Description assisted by Matthias' clerk-dev 2.0.0</sub>\n")
+
+    def test_the_command_signs_the_body_in_place(self):
+        self.write_raw(paths.pr_body, "Adds retries.\n")
+        run_ok("pr-posted", "sign-body", self.wt)
+        with open(paths.pr_body(self.wt)) as f:
+            self.assertIn("\n\n<sub>Description assisted by Matthias' clerk-dev", f.read())
 
 
 if __name__ == "__main__":
