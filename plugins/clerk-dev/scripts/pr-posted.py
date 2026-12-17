@@ -33,6 +33,7 @@ prints [{"body", "html_url"}].
 import argparse, json, os, re, sys
 import paths
 import run_files as rf
+from atomic_files import read_text, write_text
 from record_files import assisted_by, plugin_version
 
 DISCUSSION_FIELDS = ("number", "url")
@@ -113,10 +114,8 @@ def signed(body):
 
 
 def sign_body(worktree):
-    with open(paths.pr_body(worktree), encoding="utf-8") as f:
-        body = f.read()
-    with open(paths.pr_body(worktree), "w", encoding="utf-8") as f:
-        f.write(signed(body))
+    pr_body = paths.pr_body(worktree)
+    write_text(pr_body, signed(read_text(pr_body)))
 
 
 def main(argv=None):
