@@ -52,6 +52,35 @@ the user asks:
 
 The scripts below are in `${CLAUDE_PLUGIN_ROOT}/scripts/`.
 
+## Discussion items
+
+A discussion item is a question for the reviewers, written only when the
+user asks for one, each to its own file in the directory `paths.py <worktree>
+pr-discussion` prints, and is posted as its own comment on the pull request.
+
+An item's file is named `<NN>-<slug>.md`, with `NN` two digits and the slug
+lowercase letters, digits, and hyphens only, because the name goes into shell
+commands and the record of posted items refuses any other. An item's number is
+fixed once its file is written, because the record of posted items knows an
+item by its file name, so a renumbered item would look unposted. A new item
+takes the number after the highest one among the files in the directory and
+the items `pr-posted.py discussion` lists, whichever is higher, so it never
+takes the name of a posted item whose file was deleted.
+
+An item that concerns one specific line or range of the diff names it in an
+anchor, its file's first line: `<!-- on <path>:<line> -->`, or `<!-- on
+<path>:<first line>-<last line> -->` for a range, with the path from the
+repository's root and the lines numbered on the branch's side of the diff.
+Such an item is posted as a review comment on that line, which opens a thread
+reviewers can resolve. The anchor is chosen when the item is written, and only
+when one line or range is what the question is about; an item about the
+change as a whole has none and is posted as a top-level comment.
+
+After its anchor, if it has one, an item opens with one bold question sentence
+on its own line, then a paragraph of the context behind the question, and each
+alternative is one paragraph. It stands alone, naming what it is about rather
+than pointing at the body, since a comment is read apart from the description.
+
 ## 1. The repositories
 
 The unit is every row of the workspace file (`paths.py <worktree> workspace`, read as
@@ -170,14 +199,14 @@ in a section `style.md` no longer has (Left out on purpose, Gaps, sizes, a
 stage's Key idea, a `## Discussion` section in the body) is not carried, and
 its open items go to the report. An earlier draft's `## Discussion` section,
 edited or not, is not dropped: each of its items is written to its own file in
-the pr-discussion directory, as `style.md` says, and the report says which
+the pr-discussion directory, as Discussion items says, and the report says which
 items were moved there.
 
-The discussion items (`style.md`), the files in the directory `paths.py
+The discussion items (Discussion items above), the files in the directory `paths.py
 <worktree> pr-discussion` prints, are the user's: a re-draft keeps them, and
 never rewrites one whose file name `python3
 ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py discussion <worktree>` lists as
-posted. An item the user asks for anew is numbered as `style.md` says.
+posted. An item the user asks for anew is numbered as Discussion items says.
 
 ## 4. The template
 
@@ -397,7 +426,7 @@ First run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py ensure <worktree>`,
 which creates `.clerk-dev/` and excludes it from git; say so once when it had to.
 
 When the user asked for discussion items, write each to its own file as
-`style.md` says. Nothing else about the draft changes: the body holds no
+Discussion items says. Nothing else about the draft changes: the body holds no
 discussion section.
 
 Write every proposal of step 8 to the path `paths.py <worktree> pr-proposals`
@@ -563,7 +592,7 @@ split or expand one holding a space or a `$`.
    and the review's import of pull request comments find it, then a blank
    line, then the item's text without its anchor line, with soft wraps joined
    as **Create** joins the body's. Then post it:
-   - An item with an anchor (`style.md`) goes on its line as a review
+   - An item with an anchor (Discussion items) goes on its line as a review
      comment: `gh api repos/<owner>/<repo>/pulls/<number>/comments -F
      body=@'<pr-body>' -f commit_id=<head sha> -f path='<path>' -F
      line=<last line> -f side=RIGHT --jq .html_url`, adding `-F
