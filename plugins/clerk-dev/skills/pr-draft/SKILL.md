@@ -36,9 +36,7 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 `checkpoint` skill writes down what is pending first.
 
 This skill writes, for each repository of a unit of work, the description a
-reviewer reads first, in the shape the change calls for: a few lines for a
-small change, the problem and then its improvements or its cause and fix for a
-fix, and a section per part for a larger change. It gathers and checks;
+reviewer reads first, in the shape the change calls for. It gathers and checks;
 `style.md` next to this file says how the draft looks, with a worked example
 per shape. Read `style.md` before writing anything and follow it.
 
@@ -290,7 +288,7 @@ row for it takes the fix or feature shape instead (`style.md` Shapes).
 
 ## 8. Critics
 
-Six critics read every draft the Draft mode writes before the user sees it;
+The critics in the table below read every draft the Draft mode writes before the user sees it;
 Refine and Post run none. A **critic** is a subagent that reads the assembled
 draft with one focus and returns **proposals**, each one change: a **cut**
 removes text, a **rewrite** replaces a sentence with a shorter or plainer one,
@@ -330,7 +328,7 @@ only in step 10, and write what its critics share to one brief there:
   For a definition, Was is the sentence that first uses the term, and Now is
   that sentence followed by the definition.
 
-Launch every critic of the unit in one message, six per draft, as
+Launch every critic of the unit in one message, each critic once per draft, as
 `general-purpose` with `model: opus`, each with the brief's path and its
 focus; no critic reads another's proposals.
 

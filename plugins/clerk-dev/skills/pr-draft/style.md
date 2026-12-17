@@ -7,7 +7,7 @@ gathered and checked.
 
 ## Shapes
 
-A draft takes one of five shapes, chosen by the change's kind and its parts. A
+A draft takes one of the shapes below, chosen by the change's kind and its parts. A
 part is a piece of the change a reviewer judges on its own: a new route, a
 table and what writes it, a DSL, a fix to one code path. A piece too small to
 judge alone belongs to the part it serves.
