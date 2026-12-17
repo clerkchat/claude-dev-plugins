@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(git rev-parse *)
   - Bash(git show *)
   - Bash(git status *)
+  - Bash(git worktree list *)
   - Bash(gh pr view *)
   - Bash(python3 *)
   - Read
@@ -35,9 +36,7 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 `checkpoint` skill writes down what is pending first.
 
 This skill writes, for each repository of a unit of work, the description a
-reviewer reads first, in the shape the change calls for: a few lines for a
-small change, the problem and then its improvements or its cause and fix for a
-fix, and a section per part for a larger change. It gathers and checks;
+reviewer reads first, in the shape the change calls for. It gathers and checks;
 `style.md` next to this file says how the draft looks, with a worked example
 per shape. Read `style.md` before writing anything and follow it.
 
@@ -118,6 +117,15 @@ For each repository, read:
   records (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py list <worktree>
   --active`, then the briefs, decisions, and designs that bear on this
   repository);
+- the user's notes in `.clerk-dev/notes/` of this worktree and of the base
+  branch's worktree (`git worktree list --porcelain`; the main checkout for
+  a branch off main), since a stacked branch is spun up from its base and
+  the incident or plan behind it is often written there. List the Markdown
+  files with their first heading and read only those whose name or heading
+  bears on this change, since the main checkout's notes cover every branch;
+  open another file only when a note read points at it. Take what happened,
+  in plain words, and never a credential, hostname, command line, or a
+  customer's or person's name, because the draft is posted;
 - what is open, which stays out of the draft and goes to the report (step
   10): the open items in briefs (`records.py digest <worktree>`), the open
   deferred items (`paths.py <worktree> deferred`), the worktree's open
@@ -142,6 +150,13 @@ For each repository, read:
   <worktree> --focus review --no-mark`. Findings open in Fix before merging,
   or commits no review has read (no review at all included), do not stop the
   draft: they get a one-line warning in the report.
+
+For an operational change (`style.md` Shapes), the background often lives
+outside the code: the incident or rollback that forced it, and work done by
+hand to make the step possible, such as a cluster scaled up. Take it from the
+records, the notes, and this conversation; when none says what forced the change
+or what was done outside the code, ask the user in one question before
+writing, since a draft without it is rewritten around it.
 
 Everything is translated into what the change does: nothing in the draft cites
 where it came from.
@@ -174,8 +189,8 @@ git -C <worktree> ls-files ':(icase)pull_request_template.md' ':(icase).github/p
 
 A single `pull_request_template.md` is the template. With none, a
 `PULL_REQUEST_TEMPLATE/` directory with one file is the template, and with
-several, ask the user which. With no template at all, use the default in
-`style.md`. A template's headings, checkboxes, and order are kept and filled
+several, ask the user which. With no template at all, the draft has no
+template sections, as `style.md` No template says. A template's headings, checkboxes, and order are kept and filled
 as `style.md` says.
 
 ## 5. The shape
@@ -198,10 +213,10 @@ outside tests imports it; test-only files are assigned to no part.
 Write the draft in its shape, as `style.md` says. A diff is large when its
 non-test lines run past about 1k or it has more than three parts.
 
-A small change or a fix has no parts: write it yourself, unless its diff is
-large. A feature or a multi-part change is written parts first, then what is
+A feature or a multi-part change is written parts first, then what is
 assembled from them (step 7): with a large diff, one subagent writes each
 part (a few small parts may share one); otherwise write the parts yourself.
+Every other shape has no parts: write it yourself, unless its diff is large.
 One subagent writes a whole draft for a shape without parts whose diff is
 large, and for each repository of a unit of several whose diff is not large.
 
@@ -262,8 +277,9 @@ report (step 11):
   that holds it, as `style.md` Parts says a change earns a Before/After row:
   a row in a part or in Client-facing changes, The fix or Improvements, a
   small change's "This PR" sentence, the Description for a change no caller
-  sees, or "refactor fallout, no row" for documentation text that falls out
-  of a refactor.
+  sees, "refactor fallout, no row" for documentation text that falls out
+  of a refactor, or, in the operational shape, the Rollout step that uses it
+  or "supporting code, no sentence" for code that only serves the step.
 - **Fields.** Each request and response field the writers returned, with the
   Client-facing row, or the new route's part, that holds it. A removed
   field's row names what replaces it.
@@ -273,12 +289,12 @@ row for it takes the fix or feature shape instead (`style.md` Shapes).
 
 ## 8. Critics
 
-Five critics read every draft the Draft mode writes before the user sees it;
+The critics in the table below read every draft the Draft mode writes before the user sees it;
 Refine and Post run none. A **critic** is a subagent that reads the assembled
 draft with one focus and returns **proposals**, each one change: a **cut**
 removes text, a **rewrite** replaces a sentence with a shorter or plainer one,
-and a **definition** adds one sentence after the sentence that first uses a
-term. A
+a **definition** adds one sentence after the sentence that first uses a
+term, and a **shape** proposal names another shape for the whole draft. A
 **round** is every critic run once on the current draft.
 
 | Critic | Focus | Returns |
@@ -288,19 +304,20 @@ term. A
 | one home | a fact stated in more than one place (`style.md` Shapes, "Each fact has one home") | cuts of every statement but the fact's home |
 | section rules | text that the `style.md` rules for its section do not allow | cuts and rewrites |
 | concision | filler, a lead-in that announces, a sentence that repeats its table or example | rewrites that lose no fact |
+| section weight | a section, table, or list a reviewer would not miss, judged against the change's purpose in one sentence; a shape bigger than the change needs | cuts of whole sections, tables, and lists, and a shape proposal |
 
 Put each assembled draft in the scratchpad, since the draft file is written
 only in step 10, and write what its critics share to one brief there:
 
 - the draft's path, the path of `style.md`, the worktree and `origin/<base>`,
-  and the diff stat, with which a critic opens a path of the diff when unsure;
+  the change's purpose in one sentence, and the diff stat, with which a critic opens a path of the diff when unsure;
 - the user's edits and the notes step 3 carries, which no proposal may undo;
 - these duties: edit nothing and write no file; propose when unsure whether
   text earns its place, since the session judges every proposal;
 - the answer: one entry per proposal, or the line "No proposals." alone.
 
   ```
-  ## <cut | rewrite | definition>, <critic>
+  ## <cut | rewrite | definition | shape>, <critic>
 
   - Section: <the draft heading the text sits under>
   - Was: <the text exactly as the draft has it, in full>
@@ -310,9 +327,11 @@ only in step 10, and write what its critics share to one brief there:
   ```
 
   For a definition, Was is the sentence that first uses the term, and Now is
-  that sentence followed by the definition.
+  that sentence followed by the definition. For a shape proposal, Section is
+  "whole draft", Was is the draft's shape, and Now is the shape proposed, both
+  as `style.md` Shapes names them.
 
-Launch every critic of the unit in one message, five per draft, as
+Launch every critic of the unit in one message, each critic once per draft, as
 `general-purpose` with `model: opus`, each with the brief's path and its
 focus; no critic reads another's proposals.
 
@@ -320,10 +339,16 @@ Apply each proposal that holds and reject the rest, each with a reason. A cut
 holds when the diff or another section of the draft carries what it removes,
 or a `style.md` rule backs it; a diff-details cut holds unless the text it
 removes states a deploy prerequisite or a risk, and a setting's reason is
-neither. A rewrite holds when it loses no fact. A definition holds only for a
-term the branch coins that no plain rewrite can replace, and when it checks
-against the diff or the base, as a writer's claim does (step 6). A proposal that would undo a user's edit or a note step 3
-carries is rejected. When two proposals touch the same text, a cut wins over
+neither. A rewrite holds when it loses no fact, and a definition only for a term the
+branch coins that no plain rewrite can replace; either is rejected when a term,
+figure, or claim its Was does not carry fails the check against the diff or
+the base that a writer's claim gets (step 6). A proposal that would undo a user's edit or a note step 3
+carries is rejected. A shape proposal is judged before the round's other
+proposals and only in the first round, and Was names a shape, not text, so the
+word-for-word rule below does not apply to it. It holds when `style.md` Shapes
+backs the new shape; then the draft is rewritten in that shape, the round's
+other proposals are rejected for that reason, and the second round runs on
+the rewritten draft. When two proposals touch the same text, a cut wins over
 a rewrite, and of two rewrites, the plainer one that loses no fact is applied
 and the other is rejected for that reason. A proposal whose Was is not word for word in the draft the
 round's critics read is rejected, since applying it would mean guessing which
@@ -407,8 +432,9 @@ Per repository, in a few lines:
 - the claims that could not be checked and the sections that could not be
   filled, if any;
 - the warning from step 3, if any, in one line;
-- the Testing question: how a reviewer can test the change by hand, since
-  the draft leaves Testing empty until the user says;
+- when the template has a Testing section, the Testing question: how a
+  reviewer can test the change by hand, since the draft leaves Testing empty
+  until the user says;
 - the two checks of step 7, as lists, with what was added to make them hold;
 - the user's edits and open notes carried over, and any that no longer fit
   the code;
