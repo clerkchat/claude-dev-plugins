@@ -539,8 +539,9 @@ Stacked on this: [#28](<url>), the one-time copier for the rollout, not meant to
 
 1. Create the new `-p24` topics.
 2. Pre-copy the old topics into the new ones with the copier from [#28](<url>), while the workers run.
-3. Stop the clickhouse-sync workers and run the copier again, which copies only what arrived since.
-4. Start this new version.
+3. Stop the clickhouse-sync workers.
+4. Run the copier again, which copies only what arrived since.
+5. Start this new version.
 
 The old image keeps working as a fallback until the 96-partition topics are deleted.
 ````
