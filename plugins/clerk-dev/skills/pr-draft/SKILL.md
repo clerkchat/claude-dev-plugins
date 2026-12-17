@@ -277,8 +277,9 @@ report (step 11):
   that holds it, as `style.md` Parts says a change earns a Before/After row:
   a row in a part or in Client-facing changes, The fix or Improvements, a
   small change's "This PR" sentence, the Description for a change no caller
-  sees, or "refactor fallout, no row" for documentation text that falls out
-  of a refactor.
+  sees, "refactor fallout, no row" for documentation text that falls out
+  of a refactor, or, in the operational shape, the Rollout step that uses it
+  or "supporting code, no sentence" for code that only serves the step.
 - **Fields.** Each request and response field the writers returned, with the
   Client-facing row, or the new route's part, that holds it. A removed
   field's row names what replaces it.
