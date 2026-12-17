@@ -5,6 +5,7 @@ import unittest
 
 from helpers import PLUGIN, ROOT, ids, referring_files, skill_text, skill_words
 import loading
+import paths
 
 pr_posted = loading.load_script("pr-posted.py")
 
@@ -243,6 +244,14 @@ class PrDraftSkillTest(unittest.TestCase):
 
     def test_opens_a_discussion_comment_with_the_marker_pr_posted_reads(self):
         self.assertIn(pr_posted.discussion_marker("<file name>"), self.text)
+
+    def test_asks_paths_only_for_names_it_prints(self):
+        names = set(re.findall(r"paths\.py '?<worktree>'? ([a-z-]+)", self.text))
+        self.assertLessEqual(names, set(paths.PRINTABLE))
+
+    def test_keeps_the_style_guide_at_1600_words_or_fewer(self):
+        style = text_of(PLUGIN, "skills", "pr-draft", "style.md")
+        self.assertLessEqual(len(style.split()), 1600)
 
 
 class PromptPathsTest(unittest.TestCase):

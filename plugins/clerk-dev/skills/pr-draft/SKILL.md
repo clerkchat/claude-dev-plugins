@@ -1,6 +1,6 @@
 ---
 name: pr-draft
-description: Draft, refine, and post pull request descriptions, one per repository in the change. Drafts go to .clerk-dev/pr-description.md; refinements are made in place and logged as notes that later drafts follow; posting pushes the branches, creates the pull requests, and links the siblings to each other. Use whenever the user asks for a PR description in any words: "draft a PR description", "draft the PR description for this", "write the PR description", "describe this PR", "write the PR descriptions for the feature", "in the PR draft, ...", "refine the PR description", "post the PRs", "open the pull requests", or /clerk-dev:pr-draft. Do not start it unprompted, from another skill, or at the end of a build, and never post without the user asking to post.
+description: Draft, refine, and post pull request descriptions, one per repository in the change. A draft starts at its smallest true form, with every other section a numbered held-back item the user adds. Drafts go to .clerk-dev/pr-description.md; refinements are made in place and logged as notes that later drafts follow; posting pushes the branches, creates the pull requests, and links the siblings to each other. Use whenever the user asks for a PR description in any words: "draft a PR description", "draft the PR description for this", "write the PR description", "describe this PR", "write the PR descriptions for the feature", "in the PR draft, ...", "refine the PR description", "add 2 and 4 to the PR draft", "add held-back items 2 and 4", "post the PRs", "open the pull requests", or /clerk-dev:pr-draft. Do not start it unprompted, from another skill, or at the end of a build, and never post without the user asking to post.
 argument-hint: "[--base <branch>] [<repo>...]"
 allowed-tools:
   - Bash(git check-ignore *)
@@ -36,21 +36,60 @@ keep the work safe. Prefer `/clear` at a natural boundary to compaction; the
 `checkpoint` skill writes down what is pending first.
 
 This skill writes, for each repository of a unit of work, the description a
-reviewer reads first, in the shape the change calls for. It gathers and checks;
-`style.md` next to this file says how the draft looks, with a worked example
-per shape. Read `style.md` before writing anything and follow it.
+reviewer reads first, starting at its smallest draft, and a **held-back list**:
+the numbered list of opt-in sections and facts the draft leaves out, kept in
+one file per worktree and shown in the report, from which the user adds what
+they want. It gathers and checks; `style.md` next to this file defines the
+smallest draft, the opt-in sections, and the reviewer-question test, and says
+how a draft looks. Read `style.md` before writing anything and follow it.
 
 A first draft is rarely the last. The skill has three modes, picked from what
 the user asks:
 
-- **Draft** (steps 1 to 11): write the descriptions, or write them again.
-- **Refine** (step 12): change a draft as the user asks, and log each change
-  as a note, so a later draft keeps it.
+- **Draft** (steps 1 to 11): write the smallest drafts and their held-back
+  lists, or write them again.
+- **Refine** (step 12): add held-back items, or change a draft as the user
+  asks, and log each change as a note, so a later draft keeps it.
 - **Post** (step 13): only when the user asks to post. Push the branches,
   create the pull requests, link the siblings to each other, and post each
   discussion item the user says yes to as its own comment.
 
 The scripts below are in `${CLAUDE_PLUGIN_ROOT}/scripts/`.
+
+## Discussion items
+
+A discussion item is a question for the reviewers, written only when the
+user asks for one, each to its own file in the directory `paths.py <worktree>
+pr-discussion` prints, and is posted as its own comment on the pull request.
+
+An item's file is named `<NN>-<slug>.md`, with `NN` two digits and the slug
+lowercase letters, digits, and hyphens only, because the name goes into shell
+commands and the record of posted items refuses any other. An item's number is
+fixed once its file is written, because the record of posted items knows an
+item by its file name, so a renumbered item would look unposted. A new item
+takes the number after the highest one among the files in the directory and
+the items `pr-posted.py discussion` lists, whichever is higher, so it never
+takes the name of a posted item whose file was deleted.
+
+An item that concerns one specific line or range of the diff names it in an
+anchor, its file's first line: `<!-- on <path>:<line> -->`, or `<!-- on
+<path>:<first line>-<last line> -->` for a range, with the path from the
+repository's root and the lines numbered on the branch's side of the diff.
+Such an item is posted as a review comment on that line, which opens a thread
+reviewers can resolve. The anchor is chosen when the item is written, and only
+when one line or range is what the question is about; an item about the
+change as a whole has none and is posted as a top-level comment.
+
+After its anchor, if it has one, an item opens with one bold question sentence
+on its own line, then a paragraph of the context behind the question, and each
+alternative is one paragraph. It stands alone, naming what it is about rather
+than pointing at the body, since a comment is read apart from the description.
+
+The items are the user's: a re-draft keeps them, and never rewrites one whose
+file name `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py discussion
+<worktree>` lists as posted. A change to an item is made in its file, and an
+item already posted is not posted again: the report says its file now differs
+from the comment, with the comment's link.
 
 ## 1. The repositories
 
@@ -111,8 +150,9 @@ For each repository, read:
 
 - the full commit messages: `git log --format='%h %s%n%b'
   origin/<base>..HEAD`;
-- `git diff --stat origin/<base>...HEAD`, then the diff itself, in full (by
-  the writers of step 6 when the diff is large);
+- `git diff --stat origin/<base>...HEAD`, then the diff itself, in full
+  unless it is large, past about 1k non-test lines; of a large diff, the files
+  the deploy facts, the checks of step 7, and the opening sentences need;
 - why the change exists: the branch notes' Purpose, and the feature's active
   records (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py list <worktree>
   --active`, then the briefs, decisions, and designs that bear on this
@@ -127,16 +167,16 @@ For each repository, read:
   in plain words, and never a credential, hostname, command line, or a
   customer's or person's name, because the draft is posted;
 - what is open, which stays out of the draft and goes to the report (step
-  10): the open items in briefs (`records.py digest <worktree>`), the open
+  11): the open items in briefs (`records.py digest <worktree>`), the open
   deferred items (`paths.py <worktree> deferred`), the worktree's open
   backlog follow-ups this branch owes (`python3
   ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py list <worktree> --owed`), and the
   latest review's deferred and discussed findings (`.clerk-dev/review.md`;
   with no report there, a review planned but not run, there are none, and the
   review warning below covers it);
-- what the Description links (`style.md`): the base's pull request, when the
-  base is another branch with an open pull request (`gh pr view <base> -R
-  <owner>/<repo>`); the pull requests of the branches stacked on this one
+- the links of the smallest draft (`style.md` The smallest draft): the base's
+  pull request, when the base is another branch with an open pull request
+  (`gh pr view <base> -R <owner>/<repo>`); the pull requests of the branches stacked on this one
   (step 2), each from `gh pr view <branch without origin/> -R <owner>/<repo>`,
   else the branch name; and the review comment or issue the change answers,
   from the commits, the records, or the user;
@@ -151,12 +191,14 @@ For each repository, read:
   or commits no review has read (no review at all included), do not stop the
   draft: they get a one-line warning in the report.
 
-For an operational change (`style.md` Shapes), the background often lives
+For an operational change (`style.md` Rollout), the background often lives
 outside the code: the incident or rollback that forced it, and work done by
 hand to make the step possible, such as a cluster scaled up. Take it from the
 records, the notes, and this conversation; when none says what forced the change
 or what was done outside the code, ask the user in one question before
-writing, since a draft without it is rewritten around it.
+writing, since a draft without it is rewritten around it. What forced it is one
+of the opening sentences, and the work done outside the code is a Rollout
+step.
 
 Everything is translated into what the change does: nothing in the draft cites
 where it came from.
@@ -165,19 +207,16 @@ When re-drafting, keep the user's edits. They are the differences between
 `.clerk-dev/pr-description.md` and the generated copy (`paths.py <worktree> pr-generated`),
 the copy of what the skill last wrote (step 10), together with the open notes
 for this pull request. Carry each into the new draft unless the code has
-changed under it, and then say so in the report. An edit or a repository note
-in a section `style.md` no longer has (Left out on purpose, Gaps, sizes, a
-stage's Key idea, a `## Discussion` section in the body) is not carried, and
+changed under it, and then say so in the report. A re-draft keeps in the draft
+every opt-in section a note added or the user edited, and leaves off the
+held-back list every item an open note records the user removing. An edit or a
+repository note in a section `style.md` no longer has (Left out on purpose,
+Gaps, sizes, a stage's Key idea, The problem, The fix, Improvements, "This PR"
+bullets) is not carried, and
 its open items go to the report. An earlier draft's `## Discussion` section,
 edited or not, is not dropped: each of its items is written to its own file in
-the pr-discussion directory, as `style.md` says, and the report says which
+the pr-discussion directory, as Discussion items says, and the report says which
 items were moved there.
-
-The discussion items (`style.md`), the files in the directory `paths.py
-<worktree> pr-discussion` prints, are the user's: a re-draft keeps them, and
-never rewrites one whose file name `python3
-${CLAUDE_PLUGIN_ROOT}/scripts/pr-posted.py discussion <worktree>` lists as
-posted. An item the user asks for anew is numbered as `style.md` says.
 
 ## 4. The template
 
@@ -193,182 +232,93 @@ several, ask the user which. With no template at all, the draft has no
 template sections, as `style.md` No template says. A template's headings, checkboxes, and order are kept and filled
 as `style.md` says.
 
-## 5. The shape
+## 5. What joins the draft
 
-Before writing, choose the draft's shape from the change's kind and its parts,
-as `style.md` Shapes says. The report names it (step 11), so the user can
-redirect it.
-
-For a feature or a multi-part change, list its parts, in the order
-`style.md` gives under Walkthrough for a multi-part change, and assign the
-diff's files to them. Then list the non-test files no part holds (`git diff
---name-only`, less the assigned ones): each goes to a part that uses it, else
-to "Other files, outside any part". Do this before launching any writer, so
-no shared file falls between parts. A file is test-only when its name marks it
-so (it matches the `tests` row of `skills/review/routing.md`) or nothing
-outside tests imports it; test-only files are assigned to no part.
+Before writing, apply the Rollout and The cause rules of `style.md`, which
+say when each joins the smallest draft. Every other opt-in section the change
+has material for becomes a held-back item, a diagram that passes the test in
+`style.md` included, and so does a fact the reviewer-question test keeps out
+of the draft but some reviewer could still ask about. Each item gets the
+fields step 10 writes, and the items are numbered from 1 in each repository.
 
 ## 6. Write the draft
 
-Write the draft in its shape, as `style.md` says. A diff is large when its
-non-test lines run past about 1k or it has more than three parts.
+Steps 5 to 7 launch no subagent: write each smallest draft yourself, as
+`style.md` says, also for a large diff and in a unit of several repositories,
+following the notes step 3 carries. Check every claim about the base against
+the base before writing it (`git show origin/<base>:<path>`, `git grep
+<pattern> origin/<base>`), and a claim about another service's behavior in
+that service's repository when it is checked out locally. Grep the base for
+each term the draft leans on, to find the ones the branch coins. Leave out a
+claim you cannot check, and report it.
 
-A feature or a multi-part change is written parts first, then what is
-assembled from them (step 7): with a large diff, one subagent writes each
-part (a few small parts may share one); otherwise write the parts yourself.
-Every other shape has no parts: write it yourself, unless its diff is large.
-One subagent writes a whole draft for a shape without parts whose diff is
-large, and for each repository of a unit of several whose diff is not large.
+## 7. Check
 
-Launch every subagent of the unit in one message, as `general-purpose` with
-`model: opus`. Write what every writer shares (the shape, the part list with
-each part's files, the terms several parts lean on with the part that
-explains each, and the part that owns each request and response type) to one
-brief in the scratchpad, and give each writer its path. Give each writer the
-following, and follow the same yourself when you write a draft or a part:
-
-- the worktree and `origin/<base>`;
-- the shape, and for a part writer the full part list (so it knows its
-  neighbors), its part, and its files;
-- the shared terms its part explains, and those other parts explain, so it
-  links rather than explains them again;
-- the notes for this repository and the open notes for this pull request
-  that bear on its part (step 12);
-- the path of `style.md`, to write exactly as it says, a part writer as its
-  Parts and Words say;
-- these duties: read its diff in full, and write about no other file; check
-  every Before cell against the base before writing it (`git show
-  origin/<base>:<path>`, `git grep <pattern> origin/<base>`), and a claim
-  about another service's behavior in that service's repository when it is
-  checked out locally; grep the base for each term it leans on, to find the
-  ones the branch coins; return a claim it cannot check instead of writing
-  it; write no file.
-
-Each returns its section, or its whole draft; for a multi-part change, its
-row of the contents table (section, what changes); its open items, for the
-report; the commits whose type disagrees with what they do; capabilities a
-reviewer would ask "what can it do?" about, with where it put them; the claims
-it left out; and the request and response fields its files add, remove, or
-rename, with the routes that carry them, for the types its part owns. A field
-is owned by the part whose files define its request or response type; other
-parts link to it rather than describe it again.
-
-## 7. Assemble and check
-
-For a feature or a multi-part change, write from the parts the Other files
-table, the Description with the sections that apply, and the template sections
-last. The TLDR, a multi-part change's contents table, and a diagram go in only
-where `style.md` says each belongs; whether a structure passes the diagram
-test is judged here, after reading every part, since a writer sees only its
-own. Then check that they agree: the contents table and the sections name the
-same parts in the same order, and every anchor link resolves to a heading; no
-section restates another (the Description lists no parts); a new route is
-described only in its part; each capability reviewers would ask about has one
-home. Any claim in the Description about the base is checked like the parts'
-are.
-
-Two checks, made on every draft, are written out, and their lists go in the
-report (step 11):
+Two checks are made on every draft:
 
 - **Behavior changes.** The commits `skills/review/commits.md` marks live or
   breaking (sorted from the diff when untyped, and counting as live a typed
-  refactor or chore a writer found to change behavior), plus, on a stacked
-  base, those changing code on the base. Each is listed with the row or sentence
-  that holds it, as `style.md` Parts says a change earns a Before/After row:
-  a row in a part or in Client-facing changes, The fix or Improvements, a
-  small change's "This PR" sentence, the Description for a change no caller
-  sees, "refactor fallout, no row" for documentation text that falls out
-  of a refactor, or, in the operational shape, the Rollout step that uses it
-  or "supporting code, no sentence" for code that only serves the step.
-- **Fields.** Each request and response field the writers returned, with the
-  Client-facing row, or the new route's part, that holds it. A removed
-  field's row names what replaces it.
+  refactor or chore that changes behavior), plus, on a stacked base, those
+  changing code on the base.
+- **Fields.** Each request and response field the diff adds, removes, or
+  renames, with the routes that carry it.
 
-A change or field held nowhere is given a home; a small draft that needs a
-row for it takes the fix or feature shape instead (`style.md` Shapes).
+Each change and field gets one place: a sentence of the draft, a deploy fact,
+a held-back item, or one of two labels that need no text, "supporting code"
+for code that only serves a Rollout step and "refactor fallout" for
+documentation text that falls out of a refactor. A break callers see is a
+sentence of the draft, as `style.md` The smallest draft says.
 
-## 8. Critics
+## 8. The cutting reviewer
 
-The critics in the table below read every draft the Draft mode writes before the user sees it;
-Refine and Post run none. A **critic** is a subagent that reads the assembled
-draft with one focus and returns **proposals**, each one change: a **cut**
-removes text, a **rewrite** replaces a sentence with a shorter or plainer one,
-a **definition** adds one sentence after the sentence that first uses a
-term, and a **shape** proposal names another shape for the whole draft. A
-**round** is every critic run once on the current draft.
+The **cutting reviewer** is one subagent that reads a first draft once and
+proposes cuts and rewrites: a **cut** removes text, and a **rewrite** turns a
+sentence that states a mechanism into one that states the outcome, and does
+nothing else. The Draft mode launches one per draft, for one round; Refine
+and Post launch none.
 
-| Critic | Focus | Returns |
-| --- | --- | --- |
-| diff details | text a reviewer reads in the diff, of the kinds `style.md` Words lists under **Only what the diff does not show.** | cuts |
-| newcomer | a term a newcomer would not know | a rewrite into plain words where they carry the meaning; else, for a term the branch coins, one definition |
-| one home | a fact stated in more than one place (`style.md` Shapes, "Each fact has one home") | cuts of every statement but the fact's home |
-| section rules | text that the `style.md` rules for its section do not allow | cuts and rewrites |
-| concision | filler, a lead-in that announces, a sentence that repeats its table or example | rewrites that lose no fact |
-| section weight | a section, table, or list a reviewer would not miss, judged against the change's purpose in one sentence; a shape bigger than the change needs | cuts of whole sections, tables, and lists, and a shape proposal |
-
-Put each assembled draft in the scratchpad, since the draft file is written
-only in step 10, and write what its critics share to one brief there:
+Put each draft in the scratchpad, since the draft file is written only in
+step 10, and write its reviewer's brief there:
 
 - the draft's path, the path of `style.md`, the worktree and `origin/<base>`,
-  the change's purpose in one sentence, and the diff stat, with which a critic opens a path of the diff when unsure;
-- the user's edits and the notes step 3 carries, which no proposal may undo;
-- these duties: edit nothing and write no file; propose when unsure whether
-  text earns its place, since the session judges every proposal;
+  the change's purpose in one sentence, and the diff stat, with which the
+  reviewer opens a path of the diff when unsure;
+- the protected text, which no proposal may remove or undo: each deploy fact,
+  risk a deployer watches, break callers see, and link of the smallest draft,
+  and the user's edits and the notes' changes step 3 carries;
+- these duties: judge text by the reviewer-question test; edit nothing and
+  write no file; propose when unsure, since the session judges every
+  proposal;
 - the answer: one entry per proposal, or the line "No proposals." alone.
 
   ```
-  ## <cut | rewrite | definition | shape>, <critic>
+  ## <cut | rewrite>
 
   - Section: <the draft heading the text sits under>
   - Was: <the text exactly as the draft has it, in full>
   - Now: <the replacement; "removed" for a cut>
-  - Why: <the reason>
-  - Rule: <the style.md section and the rule's bold lead, or its first words when it has none; or "none">
+  - Why: <for a cut, the question no reviewer would ask; for a rewrite, the mechanism it replaces>
   ```
 
-  For a definition, Was is the sentence that first uses the term, and Now is
-  that sentence followed by the definition. For a shape proposal, Section is
-  "whole draft", Was is the draft's shape, and Now is the shape proposed, both
-  as `style.md` Shapes names them.
+Launch the unit's reviewers in one message, as `general-purpose` with
+`model: opus`, each with its brief's path.
 
-Launch every critic of the unit in one message, each critic once per draft, as
-`general-purpose` with `model: opus`, each with the brief's path and its
-focus; no critic reads another's proposals.
+Read the entries out of each answer, ignoring text and fences around them; an
+entry missing a field is rejected on its own. A proposal whose Was is not word
+for word in the draft is rejected, since applying it would mean guessing which
+text the reviewer meant, and so is one that would remove or undo protected
+text. A cut holds when its text fails the reviewer-question test. A rewrite
+holds when it only turns a mechanism into an outcome, loses no fact, and adds
+no term, figure, or claim that fails the check of step 6. When a cut and a rewrite touch the same text, the cut
+wins. An applied cut's text goes to the held-back list when some reviewer
+could still ask its question, and is dropped
+otherwise. An answer with no readable entry and no "No proposals." line is
+asked for once more, told what was wrong; when that answer fails too, the
+draft goes on without it. After the round, run the checks of step 7 again and
+put back what they need; a proposal a check undoes counts as rejected.
 
-Apply each proposal that holds and reject the rest, each with a reason. A cut
-holds when the diff or another section of the draft carries what it removes,
-or a `style.md` rule backs it; a diff-details cut holds unless the text it
-removes states a deploy prerequisite or a risk, and a setting's reason is
-neither. A rewrite holds when it loses no fact, and a definition only for a term the
-branch coins that no plain rewrite can replace; either is rejected when a term,
-figure, or claim its Was does not carry fails the check against the diff or
-the base that a writer's claim gets (step 6). A proposal that would undo a user's edit or a note step 3
-carries is rejected. A shape proposal is judged before the round's other
-proposals and only in the first round, and Was names a shape, not text, so the
-word-for-word rule below does not apply to it. It holds when `style.md` Shapes
-backs the new shape; then the draft is rewritten in that shape, the round's
-other proposals are rejected for that reason, and the second round runs on
-the rewritten draft. When two proposals touch the same text, a cut wins over
-a rewrite, and of two rewrites, the plainer one that loses no fact is applied
-and the other is rejected for that reason. A proposal whose Was is not word for word in the draft the
-round's critics read is rejected, since applying it would mean guessing which
-text the critic meant. Read the entries out of each answer, ignoring text and
-fences around them; an entry missing a field is rejected on its own. A critic
-whose answer holds no readable entry and no "No proposals." line is launched
-once more, told what was wrong; when that answer fails too, the round goes on
-without it.
-
-A second round runs on the edited draft only when the first round's applied
-proposals changed it, with the first round's rejected proposals and their
-reasons added to the brief so no critic returns them again; a proposal
-rejected for a Was that did not match is left off that list, so its critic may
-quote the text again. No third round
-runs. After the last round, run the checks of step 7 again on the edited draft
-and put back whatever they need; a proposal a check undoes counts as rejected.
-
-The critics run before the pass over several drafts (step 9), because that
-pass puts shared terms and the deploy order in the same words in every draft,
-and a critic would reword one draft's copy.
+This step runs before step 9, because that pass puts the deploy order in the
+same words in every draft, and the reviewer would reword one draft's copy.
 
 ## 9. Several repositories
 
@@ -396,18 +346,36 @@ record of what the skill wrote, against which step 3 finds the user's edits.
 First run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/paths.py ensure <worktree>`,
 which creates `.clerk-dev/` and excludes it from git; say so once when it had to.
 
-When the user asked for discussion items, write each to its own file as
-`style.md` says. Nothing else about the draft changes: the body holds no
-discussion section.
+Write the held-back list to the path `paths.py <worktree> pr-held-back`
+prints, replacing an earlier file, also when the list is empty, because a stale
+list would answer "add 2" with the wrong section. An empty list is the title
+alone:
+
+```
+# Held back
+
+## 1. The cause
+
+- Answers: why did an update lose its `fields` value?
+- Holds: the default replica identity leaves an unchanged TOASTed value out of the change record
+- From: the Postgres migration; the clickhouse-sync changelog writer
+- Status: held
+```
+
+The heading holds the item's number and the section it would become; Answers,
+the reviewer's question; Holds, what the section would say, in one line; From,
+the diff paths or commits it draws on, so step 12 can write it after `/clear`;
+and Status, `held`, or `added` once step 12 wrote it. An item the cutting
+reviewer cut carries that text in full in a fenced block after its fields.
 
 Write every proposal of step 8 to the path `paths.py <worktree> pr-proposals`
 prints, replacing an earlier file, also when no proposal was made. The file is
-kept for calibrating the critics later, and no step reads it. Under a
-`# Critic proposals` title it holds `## Applied`, then `## Rejected`, each entry
-as its critic returned it, its heading numbered from 1 across both rounds
-(`## 3. cut, one home`), and a rejected entry ending in
-`- Rejected because: <the reason>`. A last `## Left out` section names each
-critic left out of a round, with the round and why.
+kept for calibrating the cutting reviewer, and no step reads it. Under a
+`# Cutting reviewer proposals` title it holds `## Applied`, then `## Rejected`,
+each entry as returned with its heading numbered from 1 (`## 3. cut`). An
+applied cut ends in `- Outcome: held as <number>` or `- Outcome: dropped`, and
+a rejected entry in `- Rejected because: <the reason>`. When no answer could
+be read, the file holds the title and the line "No readable answer."
 
 Drafting and refining use only `gh pr view`, and never preview the draft:
 the user previews it with their own tools. Only step 13 creates or edits a
@@ -421,21 +389,21 @@ Per repository, in a few lines:
 
 - the draft's absolute path and its title;
 - the base, in one line ("Base: origin/master, the default branch");
-- the shape, in one line, with the parts for a feature or a multi-part change
-  ("Shape: multi-part, four parts: Scenario input, Turns that continue, Voice
-  call runtime, Grading and results"), so the user can redirect it; for a
-  multi-part change whose parts would split well into stacked pull requests
-  (each mergeable on its own, in order), say so in one more line, since
-  shorter pull requests are easier to review;
-- a diagram that passes the test in `style.md` but was left out because it
-  might not help, offered in one line;
+- the held-back list, one numbered line per item naming the section it
+  would become and what it would say ("1. The cause: the default replica
+  identity leaves an unchanged TOASTed value out of the change record"), then
+  one line on adding items ("add 2 and 4" adds those two), naming the
+  repository in a unit of several, since each list is numbered from 1;
+- for a change whose parts would split well into stacked pull requests (each
+  mergeable on its own, in order), one line saying so, since shorter pull
+  requests are easier to review;
+- each break callers see, with its sentence;
 - the claims that could not be checked and the sections that could not be
   filled, if any;
 - the warning from step 3, if any, in one line;
 - when the template has a Testing section, the Testing question: how a
   reviewer can test the change by hand, since the draft leaves Testing empty
   until the user says;
-- the two checks of step 7, as lists, with what was added to make them hold;
 - the user's edits and open notes carried over, and any that no longer fit
   the code;
 - the discussion files, each by its absolute path, marked not posted yet, or
@@ -443,15 +411,14 @@ Per repository, in a few lines:
   whether it went on a line (a link ending in `#discussion_r<id>`) or as a
   top-level comment.
 
-Then list the open items step 3 gathered and the writers returned, each
-once. Keep what a reviewer would weigh before merging: known bugs, undecided
-design, and gaps (what the change does not cover yet). A bug is kept only
+Then list the open items step 3 gathered, each once. Keep what a reviewer
+would weigh before merging: known bugs, undecided design, and gaps (what the change does not cover yet). A bug is kept only
 when a reviewer could hit it by using the feature. Leave out process items
 (where the branch lands, review order), internal cleanup nits, import and
 module layout, items another repository has since fixed or the records have
 since settled, and bugs in code the change does not touch unless the change
-leans on it; a decided choice may still be described in the part it shaped,
-but not as open. The follow-ups this branch owes and the deferred items are
+leans on it; a decided choice may still be described in the draft, but not
+as open. The follow-ups this branch owes and the deferred items are
 listed by id as already tracked, and never offered again. Offer the rest, one
 line each, as backlog follow-ups, and file the ones the user picks with
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/backlog.py add <worktree> "<the item>"
@@ -468,8 +435,37 @@ No id is left bare.
 
 ## 12. Refine
 
-When the user asks for a change to a draft ("in the PR draft, define pin
-earlier", "drop that section"), make it in `.clerk-dev/pr-description.md` of
+To add held-back items ("add 2 and 4"), read the held-back list file
+(`paths.py <worktree> pr-held-back`) of the repository the user names, and
+ask which repository when a number fits more than one list of the unit. A
+number the file lacks is not guessed: print the list. Write each named item
+into the draft as its `style.md` rule says, or as plain prose under the Words
+rules when `style.md` has no rule for its section, from its fenced text when it has one
+and else from its From; set its Status to `added`; and log one note per item,
+as below, with pr proposed as its scope. Item numbers do not change until the
+next Draft.
+
+Part writers launch only in this step, only for part sections, and only when
+the diff is large (step 3). Before launching them, list the parts and assign
+the diff's non-test files to them, so no shared file falls between parts; a file is
+test-only when it matches the `tests` row of `skills/review/routing.md` or
+nothing outside tests imports it. Launch one writer per part (a few small
+parts may share one) in one message, as `general-purpose` with `model: opus`,
+with one brief in the scratchpad naming every part with its files, each term
+several parts lean on with the part that explains it, the notes that bear on
+the parts, and the path of `style.md`. Each writer reads its files' diff in
+full, writes about no other file, checks its claims as step 6 does, writes no
+file, and answers with three headings, `## Section`, `## Contents row`, and
+`## Left out`, the last holding "none" when it left out no claim; a writer
+of several parts repeats the three headings once per part. An answer missing
+the section of any part it was given is asked for once more, told what was wrong; when that
+answer fails too, write that part yourself. With a diff that is not large,
+write the parts yourself. Either way,
+check that a contents table names the parts in their sections' order and that
+every anchor link resolves to a heading.
+
+When the user asks for any other change to a draft ("in the PR draft, define
+pin earlier", "drop that section"), make it in `.clerk-dev/pr-description.md` of
 the repositories it concerns, and in their siblings when the change is to
 something every draft shares (a shared term, the deploy order). Then log it in
 the draft notes of each repository changed (`paths.py <worktree> pr-notes`), one entry per
@@ -502,10 +498,6 @@ team:
 A note whose change a re-draft can no longer carry (the code moved) is marked
 dropped, with why. A change the user makes by hand needs no note: step 3
 finds it by comparing the files.
-
-A change to a discussion item is made in its file. An item already posted
-(`pr-posted.py discussion <worktree>`) is not posted again: the report says its file now
-differs from the comment, with the comment's link.
 
 ## 13. Post
 
@@ -563,7 +555,7 @@ split or expand one holding a space or a `$`.
    and the review's import of pull request comments find it, then a blank
    line, then the item's text without its anchor line, with soft wraps joined
    as **Create** joins the body's. Then post it:
-   - An item with an anchor (`style.md`) goes on its line as a review
+   - An item with an anchor (Discussion items) goes on its line as a review
      comment: `gh api repos/<owner>/<repo>/pulls/<number>/comments -F
      body=@'<pr-body>' -f commit_id=<head sha> -f path='<path>' -F
      line=<last line> -f side=RIGHT --jq .html_url`, adding `-F
