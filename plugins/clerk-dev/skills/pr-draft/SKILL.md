@@ -292,8 +292,8 @@ The critics in the table below read every draft the Draft mode writes before the
 Refine and Post run none. A **critic** is a subagent that reads the assembled
 draft with one focus and returns **proposals**, each one change: a **cut**
 removes text, a **rewrite** replaces a sentence with a shorter or plainer one,
-and a **definition** adds one sentence after the sentence that first uses a
-term. A
+a **definition** adds one sentence after the sentence that first uses a
+term, and a **shape** proposal names another shape for the whole draft. A
 **round** is every critic run once on the current draft.
 
 | Critic | Focus | Returns |
@@ -303,7 +303,7 @@ term. A
 | one home | a fact stated in more than one place (`style.md` Shapes, "Each fact has one home") | cuts of every statement but the fact's home |
 | section rules | text that the `style.md` rules for its section do not allow | cuts and rewrites |
 | concision | filler, a lead-in that announces, a sentence that repeats its table or example | rewrites that lose no fact |
-| section weight | a section, table, or list a reviewer would not miss, judged against the change's purpose in one sentence; a shape bigger than the change needs | cuts of whole sections, tables, and lists, and a rewrite of the draft's shape |
+| section weight | a section, table, or list a reviewer would not miss, judged against the change's purpose in one sentence; a shape bigger than the change needs | cuts of whole sections, tables, and lists, and a shape proposal |
 
 Put each assembled draft in the scratchpad, since the draft file is written
 only in step 10, and write what its critics share to one brief there:
@@ -316,7 +316,7 @@ only in step 10, and write what its critics share to one brief there:
 - the answer: one entry per proposal, or the line "No proposals." alone.
 
   ```
-  ## <cut | rewrite | definition>, <critic>
+  ## <cut | rewrite | definition | shape>, <critic>
 
   - Section: <the draft heading the text sits under>
   - Was: <the text exactly as the draft has it, in full>
@@ -326,7 +326,9 @@ only in step 10, and write what its critics share to one brief there:
   ```
 
   For a definition, Was is the sentence that first uses the term, and Now is
-  that sentence followed by the definition.
+  that sentence followed by the definition. For a shape proposal, Section is
+  "whole draft", Was is the draft's shape, and Now is the shape proposed, both
+  as `style.md` Shapes names them.
 
 Launch every critic of the unit in one message, each critic once per draft, as
 `general-purpose` with `model: opus`, each with the brief's path and its
@@ -340,10 +342,12 @@ neither. A rewrite holds when it loses no fact, and a definition only for a term
 branch coins that no plain rewrite can replace; either is rejected when a term,
 figure, or claim its Was does not carry fails the check against the diff or
 the base that a writer's claim gets (step 6). A proposal that would undo a user's edit or a note step 3
-carries is rejected. A section-weight rewrite of the shape is applied only
-when `style.md` Shapes backs the new shape; then the draft is rewritten in it,
-and the round's other proposals on the sections it removes are rejected for
-that reason. When two proposals touch the same text, a cut wins over
+carries is rejected. A shape proposal is judged before the round's other
+proposals and only in the first round, and Was names a shape, not text, so the
+word-for-word rule below does not apply to it. It holds when `style.md` Shapes
+backs the new shape; then the draft is rewritten in that shape, the round's
+other proposals are rejected for that reason, and the second round runs on
+the rewritten draft. When two proposals touch the same text, a cut wins over
 a rewrite, and of two rewrites, the plainer one that loses no fact is applied
 and the other is rejected for that reason. A proposal whose Was is not word for word in the draft the
 round's critics read is rejected, since applying it would mean guessing which
