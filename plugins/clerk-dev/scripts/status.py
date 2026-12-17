@@ -87,7 +87,7 @@ out, and every other view exits with that line); a Purpose and a Role line in
 the branch notes, except on the main branch, which has none; a hub and feature when the worktree has a build log or passes, or another
 worktree names it in its workspace and holds feature records; a review
 workspace when records, briefs, or follow-ups name other repositories (or it
-lacks a row for one); workspace rows whose worktree is missing, or whose Repo
+lacks a row for one, unless the branch notes have a Base line); workspace rows whose worktree is missing, or whose Repo
 cell is not the config Name of its worktree; a plan with a done line on
 every step when active briefs exist; a milestone under way whose Plan step is
 gone or whose plan was superseded or discarded. It changes nothing.
@@ -117,7 +117,7 @@ from record_files import DESIGN_CHECK, OPEN_ITEMS, started, workspace_rows
 from records import brief_open_items, open_checks, open_questions, settle_refs
 from gitutil import branch_of, branch_or_head, git, is_ancestor, worktrees
 from ledgers import BuildLog, builder_logs, read_build, read_passes, related_worktrees
-import backlog_ledger, build, config, guidance, ids, items, lifecycle, pass_ledger, paths, record_files, records, stores
+import backlog_ledger, branch_notes, build, config, guidance, ids, items, lifecycle, pass_ledger, paths, record_files, records, stores
 import run_files as rf
 
 stale_findings_script = load_script("stale-findings.py")
@@ -336,13 +336,12 @@ def coverage_gaps(here):
     if not here.rows:
         return [f"records or follow-ups name {', '.join(named)} but there is no review workspace; set one up as skills/review/workspace-manifest.md describes"]
     missing = sorted(set(named) - set(here.rows))
-    return (
-        [
-            f"records or follow-ups name {', '.join(missing)} but the review workspace has no row for {them(missing)}; add {'one' if len(missing) == 1 else 'rows'}"
-        ]
-        if missing
-        else []
-    )
+    # A stacked worktree's workspace file names only its hub and itself; the hub's file holds the other repositories.
+    if not missing or branch_notes.stated_base(records.read_branch_notes(here.worktree)):
+        return []
+    return [
+        f"records or follow-ups name {', '.join(missing)} but the review workspace has no row for {them(missing)}; add {'one' if len(missing) == 1 else 'rows'}"
+    ]
 
 
 def plan_progress_gaps(here, built):

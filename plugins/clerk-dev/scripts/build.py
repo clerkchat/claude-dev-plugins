@@ -108,7 +108,7 @@ from markdown_text import comma_list, parse, plural, section, table_rows
 from record_files import entry_with_id, find_entry, ids_of, next_id, read_ledger
 from branch_notes import branch_base
 from gitutil import git, is_ancestor
-import ids, pass_ledger, paths, record_files
+import branch_notes, ids, pass_ledger, paths, record_files
 
 measure_patch = load_script("measure-patch.py")
 
@@ -211,11 +211,9 @@ def off_branch(worktree, full):
     base = branch_base(worktree)
     if not base:
         return ""
-    return (
-        "it is on the main branch, older than this branch's base"
-        if is_ancestor(worktree, full, base)
-        else "it is a merge commit, which the branch's own commits leave out"
-    )
+    if not is_ancestor(worktree, full, base):
+        return "it is a merge commit, which the branch's own commits leave out"
+    return f"it is on {branch_notes.base(worktree).stacked_on or 'the main branch'}, older than this branch's base"
 
 
 def read_field(entry, line):

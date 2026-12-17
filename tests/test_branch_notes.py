@@ -1,17 +1,28 @@
+import os
 import unittest
 
-from helpers import TempCase, records, run_ok, run_script, write_file
+from helpers import TempCase, count_git_runs, init_repo, records, run_ok, run_script, write_file
+import branch_notes
 import paths
 
 NOTES = "# Branch notes\n\n## Purpose\n\nBuild it.\n"
+AUTHOR_NOTES = "# Branch notes\n\nRole: author\n\n## Purpose\n\nBuild it.\n"
+
+
+def stacked_notes(branch="feat/a"):
+    return f"# Branch notes\n\nRole: author\nBase: {branch}\n\n## Purpose\n\nBuild it.\n"
 
 
 class BranchNotesCase(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.worktree = self.tmp
+
     def write_notes(self, text):
-        write_file(paths.notes(self.tmp), text)
+        write_file(paths.notes(self.worktree), text)
 
     def notes(self):
-        with open(paths.notes(self.tmp), encoding="utf-8") as f:
+        with open(paths.notes(self.worktree), encoding="utf-8") as f:
             return f.read()
 
 
@@ -141,6 +152,162 @@ class SetRole(BranchNotesCase):
         self.write_notes("## Purpose\n\nBuild it.\n")
         self.set_role()
         self.assertEqual(self.notes(), "Role: author\n\n## Purpose\n\nBuild it.\n")
+
+
+class StackedCase(BranchNotesCase):
+    """feat/b, checked out, is cut from feat/a, which has a commit origin/main lacks."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = init_repo(self.path("wt"))
+        self.worktree = self.repo.path
+        self.repo.git("checkout", "-q", "-b", "feat/a")
+        self.repo.commit("a one")
+        self.repo.git("checkout", "-q", "-b", "feat/b")
+        self.repo.commit("b one")
+
+    def sha(self, ref):
+        return self.repo.git("rev-parse", ref)
+
+    def base(self):
+        found = branch_notes.base(self.worktree)
+        return found.ref, found.stacked_on, found.lapsed
+
+    def print_base(self, *extra):
+        return run_ok("records", "base", self.worktree, *extra)
+
+    def drop_origin(self):
+        self.repo.git("remote", "remove", "origin")
+
+
+class BaseTests(StackedCase):
+    def test_is_the_remote_main_without_a_base_line(self):
+        self.write_notes(AUTHOR_NOTES)
+        self.assertEqual(self.base(), ("origin/main", "", ""))
+
+    def test_is_empty_without_a_base_line_or_a_remote_main(self):
+        self.drop_origin()
+        self.assertEqual(self.base(), ("", "", ""))
+
+    def test_is_the_local_base_branch_while_it_holds_commits_the_remote_main_lacks(self):
+        self.write_notes(stacked_notes())
+        self.assertEqual(self.base(), ("feat/a", "feat/a", ""))
+
+    def test_is_the_origin_base_branch_when_there_is_no_local_one(self):
+        self.repo.git("push", "-q", "origin", "feat/a")
+        self.repo.git("branch", "-q", "-D", "feat/a")
+        self.write_notes(stacked_notes())
+        self.assertEqual(self.base(), ("origin/feat/a", "feat/a", ""))
+
+    def test_lapses_when_the_remote_main_contains_the_base_branch(self):
+        self.repo.git("push", "-q", "origin", "feat/a:main")
+        self.write_notes(stacked_notes())
+        self.assertEqual(self.base(), ("origin/main", "", "feat/a is contained in origin/main"))
+
+    def test_lapses_when_the_base_branch_is_gone(self):
+        self.write_notes(stacked_notes("feat/gone"))
+        self.assertEqual(self.base(), ("origin/main", "", "feat/gone no longer exists here or on origin"))
+
+    def test_is_the_base_branch_when_there_is_no_remote_main(self):
+        self.drop_origin()
+        self.write_notes(stacked_notes())
+        self.assertEqual(self.base(), ("feat/a", "feat/a", ""))
+
+    def test_ignores_a_base_line_inside_a_section(self):
+        self.write_notes("# Branch notes\n\n## Purpose\n\nBase: feat/a\n")
+        self.assertEqual(self.base(), ("origin/main", "", ""))
+
+    def test_names_the_base_lines_that_disagree(self):
+        self.write_notes("# Branch notes\n\nBase: feat/a\nBase: feat/A\n")
+        self.assertEqual(run_script("records", "base", self.worktree), (1, "the branch notes' Base lines disagree: `Base: feat/a` and `Base: feat/A`"))
+
+
+class BranchBaseTests(StackedCase):
+    def test_runs_two_git_commands_when_the_notes_have_no_base_line(self):
+        self.write_notes(AUTHOR_NOTES)
+        spawn_git = count_git_runs(self)
+        branch_notes.branch_base(self.worktree)
+        self.assertEqual(spawn_git.call_count, 2)
+
+    def test_is_the_merge_base_with_the_remote_main_once_a_squash_merged_base_is_rebased_away(self):
+        self.repo.squash_merge("feat/a")
+        self.repo.git("checkout", "-q", "feat/b")
+        self.repo.git("rebase", "-q", "--onto", "origin/main", "feat/a")
+        self.write_notes(stacked_notes())
+        self.assertEqual(branch_notes.branch_base(self.worktree), self.sha("origin/main"))
+
+
+class PrintBaseTests(StackedCase):
+    def test_prints_the_remote_main_and_no_branch_without_a_base_line(self):
+        self.assertEqual(self.print_base(), f"ref: origin/main\ncommit: {self.sha('main')}\nstacked on: none")
+
+    def test_prints_the_base_branch_and_its_merge_base_when_stacked(self):
+        self.write_notes(stacked_notes())
+        self.assertEqual(self.print_base(), f"ref: feat/a\ncommit: {self.sha('feat/a')}\nstacked on: feat/a")
+
+    def test_prints_why_a_lapsed_base_line_no_longer_holds(self):
+        self.repo.git("push", "-q", "origin", "feat/a:main")
+        self.write_notes(stacked_notes())
+        self.assertEqual(
+            self.print_base(),
+            f"ref: origin/main\ncommit: {self.sha('feat/a')}\nstacked on: none (the Base line names feat/a, which is contained in origin/main)",
+        )
+
+    def test_prints_none_for_each_value_without_a_base_ref(self):
+        self.drop_origin()
+        self.assertEqual(self.print_base(), "ref: none\ncommit: none\nstacked on: none")
+
+
+class SetBaseTests(StackedCase):
+    def refusal(self, branch):
+        return run_script("records", "base", self.worktree, "--set", branch)
+
+    def test_puts_the_line_under_the_role_line(self):
+        self.write_notes(AUTHOR_NOTES)
+        self.print_base("--set", "feat/a")
+        self.assertEqual(self.notes(), stacked_notes())
+
+    def test_puts_the_line_under_the_title_without_a_role_line(self):
+        self.write_notes(NOTES)
+        self.print_base("--set", "feat/a")
+        self.assertEqual(self.notes(), "# Branch notes\n\nBase: feat/a\n\n## Purpose\n\nBuild it.\n")
+
+    def test_leaves_one_line_when_there_were_two(self):
+        self.write_notes("# Branch notes\n\nRole: author\nBase: feat/x\nBase: feat/y\n\n## Purpose\n\nBuild it.\n")
+        self.print_base("--set", "feat/a")
+        self.assertEqual(self.notes(), stacked_notes())
+
+    def test_prints_the_base_it_set(self):
+        self.assertEqual(self.print_base("--set", "feat/a"), f"ref: feat/a\ncommit: {self.sha('feat/a')}\nstacked on: feat/a")
+
+    def test_refuses_a_branch_neither_local_nor_on_origin(self):
+        self.assertEqual(self.refusal("feat/gone"), (1, "not setting the Base line to feat/gone: it exists neither locally nor on origin"))
+
+    def test_refuses_the_worktrees_own_branch(self):
+        self.assertEqual(self.refusal("feat/b"), (1, "not setting the Base line to feat/b: it is this worktree's own branch"))
+
+    def test_refuses_the_main_branch(self):
+        self.assertEqual(self.refusal("main"), (1, "not setting the Base line to main: it is the main branch, which needs no Base line"))
+
+    def test_a_refusal_leaves_the_notes(self):
+        self.write_notes(AUTHOR_NOTES)
+        self.refusal("main")
+        self.assertEqual(self.notes(), AUTHOR_NOTES)
+
+
+class ClearBaseTests(StackedCase):
+    def test_removes_the_line(self):
+        self.write_notes(stacked_notes())
+        self.print_base("--clear")
+        self.assertEqual(self.notes(), AUTHOR_NOTES)
+
+    def test_prints_the_remote_main(self):
+        self.write_notes(stacked_notes())
+        self.assertEqual(self.print_base("--clear"), f"ref: origin/main\ncommit: {self.sha('main')}\nstacked on: none")
+
+    def test_writes_no_notes_when_there_are_none(self):
+        self.print_base("--clear")
+        self.assertFalse(os.path.exists(paths.notes(self.worktree)))
 
 
 if __name__ == "__main__":

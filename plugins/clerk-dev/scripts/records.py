@@ -48,6 +48,7 @@ Usage:
   records.py suggest WORKTREE           roll-up designs, plans, stale overview
   records.py names WORKTREE PLAN-k3f9 S C BRIEF-4tn8.19 BUILD-9bz3 ...   one line per id or code: its short form and its name
   records.py role WORKTREE [--set author|reviewer]   the Role line of the branch notes: author, reviewer, or unset
+  records.py base WORKTREE [--set BRANCH | --clear]   the ref the branch is measured against, its merge base, and the Base line's branch
 
 Record frontmatter:
   ---
@@ -77,14 +78,19 @@ from branch_notes import (  # noqa
     UNSET,
     BranchNotes,
     StatedLine,
+    base,
+    branch_base,
     branch_purpose,
+    clear_base,
     leftover_guidance,
     preamble_of,
     purpose_of,
     read_branch_notes,
     role,
     role_problem,
+    set_base,
     set_role,
+    stacked_on_text,
     stated_role,
     with_role,
 )
@@ -1229,7 +1235,28 @@ def print_role(args):
     print(role(args.wt))
 
 
-WITHOUT_FEATURE = {"hub": print_hub, "names": print_names, "role": print_role}
+def base_refusal(worktree, branch):
+    if branch == gitutil.branch_of(worktree):
+        return "it is this worktree's own branch"
+    if branch == backlog_ledger.known_main(worktree):
+        return "it is the main branch, which needs no Base line"
+    if not gitutil.branch_ref(worktree, branch):
+        return "it exists neither locally nor on origin"
+    return None
+
+
+def print_base(args):
+    if args.set:
+        if refusal := base_refusal(args.wt, args.set):
+            sys.exit(f"not setting the Base line to {args.set}: {refusal}")
+        set_base(args.wt, args.set)
+    elif args.clear:
+        clear_base(args.wt)
+    found = base(args.wt)
+    print(f"ref: {found.ref or 'none'}\ncommit: {branch_base(args.wt) or 'none'}\nstacked on: {stacked_on_text(found)}")
+
+
+WITHOUT_FEATURE = {"base": print_base, "hub": print_hub, "names": print_names, "role": print_role}
 
 
 def main():
@@ -1283,6 +1310,11 @@ def main():
     role_parser = subparsers.add_parser("role")
     role_parser.add_argument("wt")
     role_parser.add_argument("--set", choices=ROLES)
+    base_parser = subparsers.add_parser("base")
+    base_parser.add_argument("wt")
+    base_change = base_parser.add_mutually_exclusive_group()
+    base_change.add_argument("--set")
+    base_change.add_argument("--clear", action="store_true")
     args = parser.parse_args()
 
     if args.cmd in WITHOUT_FEATURE:

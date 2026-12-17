@@ -7,8 +7,11 @@ For each worktree (default: the current directory) prints a Markdown block:
   - the worktree root, branch, HEAD, and git common directory;
   - the repository's setup lines (<common dir>/clerk-dev/setup) and repo context;
   - the remote main, or that it is missing;
+  - for a stacked worktree, the branch its Base line names, or why that line
+    no longer holds;
   - when the last fetch was (FETCH_HEAD in the common directory);
-  - the merge base with the remote main and the commit count since it;
+  - the merge base with the base ref (the base branch of a stacked worktree,
+    else the remote main) and the commit count since it;
   - the branch's commit messages (newest N, default 50), `diff --stat`
     against the merge base, and `status --short`;
   - the plugin's files under .clerk-dev/: branch notes and whether they have a
@@ -30,7 +33,7 @@ from records import ROLES, purpose_of, read_branch_notes, role_problem, stated_r
 from branch_notes import branch_base
 from gitutil import branch_or_head, common_dir, git, git_run, last_fetch, remote_main
 from loading import load_script
-import backlog_ledger, config, gh_api, paths
+import backlog_ledger, branch_notes, config, gh_api, paths
 import run_files as rf
 
 pr_posted = load_script("pr-posted.py")
@@ -133,8 +136,14 @@ def setup_lines(worktree):
     return [f"- Setup: {'; '.join(lines) if lines else 'none'}", f"- Repo context: `{context}`" if os.path.exists(context) else "- Repo context: none"]
 
 
+def stacked_lines(worktree):
+    found = branch_notes.base(worktree)
+    return [f"- Base: {branch_notes.stacked_on_text(found)}"] if found.named else []
+
+
 def branch_lines(worktree, head, common, main, base):
     out = [f"- Remote main: `{main}`" if main else "- Remote main: missing (no origin/HEAD, origin/main, or origin/master)"]
+    out += stacked_lines(worktree)
     fetched = last_fetch(common)
     out.append(f"- Last fetch: {fetched[0]} ({fetched[1]})" if fetched else "- Last fetch: never (no FETCH_HEAD)")
     if base:
