@@ -298,22 +298,20 @@ step 10, and write its reviewer's brief there:
   - Was: <the text exactly as the draft has it, in full>
   - Now: <the replacement; "removed" for a cut>
   - Why: <for a cut, the question no reviewer would ask; for a rewrite, the mechanism it replaces>
-  - Then: <cuts only: "hold as <section name>" or "drop">
   ```
 
 Launch the unit's reviewers in one message, as `general-purpose` with
 `model: opus`, each with its brief's path.
 
 Read the entries out of each answer, ignoring text and fences around them; an
-entry missing a field is rejected on its own, Then being a field of a cut
-only, so a rewrite has none. A proposal whose Was is not word
+entry missing a field is rejected on its own. A proposal whose Was is not word
 for word in the draft is rejected, since applying it would mean guessing which
 text the reviewer meant, and so is one that would remove or undo protected
 text. A cut holds when its text fails the reviewer-question test. A rewrite
 holds when it only turns a mechanism into an outcome, loses no fact, and adds
 no term, figure, or claim that fails the check of step 6. When a cut and a rewrite touch the same text, the cut
 wins. An applied cut's text goes to the held-back list when some reviewer
-could still ask its question, whatever its Then proposes, and is dropped
+could still ask its question, and is dropped
 otherwise. An answer with no readable entry and no "No proposals." line is
 asked for once more, told what was wrong; when that answer fails too, the
 draft goes on without it. After the round, run the checks of step 7 again and
