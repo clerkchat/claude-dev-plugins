@@ -405,9 +405,9 @@ the kind of change, and no empty Testing heading, because a reviewer reads
 the kind from the Description and an empty heading carries nothing. What a
 deployer must know goes in a `### Deployment` section of the Description, only
 when there is something to say: each new environment variable with what it
-sets, one line per migration per store, and the services that must deploy
-first with the order between them. An operational change says it in its
-Rollout instead.
+sets, one line per migration per store, and the deploy order with what
+depends on what, which a repository of several states whether it deploys
+first or after. An operational change says it in its Rollout instead.
 
 ## Worked examples
 
