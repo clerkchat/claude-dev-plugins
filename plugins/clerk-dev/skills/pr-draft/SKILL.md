@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(git rev-parse *)
   - Bash(git show *)
   - Bash(git status *)
+  - Bash(git worktree list *)
   - Bash(gh pr view *)
   - Bash(python3 *)
   - Read
@@ -121,9 +122,12 @@ For each repository, read:
 - the user's notes in `.clerk-dev/notes/` of this worktree and of the base
   branch's worktree (`git worktree list --porcelain`; the main checkout for
   a branch off main), since a stacked branch is spun up from its base and
-  the incident or plan behind it is often written there: read the Markdown
-  files, open another file only when a Markdown note points at it, and take
-  only what bears on this change;
+  the incident or plan behind it is often written there. List the Markdown
+  files with their first heading and read only those whose name or heading
+  bears on this change, since the main checkout's notes cover every branch;
+  open another file only when a note read points at it. Take what happened,
+  in plain words, and never a credential, hostname, command line, or a
+  customer's or person's name, because the draft is posted;
 - what is open, which stays out of the draft and goes to the report (step
   10): the open items in briefs (`records.py digest <worktree>`), the open
   deferred items (`paths.py <worktree> deferred`), the worktree's open
