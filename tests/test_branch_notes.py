@@ -217,6 +217,10 @@ class BaseTests(StackedCase):
         self.write_notes("# Branch notes\n\n## Purpose\n\nBase: feat/a\n")
         self.assertEqual(self.base(), ("origin/main", "", ""))
 
+    def test_reads_a_branch_named_disagree_as_a_branch(self):
+        self.write_notes(stacked_notes("disagree"))
+        self.assertEqual(self.base(), ("origin/main", "", "disagree no longer exists here or on origin"))
+
     def test_names_the_base_lines_that_disagree(self):
         self.write_notes("# Branch notes\n\nBase: feat/a\nBase: feat/A\n")
         self.assertEqual(run_script("records", "base", self.worktree), (1, "the branch notes' Base lines disagree: `Base: feat/a` and `Base: feat/A`"))

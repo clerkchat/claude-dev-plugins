@@ -32,7 +32,6 @@ NOTES_TITLE = "# Branch notes\n"
 FIRST_SECTION = re.compile(r"^## ", re.M)
 ROLE = "Role"
 AUTHOR, REVIEWER, UNSET = "author", "reviewer", "unset"
-DISAGREE = "disagree"
 ROLES = (AUTHOR, REVIEWER)
 BASE = "Base"
 
@@ -56,12 +55,12 @@ def key_line(key, rest):
 
 
 def stated_line(notes, key, fold=lambda value: value):
-    """The `key:` lines above the notes' first section, as written; None when there are no notes or no such line. Its value is the first line's, folded, or DISAGREE when the folded values differ."""
+    """The `key:` lines above the notes' first section, as written; None when there are no notes or no such line. Its value is the first line's, folded, or None when the folded values differ."""
     found = list(key_line(key, r"(.*)$").finditer(notes.preamble)) if notes else []
     if not found:
         return None
     values = {fold(match.group(1).strip()) for match in found}
-    value = values.pop() if len(values) == 1 else DISAGREE
+    value = values.pop() if len(values) == 1 else None
     return StatedLine(tuple(match.group(0).strip() for match in found), value)
 
 
@@ -78,7 +77,7 @@ def disagreement(key, stated):
 
 
 def role_problem(stated):
-    if stated.value == DISAGREE:
+    if stated.value is None:
         return disagreement(ROLE, stated)
     return f"the branch notes' line `{stated.lines[0]}` names neither {AUTHOR} nor {REVIEWER}"
 
@@ -172,7 +171,7 @@ def base(worktree):
     main = gitutil.remote_main(worktree)
     if stated is None:
         return BaseRef(main, "", "", "")
-    if stated.value == DISAGREE:
+    if stated.value is None:
         sys.exit(disagreement(BASE, stated))
     branch = stated.value
     ref = gitutil.branch_ref(worktree, branch)
