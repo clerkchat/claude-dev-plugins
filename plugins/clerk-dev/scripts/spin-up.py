@@ -120,7 +120,7 @@ def stacked_hub(target, base_branch):
     return hub_dir
 
 
-def plan(target, branch, base_branch=""):
+def plan(target, branch, base_branch):
     cfg = config.load()
     main = backlog_ledger.main_of(backlog_ledger.store_of(target.wt, target.name))
     stacked_on = "" if base_branch == main else base_branch
