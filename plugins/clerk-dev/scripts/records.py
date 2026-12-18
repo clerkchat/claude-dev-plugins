@@ -70,30 +70,7 @@ import argparse, datetime, hashlib, os, re, sys
 from typing import NamedTuple
 from atomic_files import read_text, write_atomic, write_text
 import backlog_ledger, build, config, deferred_ledger, gitutil, ids, items, markdown_text, pass_ledger, paths, run_files, stores
-from branch_notes import (  # noqa
-    AUTHOR,
-    NOTES_TITLE,
-    REVIEWER,
-    ROLES,
-    UNSET,
-    BranchNotes,
-    StatedLine,
-    base,
-    branch_base,
-    branch_purpose,
-    clear_base,
-    leftover_guidance,
-    preamble_of,
-    purpose_of,
-    read_branch_notes,
-    role,
-    role_problem,
-    set_base,
-    set_role,
-    stacked_on_text,
-    stated_role,
-    with_role,
-)
+from branch_notes import ROLES, base, branch_base, clear_base, role, set_base, set_role, stacked_on_text
 from loading import readable
 from markdown_text import LIST_RE, body_section, comma_list, parse, plural, section, table, table_cells, table_rows
 from record_files import (

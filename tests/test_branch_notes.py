@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempCase, count_git_runs, init_repo, records, run_ok, run_script, write_file
+from helpers import TempCase, count_git_runs, init_repo, run_ok, run_script, write_file
 import branch_notes
 import paths
 
@@ -28,22 +28,22 @@ class BranchNotesCase(TempCase):
 
 class ReadBranchNotes(BranchNotesCase):
     def test_is_none_without_notes(self):
-        self.assertIsNone(records.read_branch_notes(self.tmp))
-        self.assertIsNone(records.branch_purpose(self.tmp))
+        self.assertIsNone(branch_notes.read_branch_notes(self.tmp))
+        self.assertIsNone(branch_notes.branch_purpose(self.tmp))
 
     def test_splits_the_text_above_the_first_section_from_the_sections(self):
         self.write_notes("# Branch notes\n\nRole: author\n\n## Purpose\n\nBuild it.\n\n## Guidance\n\n### Rule\n")
-        notes = records.read_branch_notes(self.tmp)
+        notes = branch_notes.read_branch_notes(self.tmp)
         self.assertEqual(notes.preamble, "# Branch notes\n\nRole: author")
         self.assertEqual(notes.sections, {"Purpose": "Build it.", "Guidance": "### Rule"})
 
     def test_branch_purpose_returns_only_the_purpose(self):
         self.write_notes("# Branch notes\n\n## Purpose\n\nBuild it.\n")
-        self.assertEqual(records.branch_purpose(self.tmp), "Build it.")
+        self.assertEqual(branch_notes.branch_purpose(self.tmp), "Build it.")
 
     def test_branch_purpose_is_empty_without_a_purpose(self):
         self.write_notes("# Branch notes\n\n## Guidance\n\nx\n")
-        self.assertEqual(records.branch_purpose(self.tmp), "")
+        self.assertEqual(branch_notes.branch_purpose(self.tmp), "")
 
 
 class ReadRole(BranchNotesCase):

@@ -35,6 +35,7 @@ import ledgers
 import loading
 import markdown_text
 import record_files
+import branch_notes
 import records
 import stores
 
@@ -103,7 +104,7 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         return stores.read_item(self.item_path(iid, wt))
 
     def purpose(self, wt):
-        return records.branch_purpose(wt)
+        return branch_notes.branch_purpose(wt)
 
     def notes(self, wt):
         with open(paths.notes(wt), encoding="utf-8") as f:

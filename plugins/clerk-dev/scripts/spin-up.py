@@ -243,7 +243,7 @@ def from_the_item(group):
 def write_notes(worktree, group, base_branch):
     notes_path = paths.notes(worktree)
     extra = f"\n{from_the_item(group)}" if group.owed() else ""
-    text = records.with_role(f"{records.NOTES_TITLE}\n## Purpose\n{purpose(group)}\n{extra}", records.AUTHOR)
+    text = branch_notes.with_role(f"{branch_notes.NOTES_TITLE}\n## Purpose\n{purpose(group)}\n{extra}", branch_notes.AUTHOR)
     write_atomic(notes_path, branch_notes.with_base(text, base_branch) if base_branch else text)
     return f"seeded: {notes_path}"
 
@@ -315,7 +315,7 @@ def seed_owed(worktree, taken, undo):
 
 
 def refuse_seeded(worktree):
-    if records.branch_purpose(worktree):
+    if branch_notes.branch_purpose(worktree):
         sys.exit(f"{paths.notes(worktree)} already has a Purpose; spin-up seeds only a worktree it just created")
 
 

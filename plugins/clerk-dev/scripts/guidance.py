@@ -19,7 +19,8 @@ from atomic_files import read_text, write_text
 import ids
 from markdown_text import body_section, parse
 from record_files import SCOPES, TRACKING, hub, read_rules, started
-from records import area_for, purpose_of, leftover_guidance, read_branch_notes, gist, joined
+from branch_notes import leftover_guidance, purpose_of, read_branch_notes
+from records import area_for, gist, joined
 
 
 def active(rule_list, area=None):

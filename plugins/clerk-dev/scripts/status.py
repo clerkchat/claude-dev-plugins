@@ -246,7 +246,7 @@ def milestone_drift(worktree, hub_dir, entries):
 
 
 def purpose_gaps(here, notes):
-    purpose = records.purpose_of(notes)
+    purpose = branch_notes.purpose_of(notes)
     return (
         []
         if purpose or here.on_main
@@ -261,20 +261,22 @@ def purpose_gaps(here, notes):
 def role_gaps(here, notes):
     if notes is None or here.on_main:
         return []
-    stated = records.stated_role(notes)
-    if stated and stated.value in records.ROLES:
+    stated = branch_notes.stated_role(notes)
+    if stated and stated.value in branch_notes.ROLES:
         return []
-    problem = "the branch notes have no Role line" if stated is None else records.role_problem(stated)
-    return [f"Role: {problem}; infer it as tracking.md's Branch notes describes and set it with records.py role <worktree> --set {'|'.join(records.ROLES)}"]
+    problem = "the branch notes have no Role line" if stated is None else branch_notes.role_problem(stated)
+    return [
+        f"Role: {problem}; infer it as tracking.md's Branch notes describes and set it with records.py role <worktree> --set {'|'.join(branch_notes.ROLES)}"
+    ]
 
 
 def leftover_guidance_gaps(here, notes):
-    problem = records.leftover_guidance(here.worktree, notes)
+    problem = branch_notes.leftover_guidance(here.worktree, notes)
     return [problem] if problem else []
 
 
 def notes_gaps(here):
-    notes = records.read_branch_notes(here.worktree)
+    notes = branch_notes.read_branch_notes(here.worktree)
     return purpose_gaps(here, notes) + role_gaps(here, notes) + leftover_guidance_gaps(here, notes)
 
 
@@ -337,7 +339,7 @@ def coverage_gaps(here):
         return [f"records or follow-ups name {', '.join(named)} but there is no review workspace; set one up as skills/review/workspace-manifest.md describes"]
     missing = sorted(set(named) - set(here.rows))
     # A stacked worktree's workspace file names only its hub and itself; the hub's file holds the other repositories.
-    if not missing or branch_notes.stated_base(records.read_branch_notes(here.worktree)):
+    if not missing or branch_notes.stated_base(branch_notes.read_branch_notes(here.worktree)):
         return []
     return [
         f"records or follow-ups name {', '.join(missing)} but the review workspace has no row for {them(missing)}; add {'one' if len(missing) == 1 else 'rows'}"
@@ -1696,7 +1698,7 @@ def findings_section(worktree, run, review, followups, head, out):
 def purpose_lead(here):
     if here.on_main:
         return []
-    purpose = records.branch_purpose(here.worktree)
+    purpose = branch_notes.branch_purpose(here.worktree)
     lines = [line.strip() for line in (purpose or "").splitlines() if line.strip()]
     builds = [line.split(":", 1)[1].strip() for line in lines if line.startswith("What this branch builds:")]
     lead = builds[0] if builds else next((line for line in lines if not line.startswith("Drafted ")), "")
