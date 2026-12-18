@@ -1,6 +1,6 @@
 """The record store: reading and writing a feature's record, rule, check, and ledger files, and finding their entries."""
 
-import json, os, re, sys
+import datetime, json, os, re, sys
 from typing import NamedTuple
 from atomic_files import read_text, write_atomic
 import config, gitutil, ids, markdown_text, paths, stores
@@ -37,6 +37,12 @@ def workspace(worktree):
     if match:
         hub = repos.get(match.group(1), match.group(1))
     return hub, repos
+
+
+def workspace_text(job, setup, hub_dir, rows):
+    """A workspace manifest naming hub_dir as its hub, with one (repo, worktree, main) row per repository; setup says how it was set up."""
+    table = "\n".join(markdown_text.table(("Repo", "Worktree", "Main"), rows))
+    return f"# Review workspace: {job}\n\nSet up {datetime.date.today().isoformat()} {setup}. Edit freely.\n\nHub: {hub_dir}\n\n{table}\n"
 
 
 def workspace_rows(worktree):
