@@ -7,6 +7,7 @@ from unittest import mock
 
 from helpers import (
     StartsFromTemplate,
+    branch_notes,
     TempCase,
     add_backlog_item,
     clone,
@@ -742,6 +743,37 @@ class BranchBaseTests(TempCase):
         with self.assertRaises(SystemExit) as raised:
             build.branch_base(repo.path)
         self.assertIn("git merge-base HEAD origin/main failed", str(raised.exception.code))
+
+
+class StackedBranchBaseTests(TempCase):
+    """feat/b, checked out, is cut from feat/a, which has two commits past main, and its notes name feat/a on a Base line."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = init_repo(self.path("wt"))
+        self.repo.git("checkout", "-q", "-b", "feat/a")
+        self.repo.commit("a one")
+        self.repo.commit("a two")
+        self.repo.git("checkout", "-q", "-b", "feat/b")
+        self.repo.commit("b one")
+        write_file(paths.notes(self.repo.path), branch_notes(role="author", purpose=None, base="feat/a"))
+
+    def test_the_merge_base_is_the_base_branchs_tip(self):
+        self.assertEqual(build.branch_base(self.repo.path), self.repo.git("rev-parse", "feat/a"))
+
+    def test_the_branchs_own_commits_leave_out_the_base_branchs(self):
+        self.assertEqual([subject for _, subject in build.branch_commits(self.repo.path)], ["b one"])
+
+    def test_a_commit_of_the_base_branch_is_named_as_on_it(self):
+        older = self.repo.git("rev-parse", "feat/a~1")
+        self.assertEqual(build.off_branch(self.repo.path, older), "it is on feat/a, older than this branch's base")
+
+    def test_a_commit_on_main_is_named_as_on_it_once_a_squash_merged_base_is_rebased_away(self):
+        self.repo.squash_merge("feat/a")
+        self.repo.git("checkout", "-q", "feat/b")
+        self.repo.git("rebase", "-q", "--onto", "origin/main", "feat/a")
+        older = self.repo.git("rev-parse", "origin/main~1")
+        self.assertEqual(build.off_branch(self.repo.path, older), "it is on the main branch, older than this branch's base")
 
 
 class SupersededStepTests(TempCase):

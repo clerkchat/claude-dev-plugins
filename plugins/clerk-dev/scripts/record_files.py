@@ -1,6 +1,6 @@
 """The record store: reading and writing a feature's record, rule, check, and ledger files, and finding their entries."""
 
-import json, os, re, sys
+import datetime, json, os, re, sys
 from typing import NamedTuple
 from atomic_files import read_text, write_atomic
 import config, gitutil, ids, markdown_text, paths, stores
@@ -28,15 +28,24 @@ SCOPE_OF_HOME = {scope.home: scope for scope in SCOPES}
 FEATURE_SCOPE = SCOPE_OF_HOME[ids.FEATURE]
 
 
+REPO_COLUMN, WORKTREE_COLUMN, MAIN_COLUMN = "Repo", "Worktree", "Main"
+
+
 def workspace(worktree):
     """(hub worktree or None, {repo: worktree}) from the workspace manifest."""
     text = read_text(paths.workspace(worktree), missing="")
-    repos = {row["Repo"]: row.get("Worktree", "") for row in table_rows(text) if row.get("Repo")}
+    repos = {row[REPO_COLUMN]: row.get(WORKTREE_COLUMN, "") for row in table_rows(text) if row.get(REPO_COLUMN)}
     match = re.search(r"^Hub:\s*(\S+)", text, re.M)
     hub = None
     if match:
         hub = repos.get(match.group(1), match.group(1))
     return hub, repos
+
+
+def workspace_text(job, setup, hub_dir, rows):
+    """A workspace manifest naming hub_dir as its hub, with one (repo, worktree, main) row per repository; setup says how it was set up."""
+    table = "\n".join(markdown_text.table((REPO_COLUMN, WORKTREE_COLUMN, MAIN_COLUMN), rows))
+    return f"# Review workspace: {job}\n\nSet up {datetime.date.today().isoformat()} {setup}. Edit freely.\n\nHub: {hub_dir}\n\n{table}\n"
 
 
 def workspace_rows(worktree):

@@ -106,8 +106,9 @@ from typing import NamedTuple
 from loading import load_script
 from markdown_text import comma_list, parse, plural, section, table_rows
 from record_files import entry_with_id, find_entry, ids_of, next_id, read_ledger
-from gitutil import branch_base, git, is_ancestor
-import ids, pass_ledger, paths, record_files
+from branch_notes import branch_base
+from gitutil import git, is_ancestor
+import branch_notes, ids, pass_ledger, paths, record_files
 
 measure_patch = load_script("measure-patch.py")
 
@@ -198,7 +199,8 @@ def unlinked_reason(entry):
 
 
 def off_branch(worktree, full):
-    own = branch_commits(worktree)
+    found = branch_notes.resolve_base(worktree)
+    own = commits_since(worktree, found.commit)
     if any(sha == full for sha, _ in own):
         return ""
     if not is_ancestor(worktree, full):
@@ -207,14 +209,11 @@ def off_branch(worktree, full):
             if own
             else "HEAD does not reach it, and nothing will flag that later"
         )
-    base = branch_base(worktree)
-    if not base:
+    if not found.commit:
         return ""
-    return (
-        "it is on the main branch, older than this branch's base"
-        if is_ancestor(worktree, full, base)
-        else "it is a merge commit, which the branch's own commits leave out"
-    )
+    if not is_ancestor(worktree, full, found.commit):
+        return "it is a merge commit, which the branch's own commits leave out"
+    return f"it is on {found.stacked_on or 'the main branch'}, older than this branch's base"
 
 
 def read_field(entry, line):
@@ -1166,16 +1165,20 @@ def catalogue():
     return lenses
 
 
-def branch_commits(worktree):
-    base = branch_base(worktree)
-    if not base:
+def commits_since(worktree, start):
+    if not start:
         return []
-    out = git(worktree, "log", "--no-merges", "--format=%H%x09%s", f"{base}..HEAD", check=True)
+    out = git(worktree, "log", "--no-merges", "--format=%H%x09%s", f"{start}..HEAD", check=True)
     return [(sha, subject.strip()) for sha, _, subject in (line.partition("\t") for line in out.split("\n") if line)]
 
 
+def branch_commits(worktree):
+    return commits_since(worktree, branch_base(worktree))
+
+
 def merged(worktree):
-    return bool(branch_base(worktree)) and not branch_commits(worktree)
+    start = branch_base(worktree)
+    return bool(start) and not commits_since(worktree, start)
 
 
 # A branch with no commits past main also reads as merged, so landing needs a sign it had commits: a linked entry.

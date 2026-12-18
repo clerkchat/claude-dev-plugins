@@ -18,6 +18,24 @@ class BranchOfTests(TempCase):
         self.assertEqual(gitutil.branch_of(self.repo.path), "")
 
 
+class BranchRefTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = init_repo(self.path("wt"), with_origin=False)
+
+    def test_is_the_local_branch_when_it_exists(self):
+        self.repo.git("branch", "feat")
+        self.repo.git("update-ref", "refs/remotes/origin/feat", "HEAD")
+        self.assertEqual(gitutil.branch_ref(self.repo.path, "feat"), "feat")
+
+    def test_is_the_origin_ref_when_only_origin_has_the_branch(self):
+        self.repo.git("update-ref", "refs/remotes/origin/feat", "HEAD")
+        self.assertEqual(gitutil.branch_ref(self.repo.path, "feat"), "origin/feat")
+
+    def test_is_empty_when_neither_has_the_branch(self):
+        self.assertEqual(gitutil.branch_ref(self.repo.path, "feat"), "")
+
+
 class WhenTheBranchHasNoCommitsYetTests(TempCase):
     def setUp(self):
         super().setUp()

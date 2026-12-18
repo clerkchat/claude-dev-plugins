@@ -2,6 +2,7 @@ import datetime
 import errno
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -31,9 +32,11 @@ sys.path.insert(0, SCRIPTS)
 import config
 import gitutil
 import ids
+import ledgers
 import loading
 import markdown_text
 import record_files
+import branch_notes
 import records
 import stores
 
@@ -102,7 +105,7 @@ class SpinUpCase(StartsFromTemplate, TempCase):
         return stores.read_item(self.item_path(iid, wt))
 
     def purpose(self, wt):
-        return records.branch_purpose(wt)
+        return branch_notes.branch_purpose(wt)
 
     def notes(self, wt):
         with open(paths.notes(wt), encoding="utf-8") as f:
@@ -876,6 +879,250 @@ class ForASingleItem(WithSeveralItems):
         out = self.create("feat/x", self.first).splitlines()
         self.assertEqual(out[:3], [f"worktree: {self.wt}", "branch: feat/x", "base: main (local; even with origin/main)"])
         self.assertEqual(out[3:], [f"seeded: {self.wt}/.clerk-dev/branch-notes.md", f"backlog: {self.first} scoped to feat/x", "after-create: none"])
+
+
+class StackedCase(SpinUpCase):
+    def setUp(self):
+        super().setUp()
+        self.wt = self.path("api/feat/x")
+
+    def base_worktree(self, branch="feat/a", directory=None):
+        path = self.path(f"api/{directory or branch}")
+        self.api.git("worktree", "add", "-q", "-b", branch, path)
+        git(path, "commit", "-q", "--allow-empty", "-m", "base work")
+        return path
+
+    def push(self, branch="feat/a"):
+        self.api.git("push", "-q", "origin", branch)
+        self.api.git("fetch", "-q", "origin")
+
+    def only_on_origin(self, branch="feat/a"):
+        self.api.git("branch", branch)
+        self.push(branch)
+        self.api.git("branch", "-q", "-D", branch)
+
+    def stacked(self, *items, base="feat/a", wt=None):
+        return run_ok("spin-up", "create", wt or self.api.path, "feat/x", *item_args(items), "--base", base, env=self.env)
+
+    def has_workspace(self, wt):
+        return os.path.exists(paths.workspace(wt))
+
+
+class TheStackOptions(StackedCase):
+    def test_refuses_base_and_stack_together(self):
+        code, out = self.attempt("where", self.api.path, "feat/x", "--base", "feat/a", "--stack")
+        self.assertEqual(code, 2)
+        self.assertIn("not allowed with argument", out)
+
+    def test_stack_bases_on_the_branch_checked_out_in_the_worktree(self):
+        feature = self.base_worktree()
+        self.assertEqual(self.where("feat/x", "--stack", wt=feature)["base"], "feat/a (local; not on origin)")
+
+    def test_stack_refuses_a_worktree_on_no_branch(self):
+        feature = self.base_worktree()
+        git(feature, "checkout", "-q", "--detach")
+        self.assertEqual(self.refused("where", feature, "feat/x", "--stack"), f"{feature} is on no branch, so --stack has no branch to stack on")
+
+    def test_stack_refuses_a_target_in_another_repository_creating_nothing(self):
+        web = self.registered_repo("web/web-main", "web")
+        before = self.worktrees()
+        self.assertEqual(
+            self.refused("create", web.path, "feat/x", "--item", self.idea(), "--stack"),
+            "--stack stacks on main, a branch of web, but the worktree goes in api; give --base with a branch of api",
+        )
+        self.assertEqual(self.worktrees(), before)
+
+
+class TheStackedStartPoint(StackedCase):
+    def test_is_the_local_base_branch(self):
+        feature = self.base_worktree()
+        self.stacked(self.followup())
+        self.assertEqual(git(self.wt, "rev-parse", "HEAD"), git(feature, "rev-parse", "HEAD"))
+
+    def test_is_the_origin_branch_when_there_is_no_local_one(self):
+        self.only_on_origin()
+        self.assertEqual(self.where("feat/x", "--base", "feat/a")["base"], "origin/feat/a (no local feat/a)")
+
+    def test_counts_local_commits_ahead_of_the_origin_branch(self):
+        feature = self.base_worktree()
+        self.push()
+        git(feature, "commit", "-q", "--allow-empty", "-m", "local only")
+        self.assertEqual(self.where("feat/x", "--base", "feat/a")["base"], "feat/a (local; 1 ahead of and 0 behind origin/feat/a)")
+
+    def test_refuses_a_branch_that_exists_nowhere_creating_nothing(self):
+        before = self.worktrees()
+        self.assertEqual(
+            self.refused("create", self.api.path, "feat/x", "--item", self.followup(), "--base", "feat/nope"),
+            "branch feat/nope exists neither locally nor on origin in api; give a branch that does",
+        )
+        self.assertEqual(self.worktrees(), before)
+
+    def test_gives_the_new_branch_no_upstream(self):
+        self.only_on_origin()
+        self.stacked(self.followup())
+        self.assertEqual(subprocess.run(["git", "-C", self.wt, "config", "--get", "branch.feat/x.merge"], capture_output=True).returncode, 1)
+
+
+class WhenTheBaseIsTheMainBranch(StackedCase):
+    def test_where_prints_what_it_prints_without_the_option(self):
+        self.assertEqual(self.where("feat/x", "--base", "main"), self.where("feat/x"))
+
+    def test_create_seeds_no_base_line_and_no_workspace_file(self):
+        self.stacked(self.followup(), base="main")
+        self.assertNotIn("Base:", self.notes(self.wt))
+        self.assertFalse(self.has_workspace(self.wt))
+
+
+class WhenTheBaseIsGivenAsAnOriginRef(StackedCase):
+    def test_where_names_the_bare_branch(self):
+        self.only_on_origin()
+        self.assertEqual(self.where("feat/x", "--base", "origin/feat/a")["base"], "origin/feat/a (no local feat/a)")
+
+    def test_create_seeds_the_bare_branch_in_the_base_line(self):
+        self.base_worktree()
+        self.stacked(self.followup(), base="origin/feat/a")
+        self.assertIn("Base: feat/a\n", self.notes(self.wt))
+
+    def test_the_main_branch_takes_the_main_path(self):
+        self.assertEqual(self.where("feat/x", "--base", "origin/main"), self.where("feat/x"))
+
+    def test_refuses_a_name_that_names_no_branch(self):
+        for name in ("origin/", "origin/HEAD", "HEAD"):
+            with self.subTest(name=name):
+                self.assertEqual(self.attempt("where", self.api.path, "feat/x", "--base", name), (1, f"{name} names no branch; give the branch by its name"))
+
+
+class AStackedPlan(StackedCase):
+    def test_names_the_base_worktree_as_the_hub_after_the_base(self):
+        feature = self.base_worktree()
+        lines = run_ok("spin-up", "where", self.api.path, "feat/x", "--base", "feat/a", env=self.env).splitlines()
+        self.assertEqual(lines[1:3], ["base: feat/a (local; not on origin)", f"hub: {feature}"])
+
+    def test_says_there_is_no_hub_when_no_worktree_has_the_base_checked_out(self):
+        self.api.git("branch", "feat/a")
+        self.assertEqual(self.where("feat/x", "--base", "feat/a")["hub"], "none (no worktree has feat/a checked out; the new worktree keeps its own records)")
+
+    def test_says_there_is_no_hub_when_the_base_worktree_directory_is_gone(self):
+        shutil.rmtree(self.base_worktree())
+        self.assertEqual(self.where("feat/x", "--base", "feat/a")["hub"], "none (no worktree has feat/a checked out; the new worktree keeps its own records)")
+
+    def test_a_plan_that_is_not_stacked_prints_no_hub_line(self):
+        self.assertNotIn("hub", self.where("feat/x"))
+
+    def test_refuses_a_hub_that_does_not_exist_creating_nothing(self):
+        feature = self.base_worktree()
+        write_file(paths.workspace(feature), f"Hub: {self.path('gone')}\n")
+        before = self.worktrees()
+        self.assertIn("does not exist", self.refused("create", self.api.path, "feat/x", "--item", self.followup(), "--base", "feat/a"))
+        self.assertEqual(self.worktrees(), before)
+
+    def test_refuses_a_hub_whose_path_has_whitespace(self):
+        feature = self.base_worktree(directory="feat/a b")
+        self.assertEqual(
+            self.refused("where", self.api.path, "feat/x", "--base", "feat/a"),
+            f"the hub {feature} has whitespace in its path, which the Hub line of a workspace file cannot hold",
+        )
+
+
+class WhenAFollowUpIsStackedOnAWorktree(StackedCase):
+    def setUp(self):
+        super().setUp()
+        self.feature = self.base_worktree()
+        self.item_id = self.followup()
+        self.out = self.stacked(self.item_id).splitlines()
+
+    def test_seeds_the_base_line_under_the_role(self):
+        self.assertTrue(self.notes(self.wt).startswith("# Branch notes\n\nRole: author\nBase: feat/a\n\n## Purpose\n"))
+
+    def test_writes_a_workspace_file_naming_the_hub_and_this_worktree(self):
+        with open(paths.workspace(self.wt), encoding="utf-8") as f:
+            self.assertEqual(
+                f.read(),
+                f"# Review workspace: feat/x\n\nSet up {TODAY} by spin-up, stacked on feat/a. Edit freely.\n\nHub: {self.feature}\n\n"
+                + "\n".join(markdown_text.table(("Repo", "Worktree", "Main"), [("api", self.wt, "")]))
+                + "\n",
+            )
+
+    def test_the_new_worktree_files_its_records_in_the_hub(self):
+        self.assertEqual(record_files.hub(self.wt), self.feature)
+
+    def test_the_hub_counts_the_new_worktree_among_its_builders(self):
+        with mock.patch.dict(os.environ, self.env):
+            self.assertIn(self.wt, [path for _, _, path in ledgers.builders(self.feature, record_files.workspace_rows(self.feature))])
+
+    def test_prints_the_hub_then_seeds_the_files_before_the_backlog(self):
+        self.assertEqual(
+            self.out[2:7],
+            [
+                "base: feat/a (local; not on origin)",
+                f"hub: {self.feature}",
+                f"seeded: {paths.notes(self.wt)}",
+                f"seeded: {paths.workspace(self.wt)}",
+                f"backlog: {self.item_id} scoped to feat/x",
+            ],
+        )
+
+    def test_quotes_the_item_as_today(self):
+        self.assertIn("## From the item (quoted, not Purpose)\n\n> Contract: changed: GET /x: now requires exportId", self.notes(self.wt))
+
+
+class WhenNoWorktreeHasTheBaseCheckedOut(StackedCase):
+    def setUp(self):
+        super().setUp()
+        self.api.git("branch", "feat/a")
+        self.other = self.path("api/feat/other")
+        self.api.git("worktree", "add", "-q", "-b", "feat/other", self.other)
+        self.stacked(self.idea(), wt=self.other)
+
+    def test_seeds_the_base_line(self):
+        self.assertIn("Base: feat/a\n", self.notes(self.wt))
+
+    def test_writes_no_workspace_file(self):
+        self.assertFalse(self.has_workspace(self.wt))
+
+    def test_keeps_its_own_records_rather_than_those_of_the_worktree_it_ran_from(self):
+        self.assertEqual(len(record_files.records(self.wt)), 1)
+
+
+class WhenAnIdeaIsStackedOnAWorktree(StackedCase):
+    def setUp(self):
+        super().setUp()
+        self.feature = self.base_worktree()
+        self.item_id = self.idea()
+
+    def test_writes_the_brainstorm_in_the_hub(self):
+        self.stacked(self.item_id)
+        self.assertEqual(self.brainstorm(self.feature)[0]["from"], self.item_id)
+
+    def test_starts_the_hubs_feature_named_after_the_idea(self):
+        self.stacked(self.item_id)
+        self.assertEqual(record_files.feature_name(self.feature), "Phone digits")
+
+    def test_keeps_a_feature_the_hub_already_has(self):
+        run_ok("records", "start", self.feature, "Arrival table", "--summary", "Tables.", env=self.env)
+        out = self.stacked(self.item_id)
+        self.assertEqual((record_files.feature_name(self.feature), record_files.feature_summary(self.feature)), ("Arrival table", "Tables."))
+        self.assertNotIn("feature.md", out)
+
+
+class WhenSeedingAStackedIdeaFails(StackedCase):
+    def test_a_rerun_after_the_printed_commands_leaves_one_brainstorm_adopted(self):
+        feature = self.base_worktree()
+        idea, followup = self.idea(), self.followup()
+        self.refuse_writes_to(followup)
+        _, _, err = run_in_process("spin-up", "create", self.api.path, "feat/x", *item_args([idea, followup]), "--base", "feat/a", env=self.env)
+        self.run_undo(err.splitlines())
+        self.allow_writes_to(followup)
+        self.stacked(idea, followup)
+        [record] = record_files.records(feature)
+        self.assertEqual(self.item(idea, self.wt)["outcome"], f"adopted as {record['id']}")
+
+
+class WhenStackedOnAStackedWorktree(StackedCase):
+    def test_gets_the_hub_its_base_worktree_resolves_to(self):
+        feature = self.base_worktree()
+        self.stacked(self.followup())
+        self.assertEqual(self.where("feat/y", "--base", "feat/x")["hub"], feature)
 
 
 class ThePluginText(unittest.TestCase):

@@ -111,11 +111,16 @@ The base is the branch the pull request merges into, per repository:
    --json number,url,baseRefName,body` (owner and repo from `git -C <worktree>
    remote get-url origin`), skipped silently when `gh` is missing or finds no
    pull request. Keep its number, link, and body for later steps;
-3. else the branch this one was cut from, as its reflog records it: the last
+3. else the branch the worktree is stacked on: when `python3
+   ${CLAUDE_PLUGIN_ROOT}/scripts/records.py base <worktree>` prints a branch on
+   its `stacked on:` line, the base is `origin/<that branch>`. Read it even when
+   an open pull request gave the base, and when the two differ, say so in one
+   line in the report;
+4. else the branch this one was cut from, as its reflog records it: the last
    line of `git reflog show --format=%gs <branch>` reads `branch: Created from
    <start point>` when the branch was created here, and a start point that is
    a branch other than the default is the base;
-4. else the closest branch that holds its first commit. The default is the
+5. else the closest branch that holds its first commit. The default is the
    workspace row's `Main`, else `origin/HEAD`. Take the first commit after the
    merge base with the default (`git rev-list --first-parent --reverse <merge
    base>..HEAD`) and list the remote branches that hold it (`git for-each-ref

@@ -175,9 +175,11 @@ def write_file(path, text):
         f.write(text)
 
 
-def branch_notes(role=None, purpose="Builds X."):
-    """Branch notes text with the given Role line and Purpose body; None leaves that part out."""
+def branch_notes(role=None, purpose="Builds X.", base=None):
+    """Branch notes text with the given Role line, Base line, and Purpose body; None leaves that part out."""
     role_part = f"\nRole: {role}\n" if role else ""
+    if base:
+        role_part = (role_part or "\n") + f"Base: {base}\n"
     purpose_part = f"\n## Purpose\n{purpose}\n" if purpose else ""
     return f"# Branch notes\n{role_part}{purpose_part}"
 

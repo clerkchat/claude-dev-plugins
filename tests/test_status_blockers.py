@@ -617,6 +617,33 @@ class SetupTests(BlockersCase):
         self.assertIn(f"- 004.md in {store} is not named BL-<number>.md, so it is not an item; it is left out of the backlog", self.setup_gaps())
 
 
+class WorkspaceRowCase(BlockersCase):
+    def setUp(self):
+        super().setUp()
+        add_backlog_item(self.repo.path, "followup", "Send exportId back", "--origin", "web abc1234")
+        write_workspace(self.repo.path, [("api", self.repo.path)])
+
+
+class WorkspaceRowTests(WorkspaceRowCase):
+    def test_names_the_repository_the_workspace_has_no_row_for(self):
+        self.assertIn("name web but the review workspace has no row for it", self.setup_gaps())
+
+
+class WhenTheBranchNotesHaveABaseLineTests(WorkspaceRowCase):
+    def setUp(self):
+        super().setUp()
+        write_file(paths.notes(self.repo.path), branch_notes(role="author", purpose=None, base="feat/under"))
+
+    def test_the_missing_row_is_a_gap_when_the_hub_is_this_worktree(self):
+        self.assertIn("has no row", self.setup_gaps())
+
+    def test_the_missing_row_is_no_gap_when_the_hub_is_another_worktree(self):
+        hub = os.path.join(os.path.dirname(self.repo.path), "hub")
+        os.makedirs(hub)
+        write_workspace(self.repo.path, [("api", self.repo.path)], hub=hub)
+        self.assertNotIn("has no row", self.setup_gaps())
+
+
 class WhenTheWorktreeHasNoConfigRowTests(BlockersCase):
     def setUp(self):
         super().setUp()
@@ -732,6 +759,38 @@ class PreflightTests(PreflightCase):
         tip = self.repo.git("rev-parse", "HEAD")
         os.remove(os.path.join(self.repo.path, ".git", "objects", tip[:2], tip[2:]))
         self.assertIn("preflight failed: git merge-base HEAD origin/main failed", run_ok("preflight", self.repo.path))
+
+
+class PreflightBaseTests(PreflightCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git("checkout", "-q", "-b", "under")
+        self.repo.commit("under one")
+        self.repo.git("checkout", "-q", "feat")
+
+    def base_lines(self):
+        return [line for line in run_ok("preflight", self.repo.path).splitlines() if line.startswith("- Base:")]
+
+    def write_base(self, branch):
+        write_file(paths.notes(self.repo.path), branch_notes(role="author", purpose=None, base=branch))
+
+    def test_names_the_base_branch_of_a_stacked_worktree(self):
+        self.write_base("under")
+        self.assertEqual(self.base_lines(), ["- Base: under"])
+
+    def test_says_why_a_base_line_no_longer_holds(self):
+        self.write_base("gone")
+        self.assertEqual(self.base_lines(), ["- Base: none (the Base line names gone, which no longer exists here or on origin)"])
+
+    def test_prints_no_base_line_without_one(self):
+        self.assertEqual(self.base_lines(), [])
+
+    def test_says_a_squash_merged_base_lapsed_once_it_is_rebased_away(self):
+        self.write_base("under")
+        self.repo.squash_merge("under")
+        self.repo.git("checkout", "-q", "feat")
+        self.repo.git("rebase", "-q", "--onto", "origin/main", "under")
+        self.assertEqual(self.base_lines(), ["- Base: none (the Base line names under, which meets this branch behind its merge base with origin/main)"])
 
 
 class PreflightRoleTests(PreflightCase):

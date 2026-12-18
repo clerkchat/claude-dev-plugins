@@ -96,6 +96,25 @@ def remote_main(worktree):
     )
 
 
+def has_ref(worktree, ref):
+    return bool(git(worktree, "rev-parse", "--verify", "-q", ref))
+
+
+def bare_branch(name):
+    """The branch a name given as origin/<branch> or <branch> refers to; exits when it names no branch."""
+    branch = name.removeprefix("origin/")
+    if branch in ("", "HEAD"):
+        sys.exit(f"{name} names no branch; give the branch by its name")
+    return branch
+
+
+def branch_ref(worktree, branch):
+    """The local branch, else its origin ref, else "": the ref that names where the branch is."""
+    if has_ref(worktree, f"refs/heads/{branch}"):
+        return branch
+    return f"origin/{branch}" if has_ref(worktree, f"refs/remotes/origin/{branch}") else ""
+
+
 def is_ancestor(worktree, ancestor, descendant="HEAD"):
     return git_run(worktree, "merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
 
@@ -104,16 +123,12 @@ def merge_base(worktree, left, right):
     return git(worktree, "merge-base", left, right)
 
 
-def branch_base(worktree):
-    """The merge base with the remote main branch, or "" when there is none."""
-    main = remote_main(worktree)
-    if not main:
-        git(worktree, "rev-parse", "--git-dir", check=True)
-        return ""
-    args = ("merge-base", "HEAD", main)
+def merge_base_or_exit(worktree, left, right):
+    """The merge base of left and right, "" when they share none or left names no commit yet (an unborn HEAD); exits with git's message when git fails otherwise."""
+    args = ("merge-base", left, right)
     result = git_run(worktree, *args)
     if result.returncode > 1:
-        if not git(worktree, "rev-parse", "--verify", "-q", "HEAD"):
+        if not has_ref(worktree, left):
             return ""
         sys.exit(git_failure(worktree, args, result))
     return result.stdout.strip()
@@ -151,3 +166,7 @@ def worktrees(worktree, check=False):
         if fields.get("worktree"):
             out.append(Worktree(os.path.realpath(fields["worktree"]), fields.get("branch", "").removeprefix("refs/heads/")))
     return out
+
+
+def checked_out_at(worktree, branch):
+    return next((found.path for found in worktrees(worktree) if found.branch == branch), None)

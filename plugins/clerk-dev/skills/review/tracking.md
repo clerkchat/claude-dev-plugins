@@ -60,6 +60,23 @@ Out of scope: <what the branch is not for>.
 - 2026-10-09. Also handles X (added when the user widened the scope).
 ```
 
+A branch stacked on another branch carries a Base line under the Role line:
+
+```
+Role: author
+Base: feat/arrival-table
+```
+
+The Base line names the branch this one was created from, without `origin/`.
+Read it with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/records.py base <worktree>`,
+which prints the base ref, its merge base with HEAD, and the branch the
+worktree is stacked on; the merge base is what every skill takes as `BASE`.
+Only the `spin-up` skill and `records.py base <worktree> --set <branch>` (or
+`--clear`) write the line, and a session that edits the notes keeps it. It
+stops holding once its branch is contained in the remote main or no longer
+exists, and `records.py base` then measures against the remote main and says
+why.
+
 The Role line sits above Purpose, so Purpose and the guidance file never carry
 it. Read it with `records.py role <worktree>`, which prints `author`,
 `reviewer`, or `unset`, and change it only with `records.py role <worktree>
@@ -90,8 +107,9 @@ of the record it names; only feature rules have an area.
 
 Drafting Purpose when the file or section is missing:
 
-1. Find the base: `git merge-base HEAD origin/<main>`, with `<main>` from
-   `git rev-parse --abbrev-ref origin/HEAD`. Never use the local main.
+1. Find the base: the `commit:` line of `python3
+   ${CLAUDE_PLUGIN_ROOT}/scripts/records.py base <worktree>`, the merge base
+   with the branch's base ref. Never use the local main.
 2. Read what the branch has done: the full commit messages
    (`git log --format='%h %s%n%b' <base>..HEAD`; the newest fifty are enough),
    `git diff --stat <base>...HEAD`, and `git status --short` for uncommitted
