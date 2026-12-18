@@ -2,6 +2,7 @@ import datetime
 import errno
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -972,6 +973,20 @@ class WhenTheBaseIsTheMainBranch(StackedCase):
         self.assertFalse(self.has_workspace(self.wt))
 
 
+class WhenTheBaseIsGivenAsAnOriginRef(StackedCase):
+    def test_where_names_the_bare_branch(self):
+        self.only_on_origin()
+        self.assertEqual(self.where("feat/x", "--base", "origin/feat/a")["base"], "origin/feat/a (no local feat/a)")
+
+    def test_create_seeds_the_bare_branch_in_the_base_line(self):
+        self.base_worktree()
+        self.stacked(self.followup(), base="origin/feat/a")
+        self.assertIn("Base: feat/a\n", self.notes(self.wt))
+
+    def test_the_main_branch_takes_the_main_path(self):
+        self.assertEqual(self.where("feat/x", "--base", "origin/main"), self.where("feat/x"))
+
+
 class AStackedPlan(StackedCase):
     def test_names_the_base_worktree_as_the_hub_after_the_base(self):
         feature = self.base_worktree()
@@ -980,6 +995,10 @@ class AStackedPlan(StackedCase):
 
     def test_says_there_is_no_hub_when_no_worktree_has_the_base_checked_out(self):
         self.api.git("branch", "feat/a")
+        self.assertEqual(self.where("feat/x", "--base", "feat/a")["hub"], "none (no worktree has feat/a checked out; the new worktree keeps its own records)")
+
+    def test_says_there_is_no_hub_when_the_base_worktree_directory_is_gone(self):
+        shutil.rmtree(self.base_worktree())
         self.assertEqual(self.where("feat/x", "--base", "feat/a")["hub"], "none (no worktree has feat/a checked out; the new worktree keeps its own records)")
 
     def test_a_plan_that_is_not_stacked_prints_no_hub_line(self):

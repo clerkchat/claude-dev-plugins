@@ -100,6 +100,11 @@ def has_ref(worktree, ref):
     return bool(git(worktree, "rev-parse", "--verify", "-q", ref))
 
 
+def bare_branch(name):
+    """The branch a name given as origin/<branch> or <branch> refers to."""
+    return name.removeprefix("origin/")
+
+
 def branch_ref(worktree, branch):
     """The local branch, else its origin ref, else "": the ref that names where the branch is."""
     if has_ref(worktree, f"refs/heads/{branch}"):

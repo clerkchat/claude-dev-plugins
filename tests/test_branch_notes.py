@@ -221,6 +221,10 @@ class BaseTests(StackedCase):
         self.write_notes(stacked_notes("disagree"))
         self.assertEqual(self.base(), ("origin/main", "", "disagree no longer exists here or on origin"))
 
+    def test_names_a_base_line_that_names_no_branch(self):
+        self.write_notes("# Branch notes\n\nBase:\n")
+        self.assertEqual(run_script("records", "base", self.worktree), (1, "the branch notes' line `Base:` names no branch"))
+
     def test_names_the_base_lines_that_disagree(self):
         self.write_notes("# Branch notes\n\nBase: feat/a\nBase: feat/A\n")
         self.assertEqual(run_script("records", "base", self.worktree), (1, "the branch notes' Base lines disagree: `Base: feat/a` and `Base: feat/A`"))
@@ -283,6 +287,13 @@ class SetBaseTests(StackedCase):
 
     def test_prints_the_base_it_set(self):
         self.assertEqual(self.print_base("--set", "feat/a"), f"ref: feat/a\ncommit: {self.sha('feat/a')}\nstacked on: feat/a")
+
+    def test_strips_a_leading_origin_from_the_branch(self):
+        self.print_base("--set", "origin/feat/a")
+        self.assertEqual(self.notes(), "# Branch notes\n\nBase: feat/a\n")
+
+    def test_refuses_origin_main_as_the_main_branch(self):
+        self.assertEqual(self.refusal("origin/main"), (1, "not setting the Base line to main: it is the main branch, which needs no Base line"))
 
     def test_refuses_a_branch_neither_local_nor_on_origin(self):
         self.assertEqual(self.refusal("feat/gone"), (1, "not setting the Base line to feat/gone: it exists neither locally nor on origin"))

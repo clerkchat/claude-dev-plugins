@@ -111,7 +111,7 @@ def stack_base(worktree, target):
 
 def stacked_hub(target, base_branch):
     """The hub of the worktree that has base_branch checked out, or "" when none has."""
-    base_worktree = next((found.path for found in gitutil.worktrees(target.wt) if found.branch == base_branch), "")
+    base_worktree = next((found.path for found in gitutil.worktrees(target.wt) if found.branch == base_branch and os.path.isdir(found.path)), "")
     if not base_worktree:
         return ""
     hub_dir = os.path.realpath(record_files.hub(base_worktree))
@@ -123,6 +123,7 @@ def stacked_hub(target, base_branch):
 def plan(target, branch, base_branch):
     cfg = config.load()
     main = backlog_ledger.main_of(backlog_ledger.store_of(target.wt, target.name))
+    base_branch = gitutil.bare_branch(base_branch)
     stacked_on = "" if base_branch == main else base_branch
     base, line = start_point(target, stacked_on) if stacked_on else base_of(target, main)
     hub_dir = stacked_hub(target, stacked_on) if stacked_on else ""

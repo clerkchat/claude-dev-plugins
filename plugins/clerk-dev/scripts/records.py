@@ -1224,9 +1224,10 @@ def base_refusal(worktree, branch):
 
 def print_base(args):
     if args.set:
-        if refusal := base_refusal(args.wt, args.set):
-            sys.exit(f"not setting the Base line to {args.set}: {refusal}")
-        set_base(args.wt, args.set)
+        branch = gitutil.bare_branch(args.set)
+        if refusal := base_refusal(args.wt, branch):
+            sys.exit(f"not setting the Base line to {branch}: {refusal}")
+        set_base(args.wt, branch)
     elif args.clear:
         clear_base(args.wt)
     found = base(args.wt)

@@ -174,6 +174,8 @@ def base(worktree):
     if stated.value is None:
         sys.exit(disagreement(BASE, stated))
     branch = stated.value
+    if not branch:
+        sys.exit(f"the branch notes' line `{stated.lines[0]}` names no branch")
     ref = gitutil.branch_ref(worktree, branch)
     if not ref:
         return BaseRef(main, "", branch, "no longer exists here or on origin")
