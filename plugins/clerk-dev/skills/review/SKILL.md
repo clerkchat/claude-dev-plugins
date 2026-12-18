@@ -424,8 +424,8 @@ need to read it unless debugging agent output.
 
 `$ARGUMENTS` may contain, in any order:
 
-- A target, one of: nothing (the current branch against the remote main branch,
-  plus uncommitted work; incremental when an earlier review of this branch
+- A target, one of: nothing (the current branch against its base, the branch
+  it is stacked on or else the remote main branch, plus uncommitted work; incremental when an earlier review of this branch
   exists, see Incremental review); a branch name; a PR number; a path or several
   paths (restricts the diff to those paths); a commit range such as
   `HEAD~5..HEAD` or `abc123..HEAD`; `since <ref>`; one commit (`HEAD`, `abc123`;
@@ -640,8 +640,8 @@ is not counted twice.
 When the branch has a review to join (as under Narrow review), run it as an
 incremental run on that review, with these differences:
 
-1. Scope is the whole branch: `BASE` is the merge base with the remote main
-   branch, `HEAD` the current commit, plus uncommitted work, as in a full
+1. Scope is the whole branch: `BASE` is the `commit:` line of `records.py
+   base <worktree>`, `HEAD` the current commit, plus uncommitted work, as in a full
    review. Write a fresh `target.txt` (the branch, that `BASE`, `HEAD`): the
    whole branch has now been read, so the next incremental review starts here.
 2. The lens set is the routed lenses that can find something at the bar:

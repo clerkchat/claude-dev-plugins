@@ -594,7 +594,8 @@ class StackedBranchSkillTextTest(unittest.TestCase):
                 self.assertNotIn("git merge-base HEAD origin/<main>", text)
 
     def test_review_and_tracking_take_base_from_records_base(self):
-        self.assertEqual(self.review.count("records.py base <worktree>"), 3)
+        self.assertIn("records.py base <worktree>", self.review)
+        self.assertNotIn("merge base with the remote main", self.review)
         self.assertIn("scripts/records.py base <worktree>", self.tracking)
 
     def test_cross_repository_lens_lets_a_filled_main_cell_win(self):
