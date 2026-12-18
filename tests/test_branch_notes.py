@@ -237,6 +237,12 @@ class BranchBaseTests(StackedCase):
         branch_notes.branch_base(self.worktree)
         self.assertEqual(spawn_git.call_count, 2)
 
+    def test_is_the_base_branchs_tip_while_a_squash_merged_base_is_not_yet_rebased_away(self):
+        self.repo.squash_merge("feat/a")
+        self.repo.git("checkout", "-q", "feat/b")
+        self.write_notes(stacked_notes())
+        self.assertEqual(branch_notes.branch_base(self.worktree), self.sha("feat/a"))
+
     def test_is_the_merge_base_with_the_remote_main_once_a_squash_merged_base_is_rebased_away(self):
         self.repo.squash_merge("feat/a")
         self.repo.git("checkout", "-q", "feat/b")
