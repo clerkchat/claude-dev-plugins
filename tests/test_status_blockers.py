@@ -632,9 +632,15 @@ class WorkspaceRowTests(WorkspaceRowCase):
 class WhenTheBranchNotesHaveABaseLineTests(WorkspaceRowCase):
     def setUp(self):
         super().setUp()
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: author\nBase: feat/under\n")
+        write_file(paths.notes(self.repo.path), branch_notes(role="author", purpose=None, base="feat/under"))
 
-    def test_the_missing_row_is_no_gap(self):
+    def test_the_missing_row_is_a_gap_when_the_hub_is_this_worktree(self):
+        self.assertIn("has no row", self.setup_gaps())
+
+    def test_the_missing_row_is_no_gap_when_the_hub_is_another_worktree(self):
+        hub = os.path.join(os.path.dirname(self.repo.path), "hub")
+        os.makedirs(hub)
+        write_workspace(self.repo.path, [("api", self.repo.path)], hub=hub)
         self.assertNotIn("has no row", self.setup_gaps())
 
 
@@ -766,7 +772,7 @@ class PreflightBaseTests(PreflightCase):
         return [line for line in run_ok("preflight", self.repo.path).splitlines() if line.startswith("- Base:")]
 
     def write_base(self, branch):
-        write_file(paths.notes(self.repo.path), f"# Branch notes\n\nRole: author\nBase: {branch}\n")
+        write_file(paths.notes(self.repo.path), branch_notes(role="author", purpose=None, base=branch))
 
     def test_names_the_base_branch_of_a_stacked_worktree(self):
         self.write_base("under")

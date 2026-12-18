@@ -153,10 +153,6 @@ def instruct(worktree, text, value, note=None):
     return item
 
 
-def checked_out_at(store, branch):
-    return next((wt.path for wt in gitutil.worktrees(store.wt) if wt.branch == branch), None)
-
-
 PURPOSE = "Purpose"
 OUT_OF_SCOPE = "Out of scope:"
 
@@ -185,7 +181,7 @@ def warn(message):
 
 def name_in_purpose(worktree, store, item, branch):
     """The line saying the item was added to the Purpose of the worktree that has branch checked out; warns when it could not be."""
-    target = checked_out_at(store, branch)
+    target = gitutil.checked_out_at(store.wt, branch)
     if target is None:
         return warn(f"no worktree has {branch} checked out, so no Purpose names {item['id']}; add it to the branch notes when one does")
     path, notes = read_notes(target)
@@ -199,7 +195,7 @@ def name_in_purpose(worktree, store, item, branch):
 
 def drop_from_purpose(store, item, branch):
     """The line saying the dated line a rescope onto branch wrote was taken out of its Purpose, or None when there was none."""
-    target = checked_out_at(store, branch)
+    target = gitutil.checked_out_at(store.wt, branch)
     if target is None:
         return None
     path, notes = read_notes(target)

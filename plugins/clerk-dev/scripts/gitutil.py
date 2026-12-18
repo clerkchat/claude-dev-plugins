@@ -166,3 +166,7 @@ def worktrees(worktree, check=False):
         if fields.get("worktree"):
             out.append(Worktree(os.path.realpath(fields["worktree"]), fields.get("branch", "").removeprefix("refs/heads/")))
     return out
+
+
+def checked_out_at(worktree, branch):
+    return next((found.path for found in worktrees(worktree) if found.branch == branch), None)

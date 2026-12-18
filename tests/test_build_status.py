@@ -7,6 +7,7 @@ from unittest import mock
 
 from helpers import (
     StartsFromTemplate,
+    branch_notes,
     TempCase,
     add_backlog_item,
     clone,
@@ -755,7 +756,7 @@ class StackedBranchBaseTests(TempCase):
         self.repo.commit("a two")
         self.repo.git("checkout", "-q", "-b", "feat/b")
         self.repo.commit("b one")
-        write_file(paths.notes(self.repo.path), "# Branch notes\n\nRole: author\nBase: feat/a\n")
+        write_file(paths.notes(self.repo.path), branch_notes(role="author", purpose=None, base="feat/a"))
 
     def test_the_merge_base_is_the_base_branchs_tip(self):
         self.assertEqual(build.branch_base(self.repo.path), self.repo.git("rev-parse", "feat/a"))

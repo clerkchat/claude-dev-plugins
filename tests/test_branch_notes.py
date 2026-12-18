@@ -1,6 +1,7 @@
 import os
 import unittest
 
+from helpers import branch_notes as notes_text
 from helpers import TempCase, count_git_runs, init_repo, run_ok, run_script, write_file
 import branch_notes
 import paths
@@ -10,7 +11,7 @@ AUTHOR_NOTES = "# Branch notes\n\nRole: author\n\n## Purpose\n\nBuild it.\n"
 
 
 def stacked_notes(branch="feat/a"):
-    return f"# Branch notes\n\nRole: author\nBase: {branch}\n\n## Purpose\n\nBuild it.\n"
+    return notes_text(role="author", purpose="\nBuild it.", base=branch)
 
 
 class BranchNotesCase(TempCase):

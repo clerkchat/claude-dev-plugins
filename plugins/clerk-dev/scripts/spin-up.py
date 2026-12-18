@@ -111,8 +111,8 @@ def stack_base(worktree, target):
 
 def stacked_hub(target, base_branch):
     """The hub of the worktree that has base_branch checked out, or "" when none has."""
-    base_worktree = next((found.path for found in gitutil.worktrees(target.wt) if found.branch == base_branch and os.path.isdir(found.path)), "")
-    if not base_worktree:
+    base_worktree = gitutil.checked_out_at(target.wt, base_branch)
+    if not base_worktree or not os.path.isdir(base_worktree):
         return ""
     hub_dir = os.path.realpath(record_files.hub(base_worktree))
     if re.search(r"\s", hub_dir):
@@ -120,7 +120,10 @@ def stacked_hub(target, base_branch):
     return hub_dir
 
 
-def plan(target, branch, base_branch):
+def plan(worktree, repo, branch, base_branch, stack):
+    target = target_named(worktree, repo)
+    if stack:
+        base_branch = stack_base(worktree, target)
     cfg = config.load()
     main = backlog_ledger.main_of(backlog_ledger.store_of(target.wt, target.name))
     base_branch = gitutil.bare_branch(base_branch) if base_branch else ""
@@ -128,11 +131,6 @@ def plan(target, branch, base_branch):
     base, line = start_point(target, stacked_on) if stacked_on else base_of(target, main)
     hub_dir = stacked_hub(target, stacked_on) if stacked_on else ""
     return Plan(target, branch, worktree_path(target, cfg.pattern, branch), base, line, cfg.after_create, stacked_on, hub_dir)
-
-
-def planned(worktree, repo, branch, base_branch, stack):
-    target = target_named(worktree, repo)
-    return plan(target, branch, stack_base(worktree, target) if stack else base_branch)
 
 
 def base_lines(spin_plan):
@@ -279,7 +277,10 @@ def adopt(worktree, taken, brainstorm_id, undo):
 
 
 def brainstorm_of(hub_dir, idea):
-    return next((record for record in record_files.records(hub_dir) if record["type"] == BRAINSTORM and record.get("from") == idea.id), None)
+    return next(
+        (record for record in record_files.records(hub_dir) if record["type"] == BRAINSTORM and record.get("from") == idea.id),
+        None,
+    )
 
 
 def seed_brainstorm(worktree, hub_dir, group, idea):
@@ -397,7 +398,7 @@ def seed_created(spin_plan, origin, group):
 
 def create(worktree, branch, texts, base_branch, stack):
     group = take(worktree, texts)
-    spin_plan = planned(worktree, backlog_ledger.owner(group.items[0].item), branch, base_branch, stack)
+    spin_plan = plan(worktree, backlog_ledger.owner(group.items[0].item), branch, base_branch, stack)
     refuse_taken(spin_plan)
     add_worktree(spin_plan)
     for line in (f"worktree: {spin_plan.path}", f"branch: {branch}", *base_lines(spin_plan)):
@@ -435,7 +436,7 @@ def main():
     add_base_options(create_parser)
     args = parser.parse_args()
     if args.cmd == "where":
-        spin_plan = planned(args.wt, args.repo, args.branch, args.base, args.stack)
+        spin_plan = plan(args.wt, args.repo, args.branch, args.base, args.stack)
         refuse_taken(spin_plan)
         print("\n".join(where_lines(spin_plan)))
     else:

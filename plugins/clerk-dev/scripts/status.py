@@ -331,6 +331,10 @@ def feature_gaps(here, built):
     )
 
 
+def hub_is_elsewhere(here):
+    return bool(here.hub_dir) and not same_path(here.hub_dir, here.worktree)
+
+
 def coverage_gaps(here):
     named = other_repos(here)
     if not named:
@@ -339,7 +343,7 @@ def coverage_gaps(here):
         return [f"records or follow-ups name {', '.join(named)} but there is no review workspace; set one up as skills/review/workspace-manifest.md describes"]
     missing = sorted(set(named) - set(here.rows))
     # A stacked worktree's workspace file names only its hub and itself; the hub's file holds the other repositories.
-    if not missing or branch_notes.stated_base(branch_notes.read_branch_notes(here.worktree)):
+    if not missing or (branch_notes.stated_base(branch_notes.read_branch_notes(here.worktree)) and hub_is_elsewhere(here)):
         return []
     return [
         f"records or follow-ups name {', '.join(missing)} but the review workspace has no row for {them(missing)}; add {'one' if len(missing) == 1 else 'rows'}"
