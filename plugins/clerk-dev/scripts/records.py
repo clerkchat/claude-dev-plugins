@@ -70,7 +70,7 @@ import argparse, datetime, hashlib, os, re, sys
 from typing import NamedTuple
 from atomic_files import read_text, write_atomic, write_text
 import backlog_ledger, build, config, deferred_ledger, gitutil, ids, items, markdown_text, pass_ledger, paths, run_files, stores
-from branch_notes import ROLES, base, branch_base, clear_base, role, set_base, set_role, stacked_on_text
+from branch_notes import ROLES, clear_base, resolve_base, role, set_base, set_role, stacked_on_text
 from loading import readable
 from markdown_text import LIST_RE, body_section, comma_list, parse, plural, section, table, table_cells, table_rows
 from record_files import (
@@ -1230,8 +1230,8 @@ def print_base(args):
         set_base(args.wt, branch)
     elif args.clear:
         clear_base(args.wt)
-    found = base(args.wt)
-    print(f"ref: {found.ref or 'none'}\ncommit: {branch_base(args.wt) or 'none'}\nstacked on: {stacked_on_text(found)}")
+    found = resolve_base(args.wt)
+    print(f"ref: {found.ref or 'none'}\ncommit: {found.commit or 'none'}\nstacked on: {stacked_on_text(found)}")
 
 
 WITHOUT_FEATURE = {"base": print_base, "hub": print_hub, "names": print_names, "role": print_role}

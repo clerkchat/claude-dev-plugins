@@ -19,13 +19,13 @@ class BranchNotes(NamedTuple):
 
 class BaseRef(NamedTuple):
     ref: str
-    stacked_on: str
+    commit: str
     named: str
     why_lapsed: str
 
     @property
-    def lapsed(self):
-        return f"{self.named} {self.why_lapsed}" if self.why_lapsed else ""
+    def stacked_on(self):
+        return "" if self.why_lapsed else self.named
 
 
 NOTES_TITLE = "# Branch notes\n"
@@ -165,12 +165,19 @@ def leftover_guidance(worktree, notes):
     )
 
 
-def base(worktree):
-    """The ref the branch is measured against: the Base line's branch while it holds, else the remote main; with the branch it is stacked on, or why the Base line no longer holds. Exits naming the Base lines when they disagree."""
+def measured_from(worktree, ref, named="", why_lapsed=""):
+    if not ref:
+        gitutil.git(worktree, "rev-parse", "--git-dir", check=True)
+        return BaseRef("", "", named, why_lapsed)
+    return BaseRef(ref, gitutil.merge_base_or_exit(worktree, "HEAD", ref), named, why_lapsed)
+
+
+def resolve_base(worktree):
+    """The ref the branch is measured against and its merge base with HEAD: the Base line's branch while it holds, else the remote main; with the branch it is stacked on, or why the Base line no longer holds. Exits naming the Base lines when they disagree, and with git's message when git fails."""
     stated = stated_base(read_branch_notes(worktree))
     main = gitutil.remote_main(worktree)
     if stated is None:
-        return BaseRef(main, "", "", "")
+        return measured_from(worktree, main)
     if stated.value is None:
         sys.exit(disagreement(BASE, stated))
     branch = stated.value
@@ -178,39 +185,25 @@ def base(worktree):
         sys.exit(f"the branch notes' line `{stated.lines[0]}` names no branch")
     ref = gitutil.branch_ref(worktree, branch)
     if not ref:
-        return BaseRef(main, "", branch, "no longer exists here or on origin")
+        return measured_from(worktree, main, branch, "no longer exists here or on origin")
     if main and gitutil.is_ancestor(worktree, ref, main):
-        return BaseRef(main, "", branch, f"is contained in {main}")
-    return BaseRef(ref, branch, branch, "")
+        return measured_from(worktree, main, branch, f"is contained in {main}")
+    stacked = measured_from(worktree, ref, branch)
+    if not (main and stacked.commit):
+        return stacked
+    # A base branch squash-merged into main is never contained in it, so once the branch is rebased onto main, main's merge base is the nearer one.
+    on_main = measured_from(worktree, main, branch, f"meets this branch behind its merge base with {main}")
+    nearer = on_main.commit not in ("", stacked.commit) and gitutil.is_ancestor(worktree, stacked.commit, on_main.commit)
+    return on_main if nearer else stacked
 
 
 def stacked_on_text(found):
     """The branch the worktree is stacked on, or none, with why when its Base line no longer holds."""
-    if found.stacked_on or not found.why_lapsed:
+    if not found.why_lapsed:
         return found.stacked_on or "none"
     return f"none (the Base line names {found.named}, which {found.why_lapsed})"
 
 
-def merge_base_with(worktree, ref):
-    args = ("merge-base", "HEAD", ref)
-    result = gitutil.git_run(worktree, *args)
-    if result.returncode > 1:
-        if not gitutil.git(worktree, "rev-parse", "--verify", "-q", "HEAD"):
-            return ""
-        sys.exit(gitutil.git_failure(worktree, args, result))
-    return result.stdout.strip()
-
-
 def branch_base(worktree):
     """The merge base with the base ref, or "" when there is none."""
-    found = base(worktree)
-    if not found.ref:
-        gitutil.git(worktree, "rev-parse", "--git-dir", check=True)
-        return ""
-    start = merge_base_with(worktree, found.ref)
-    main = gitutil.remote_main(worktree)
-    if not (found.stacked_on and start and main):
-        return start
-    # A base branch squash-merged into main is never contained in it, so once the branch is rebased onto main, main's merge base is the nearer one.
-    on_main = merge_base_with(worktree, main)
-    return on_main if on_main and gitutil.is_ancestor(worktree, start, on_main) else start
+    return resolve_base(worktree).commit

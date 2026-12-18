@@ -29,7 +29,7 @@ printed as missing rather than failing the call.
 import argparse, os, re
 from markdown_text import plural
 from record_files import workspace_rows
-from branch_notes import ROLES, branch_base, purpose_of, read_branch_notes, role_problem, stated_role
+from branch_notes import ROLES, purpose_of, read_branch_notes, resolve_base, role_problem, stated_role
 from gitutil import branch_or_head, common_dir, git, git_run, last_fetch, remote_main
 from loading import load_script
 import backlog_ledger, branch_notes, config, gh_api, paths
@@ -135,14 +135,14 @@ def setup_lines(worktree):
     return [f"- Setup: {'; '.join(lines) if lines else 'none'}", f"- Repo context: `{context}`" if os.path.exists(context) else "- Repo context: none"]
 
 
-def stacked_lines(worktree):
-    found = branch_notes.base(worktree)
+def stacked_lines(found):
     return [f"- Base: {branch_notes.stacked_on_text(found)}"] if found.named else []
 
 
-def branch_lines(worktree, head, common, main, base):
+def branch_lines(worktree, head, common, main, found):
+    base = found.commit
     out = [f"- Remote main: `{main}`" if main else "- Remote main: missing (no origin/HEAD, origin/main, or origin/master)"]
-    out += stacked_lines(worktree)
+    out += stacked_lines(found)
     fetched = last_fetch(common)
     out.append(f"- Last fetch: {fetched[0]} ({fetched[1]})" if fetched else "- Last fetch: never (no FETCH_HEAD)")
     if base:
@@ -185,9 +185,12 @@ def block(path, log_n):
     head = git(worktree, "rev-parse", "HEAD")
     common = common_dir(worktree)
     main = remote_main(worktree)
-    base = branch_base(worktree)
+    found = resolve_base(worktree)
     return (
-        heading_lines(worktree, head, common) + setup_lines(worktree) + branch_lines(worktree, head, common, main, base) + git_sections(worktree, base, log_n)
+        heading_lines(worktree, head, common)
+        + setup_lines(worktree)
+        + branch_lines(worktree, head, common, main, found)
+        + git_sections(worktree, found.commit, log_n)
     )
 
 

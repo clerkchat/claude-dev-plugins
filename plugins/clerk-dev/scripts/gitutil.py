@@ -123,6 +123,17 @@ def merge_base(worktree, left, right):
     return git(worktree, "merge-base", left, right)
 
 
+def merge_base_or_exit(worktree, left, right):
+    """The merge base of left and right, "" when they share none or left names no commit yet (an unborn HEAD); exits with git's message when git fails otherwise."""
+    args = ("merge-base", left, right)
+    result = git_run(worktree, *args)
+    if result.returncode > 1:
+        if not has_ref(worktree, left):
+            return ""
+        sys.exit(git_failure(worktree, args, result))
+    return result.stdout.strip()
+
+
 def common_dir(worktree):
     return git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 

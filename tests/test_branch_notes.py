@@ -170,8 +170,8 @@ class StackedCase(BranchNotesCase):
         return self.repo.git("rev-parse", ref)
 
     def base(self):
-        found = branch_notes.base(self.worktree)
-        return found.ref, found.stacked_on, found.lapsed
+        found = branch_notes.resolve_base(self.worktree)
+        return found.ref, branch_notes.stacked_on_text(found)
 
     def print_base(self, *extra):
         return run_ok("records", "base", self.worktree, *extra)
@@ -183,43 +183,43 @@ class StackedCase(BranchNotesCase):
 class BaseTests(StackedCase):
     def test_is_the_remote_main_without_a_base_line(self):
         self.write_notes(AUTHOR_NOTES)
-        self.assertEqual(self.base(), ("origin/main", "", ""))
+        self.assertEqual(self.base(), ("origin/main", "none"))
 
     def test_is_empty_without_a_base_line_or_a_remote_main(self):
         self.drop_origin()
-        self.assertEqual(self.base(), ("", "", ""))
+        self.assertEqual(self.base(), ("", "none"))
 
     def test_is_the_local_base_branch_while_it_holds_commits_the_remote_main_lacks(self):
         self.write_notes(stacked_notes())
-        self.assertEqual(self.base(), ("feat/a", "feat/a", ""))
+        self.assertEqual(self.base(), ("feat/a", "feat/a"))
 
     def test_is_the_origin_base_branch_when_there_is_no_local_one(self):
         self.repo.git("push", "-q", "origin", "feat/a")
         self.repo.git("branch", "-q", "-D", "feat/a")
         self.write_notes(stacked_notes())
-        self.assertEqual(self.base(), ("origin/feat/a", "feat/a", ""))
+        self.assertEqual(self.base(), ("origin/feat/a", "feat/a"))
 
     def test_lapses_when_the_remote_main_contains_the_base_branch(self):
         self.repo.git("push", "-q", "origin", "feat/a:main")
         self.write_notes(stacked_notes())
-        self.assertEqual(self.base(), ("origin/main", "", "feat/a is contained in origin/main"))
+        self.assertEqual(self.base(), ("origin/main", "none (the Base line names feat/a, which is contained in origin/main)"))
 
     def test_lapses_when_the_base_branch_is_gone(self):
         self.write_notes(stacked_notes("feat/gone"))
-        self.assertEqual(self.base(), ("origin/main", "", "feat/gone no longer exists here or on origin"))
+        self.assertEqual(self.base(), ("origin/main", "none (the Base line names feat/gone, which no longer exists here or on origin)"))
 
     def test_is_the_base_branch_when_there_is_no_remote_main(self):
         self.drop_origin()
         self.write_notes(stacked_notes())
-        self.assertEqual(self.base(), ("feat/a", "feat/a", ""))
+        self.assertEqual(self.base(), ("feat/a", "feat/a"))
 
     def test_ignores_a_base_line_inside_a_section(self):
         self.write_notes("# Branch notes\n\n## Purpose\n\nBase: feat/a\n")
-        self.assertEqual(self.base(), ("origin/main", "", ""))
+        self.assertEqual(self.base(), ("origin/main", "none"))
 
     def test_reads_a_branch_named_disagree_as_a_branch(self):
         self.write_notes(stacked_notes("disagree"))
-        self.assertEqual(self.base(), ("origin/main", "", "disagree no longer exists here or on origin"))
+        self.assertEqual(self.base(), ("origin/main", "none (the Base line names disagree, which no longer exists here or on origin)"))
 
     def test_names_a_base_line_that_names_no_branch(self):
         self.write_notes("# Branch notes\n\nBase:\n")
@@ -237,18 +237,36 @@ class BranchBaseTests(StackedCase):
         branch_notes.branch_base(self.worktree)
         self.assertEqual(spawn_git.call_count, 2)
 
-    def test_is_the_base_branchs_tip_while_a_squash_merged_base_is_not_yet_rebased_away(self):
+
+class WhenTheBaseBranchIsSquashMergedTests(StackedCase):
+    """feat/a lands on origin/main as one squashed commit and is kept."""
+
+    def setUp(self):
+        super().setUp()
         self.repo.squash_merge("feat/a")
         self.repo.git("checkout", "-q", "feat/b")
         self.write_notes(stacked_notes())
+
+    def rebase_away(self):
+        self.repo.git("rebase", "-q", "--onto", "origin/main", "feat/a")
+
+    def test_is_the_base_branchs_tip_while_a_squash_merged_base_is_not_yet_rebased_away(self):
         self.assertEqual(branch_notes.branch_base(self.worktree), self.sha("feat/a"))
 
+    def test_stays_stacked_while_the_base_is_not_yet_rebased_away(self):
+        self.assertEqual(self.base(), ("feat/a", "feat/a"))
+
     def test_is_the_merge_base_with_the_remote_main_once_a_squash_merged_base_is_rebased_away(self):
-        self.repo.squash_merge("feat/a")
-        self.repo.git("checkout", "-q", "feat/b")
-        self.repo.git("rebase", "-q", "--onto", "origin/main", "feat/a")
-        self.write_notes(stacked_notes())
+        self.rebase_away()
         self.assertEqual(branch_notes.branch_base(self.worktree), self.sha("origin/main"))
+
+    def test_prints_the_base_line_as_lapsed_beside_main_once_it_is_rebased_away(self):
+        self.rebase_away()
+        self.assertEqual(
+            self.print_base(),
+            f"ref: origin/main\ncommit: {self.sha('origin/main')}\n"
+            "stacked on: none (the Base line names feat/a, which meets this branch behind its merge base with origin/main)",
+        )
 
 
 class PrintBaseTests(StackedCase):

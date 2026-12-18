@@ -779,6 +779,13 @@ class PreflightBaseTests(PreflightCase):
     def test_prints_no_base_line_without_one(self):
         self.assertEqual(self.base_lines(), [])
 
+    def test_says_a_squash_merged_base_lapsed_once_it_is_rebased_away(self):
+        self.write_base("under")
+        self.repo.squash_merge("under")
+        self.repo.git("checkout", "-q", "feat")
+        self.repo.git("rebase", "-q", "--onto", "origin/main", "under")
+        self.assertEqual(self.base_lines(), ["- Base: none (the Base line names under, which meets this branch behind its merge base with origin/main)"])
+
 
 class PreflightRoleTests(PreflightCase):
     def test_prints_the_role_the_notes_name(self):

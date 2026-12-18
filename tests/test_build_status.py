@@ -767,6 +767,13 @@ class StackedBranchBaseTests(TempCase):
         older = self.repo.git("rev-parse", "feat/a~1")
         self.assertEqual(build.off_branch(self.repo.path, older), "it is on feat/a, older than this branch's base")
 
+    def test_a_commit_on_main_is_named_as_on_it_once_a_squash_merged_base_is_rebased_away(self):
+        self.repo.squash_merge("feat/a")
+        self.repo.git("checkout", "-q", "feat/b")
+        self.repo.git("rebase", "-q", "--onto", "origin/main", "feat/a")
+        older = self.repo.git("rev-parse", "origin/main~1")
+        self.assertEqual(build.off_branch(self.repo.path, older), "it is on the main branch, older than this branch's base")
+
 
 class SupersededStepTests(TempCase):
     def setUp(self):
