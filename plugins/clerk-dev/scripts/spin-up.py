@@ -123,7 +123,7 @@ def stacked_hub(target, base_branch):
 def plan(target, branch, base_branch):
     cfg = config.load()
     main = backlog_ledger.main_of(backlog_ledger.store_of(target.wt, target.name))
-    base_branch = gitutil.bare_branch(base_branch)
+    base_branch = gitutil.bare_branch(base_branch) if base_branch else ""
     stacked_on = "" if base_branch == main else base_branch
     base, line = start_point(target, stacked_on) if stacked_on else base_of(target, main)
     hub_dir = stacked_hub(target, stacked_on) if stacked_on else ""

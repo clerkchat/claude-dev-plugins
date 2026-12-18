@@ -986,6 +986,11 @@ class WhenTheBaseIsGivenAsAnOriginRef(StackedCase):
     def test_the_main_branch_takes_the_main_path(self):
         self.assertEqual(self.where("feat/x", "--base", "origin/main"), self.where("feat/x"))
 
+    def test_refuses_a_name_that_names_no_branch(self):
+        for name in ("origin/", "origin/HEAD", "HEAD"):
+            with self.subTest(name=name):
+                self.assertEqual(self.attempt("where", self.api.path, "feat/x", "--base", name), (1, f"{name} names no branch; give the branch by its name"))
+
 
 class AStackedPlan(StackedCase):
     def test_names_the_base_worktree_as_the_hub_after_the_base(self):

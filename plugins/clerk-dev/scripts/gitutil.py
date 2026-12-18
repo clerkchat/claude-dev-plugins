@@ -101,8 +101,11 @@ def has_ref(worktree, ref):
 
 
 def bare_branch(name):
-    """The branch a name given as origin/<branch> or <branch> refers to."""
-    return name.removeprefix("origin/")
+    """The branch a name given as origin/<branch> or <branch> refers to; exits when it names no branch."""
+    branch = name.removeprefix("origin/")
+    if branch in ("", "HEAD"):
+        sys.exit(f"{name} names no branch; give the branch by its name")
+    return branch
 
 
 def branch_ref(worktree, branch):
